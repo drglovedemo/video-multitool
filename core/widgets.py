@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QModelIndex, QObject, QSize, Qt, Signal
-from PySide6.QtGui import QKeySequence, QShortcut, QWindow
+from PySide6.QtGui import QColor, QKeySequence, QPainter, QShortcut, QWindow
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSlider, QAbstractSpinBox, QApplication, QComboBox, QFrame, QHeaderView, QLabel,
                                QMessageBox, QPushButton, QSizePolicy, QStyledItemDelegate, QTabBar,
                                QTreeView, QWidget)
@@ -86,6 +86,7 @@ def tab_focus(widget: QWidget):
     """Make a button reachable with the Tab key but not by a mouse click, so its keyboard focus ring (see
     ``core.theme``) appears only for people using the keyboard, never as a leftover after a click."""
     widget.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+    _key_guard()                                    # it puts the ring on a filled button (``_KeyGuard``)
 
 
 def shortcut_text(keys: str | QKeySequence) -> str:
@@ -166,14 +167,42 @@ class DoubleClickFilter:
         return False
 
 
+# The keys that move about the window: after one of these the person is on the keyboard (a lone Ctrl or Shift is not).
+_MOVING = (Qt.Key.Key_Tab, Qt.Key.Key_Backtab) + _ARROWS + _UP_DOWN
+
+
+def _is_filled(widget) -> bool:
+    """A button filled with the inverse colour now: the main action, a dialog's button, the open page, a chosen part."""
+    if not isinstance(widget, QPushButton):
+        return False
+    role = widget.property('role')
+    return role in ('main', 'primary') or role in ('page', 'segment') and widget.isChecked()
+
+
+def _paint_ring(button: QPushButton):
+    """The keyboard focus of a filled button: 2 px in the colour of its words, inside its edge. (The style sheet's line
+    on the edge has, in dark, the window's colour.) A low button has its ring 1 px further out, clear of its words."""
+    from . import theme
+    inset = 4 if button.height() >= theme.SMALL_KEY else 3
+    colour = QColor(theme.PALETTE['on_inverse'])
+    outer = button.rect().adjusted(inset, inset, -inset, -inset)
+    painter = QPainter(button)
+    for edge in (outer.adjusted(0, 0, 0, 2 - outer.height()), outer.adjusted(0, outer.height() - 2, 0, 0),
+                 outer.adjusted(0, 2, 2 - outer.width(), -2), outer.adjusted(outer.width() - 2, 2, 0, -2)):
+        painter.fillRect(edge, colour)
+    painter.end()
+
+
 class _KeyGuard(QObject):
-    """A filter that does three things.
+    """A filter that does four things.
     1. Qt offers a key to the window's shortcuts *before* the focused control sees it; here the control is asked first
        (``keeps_key``) by answering the "shortcut override" question for it.
     2. A mouse press ends "keyboard mode" (Qt sets ``WA_KeyboardFocusChange`` when Tab moves the focus, but never
        clears it when the mouse is used instead of moving the focus), so a button that is still focused from earlier
        does not keep Space once the person is back on the mouse.
     3. A click that reaches the window twice is let through once (``DoubleClickFilter``).
+    4. A filled button that has the focus gets a ring painted inside its edge (``_paint_ring``) while the person is on
+       the keyboard, and not when the focus got there by itself after a click.
     It never watches the whole application (every paint, layout and mouse move of every widget would go through
     Python: ~17,500 events while the window is built, ~170 ms on Windows). It watches only what it needs
     (``watch``): each window's own events (mouse presses and releases arrive there first) and the control that has
@@ -186,6 +215,7 @@ class _KeyGuard(QObject):
         self._echo_seen = -100.0                    # when an echo was last dropped (this computer sends them)
         self._made = None
         self._focus = None                          # the focused control this filter is on
+        self._by_key = False                        # the last thing used to get about was the keyboard
 
     def watch(self, app):
         """Start watching: every window there is now, the control that has the focus, and from now on each window
@@ -216,6 +246,14 @@ class _KeyGuard(QObject):
             new.installEventFilter(self)            # installing twice is harmless: Qt keeps one
             self._focus = new
         self._watch_windows()
+
+    def _use_keys(self, keys: bool):
+        changed, self._by_key = keys != self._by_key, keys
+        if changed and isinstance(self._focus, QPushButton):
+            try:
+                self._focus.update()                # the ring comes or goes
+            except RuntimeError:                    # that control was deleted
+                self._focus = None
 
     @staticmethod
     def _window_of(handle: QWindow) -> QWidget | None:
@@ -258,6 +296,12 @@ class _KeyGuard(QObject):
                     QEvent.Type.MouseButtonDblClick) and isinstance(obj, QWindow):
             if self._clicks(obj, event, kind):
                 return True                         # an echo, or a press turned into a double-click
+        if kind == QEvent.Type.Paint and obj == self._focus and self._by_key and _is_filled(obj):
+            obj.event(event)                        # the button as it is, then the ring over it
+            _paint_ring(obj)
+            return True
+        if kind == QEvent.Type.KeyPress and event.key() in _MOVING:
+            self._use_keys(True)                    # (before Qt moves the focus)
         if kind == QEvent.Type.ShortcutOverride:
             if isinstance(obj, QWidget) and event.modifiers() == Qt.KeyboardModifier.NoModifier:
                 # Qt asks the focused control, then its parents up to the window, until one takes the key.
@@ -270,6 +314,7 @@ class _KeyGuard(QObject):
                         break
                     widget = widget.parentWidget()
         elif kind == QEvent.Type.MouseButtonPress:
+            self._use_keys(False)
             window = obj.window() if isinstance(obj, QWidget) else \
                 self._window_of(obj) if isinstance(obj, QWindow) else None
             if window is not None and window.testAttribute(Qt.WidgetAttribute.WA_KeyboardFocusChange):
@@ -544,6 +589,7 @@ def style_table(view, row_height: int = 30):
         view.verticalHeader().setDefaultSectionSize(row_height)
         view.setItemDelegate(RowDelegate(view, row_height))
         view.setShowGrid(False)
+        view.setTabKeyNavigation(False)         # Tab leaves the list (else it goes through every cell); arrows move in it
         header = ListHeader(view)
         header.setSectionsClickable(True)
         view.setHorizontalHeader(header)

@@ -7,6 +7,10 @@ breaking change raises MINOR.
 
 - **Library:** *Save a copy* takes long titles in MKV, WebM and AVI too. It failed there from about 250 letters, fewer with accents.
 - **Library:** sorting a list of thousands of videos no longer stops the window for many seconds while all of them are chosen.
+- **Keyboard:** you can now see where you are on the filled buttons (the main action, the open page, the chosen part of a switch, a dialog's button): a
+  ring inside the button. It shows only while you use the keyboard; with the mouse everything looks as before.
+- **Keyboard:** Tab goes from the names at the top through the page to the bottom bar, instead of jumping between them.
+- **Subtitles** and **Settings:** Tab leaves a list instead of going through every cell in it.
 
 ## v.0.4.0 — 2026-12-23
 

@@ -22,7 +22,7 @@ from core.theme import app_icon
 from core.toolkit import VIDEO, Context
 from core.widgets import add_shortcut, label, page
 
-from . import focus, keys_window, launch, lostfiles, navigator, placement, registry, titlebar, tray
+from . import focus, keys_window, launch, lostfiles, navigator, placement, registry, taborder, titlebar, tray
 from . import texts as app_texts
 from . import window_texts as texts
 from .activity import ACTIVITY_KEYS, ActivityDrawer, BottomBar, LogView
@@ -139,7 +139,8 @@ class MainWindow(QMainWindow):
         # The page and Activity share the height through a splitter: drag the line between them.
         self.split = QSplitter(Qt.Orientation.Vertical)
         self.split.setChildrenCollapsible(False)
-        self.split.addWidget(navigator.PageArea(self.stack))
+        self.page_area = navigator.PageArea(self.stack)
+        self.split.addWidget(self.page_area)
         content.addWidget(self.split, 1)
         self.drawer = ActivityDrawer(self.jobs, self.log_view, open_settings=lambda: self.show_tool('settings'))
         self.drawer.setVisible(False)
@@ -482,6 +483,13 @@ class MainWindow(QMainWindow):
             self.show()
         self.raise_()
         self.activateWindow()
+
+    def focusNextPrevChild(self, forward: bool) -> bool:    # noqa: N802 (Qt's name)
+        """Tab and Shift+Tab: the names at the top, the open page, Activity, the bar at the bottom (app/taborder.py)."""
+        if not hasattr(self, 'bottom_bar'):                  # Qt may move the focus while the window is still being built
+            return super().focusNextPrevChild(forward)
+        areas = (self.page_area, self.drawer, self.bottom_bar)
+        return taborder.move(self, forward, self.title_bar, areas) or super().focusNextPrevChild(forward)
 
     def toggle_drawer(self):
         """Open or close Activity. Opening moves the keyboard focus into it; closing gives the focus back to
