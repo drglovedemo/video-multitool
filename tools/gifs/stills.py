@@ -8,26 +8,33 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QImage
 
 from core import frames, media, parallel, words
 from core.encode.problems import in_words
 from core.errors import Cancelled
 
 from . import logic, paint, texts
-from .animate import FOLDER, current, reaches
+from .animate import FOLDER, current, one_frame, reaches, untagged_hd
 
 _SIDE_BY_SIDE = 3               # pictures made at once, like the strip's
 
 
-def _grab(job, clip, times, on_frame):
-    """``on_frame(number, picture, shown)`` for each time, a few at once; the first problem is raised."""
+def _grab(job, clip, times, workspace, on_frame):
+    """``on_frame(number, image, shown)`` for each time, a few at once; the first problem is raised."""
     reaches(clip, max(times), job.token)
+    own = untagged_hd(clip)
 
     def one(number, at):
         job.token.check()
         video = clip.video
-        picture = frames.still(clip, at, max_width=video.width, max_height=video.height, cancel=job.token)
-        on_frame(number, picture, logic.shown_time(clip, at, cancel=job.token))
+        if own:
+            raw = one_frame(job, clip, at, workspace / f'raw{number:05d}.png')
+            image = QImage(str(raw)).convertToFormat(QImage.Format.Format_RGB888)
+            raw.unlink()
+        else:
+            image = paint.image(frames.still(clip, at, max_width=video.width, max_height=video.height, cancel=job.token))
+        on_frame(number, image, logic.shown_time(clip, at, cancel=job.token))
     outcomes = parallel.run_all(one, times, workers=_SIDE_BY_SIDE, cancel=job.token)
     job.token.check()
     for outcome in outcomes:
@@ -47,16 +54,16 @@ def save_stills(job, clip: media.Clip, times: list[float], kind: str, guard, *, 
     with guard.workspace(FOLDER) as workspace:
         made: list = [None] * len(times)
 
-        def keep(number, picture, shown):
+        def keep(number, image, shown):
             nonlocal done
             path = workspace / f'{number:05d}.{kind}'
-            paint.save(paint.image(picture), path, kind)
+            paint.save(image, path, kind)
             made[number] = path, shown
             done += 1
             job.report(min(99.0, done / len(times) * 100))
             if moved is not None:
                 moved(done, len(times))
-        _grab(job, clip, times, keep)
+        _grab(job, clip, times, workspace, keep)
         job.token.check()
         folder = guard.folder(FOLDER)
         if len(made) > 1:
@@ -83,16 +90,16 @@ def save_sheet(job, clip: media.Clip, part: logic.Part, across: int, down: int, 
     cells: list = [None] * len(times)
     done = 0
 
-    def keep(number, picture, shown):
+    def keep(number, image, shown):
         nonlocal done
         digits = 2 if clip.seconds < 600 else 0
-        cells[number] = paint.Cell(_scaled(picture, layout.cell), words.clock(shown, digits))
+        cells[number] = paint.Cell(_scaled(image, layout.cell), words.clock(shown, digits))
         done += 1
         job.report(min(90.0, done / len(times) * 90))
         if moved is not None:
             moved(done, len(times))
-    _grab(job, clip, times, keep)
     with guard.workspace(FOLDER) as workspace:
+        _grab(job, clip, times, workspace, keep)
         made = paint.sheet(layout, Path(clip.path).name, facts(clip, part), cells)
         temp = workspace / f'sheet.{kind}'
         paint.save(made, temp, kind)
@@ -101,7 +108,7 @@ def save_sheet(job, clip: media.Clip, part: logic.Part, across: int, down: int, 
         return guard.finalize(temp, guard.folder(FOLDER), name, source=clip.path, kind='sheet', cancel=job.token)
 
 
-def _scaled(picture, cell):
+def _scaled(image, cell):
     """The frame at the cell's size, so a long sheet does not keep every full-size frame in memory."""
-    return paint.image(picture).scaled(cell[0], cell[1], Qt.AspectRatioMode.IgnoreAspectRatio,
+    return image.scaled(cell[0], cell[1], Qt.AspectRatioMode.IgnoreAspectRatio,
                                        Qt.TransformationMode.SmoothTransformation)

@@ -164,3 +164,27 @@ def test_a_video_replaced_since_it_was_opened(videos, guard, app_look):
     with pytest.raises(MultitoolError) as problem:
         stills.save_stills(Job(), clip, [0.5], logic.PNG, guard)
     assert 'beach.mp4' in str(problem.value)
+
+
+def test_an_hd_video_without_colour_tags_keeps_its_colours(videos, guard, app_look, sheet_cells):
+    """Read the old (SD) way, this red would come out as (187, 45, 32)."""
+    ffmpeg('-f', 'lavfi', '-i', 'color=0xC83C1E:s=1280x720:r=10:d=1,format=rgb24', '-vf',
+           'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,'
+           'setparams=colorspace=unknown:color_primaries=unknown:color_trc=unknown', '-c:v', 'libx264', '-preset', 'ultrafast',
+           videos / 'hd.mp4')
+    clip = media.read(videos / 'hd.mp4')
+    assert animate.untagged_hd(clip)
+    saved = stills.save_stills(Job(), clip, [0.5], logic.PNG, guard)
+    stills.save_sheet(Job(), clip, logic.Part(0.0, 1.0), 2, 1, logic.PNG, guard)
+    made = animate.make(Job(), clip, animate.Spec(logic.GIF, logic.Part(0.0, 0.5), 320, 10.0, logic.FOREVER), guard, 'hd')
+    for image in (read(saved[0]), sheet_cells[0][3][0].picture, read(made.path)):
+        assert pixel(image, image.width() // 2, image.height() // 2) == pytest.approx((200, 60, 30), abs=5)
+    assert all(not path.startswith('raw') for path in files_in(guard.root))
+
+
+def test_an_hd_video_without_colour_tags_still_gives_the_exact_frame(videos, guard, app_look):
+    clip = numbered(videos / 'hd.mp4', seconds=3, filters=',scale=1280:720:flags=neighbor')
+    assert animate.untagged_hd(clip)
+    for wanted in (0, 39, 40, 41, 89):
+        saved = stills.save_stills(Job(), clip, [(wanted + 0.9) / 30], logic.PNG, guard)
+        assert number(read(saved[0])) == wanted

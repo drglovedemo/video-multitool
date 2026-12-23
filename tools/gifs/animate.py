@@ -112,6 +112,30 @@ def current(clip: media.Clip, cancel=None) -> media.Clip:
     return clip
 
 
+def untagged_hd(clip: media.Clip) -> bool:
+    """A sharp video that does not say how its colours are stored. It is watched as HD is, but ``core.frames`` reads it the
+    old way, which shifts the colours a little: its still pictures come from ``one_frame`` instead."""
+    video = clip.video
+    stream = next(one for one in clip.info['streams'] if one.get('index') == video.index)
+    colours = picture.colours(video, stream, keep_wide=False)
+    return not video.hdr and not colours.convert and colours.source_matrix == 'bt709' and \
+        stream.get('color_space') in (None, '', 'unknown')
+
+
+def one_frame(job, clip: media.Clip, at: float, made: Path) -> Path:
+    """The frame shown at ``at``, full size, written to ``made`` (a PNG in a workspace), in the colours a GIF of it gets."""
+    at = logic.shown_time(clip, at, cancel=job.token)
+    spec = Spec(logic.GIF, logic.Part(at, at + 0.1), 0, 10.0, logic.FOREVER)
+    maker = _Maker(job, clip, spec, made.parent, None)
+    reading, start = maker._reading()
+    size = clip.video.width, clip.video.height
+    chain = maker._chain(Try(0, size, spec.rate, WEBP_QUALITY[0]), start)
+    maker._run([*reading, '-map', f'0:{clip.video.index}', '-an', '-sn', '-dn', '-vf', chain, '-frames:v', '1', '-update', '1',
+                made.name], None)
+    maker._came_out(made)
+    return made
+
+
 @in_words
 def make(job, clip: media.Clip, spec: Spec, guard, name: str, *, progress=None) -> Made:
     """Make the animation and put it in the output folder as ``name`` (without the file type). ``job``: ``token`` and
