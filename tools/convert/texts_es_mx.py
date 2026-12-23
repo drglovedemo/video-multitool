@@ -1,0 +1,95 @@
+"""Spanish (Mexico) texts of ``texts.py``: same names, same {fields}. Informal "tú"."""
+from core.language import Plural
+
+TITLE = 'Convertir'
+DESCRIPTION = 'Haz tus videos más chicos o cambia su formato'
+
+# ----- the command line -----
+PRESETS = {'smaller': 'Más chico', 'phone': 'Celular', 'discord': 'Discord', 'tv': 'TV', 'custom': 'A tu gusto'}
+PRESET_TIPS = {
+    'smaller': 'Lo mejor que se puede ver en el tamaño que indiques',
+    'phone': 'Se reproduce en prácticamente cualquier celular, también en los viejos',
+    'discord': 'Cabe en el límite de tu cuenta de Discord',
+    'tv': 'Para una memoria USB en la TV: muy buena calidad, hasta Full HD',
+    'custom': 'Elige tú la calidad y todo lo demás'}
+FIT_UNDER = 'Que quepa en'
+FIT_NAME = 'Tamaño máximo, por ejemplo 100 MB o 1.5 GB'
+FIT_WRONG = 'Escribe un tamaño como 100 MB o 1.5 GB.'
+AS = 'como'
+PHONE_WORDS = 'Full HD como máximo, 30 cuadros por segundo, MP4'
+TV_WORDS = 'Full HD como máximo, 60 cuadros por segundo, MP4'
+DISCORD_NAMES = {'free': '{size}, cuenta gratis', 'basic': '{size}, Nitro Basic', 'nitro': '{size}, Nitro',
+                 'boosted_50': '{size}, servidor mejorado (nivel 2)', 'boosted_100': '{size}, servidor mejorado (nivel 3)'}
+DISCORD_TIP = 'Límites de Discord al {date}. Pueden cambiar.'
+QUALITY = 'Calidad'
+QUALITIES = {'high': 'Alta', 'good': 'Buena', 'small': 'Archivo chico'}
+FORMATS = {'mp4': 'MP4', 'mkv': 'MKV', 'webm': 'WebM', 'mov': 'MOV'}
+FORMAT_TIPS = {'mp4': 'Se reproduce casi en todas partes', 'mkv': 'Le cabe todo; no todos los celulares o TV lo abren',
+               'webm': 'Para páginas web', 'mov': 'Para programas de Apple'}
+FORMAT = 'Formato'
+MORE_OPTIONS = 'Más opciones'
+FEWER_OPTIONS = 'Menos opciones'
+CONVERT = 'Convertir'
+STOP = 'Detener'
+STOPPING = 'Deteniendo…'
+NOTHING_TO_DO = 'Primero agrega videos'
+
+# ----- more options -----
+SIZE = 'Imagen'
+SIZES = {'same': 'Mismo tamaño', '2160': '4K como máximo', '1440': '1440p como máximo', '1080': 'Full HD como máximo',
+         '720': '720p como máximo', '480': '480p como máximo'}
+RATE = 'Cuadros por segundo'
+RATES = {'same': 'Los mismos', '60': '60 como máximo', '30': '30 como máximo', '24': '24 como máximo'}
+CODEC = 'Códec'
+CODECS = {'h264': 'H.264', 'hevc': 'H.265', 'av1': 'AV1', 'vp9': 'VP9'}
+CODEC_TIPS = {'h264': 'Se reproduce en todas partes', 'hevc': 'Más chico con la misma calidad; solo en aparatos más nuevos',
+              'av1': 'El más chico, pero tarda en hacerse; solo en aparatos nuevos',
+              'vp9': 'Para páginas web; tarda en hacerse'}
+CODEC_MISSING = 'El ffmpeg instalado no puede hacer esto'
+SOUND = 'Sonido'
+SOUNDS = {'small': 'Normal', 'high': 'Alta calidad', 'copy': 'Tal como está', 'none': 'Sin sonido'}
+SOUND_PHONE = {'small': 'Con sonido', 'none': 'Sin sonido'}
+GRAPHICS_CARD = 'Usar la tarjeta gráfica'
+GRAPHICS_CARD_TIP = 'Varias veces más rápido. Con el mismo tamaño, la imagen queda un poco menos bien.'
+GRAPHICS_CARD_NONE = 'No se encontró una tarjeta gráfica que pueda hacer este tipo de video.'
+GRAPHICS_CARD_LOOKING = 'Revisando si la tarjeta gráfica puede hacerlo…'
+
+# ----- the list -----
+COUNT = Plural('{count} video, {size}', '{count} videos, {size}')
+ADD_FILES = 'Agregar archivos…'
+ADD_FOLDER = 'Agregar carpeta…'
+CLEAR = 'Vaciar'
+CLEAR_TIP = 'Vacía la lista. Los archivos se quedan donde están.'
+CHOOSE_TITLE = 'Elegir videos'
+CHOOSE_FOLDER_TITLE = 'Elegir una carpeta con videos'
+VIDEO_FILES = 'Videos'
+ALL_FILES = 'Todos los archivos'
+DROP_HERE = 'Arrastra tus videos aquí'
+CHOOSE_FILES = 'Elegir archivos…'
+CHOOSE_FOLDER = 'Elegir carpeta…'
+
+READING = 'Leyendo'
+READY = 'Listo'
+WAITING = 'En espera'
+DONE = 'Terminado'
+FAILED = 'Falló'
+STOPPED = 'Detenido'
+SOUND_ONLY = 'Este archivo no tiene imagen, solo sonido.'
+TO = 'a'
+SHOW_FILE = 'Mostrar'
+TRY_AGAIN = 'Reintentar'
+CHOOSE_FILE = 'Elegir archivo…'
+TAKE_OFF = 'Quitar de la lista'
+TAKE_OFF_WORKING = 'Detener este y quitarlo de la lista'
+NOTES = 'Qué cambia respecto al original'
+SHOW_ORIGINAL = 'Mostrar el original'
+ROW_NAME = '{name}, {state}'
+ROW_PERCENT = '{percent}%'
+
+# ----- jobs and the bottom bar -----
+JOB_ADD = 'Agregar videos'
+JOB_CONVERT = Plural('Convertir {count} video', 'Convertir {count} videos')
+STATUS_ONE = 'Convirtiendo.'
+STATUS_MANY = 'Convirtiendo {number} de {count}.'
+SUMMARY = Plural('{count} video convertido.', '{count} videos convertidos.')
+SUMMARY_FAILED = '{done} convertidos, {failed} con error. La lista dice por qué.'

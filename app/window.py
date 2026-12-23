@@ -174,6 +174,7 @@ class MainWindow(QMainWindow):
         self.bus.receiver = self.route_files
         self.bus.offers = self.takes_files
         self.bus.status.connect(self._page_says)
+        self.bus.message.connect(self.bottom_bar.show_message)
         # The programs are looked for on a thread: on the window's thread the search can freeze it for a moment. The settings note follows "Ready".
         self._programs_missing: list | None = None      # the start-up check's answer, once it came
         self._setup_when_checked = False                # offer_setup_when_checked() came before the answer

@@ -1,0 +1,97 @@
+"""Texts of Convert. English; the Spanish (Mexico) texts are in ``texts_es_mx.py``. Words in braces are filled in by the code."""
+from core import language
+from core.language import Plural
+
+TITLE = 'Convert'
+DESCRIPTION = 'Make videos smaller or change their format'
+
+# ----- the command line -----
+PRESETS = {'smaller': 'Smaller', 'phone': 'Phone', 'discord': 'Discord', 'tv': 'TV', 'custom': 'Custom'}
+PRESET_TIPS = {
+    'smaller': 'As good as it can look in the size you give',
+    'phone': 'Plays on practically any phone, also old ones',
+    'discord': 'Fits the upload limit of your Discord account',
+    'tv': 'For a USB stick in a TV: very good quality, up to Full HD',
+    'custom': 'Choose the quality and everything else yourself'}
+FIT_UNDER = 'Fit under'
+FIT_NAME = 'Largest size, such as 100 MB or 1.5 GB'
+FIT_WRONG = 'Give a size such as 100 MB or 1.5 GB.'
+AS = 'as'
+PHONE_WORDS = 'Full HD at most, 30 frames per second, MP4'
+TV_WORDS = 'Full HD at most, 60 frames per second, MP4'
+DISCORD_NAMES = {'free': '{size}, free account', 'basic': '{size}, Nitro Basic', 'nitro': '{size}, Nitro',
+                 'boosted_50': '{size}, boosted server (level 2)', 'boosted_100': '{size}, boosted server (level 3)'}
+DISCORD_TIP = 'Discord’s limits as of {date}. They can change.'
+QUALITY = 'Quality'
+QUALITIES = {'high': 'High', 'good': 'Good', 'small': 'Small file'}
+FORMATS = {'mp4': 'MP4', 'mkv': 'MKV', 'webm': 'WebM', 'mov': 'MOV'}
+FORMAT_TIPS = {'mp4': 'Plays almost everywhere', 'mkv': 'Holds everything; not every phone or TV opens it',
+               'webm': 'For web pages', 'mov': 'For Apple programs'}
+FORMAT = 'Format'
+MORE_OPTIONS = 'More options'
+FEWER_OPTIONS = 'Fewer options'
+CONVERT = 'Convert'
+STOP = 'Stop'
+STOPPING = 'Stopping…'
+NOTHING_TO_DO = 'Add videos first'
+
+# ----- more options -----
+SIZE = 'Picture'
+SIZES = {'same': 'Same size', '2160': '4K at most', '1440': '1440p at most', '1080': 'Full HD at most',
+         '720': '720p at most', '480': '480p at most'}
+RATE = 'Frames per second'
+RATES = {'same': 'Same', '60': '60 at most', '30': '30 at most', '24': '24 at most'}
+CODEC = 'Codec'
+CODECS = {'h264': 'H.264', 'hevc': 'H.265', 'av1': 'AV1', 'vp9': 'VP9'}
+CODEC_TIPS = {'h264': 'Plays everywhere', 'hevc': 'Smaller at the same quality; newer devices only',
+              'av1': 'Smallest, but slow to make; new devices only', 'vp9': 'For web pages; slow to make'}
+CODEC_MISSING = 'The installed ffmpeg cannot make this'
+SOUND = 'Sound'
+SOUNDS = {'small': 'Normal', 'high': 'High quality', 'copy': 'As it is', 'none': 'No sound'}
+SOUND_PHONE = {'small': 'With sound', 'none': 'No sound'}
+GRAPHICS_CARD = 'Use the graphics card'
+GRAPHICS_CARD_TIP = 'Several times faster. At the same size the picture is a little less good.'
+GRAPHICS_CARD_NONE = 'No graphics card that can make this kind of video was found.'
+GRAPHICS_CARD_LOOKING = 'Looking whether the graphics card can do this…'
+
+# ----- the list -----
+COUNT = Plural('{count} video, {size}', '{count} videos, {size}')
+ADD_FILES = 'Add files…'
+ADD_FOLDER = 'Add folder…'
+CLEAR = 'Clear'
+CLEAR_TIP = 'Empty the list. The files stay where they are.'
+CHOOSE_TITLE = 'Choose videos'
+CHOOSE_FOLDER_TITLE = 'Choose a folder with videos'
+VIDEO_FILES = 'Videos'
+ALL_FILES = 'All files'
+DROP_HERE = 'Drop videos here'
+CHOOSE_FILES = 'Choose files…'
+CHOOSE_FOLDER = 'Choose folder…'
+
+READING = 'Reading'
+READY = 'Ready'
+WAITING = 'Waiting'
+DONE = 'Done'
+FAILED = 'Failed'
+STOPPED = 'Stopped'
+SOUND_ONLY = 'There is no picture in this file, only sound.'
+TO = 'to'
+SHOW_FILE = 'Show file'
+TRY_AGAIN = 'Try again'
+CHOOSE_FILE = 'Choose file…'
+TAKE_OFF = 'Take off the list'
+TAKE_OFF_WORKING = 'Stop this one and take it off the list'
+NOTES = 'What is different from the original'
+SHOW_ORIGINAL = 'Show the original'
+ROW_NAME = '{name}, {state}'
+ROW_PERCENT = '{percent}%'
+
+# ----- jobs and the bottom bar -----
+JOB_ADD = 'Add videos'
+JOB_CONVERT = Plural('Convert {count} video', 'Convert {count} videos')
+STATUS_ONE = 'Converting.'
+STATUS_MANY = 'Converting {number} of {count}.'
+SUMMARY = Plural('{count} video converted.', '{count} videos converted.')
+SUMMARY_FAILED = '{done} converted, {failed} failed. The list says why.'
+
+language.register(__name__)

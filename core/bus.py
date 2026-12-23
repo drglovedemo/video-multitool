@@ -11,6 +11,7 @@ from . import texts
 class Bus(QObject):
     files = Signal(str, list)      # (target tool id, [paths]): files a tool has taken (for observers and tests)
     show_tool = Signal(str)        # ask the window to switch to a tool's tab
+    message = Signal(str)          # one sentence for the bottom bar (what was sent, why nothing was added)
     status = Signal(str, str)      # (tool id, words): the page's own line in the bottom bar while it works; '' = none
 
     def __init__(self, parent=None):
