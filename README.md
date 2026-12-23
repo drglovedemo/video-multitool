@@ -72,7 +72,7 @@ F1 lists all shortcuts.
 
 - Results are in `Videos/Video Multitool` (Mac: `Movies/Video Multitool`). Change the folder at the bottom of the window.
 - Size and length limits of other services, such as Discord's or Instagram's, can change. The date they were looked up shows when you point at them.
-- HDR videos keep their HDR in H.265 and get normal colors in H.264, which plays everywhere.
+- HDR videos keep their HDR in H.265 and get normal colours in H.264, which plays everywhere.
 - In AVI files, the preview and an exact cut can be one or two pictures away from the mark. Other kinds of files are exact.
 - 4K videos play less smoothly in the preview on Trim (about 15 pictures a second). Saved files are not affected.
 - Burned-in subtitles can have Latin, Greek, Cyrillic, Arabic, Hebrew, Thai and Hindi letters and common signs, but not Chinese, Japanese, Korean or
