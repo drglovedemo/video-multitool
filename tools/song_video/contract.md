@@ -1,19 +1,30 @@
-# Song to video (`tools/song_video/`): planned, not built yet
+# Song to video (`tools/song_video/`)
 
-`ToolSpec`: `id='song_video'`, `order=30`, `section=VIDEO`, `output='Song videos'`, `accepts=('audio', 'image')`.
+**Offers** `accept_files(paths)`: songs join the list, pictures (PNG, JPG, WebP) go to the open song; songs that come along with
+pictures: to the first of them. Refuses while it makes videos, and pictures alone while there is no song.
 
-**Offers**
+**Needs** `core.encode` (`run`, `check`; it builds its own command), `core.media`, `core.playback` (`Player` to hear the part,
+`errands` to draw in the background), `core.strip.draw_frame`, `core.words`.
 
-- One or more audio files with one or more pictures become videos (MP4, H.264 + AAC) for sharing.
-- Several pictures are shared evenly across the song. No picture: the song's cover, else the page asks for one.
-- Shapes 9:16, 4:5, 1:1, 16:9. Fit: fill and crop, blurred copy behind, plain colour. Whole song or a marked section; fades.
-- Several songs at once: each its own video. The sound is encoded once, at high quality.
+**Announces** its line in the bottom bar while it makes videos.
 
-**Needs** `core.encode` (`run`, `check`; it builds its own command), `core.media`, `core.playback` to hear the marked section, the picture dialog. Length limits of sites go in `core/encode/limits.py` with the date they were looked up.
+**Owns** the settings section `song_video` (`shape`, `fit`, `colour`, `fade_in`, `fade_out`) and the folder `Song videos` in the
+output folder. The list, the pictures and the marked parts are not kept when the app closes.
 
-**Announces** its line in the bottom bar (`ctx.bus.status`) while it works. **Owns** its settings section `song_video` and the folder `Song videos` in the output folder.
+| File | What it does |
+|---|---|
+| `logic.py` | songs, parts, shares, fades, and the one ffmpeg command. No Qt |
+| `sound.py` | reads a song once from start to end: its real length, its loudness for the strip; its cover. No Qt |
+| `pictures.py` | reads a picture (turned as the camera noted, in sRGB) and puts it into the shape: `compose` |
+| `maker.py` | makes the videos one after the other: pictures, ffmpeg, check, publish |
+| `drawer.py` | the finished pictures for the page, in the background |
+| `ui.py`, `rows.py`, `preview.py`, `songstrip.py`, `controls.py` | the page, a line of the list, the picture, the strip, two small controls |
 
-**Rule** `accept_files` takes songs and pictures together: songs join the list, pictures the open song.
+**Rules**
 
-How a page is built and what the window calls: `docs/contracts/pages.md`. A folder without `__init__.py` is not a page yet, so the
-app does not show it.
+- The page and the video get the same picture from `pictures.compose`, in full size. Nothing is drawn a second way.
+- MP4, H.264 High, yuv420p, 30 pictures a second, AAC 320 kbit/s stereo, fast start. The sound is encoded once, from the song itself.
+- The length of a song is measured by listening through it, never taken from what the file states.
+- Pictures share the part evenly: picture `n` of `count` begins at frame `n * frames / count`.
+- Fades are for the sound; the picture stays. The page plays the part with the same fades.
+- Lengths of sites (`core/encode/limits.py`) are hints. They never stop a video from being made. No longest Reel is stated.
