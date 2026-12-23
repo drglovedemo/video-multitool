@@ -170,6 +170,21 @@ def test_a_copy_that_would_look_different_is_not_saved(tmp_path, guard, monkeypa
         logic.save(guard, source)
 
 
+def test_an_heic_s_small_preview_goes_too(tmp_path, guard):
+    import pillow_heif
+    pillow_heif.register_heif_opener()
+    samples.plain((640, 480)).save(tmp_path / 'phone.heic', format='HEIF', thumbnails=[128])
+    with Image.open(tmp_path / 'phone.heic') as opened:
+        assert opened.info['thumbnails']
+    report = logic.read(tmp_path / 'phone.heic')
+    assert any(one.says == texts.PREVIEW_PICTURE for one in report.findings)
+    made = logic.save(guard, tmp_path / 'phone.heic')
+    with Image.open(made) as opened:
+        assert not opened.info['thumbnails'] and opened.n_frames == 1
+    assert pictures.pixels(made.read_bytes()) == pictures.pixels((tmp_path / 'phone.heic').read_bytes())
+    assert not logic.read(made).findings
+
+
 def test_what_cannot_be_cleaned_is_said(tmp_path):
     samples.plain().save(tmp_path / 'scan.tiff')
     with pytest.raises(PrivateError) as refused:

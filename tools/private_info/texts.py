@@ -23,11 +23,13 @@ FOUND_MANY = 'This file tells {count} things about you or your device'
 FOUND_NONE = 'No private details were found in this file'
 COLUMNS = {'what': 'What', 'says': 'What it says'}
 LIST_NAME = 'What the file tells'
+FOUND_NONE_PARTIAL = 'This file cannot be looked at fully'
+PARTIAL_NOTE = 'Only what could be read is listed. A copy leaves that out, but something else may stay in it.'
 NAME_STAYS = 'The copy keeps the file’s name. If the name itself says something, rename it before you share it.'
 
 KINDS = {'place': 'Place', 'device': 'Device', 'date': 'Date', 'name': 'Name', 'serial': 'Serial number', 'text': 'Text',
          'program': 'Program used', 'track': 'Extra track', 'picture': 'Extra picture', 'file': 'Attached file',
-         'other': 'Other details'}
+         'path': 'File path', 'other': 'Other details'}
 
 # ----- what a finding says, where the file gives no words of its own -----
 IN_BLOCK = 'in a block of extra details'
@@ -41,9 +43,15 @@ COVER = 'a cover picture'
 DATA_TRACK = 'a data track, which can hold places and movements'
 PLACE_TRACK = 'places written into a subtitle track'
 CHAPTERS = 'chapter names'
+UNREAD = 'data this app cannot read ({where})'
+END_OF_FILE = 'end of the file'
+OUTSIDE_FILE = 'where another file is kept on a computer'
+APP_DATA = 'private data of a program ({owner})'
 
 # ----- the proof -----
 SAVED = 'Saved as {name}. The copy was read again: none of this is in it, and {same}'
+SAVED_PARTIAL = ('Saved as {name}. The copy was read again: none of what could be read is in it, and {same} '
+                 'This file cannot be looked at fully.')
 SAME_PICTURE = 'the picture is exactly the same.'
 SAME_STREAMS = 'the picture and sound are exactly the same.'
 SHOW_FILE = 'Show file'

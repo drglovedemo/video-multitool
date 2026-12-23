@@ -51,6 +51,24 @@ def test_nothing_to_tell(qtbot, tmp_path, page):
     assert not page.tree.isVisibleTo(page) and page.main.toolTip() == texts.NOTHING_TO_REMOVE
 
 
+def test_a_kind_that_cannot_be_looked_at_fully(qtbot, tmp_path, page):
+    open_(qtbot, page, samples.stream(tmp_path))
+    assert not page.report.findings and page.headline.text() == texts.FOUND_NONE_PARTIAL
+    assert page.note.isVisibleTo(page) and texts.PARTIAL_NOTE in page.note.text() and page.main.isEnabled()
+    page.save()
+    settle(qtbot, page)
+    assert page.words.text() == texts.SAVED_PARTIAL.format(name=page.saved.name, same=texts.SAME_STREAMS)
+
+
+def test_data_that_cannot_be_read_is_listed(qtbot, tmp_path, page):
+    open_(qtbot, page, samples.camera_box(samples.film(tmp_path)))
+    says = [page.tree.topLevelItem(row).text(1) for row in range(page.tree.topLevelItemCount())]
+    assert texts.UNREAD.format(where='moov/udta/CAMx') in says and page.headline.text() != texts.FOUND_NONE
+    page.save()
+    settle(qtbot, page)
+    assert not page.problem and b'SN-ZZ-4815162342' not in page.saved.read_bytes()
+
+
 def test_a_file_that_cannot_be_read(qtbot, tmp_path, page):
     (tmp_path / 'bad.jpg').write_bytes(b'no')
     open_(qtbot, page, tmp_path / 'bad.jpg')

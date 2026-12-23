@@ -176,7 +176,8 @@ class PrivateInfoPage(QWidget):
         return self.unanswered
 
     def can_save(self) -> bool:
-        return self.report is not None and bool(self.report.findings) and not self.saving()
+        report = self.report
+        return report is not None and (bool(report.findings) or report.partial) and not self.saving()
 
     def save(self):
         if not self.can_save():
@@ -217,22 +218,26 @@ class PrivateInfoPage(QWidget):
         self.empty_words.setText(texts.READING if self.reading is not None else texts.DROP)
         if report:
             count = len(report.findings)
-            self.headline.setText(texts.FOUND_NONE if not count else
+            none = texts.FOUND_NONE_PARTIAL if report.partial else texts.FOUND_NONE
+            self.headline.setText(none if not count else
                                   texts.FOUND_ONE if count == 1 else texts.FOUND_MANY.format(count=count))
             self.file_name.setText(report.path.name)
             self.tree.setVisible(bool(count))
-            self.note.setVisible(bool(count))
+            self.note.setText(f'{texts.PARTIAL_NOTE} {texts.NAME_STAYS}' if report.partial else texts.NAME_STAYS)
+            self.note.setVisible(bool(count) or report.partial)
         saving = self.saving()
         self.main.setText(texts.SAVING if saving else texts.SAVE)
         self.main.setAccessibleName(self.main.text())
         self.main.setEnabled(self.can_save())
-        why = texts.NOTHING_YET if report is None else texts.NOTHING_TO_REMOVE if not report.findings else self.save_tip
+        why = (texts.NOTHING_YET if report is None else
+               texts.NOTHING_TO_REMOVE if not report.findings and not report.partial else self.save_tip)
         self.main.setToolTip(why)
         if self.problem:
             self._say(self.problem, 'warning', 'warning')
         elif self.saved is not None:
             same = texts.SAME_PICTURE if report.picture else texts.SAME_STREAMS
-            self._say(texts.SAVED.format(name=self.saved.name, same=same), 'check')
+            saved = texts.SAVED_PARTIAL if report.partial else texts.SAVED
+            self._say(saved.format(name=self.saved.name, same=same), 'check')
         else:
             self._say('')
         self.show_button.setVisible(self.saved is not None)

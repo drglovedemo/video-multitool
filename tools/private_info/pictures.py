@@ -229,22 +229,37 @@ def _number(data, place: int, width: int) -> tuple[int, int]:
     return int.from_bytes(data[place:place + width], 'big'), place + width
 
 
+def _inside(data, content: int, end: int) -> dict:
+    return {kind: (start, stop) for kind, _at, start, stop in _boxes(data, content + 4, end)}
+
+
+def _items(data, inside: dict):
+    """(number, content) of each item's entry in the list of items."""
+    if b'iinf' not in inside:
+        return
+    start, stop = inside[b'iinf']
+    place = start + (6 if data[start] == 0 else 8)
+    for kind, _at, begin, _end in _boxes(data, place, stop):
+        if kind == b'infe' and data[begin] >= 2:
+            yield _number(data, begin + 4, 2 if data[begin] == 2 else 4)[0], begin
+
+
 def _metadata_items(data, content: int, end: int) -> list[tuple[str, list]]:
     """(its kind, [(start, length)]) of each item of details in a ``meta`` box."""
-    inside = {kind: (start, stop) for kind, _at, start, stop in _boxes(data, content + 4, end)}
+    inside = _inside(data, content, end)
     items: dict[int, str] = {}
-    if b'iinf' in inside:
-        start, stop = inside[b'iinf']
-        place = start + (6 if data[start] == 0 else 8)
-        for kind, _at, begin, _end in _boxes(data, place, stop):
-            if kind != b'infe' or data[begin] < 2:
-                continue
-            number, place = _number(data, begin + 4, 2 if data[begin] == 2 else 4)
-            item_type = bytes(data[place + 2:place + 6])
-            if item_type in (b'Exif', b'mime', b'uri '):
-                items[number] = {b'Exif': 'exif', b'mime': 'xmp'}.get(item_type, 'unknown')
+    for number, begin in _items(data, inside):
+        place = _number(data, begin + 4, 2 if data[begin] == 2 else 4)[1]
+        item_type = bytes(data[place + 2:place + 6])
+        if item_type in (b'Exif', b'mime', b'uri '):
+            items[number] = {b'Exif': 'exif', b'mime': 'xmp'}.get(item_type, 'unknown')
     if not items:
         return []
+    return [(items[number], spots) for number, spots in _spots(data, inside, set(items))]
+
+
+def _spots(data, inside: dict, wanted: set) -> list[tuple[int, list]]:
+    """(number, [(start, length)]) of where the wanted items lie."""
     start, _stop = inside[b'iloc']
     version = data[start]
     sizes = data[start + 4], data[start + 5]
@@ -266,7 +281,7 @@ def _metadata_items(data, content: int, end: int) -> list[tuple[str, list]]:
             offset, place = _number(data, place, offset_size)
             length, place = _number(data, place, length_size)
             spots.append((base + offset, length))
-        if number in items:
+        if number in wanted:
             if method == 1:
                 first = inside[b'idat'][0]
                 spots = [(first + offset, length) for offset, length in spots]
@@ -274,8 +289,43 @@ def _metadata_items(data, content: int, end: int) -> list[tuple[str, list]]:
                 raise ValueError('details kept in a way that cannot be blanked')
             if any(length == 0 or offset + length > len(data) for offset, length in spots):
                 raise ValueError('details of unknown length')
-            found.append((items[number], spots))
+            found.append((number, spots))
     return found
+
+
+def _blank_previews(data: bytes, out: bytearray, content: int, end: int) -> bool:
+    """Small pictures of the picture (they may show what was cut off since): their bytes are blanked, they are marked
+    hidden, and the link that calls them previews is undone. The box keeps its size, so nothing else moves."""
+    inside = _inside(data, content, end)
+    if b'iref' not in inside:
+        return False
+    start, stop = inside[b'iref']
+    width = 2 if data[start] == 0 else 4
+    links = []
+    for kind, at, begin, _end in _boxes(data, start + 4, stop):
+        source, place = _number(data, begin, width)
+        count, place = _number(data, place, 2)
+        targets = {_number(data, place + n * width, width)[0] for n in range(count)}
+        links.append((kind, at, source, targets))
+    previews = {source for kind, _at, source, _targets in links if kind == b'thmb'}
+    if not previews:
+        return False
+    # with them, what belongs to nothing else: their see-through parts, and their tiles if they are made of tiles
+    also = {source for kind, _at, source, targets in links if kind == b'auxl' and targets <= previews}
+    tiles = {one for kind, _at, source, targets in links if kind == b'dimg' and source in previews for one in targets}
+    tiles -= {one for kind, _at, source, targets in links if kind == b'dimg' and source not in previews
+              for one in targets}
+    gone = previews | also | tiles
+    for _number_of, spots in _spots(data, inside, gone):
+        for offset, length in spots:
+            out[offset:offset + length] = bytes(length)
+    for number, begin in _items(data, inside):
+        if number in gone:
+            out[begin + 3] |= 1                 # hidden: not a picture of its own
+    for kind, at, _source, _targets in links:
+        if kind == b'thmb':
+            out[at + 4:at + 8] = b'free'
+    return True
 
 
 def _blank_exif(length: int) -> bytes:
@@ -295,6 +345,8 @@ def _heif(data: bytes, _turn: int) -> tuple[bytes, list]:
     for kind, at, content, end in _boxes(data, 0, len(data)):
         seen.add(kind)
         if kind == b'meta':
+            if _blank_previews(data, out, content, end):
+                cut.append('preview')
             for name, spots in _metadata_items(data, content, end):
                 for offset, length in spots:
                     blank = _blank_exif(length) if name == 'exif' else b' ' * length

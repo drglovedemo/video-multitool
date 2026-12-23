@@ -77,7 +77,9 @@ F1 lists all shortcuts.
 - 4K videos play less smoothly in the preview on Trim (about 15 pictures a second). Saved files are not affected.
 - Burned-in subtitles can have Latin, Greek, Cyrillic, Arabic, Hebrew, Thai and Hindi letters and common signs, but not Chinese, Japanese, Korean or
   emoji. The page names letters it cannot draw. Subtitles that are put in have no such limit.
-- *Remove private info* finds what is stored beside the picture and sound. It does not look for what can be seen or heard, such as a street sign.
+- *Remove private info* finds what is stored beside the picture and sound. It does not look inside them: not for what can be seen or heard, such as
+  a street sign, and not for data a camera hides in the picture stream itself. Some kinds of files (TS, WMV and a few others) cannot be looked at
+  fully; the page says so.
 - Something went wrong? **Activity**, at the bottom right, has every job with its messages.
 
 ## Run it from the source

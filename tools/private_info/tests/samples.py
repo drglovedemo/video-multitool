@@ -76,3 +76,24 @@ def film(folder: Path, name: str = 'trip.mp4') -> Path:
     extra = [part for key, value in tags.items() for part in ('-metadata', f'{key}={value}')]
     ffmpeg(*source, *extra, '-metadata:s:a:0', 'language=spa', '-metadata:s:a:0', f'title=Voice of {PERSON}', path)
     return path
+
+
+def camera_box(path: Path) -> Path:
+    """Add a box of a camera's own, with a made-up serial number, to the end of an MP4's ``moov``."""
+    data = path.read_bytes()
+    at = data.rindex(b'moov') - 4
+    size = int.from_bytes(data[at:at + 4], 'big')
+    content = b'\x01\x02SN-ZZ-4815162342\0'
+    inner = (len(content) + 8).to_bytes(4, 'big') + b'CAMx' + content
+    child = (len(inner) + 8).to_bytes(4, 'big') + b'udta' + inner
+    path.write_bytes(data[:at] + (size + len(child)).to_bytes(4, 'big') + data[at + 4:at + size] + child)
+    return path
+
+
+def stream(folder: Path, name: str = 'programme.ts') -> Path:
+    """A short TV stream with nothing in it: a kind that cannot be looked at fully."""
+    from conftest import ffmpeg
+    path = folder / name
+    ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=10:duration=1', '-pix_fmt', 'yuv420p', '-map_metadata', '-1',
+           path)
+    return path

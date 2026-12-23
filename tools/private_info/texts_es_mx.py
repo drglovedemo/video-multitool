@@ -21,11 +21,14 @@ FOUND_MANY = 'Este archivo dice {count} cosas sobre ti o tu aparato'
 FOUND_NONE = 'No se encontraron datos privados en este archivo'
 COLUMNS = {'what': 'Qué', 'says': 'Qué dice'}
 LIST_NAME = 'Lo que dice el archivo'
+FOUND_NONE_PARTIAL = 'Este archivo no se puede revisar por completo'
+PARTIAL_NOTE = 'Solo se muestra lo que se pudo leer. Una copia no lo lleva, pero algo más puede quedarse.'
 NAME_STAYS = 'La copia conserva el nombre del archivo. Si el nombre dice algo, cámbialo antes de compartirlo.'
 
 KINDS = {'place': 'Lugar', 'device': 'Aparato', 'date': 'Fecha', 'name': 'Nombre', 'serial': 'Número de serie',
          'text': 'Texto', 'program': 'Programa usado', 'track': 'Pista extra', 'picture': 'Imagen extra',
-         'file': 'Archivo adjunto', 'other': 'Otros datos'}
+         'file': 'Archivo adjunto',
+         'path': 'Ruta de archivo', 'other': 'Otros datos'}
 
 # ----- what a finding says, where the file gives no words of its own -----
 IN_BLOCK = 'en un bloque de datos extra'
@@ -39,9 +42,15 @@ COVER = 'una imagen de portada'
 DATA_TRACK = 'una pista de datos, que puede guardar lugares y movimientos'
 PLACE_TRACK = 'lugares escritos en una pista de subtítulos'
 CHAPTERS = 'nombres de capítulos'
+UNREAD = 'datos que esta app no puede leer ({where})'
+END_OF_FILE = 'final del archivo'
+OUTSIDE_FILE = 'dónde está guardado otro archivo en una computadora'
+APP_DATA = 'datos privados de un programa ({owner})'
 
 # ----- the proof -----
 SAVED = 'Guardado como {name}. Se volvió a leer la copia: nada de esto está en ella, y {same}'
+SAVED_PARTIAL = ('Guardado como {name}. Se volvió a leer la copia: nada de lo que se pudo leer está en ella, y {same} '
+                 'Este archivo no se puede revisar por completo.')
 SAME_PICTURE = 'la imagen es exactamente la misma.'
 SAME_STREAMS = 'la imagen y el sonido son exactamente los mismos.'
 SHOW_FILE = 'Mostrar archivo'

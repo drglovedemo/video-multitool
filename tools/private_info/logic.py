@@ -1,7 +1,7 @@
 """Reading what a file tells, and saving a copy that no longer does. No Qt.
 
 A copy is only saved after it has been read again: nothing private in it, none of the old words anywhere in its bytes,
-and the same picture and sound.
+and the same picture and sound. A video or sound file that could be looked at fully must give a copy that can be too.
 """
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ class Report:
     path: Path
     picture: bool
     findings: tuple[Finding, ...]
+    partial: bool = False       # some of the file could not be looked at: "nothing found" would not be true
 
 
 def choose(paths) -> Path:
@@ -41,11 +42,12 @@ def read(path: Path, cancel=None) -> Report:
     try:
         if _is_picture(path):
             _data, _cleaned, findings = pictures.clean(path)
+            whole = True
         else:
-            _info, _kept, findings = films.scan(path, cancel)
+            _info, _kept, findings, whole = films.scan(path, cancel)
     except OSError as error:
         raise any_file_problem(error) from None
-    return Report(path, _is_picture(path), tuple(findings))
+    return Report(path, _is_picture(path), tuple(findings), not whole)
 
 
 def left_in(path: Path, findings) -> list[str]:
@@ -82,11 +84,13 @@ def save(guard, path: Path, check=lambda: None, cancel=None) -> Path:
                 except (OSError, ValueError, SyntaxError, RuntimeError, EOFError):
                     unchanged = False
             else:
-                info, kept, findings = films.scan(path, cancel)
+                info, kept, findings, whole = films.scan(path, cancel)
                 guard.check_room(path.stat().st_size)
                 films.copy(path, made, info, kept, cancel)
-                _info, _kept, again = films.scan(made, cancel)
+                _info, _kept, again, whole_copy = films.scan(made, cancel)
                 _check(made, findings, again)
+                if whole and not whole_copy:            # it could not be proven
+                    raise PrivateError(texts.NOT_WRITTEN.format(name=path.name))
                 unchanged = films.same(path, made, info, kept, cancel)
             if not unchanged:
                 raise PrivateError(texts.CHANGED)

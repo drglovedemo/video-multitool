@@ -59,5 +59,20 @@ def cannot(window, temp):
     _open(window, path)
 
 
+def unread(window, temp):
+    path = temp / 'camera.mp4'
+    if not path.exists():
+        samples.camera_box(samples.film(temp, 'camera.mp4'))
+    _open(window, path)
+
+
+def partial(window, temp):
+    path = temp / 'programme.ts'
+    if not path.exists():
+        samples.stream(temp, 'programme.ts')
+    _open(window, path)
+
+
 SCENES = {'private_info-empty': empty, 'private_info-photo': photo, 'private_info-video': video,
-          'private_info-saved': saved, 'private_info-nothing': nothing, 'private_info-cannot': cannot}
+          'private_info-saved': saved, 'private_info-nothing': nothing, 'private_info-cannot': cannot,
+          'private_info-unread': unread, 'private_info-partial': partial}

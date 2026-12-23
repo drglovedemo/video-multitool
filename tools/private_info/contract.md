@@ -13,11 +13,16 @@ without it. Nothing is encoded again.
 **Announces** its line in the bottom bar. **Owns** the folder `Without private info`. It has no settings.
 
 **Files** `pictures.py` cuts or blanks the blocks of JPG, PNG, WebP, GIF, HEIC and AVIF files; `films.py` video and sound
-with ffmpeg; `logic.py` reading, saving and the proof; `findings.py`; `ui.py`.
+with ffmpeg; `inside/` reads the file's own structure (MP4 and MOV boxes, Matroska elements, RIFF and AIFF chunks, the
+tags and frames of sound files, Ogg pages) for what ffprobe does not report; `tags.py` sorts a tag into its kind;
+`logic.py` reading, saving and the proof; `findings.py`; `ui.py`.
 
 **Rules** A copy is saved only after it has been read again: nothing private found, none of the old words in its bytes,
 and the same pixels, or the same picture and sound tracks turned the same way. Otherwise it says what stayed and saves
 nothing. The camera's turn and the colour profile stay. TIFF and other kinds that need encoding again are refused.
-Not looked for: anything written into the picture or sound itself, or hidden inside a video track.
+"Nothing found" is said only of a file whose every part is known or listed: an unknown box, element or chunk is listed
+as data the app cannot read. Kinds that cannot be looked at this way (TS, MPG, FLV, WMV, fragmented MP4 and others) say
+so instead, and a copy can still be saved. Previews inside HEIC files are blanked. Not looked for: anything written into
+the picture or sound itself, or hidden inside a video track.
 
 How a page is built and what the window calls: `docs/contracts/pages.md`.

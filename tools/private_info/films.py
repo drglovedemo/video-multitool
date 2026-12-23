@@ -1,48 +1,18 @@
 """Video and sound: what they tell, and a copy without it, made by ffmpeg without encoding anything again. No Qt."""
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
 from core import media, proc
 
-from . import texts
+from . import inside, texts
 from .findings import Finding, PrivateError, add
+from .tags import tag as _tag
 
-# tags that describe how the file is built, not anyone
-TECHNICAL = {'major_brand', 'minor_version', 'compatible_brands', 'language', 'vendor_id', 'duration', 'bps',
-             'number_of_frames', 'number_of_bytes', 'timecode', 'rotate', 'filename', 'mimetype'}
-HANDLERS = {'videohandler', 'soundhandler', 'subtitlehandler', 'datahandler', 'core media video', 'core media audio',
-            'core media metadata', 'iso media file produced by google inc.', ''}
-KINDS = (('place', r'location|gps|iso6709'),
-         ('serial', r'serial|uuid|content\.identifier'),
-         ('device', r'(^|[._-])(make|model|manufacturer|device|brand)($|[._-])|android\.version|^firmware'),
-         ('date', r'date|time|year'),
-         ('name', r'artist|author|composer|performer|owner|copyright|publisher|producer|director'),
-         ('program', r'encoder|encoded_by|software|writing'),
-         ('text', r'^name$|title|comment|description|synopsis|keywords|lyrics|album|show|genre|caption|subject'))
-_OURS = re.compile(r'^lav[fc]', re.IGNORECASE)          # what ffmpeg itself writes
-
-
-def _sort(key: str) -> str:
-    name = key.lower()
-    for kind, pattern in KINDS:
-        if re.search(pattern, name):
-            return kind
-    return 'other'
-
-
-def _tag(findings: list, key: str, value):
-    name, words = key.lower(), str(value).strip()
-    if name.startswith(('_statistics', 'number_of', 'duration', 'bps')) or name in TECHNICAL:
-        return
-    if name == 'handler_name' and words.lower() in HANDLERS:
-        return
-    if name in ('encoder', 'software') and _OURS.match(words):
-        return
-    kind = 'other' if name == 'handler_name' else _sort(name)
-    says = words if kind != 'other' else f'{key}: {words}'
-    add(findings, kind, says, '' if kind == 'program' else words)
+# what ffmpeg itself names a TV programme: nobody's words
+_PROGRAMME_OURS = {'service01', 'ffmpeg'}
 
 
 def _places_in_text(path: Path, index: int, cancel) -> bool:
@@ -52,8 +22,22 @@ def _places_in_text(path: Path, index: int, cancel) -> bool:
     return bool(re.search(r'GPS\s*\(|latitude|longitude|\[lat|GPS:', result.stdout or '', re.IGNORECASE))
 
 
-def scan(path: Path, cancel=None) -> tuple[dict, list, list[Finding]]:
-    """(what ffprobe says, the tracks that stay, what the file tells)."""
+def _programmes(path: Path, findings: list, cancel):
+    """A TV stream names its programme and station apart from the tags of the file."""
+    result = proc.run([proc.exe('ffprobe'), '-v', 'error', '-protocol_whitelist', 'file,pipe', '-show_programs', '-of',
+                       'json', str(path)], cancel=cancel, check=False)
+    try:
+        programmes = json.loads(result.stdout or '{}').get('programs', [])
+    except ValueError:
+        return
+    for programme in programmes:
+        for key, value in (programme.get('tags') or {}).items():
+            if str(value).strip().lower() not in _PROGRAMME_OURS:
+                _tag(findings, 'title' if key == 'service_name' else key, value)
+
+
+def scan(path: Path, cancel=None) -> tuple[dict, list, list[Finding], bool]:
+    """(what ffprobe says, the tracks that stay, what the file tells, whether all of the file could be looked at)."""
     info = media.probe(path, chapters=True, cancel=cancel)
     findings: list = []
     for key, value in ((info.get('format') or {}).get('tags') or {}).items():
@@ -81,7 +65,10 @@ def scan(path: Path, cancel=None) -> tuple[dict, list, list[Finding]]:
         add(findings, 'text', texts.CHAPTERS)
     if not any(stream.get('codec_type') in ('video', 'audio') for stream in kept):
         raise PrivateError(texts.NOT_READABLE.format(name=path.name))
-    return info, kept, findings
+    if 'mpegts' in str((info.get('format') or {}).get('format_name', '')):
+        _programmes(path, findings, cancel)
+    whole = inside.look(path, findings, cancel)
+    return info, kept, findings, whole
 
 
 def copy(path: Path, target: Path, info: dict, kept: list, cancel=None):
