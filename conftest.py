@@ -13,6 +13,7 @@ import socket
 import subprocess
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -198,8 +199,8 @@ def make_clip(path: Path, *, seconds=2, size=(160, 90), fps=10, sound=True, key_
 @pytest.fixture(scope='session')
 def fixture_dir(tmp_path_factory):
     folder = tmp_path_factory.mktemp('fixtures')
-    for suffix in CODECS:
-        make_clip(folder / f'clip{suffix}')
+    with ThreadPoolExecutor(3) as pool:
+        list(pool.map(lambda suffix: make_clip(folder / f'clip{suffix}'), CODECS))
     return folder
 
 
