@@ -1,18 +1,28 @@
-# GIFs & frames (`tools/gifs/`): planned, not built yet
+# GIFs & frames (`tools/gifs/`)
 
 `ToolSpec`: `id='gifs'`, `order=40`, `section=VIDEO`, `output='GIFs and frames'`, `accepts=('video',)`.
 
-**Offers**
+**Offers** `accept_files(paths)`: opens the first video. Refuses while something is made. From a marked part (or the whole video;
+the first 5 s for an animation):
 
-- A marked part of a video as a GIF or an animated WebP: size, frames per second, "fit under X MB".
-- Stills: the frame shown now, or one every N seconds, as PNG or JPG.
-- A contact sheet: a grid of frames with their times.
+- A GIF or an animated WebP: size, frames per second, forever or once, "fit under X MB" (at most 2 minutes).
+- Stills as PNG or JPG: the frame shown now, or one every N seconds (at most 500).
+- A contact sheet as PNG or JPG: up to 8 × 10 frames with their times, in the app's fonts.
 
-**Needs** `core.frames.still`, `core.encode.run`, `core.playback`, `core.strip`.
+**Needs** `core.media`, `core.frames`, `core.encode` (`run`, `picture`, `engine`, `progress`, `damage`, `problems`, `checks`),
+`core.playback`, `core.strip`, `core.parallel`.
 
-**Announces** its line in the bottom bar (`ctx.bus.status`) while it works. **Owns** its settings section `gifs` and the folder `GIFs and frames` in the output folder.
+**Announces** its line in the bottom bar (`ctx.bus.status`) while it works.
 
-**Rule** Animated results are read back and their length and frame count checked before they are published.
+**Owns** its settings section `gifs` and the folder `GIFs and frames` in the output folder. Several stills go into a new folder
+of their own inside it. Originals are only read.
 
-How a page is built and what the window calls: `docs/contracts/pages.md`. A folder without `__init__.py` is not a page yet, so the
-app does not show it.
+**Rules**
+
+- A frame in any result is the one the video shows at that moment: exact for stills, and for each picture of an animation.
+- An animation is read back before it is published: its size, frame count and length must be what was asked for.
+- A file over the wanted size is never published. When the size would not look acceptable (under 240 px on the longer side or
+  under 10 pictures a second), the page says what would work.
+- GIF rates are only those that are a whole number of hundredths of a second per picture.
+- A file that is cut off gives an error, never its last frame as a later moment.
+- A stopped or failed job leaves nothing behind.
