@@ -9,3 +9,6 @@
   `NameOrder` keeps same-named results in list order; `Progress` adds up the parts. One video at a time by default, two at most.
 
 `tool` is the page's title (shown in Activity). Closing the window asks when jobs run, then cancels them and waits.
+
+**The log never names a file.** Do not put a path or a file name into `job.log(...)`; paths in tracebacks are taken out. An error
+class whose sentence holds file names has `names_files = True` (`core/errors.py`): only its kind is logged, the page shows the rest.

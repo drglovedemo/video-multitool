@@ -32,6 +32,9 @@ DOLBY_VISION_LEFT = 'Dolby Vision was left out; the normal HDR picture was kept.
 GRAPHICS_FAILED = 'The graphics card could not make this video, so the processor did.'
 SMALL_DAMAGE_AT = 'The video has a small damaged spot at {time}. The picture or sound may jump there.'
 SMALL_DAMAGE = 'The video has a small damaged spot. The picture or sound may jump there.'
+SOUND_UNREADABLE = Plural('{count} sound track was left out: it is of a kind that cannot be read here.',
+                          '{count} sound tracks were left out: they are of a kind that cannot be read here.')
+SUBTITLES_NOT_KEPT = Plural('{count} subtitle track could not be kept.', '{count} subtitle tracks could not be kept.')
 SOUND_TRACKS_LEFT = Plural('{count} more sound track was left out.', '{count} more sound tracks were left out.')
 SUBTITLES_LEFT = Plural('{count} subtitle track made of pictures was left out. Only MKV can hold it.',
                         '{count} subtitle tracks made of pictures were left out. Only MKV can hold them.')

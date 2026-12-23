@@ -234,7 +234,7 @@ class CutStrip(QWidget):
         at = self._write(painter, words.clock(part.start, 2), data, colours['text'], x, LABELS + 18) + 7
         at = self._write(painter, texts.TO, body, colours['text'], at, LABELS + 18) + 7
         self._write(painter, words.clock(part.end, 2), data, colours['text'], at, LABELS + 18)
-        if start < part.start:
+        if start != part.start:             # (later, too: a clip cut before can begin with a hidden key frame)
             self._write(painter, texts.WILL_START.format(time=words.clock(start, 2)), theme.font(theme.SMALL), colours['warning'],
                         x, LABELS + 36)
 

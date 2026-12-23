@@ -43,7 +43,7 @@ gaps), `widget` ('tools.<id>.ui:Page'), `section` (`VIDEO` or `EXTRAS`), `output
 | `shutdown()` | the app closes: stop playback, threads |
 | `hidden()` / `shown()` | another page was opened / this page was opened (stop playing, refresh) |
 
-**What a page gets:** `ctx` (`core.toolkit.Context`): `settings`, `jobs`, `bus`, `log`, `guard()`.
+**What a page gets:** `ctx` (`core.toolkit.Context`): `settings`, `jobs`, `bus`, `log`, `guard(root)` (inside jobs, see [safety.md](safety.md)).
 
 - Its own settings: `ctx.settings.section('<id>', DEFAULTS)` and `update_section('<id>', ...)`. Never another page's section.
 - To hand files on: `core.sendto.add_send_menu(menu, ctx.bus, '<id>', send, kind='video')` and `send_files(...)`.

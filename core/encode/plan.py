@@ -6,7 +6,7 @@ from fractions import Fraction
 from typing import Callable
 
 from ..errors import ConversionError
-from ..media import Clip
+from ..media import Clip, clip_zero
 from . import codecs, fit, picture, texts, tracks
 from .engine import Engine
 from .problems import CannotFit, megabytes
@@ -16,6 +16,9 @@ from .settings import FULL_HD, STRICT_FPS, Settings
 RESULT = 'result.'              # the file in the workspace, + its type
 SEEK_EARLY = 5.0                # s; in these containers a jump can land after the wanted picture
 _LOOSE_SEEK = ('mpegts', 'mpeg', 'avi', 'asf', 'flv')
+_A_LITTLE_EARLY = 1.0       # s; elsewhere: pictures shown before a key frame can be stored after it, and a jump skips those
+_FROM_FIRST_USED = ('mpegts', 'mpeg', 'ogg')    # recordings: ffmpeg counts from the first track it uses, not from the first
+_SUBTITLE_UP = 10.0         # s; one that began up to so long before the part and is still up is found
 _VARIABLE_SLACK = 0.002         # s; for steady rates half a picture
 _FIRST_PASS = 0.4               # work of a first pass, the last one = 1
 _BITS = {'high': 0.12, 'good': 0.075, 'small': 0.04}            # per pixel for H.264: a guess, for the expected size only
@@ -80,29 +83,42 @@ def _part(clip: Clip, settings: Settings, fps: Fraction) -> _Part:
         first = max(0, round((begin - video.start) * float(fps)))
         begin = max(0.0, video.start) + float(first / fps) if first else 0.0
     if end is None:
-        return _Part(begin, None, None, _read_from(clip, begin, slack), slack)
+        return _Part(begin, None, None, _read_from(clip, begin), slack)
     pictures = round((end - begin) * float(fps))
     if pictures < 1:
         raise ConversionError(texts.NOTHING_BETWEEN)
-    return _Part(begin, float(pictures / fps), pictures, _read_from(clip, begin, slack), slack)
+    return _Part(begin, float(pictures / fps), pictures, _read_from(clip, begin), slack)
 
 
-def _read_from(clip: Clip, begin: float, slack: float) -> float:
-    early = SEEK_EARLY if any(name in clip.container.split(',') for name in _LOOSE_SEEK) else slack
+def _read_from(clip: Clip, begin: float) -> float:
+    early = SEEK_EARLY if any(name in clip.container.split(',') for name in _LOOSE_SEEK) else _A_LITTLE_EARLY
     return max(0.0, begin - early)
 
 
-def _read_args(clip: Clip, part: _Part) -> list:
-    args = []
-    if part.read_from:
-        args += ['-ss', f'{part.read_from:.6f}']
+def counted_from_start(clip: Clip, used, read_from: float) -> list:
+    """What makes ffmpeg count a recording's time from the clip's start when the track that begins first is not used.
+    ``used``: the numbers of the tracks taken from the file; ``read_from``: where reading starts."""
+    if not any(name in clip.container.split(',') for name in _FROM_FIRST_USED):
+        return []
+    zero = clip_zero(clip.info)
+    begins = [float(stream['start_time']) - zero for stream in clip.info['streams']
+              if stream['index'] in used and stream.get('start_time') not in (None, 'N/A')]
+    late = min(begins, default=0.0) - read_from
+    return ['-itsoffset', f'{late:.6f}'] if late > 0 else []
+
+
+def _read_args(clip: Clip, part: _Part, used, read_from: float) -> list:
+    args = counted_from_start(clip, used, read_from)
+    if read_from:
+        args += ['-ss', f'{read_from:.6f}']
     if part.pictures is not None:           # stop reading there; without it, subtitles would be looked for up to the end
-        args += ['-t', f'{part.start - part.read_from + part.seconds + 1:.6f}']
+        args += ['-t', f'{part.start - read_from + part.seconds + 1:.6f}']
     return args + source(clip.path)
 
 
-def plan(clip: Clip, settings: Settings, engine: Engine) -> Plan:
-    """How ``clip`` becomes what ``settings`` ask for. CannotFit when the wanted size is too small for its length."""
+def plan(clip: Clip, settings: Settings, engine: Engine, *, may_copy: bool = True) -> Plan:
+    """How ``clip`` becomes what ``settings`` ask for. CannotFit when the wanted size is too small for its length.
+    ``may_copy``: a clip that is fine as it is may be copied."""
     video = clip.video
     if video is None:
         raise ConversionError(texts.NO_PICTURE)
@@ -112,8 +128,8 @@ def plan(clip: Clip, settings: Settings, engine: Engine) -> Plan:
     if settings.strict:
         settings = replace(settings, box=settings.box or FULL_HD, fps=min(settings.fps or STRICT_FPS, STRICT_FPS))
     chosen = tracks.choose(clip, settings.format, sound=settings.sound != 'none', one_sound=settings.only_main_sound,
-                           begin=settings.start or 0.0)
-    if settings.fit_bytes and _can_stay(clip, settings, chosen):
+                           begin=settings.start or 0.0, small=bool(settings.fit_bytes))
+    if may_copy and settings.fit_bytes and _can_stay(clip, settings, chosen):
         return _copied(clip, settings, chosen)
     return _encoded(clip, stream, settings, engine, chosen)
 
@@ -135,7 +151,7 @@ def _can_stay(clip: Clip, settings: Settings, chosen: tracks.Tracks) -> bool:
 
 def _copied(clip: Clip, settings: Settings, chosen: tracks.Tracks) -> Plan:
     result = RESULT + settings.format
-    args = [*source(clip.path), '-map', f'0:{clip.video.index}']
+    args = [*counted_from_start(clip, _used(clip, chosen), 0.0), *source(clip.path), '-map', f'0:{clip.video.index}']
     for track in chosen.audio:
         args += ['-map', f'0:{track.index}']
     args += ['-c', 'copy', *codecs.tag(settings.codec, settings.format), *tracks.other_args(chosen, settings.format),
@@ -144,6 +160,10 @@ def _copied(clip: Clip, settings: Settings, chosen: tracks.Tracks) -> Plan:
     notes = (texts.ALREADY_FITS.format(limit=megabytes(settings.fit_bytes)), *chosen.notes)
     return Plan((Run(tuple(args)),), result, settings.format, (clip.video.width, clip.video.height), clip.video.fps, *ends,
                 0.0, len(chosen.audio), clip.size, '', False, notes)
+
+
+def _used(clip: Clip, chosen: tracks.Tracks) -> set[int]:
+    return {clip.video.index, *(track.index for track in (*chosen.audio, *chosen.subtitles)), *chosen.attachments}
 
 
 # ----- a new picture -----
@@ -180,21 +200,27 @@ def _encoded(clip: Clip, stream: dict, settings: Settings, engine: Engine, chose
     chain = picture.filters(video, picture.Look(size, fps, pixels, colours),
                             picture.Window(begin, part.slack, pictures), settings.filters, settings.filtered_size)
     result = RESULT + settings.format
-    head = [*_read_args(clip, part), '-map', f'0:{video.index}', '-filter:v:0', chain,
-            *codecs.tag(settings.codec, settings.format)]
+    # Subtitles and chapters cannot be cut like the picture: where reading starts early, they come from the file opened once more.
+    apart = part.read_from < part.start and bool(chosen.subtitles or clip.info.get('chapters'))
+    beside = {track.index for track in chosen.subtitles} if apart else set()
+    reading = _read_args(clip, part, _used(clip, chosen) - beside, part.read_from)
+    if apart:
+        lead = 0.0 if any(name in clip.container.split(',') for name in _FROM_FIRST_USED) else min(part.start, _SUBTITLE_UP)
+        reading += [*(['-itsoffset', f'{-lead:.6f}'] if lead else []), *_read_args(clip, part, beside, part.start - lead)]
+    head = ['-map', f'0:{video.index}', '-filter:v:0', chain, *codecs.tag(settings.codec, settings.format)]
     if video.dolby_vision and deep and not encoder:
         head += ['-dolbyvision', 0]         # its extra layer no longer matches a new picture
     until = [] if part.pictures is None else ['-t', f'{part.seconds:.6f}']
     tail = [*tracks.sound_args(chosen, settings, sound_kbps, begin, part.seconds if part.pictures is not None else None),
-            *tracks.other_args(chosen, settings.format), *until, '-max_muxing_queue_size', 4096,
+            *tracks.other_args(chosen, settings.format, source=int(apart), begin=0.0 if part.start else None), *until, '-max_muxing_queue_size', 4096,
             *_container_args(settings.format), result]
 
     def sized(rate: int) -> tuple[Run, ...]:
         if codecs.passes(settings.codec) == 1:
-            return (Run((*head, *codecs.sized(settings.codec, rate, 0, settings.strict), *tail)),)
-        first = (*head, *codecs.sized(settings.codec, rate, 1, settings.strict), '-an', '-sn', '-dn', *until, '-f', 'null',
+            return (Run((*reading, *head, *codecs.sized(settings.codec, rate, 0, settings.strict), *tail)),)
+        first = (*_read_args(clip, part, {video.index}, part.read_from), *head, *codecs.sized(settings.codec, rate, 1, settings.strict), '-an', '-sn', '-dn', *until, '-f', 'null',
                  '-')
-        return Run(first, _FIRST_PASS), Run((*head, *codecs.sized(settings.codec, rate, 2, settings.strict), *tail))
+        return Run(first, _FIRST_PASS), Run((*reading, *head, *codecs.sized(settings.codec, rate, 2, settings.strict), *tail))
 
     if kbps:
         runs, expected = sized(kbps), settings.fit_bytes
@@ -202,7 +228,7 @@ def _encoded(clip: Clip, stream: dict, settings: Settings, engine: Engine, chose
     else:
         how = (codecs.graphics(encoder, settings.quality, settings.strict) if encoder
                else codecs.software(settings.codec, settings.quality, settings.strict))
-        runs = (Run((*head, *how, *tail)),)
+        runs = (Run((*reading, *head, *how, *tail)),)
         expected = _guess(clip, settings, chosen, size, fps, part.seconds or 0.0)
     return Plan(runs, result, settings.format, size, fps, *ends, part.start, len(chosen.audio), expected,
                 encoder or codecs.SOFTWARE[settings.codec], bool(encoder), tuple(notes), kbps, sized)
@@ -241,11 +267,12 @@ def _source_kbps(clip: Clip) -> float | None:
 def _fit(clip: Clip, settings: Settings, chosen: tracks.Tracks, part: _Part, shown, fps: Fraction) -> fit.Fit:
     if not part.seconds:
         raise ConversionError(texts.LENGTH_UNKNOWN)
-    found = fit.fit(settings.fit_bytes, part.seconds, size=shown, box=settings.box, fps=fps, most_fps=settings.fps,
+    fonts = sum(int(stream.get('extradata_size') or 0) for stream in clip.info['streams'] if stream['index'] in chosen.attachments)
+    found = fit.fit(settings.fit_bytes - fonts, part.seconds, size=shown, box=settings.box, fps=fps, most_fps=settings.fps,
                     codec=settings.codec, sounds=len(chosen.audio), sound_kbps=settings.sound_kbps,
                     source_kbps=_source_kbps(clip), source_codec=clip.video.codec)
     if isinstance(found, int):
-        raise CannotFit(settings.fit_bytes, part.seconds, found)
+        raise CannotFit(settings.fit_bytes, part.seconds, found + fonts)
     return found
 
 

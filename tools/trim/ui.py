@@ -355,11 +355,12 @@ class TrimPage(QWidget):
     def _save(self):
         self.player.pause()
         clip, parts, how = self.clip, list(self.parts), self.how.value()
-        keyframes, root, told = self.keyframes, safety.output_folder(), self.told
+        keyframes, root, told, made = self.keyframes, safety.output_folder(), self.told, []
         self.outcome = None
         self.job = self.ctx.jobs.submit(
             texts.JOB.format(count=len(parts)), texts.TITLE,
-            lambda job: logic.save(job, clip, parts, how, keyframes, self.ctx.guard(root), 'Trimmed', told.moved.emit), on_done=self._saved)
+            lambda job: logic.save(job, clip, parts, how, keyframes, self.ctx.guard(root), 'Trimmed', told.moved.emit, made),
+            on_done=lambda outcome: self._saved(outcome or (logic.Outcome(tuple(made)) if made else None), len(parts)))
         self._refresh()
 
     def _saving(self, number: int, percent: float, left):
@@ -367,10 +368,11 @@ class TrimPage(QWidget):
             self.strip.show_working((number, percent))
             self.ctx.bus.status.emit('trim', logic.line(number, len(self.parts), left))
 
-    def _saved(self, outcome):
+    def _saved(self, outcome, wanted: int):
+        """``outcome``: also after a Stop, when some parts were saved before it."""
         self.ctx.bus.status.emit('trim', '')
         self.outcome = outcome
-        if outcome is not None and not outcome.problems:
+        if outcome is not None and len(outcome.saved) == wanted:
             self._saved_parts = list(self.parts)
         self._refresh()
 

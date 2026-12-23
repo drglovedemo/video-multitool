@@ -29,6 +29,10 @@ DOLBY_VISION_LEFT = 'Se quitó Dolby Vision; se conservó la imagen HDR normal.'
 GRAPHICS_FAILED = 'La tarjeta gráfica no pudo hacer este video, así que lo hizo el procesador.'
 SMALL_DAMAGE_AT = 'El video tiene un pequeño daño en {time}. La imagen o el sonido pueden saltar ahí.'
 SMALL_DAMAGE = 'El video tiene un pequeño daño. La imagen o el sonido pueden saltar ahí.'
+SOUND_UNREADABLE = Plural('Se dejó fuera {count} pista de sonido: es de un tipo que aquí no se puede leer.',
+                          'Se dejaron fuera {count} pistas de sonido: son de un tipo que aquí no se puede leer.')
+SUBTITLES_NOT_KEPT = Plural('No se pudo conservar {count} pista de subtítulos.',
+                            'No se pudieron conservar {count} pistas de subtítulos.')
 SOUND_TRACKS_LEFT = Plural('Se dejó fuera {count} pista de sonido más.', 'Se dejaron fuera {count} pistas de sonido más.')
 SUBTITLES_LEFT = Plural('Se dejó fuera {count} pista de subtítulos hechos de imágenes. Solo MKV la admite.',
                         'Se dejaron fuera {count} pistas de subtítulos hechos de imágenes. Solo MKV las admite.')

@@ -83,6 +83,8 @@ def main(argv=None) -> int:
             window.toggle_drawer()
             settle(app)
     print('saved', len(wanted or found), 'pictures in', out)
+    for page in window.tool_widgets.values():
+        page.can_close = lambda: True       # nobody is there to answer a question about unsaved parts
     window.close()
     return 0
 

@@ -59,6 +59,7 @@ def fit(limit: int, seconds: float, *, size, box, fps: Fraction, most_fps, codec
 
     ``source_kbps``: what the source's picture uses; more than that (allowing for the codecs) would only add bytes."""
     need = NEED[codec]
+    limit = max(1, limit)
     sound = _sound_for(limit * 8 / seconds / 1000, sound_kbps)
     tries = list(_tries(size, box, fps, most_fps))
     for number, (picture, rate) in enumerate(tries):
@@ -79,3 +80,8 @@ def corrected(kbps: int, made: int, limit: int, seconds: float) -> int:
     """The picture's rate for one more try after ``made`` bytes were too many."""
     over = (made - limit) * 8 / seconds / 1000
     return max(1, int(min(kbps - 1.3 * over, kbps * limit / made) * 0.96))
+
+
+def hopeless(kbps: int, size, fps: Fraction, codec: str) -> bool:
+    """Too little for a picture anybody would keep."""
+    return kbps < size[0] * size[1] * float(fps) / 1000 * NEED[codec] * _LEAST / 2

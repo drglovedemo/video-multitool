@@ -6,13 +6,13 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .. import media
-from ..errors import FileProblem, ProcessFailed
-from . import texts
+from ..errors import ConversionError, FileProblem, ProcessFailed
+from . import fit, texts
 from .checks import check
 from .damage import first_damage, is_serious, lost_seconds
 from .engine import engine
 from .plan import Plan, plan
-from .problems import Damaged, TooShort, clock, in_words
+from .problems import Damaged, TooShort, clock, in_words, megabytes
 from .progress import Meter, never_back
 from .run import Report, explain, run
 from .settings import Settings
@@ -56,8 +56,9 @@ def make(clip: media.Clip, settings: Settings, guard, folder: str, name: str, *,
             cancel.check()
     wanted = plan(clip, settings, tools)
     guard.check_room(round(wanted.bytes * 1.1))
-    for text in wanted.notes:
-        tell(text)
+    if wanted.encoder:                      # (a copy says so once it is there)
+        for text in wanted.notes:
+            tell(text)
     with guard.workspace(folder) as workspace:
         job = _Job(clip, settings, workspace, name, tell, progress, cancel, log)
         try:
@@ -65,6 +66,12 @@ def make(clip: media.Clip, settings: Settings, guard, folder: str, name: str, *,
         except _GraphicsFailed:
             tell(texts.GRAPHICS_FAILED)
             made, result = job.encode(plan(clip, replace(settings, graphics_card=False), tools))
+        except _CopyFailed:                 # a small fault, say, that a new picture does not have
+            wanted = plan(clip, settings, tools, may_copy=False)
+            guard.check_room(round(wanted.bytes * 1.1))
+            made, result = job.encode(wanted)
+        for text in wanted.notes:
+            tell(text)
         with publish():
             path = guard.finalize(result, guard.folder(folder), with_ending(name, settings.format), source=clip.path,
                                   kind='video', cancel=cancel)
@@ -77,18 +84,33 @@ class _GraphicsFailed(Exception):
     pass
 
 
+class _CopyFailed(Exception):
+    pass
+
+
 class _Job:
     def __init__(self, clip, settings, workspace: Path, name: str, tell, progress, cancel, log):
         self.clip, self.settings, self.workspace, self.name = clip, settings, workspace, name
         self.tell, self.progress, self.cancel, self.log = tell, never_back(progress), cancel, log
 
     def encode(self, wanted: Plan) -> tuple[media.Clip, Path]:
+        try:
+            return self._encode(wanted)
+        except ConversionError as error:
+            if wanted.encoder or isinstance(error, FileProblem):
+                raise
+            raise _CopyFailed from error
+
+    def _encode(self, wanted: Plan) -> tuple[media.Clip, Path]:
         limit = self.settings.fit_bytes
         meter = Meter(self.progress, [*(step.weight for step in wanted.runs), CHECK_WEIGHT])
         result = self.workspace / wanted.result
         reports = [self._run(step, wanted, meter.step(number)) for number, step in enumerate(wanted.runs)]
         if limit and wanted.rebuild and result.stat().st_size > limit:
-            wanted = wanted.again(result.stat().st_size, limit)
+            made = result.stat().st_size
+            wanted = wanted.again(made, limit)
+            if fit.hopeless(wanted.kbps, wanted.size, wanted.fps, self.settings.codec):
+                raise ConversionError(texts.CHECK_TOO_BIG.format(made=megabytes(made), wanted=megabytes(limit)))
             last = [*(step.weight for step in wanted.runs), CHECK_WEIGHT]
             meter = Meter(self.progress, last)
             self._run(wanted.runs[0], wanted, meter.step(0))

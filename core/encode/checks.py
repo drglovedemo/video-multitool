@@ -43,7 +43,9 @@ def check(path, *, seconds: float | None = None, picture_seconds: float | None =
     for found, wanted in lengths:
         if wanted is not None and found < wanted - tolerance:
             raise TooShort(found, wanted)
-    if seconds is not None and not may_be_longer and lengths[0][0] > seconds + tolerance:
+    # (not the whole file's length: the last subtitle may be meant to stay longer than the picture)
+    longest = max(_end(track, made) for track in (made.video, *made.audio))
+    if seconds is not None and not may_be_longer and longest > seconds + tolerance:
         raise ConversionError(texts.CHECK_TOO_LONG)
     if read_through and decode(made, progress=progress, cancel=cancel, log=log).faults:
         raise ConversionError(texts.CHECK_DAMAGED)

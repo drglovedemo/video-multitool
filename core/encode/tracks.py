@@ -9,9 +9,17 @@ from .settings import Settings
 
 # Sound each kind of file can hold as it is (None: anything).
 SOUND = {'mp4': frozenset('aac mp3 ac3 eac3 alac opus flac'.split()),
-         'mov': frozenset('aac mp3 ac3 eac3 alac pcm_s16le pcm_s24le pcm_s32le pcm_f32le pcm_s16be pcm_s24be'.split()),
+         'mov': frozenset('aac mp3 ac3 eac3 alac pcm_s16le pcm_s24le pcm_s32le pcm_f32le pcm_s16be pcm_s24be pcm_f32be pcm_u8 pcm_s8 '
+                          'pcm_mulaw pcm_alaw adpcm_ima_qt'.split()),
          'webm': frozenset(('opus', 'vorbis')), 'mkv': None}
+# Subtitles Matroska can hold as they are; other text becomes SubRip, and the rest (teletext, captions) has no place there.
+_IN_MKV = frozenset('subrip srt text ass ssa webvtt dvd_subtitle dvb_subtitle hdmv_pgs_subtitle hdmv_text_subtitle '
+                    'arib_caption'.split())
+# Sound ffmpeg cannot read: the second track of iPhone clips with spatial sound (apac), and two kinds from TV.
+_UNREADABLE = ('', 'none', 'unknown', 'apac', 'apple_apac', 'ac4', 'mpegh_3d_audio')
 _ENCODERS = {'aac': 'aac', 'opus': 'libopus'}
+_FROM_THE_START = (r'noise=drop=lte((pts+d)*tb\,{begin:.6f}),setts=pts=max(PTS-{begin:.6f}/TB\,0):dts=max(DTS-{begin:.6f}/TB\,0):'
+                   r'duration=DURATION+min(PTS-{begin:.6f}/TB\,0)')
 _RATE = 48000           # Hz; every device plays it, and it is the only one Opus knows
 _MOST_KBPS = 510
 _MONO_KBPS = 96
@@ -32,17 +40,22 @@ def holds(container: str, codec: str) -> bool:
     return allowed is None or codec in allowed
 
 
-def choose(clip: Clip, container: str, *, sound: bool = True, one_sound: bool = False, begin: float = 0.0) -> Tracks:
-    """The tracks to keep, and a note for each kind that is left behind. Sound that is over before ``begin`` is none."""
+def choose(clip: Clip, container: str, *, sound: bool = True, one_sound: bool = False, begin: float = 0.0,
+           small: bool = False) -> Tracks:
+    """The tracks to keep, and a note for each kind that is left behind. Sound that is over before ``begin`` is none.
+    ``small``: it has to fit under a size, so no subtitles made of pictures."""
     notes = []
-    audio = clip.audio if sound else ()
+    audio = tuple(track for track in clip.audio if track.codec not in _UNREADABLE) if sound else ()
+    if sound and (left := len(clip.audio) - len(audio)):
+        notes.append(texts.SOUND_UNREADABLE.format(count=left))
     if one_sound and len(audio) > 1:
         notes.append(texts.SOUND_TRACKS_LEFT.format(count=len(audio) - 1))
-        audio = (clip.sound,)
+        audio = (next((track for track in audio if track.default), audio[0]),)
     audio = tuple(track for track in audio if track.seconds is None or track.start + track.seconds > begin)
-    subtitles = clip.subtitles if container == 'mkv' else tuple(track for track in clip.subtitles if track.text)
+    subtitles = tuple(track for track in clip.subtitles
+                      if track.text or container == 'mkv' and track.codec in _IN_MKV and not small)
     if left := len(clip.subtitles) - len(subtitles):
-        notes.append(texts.SUBTITLES_LEFT.format(count=left))
+        notes.append((texts.SUBTITLES_NOT_KEPT if container == 'mkv' else texts.SUBTITLES_LEFT).format(count=left))
     if clip.covers:
         notes.append(texts.COVER_LEFT)
     attachments = tuple(stream['index'] for stream in clip.info.get('streams', ())
@@ -92,21 +105,26 @@ def sound_args(tracks: Tracks, settings: Settings, stereo_kbps: int, begin: floa
     return args
 
 
-def other_args(tracks: Tracks, container: str, *, places: bool = False) -> list[str]:
-    """Subtitles, fonts, chapters and texts such as the title. ``places``: keep where it was taken."""
+def other_args(tracks: Tracks, container: str, *, places: bool = False, source: int = 0,
+               begin: float | None = None) -> list[str]:
+    """Subtitles, fonts, chapters and texts such as the title. ``places``: keep where it was taken. ``source``: the number of
+    the file they come from (it can be opened a second time for them, see ``plan``). ``begin``: where the wanted part begins, as ffmpeg counts
+    for this file; a subtitle that is up already then starts with it (a moment before the start would move the whole video)."""
     args = []
     for number, track in enumerate(tracks.subtitles):
         if container == 'mkv':
-            codec = 'subrip' if track.codec == 'mov_text' else 'copy'
+            codec = 'copy' if track.codec in _IN_MKV else 'subrip'
         else:
             wanted, codec = ('webvtt', 'webvtt') if container == 'webm' else ('mov_text', 'mov_text')
             codec = 'copy' if track.codec == wanted else codec
-        args += ['-map', f'0:{track.index}', f'-c:s:{number}', codec]
+        args += ['-map', f'{source}:{track.index}', f'-c:s:{number}', codec]
+        if begin is not None:
+            args += [f'-bsf:s:{number}', _FROM_THE_START.format(begin=begin)]
     for index in tracks.attachments:
-        args += ['-map', f'0:{index}']
+        args += ['-map', f'{source}:{index}']
     if tracks.attachments:
         args += ['-c:t', 'copy']
-    args += ['-map_metadata', 0, '-map_chapters', 0]
+    args += ['-map_metadata', source, '-map_chapters', source]
     if not places:
         for name in PLACES:
             args += ['-metadata', f'{name}=']

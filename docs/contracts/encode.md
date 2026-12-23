@@ -44,6 +44,12 @@ A source with a small damaged spot is converted, with a note that says where. Wi
 0.5 % of the length up to 10 s), or when it ends too early, it is refused.
 
 Title, chapters, languages and text subtitles are kept. The place where a video was taken is not carried into converted files; a
-lossless cut keeps it. Cover pictures are left out (a note says so).
+lossless cut keeps it. Cover pictures are left out (a note says so), and so are tracks the result cannot hold: sound ffmpeg cannot
+read (the second track of iPhone clips with spatial sound), teletext and captions in MKV.
+
+**Times are the clip's** (`media.md`): recordings (TS, VOB) are counted from their earliest track also when that one is not used
+(`plan.counted_from_start`). Marks go on real pictures: `track.start + n / fps`, never `n / fps`. An exact cut starts reading a second early,
+because MP4 can store pictures behind the key frame they are shown before; subtitles and chapters then come from the file
+opened a second time. In a lossless cut a subtitle that was up before the start is lost: ffmpeg drops it.
 
 **Needs** `core.media`, `core.proc`, `core.safety`. **Announces** nothing (callers pass callbacks). **Owns** only its workspace.

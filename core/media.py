@@ -373,13 +373,13 @@ def _is_default(stream: dict) -> bool:
 
 
 def _track_seconds(stream: dict) -> float | None:
-    """MP4 states a track's length; Matroska keeps it as a tag ("00:01:02.500000000")."""
+    """MP4 states a track's length; Matroska keeps a tag ("00:01:02.500000000") with the moment the track ends."""
     seconds = _number(stream.get('duration'))
     if seconds is None:
         tag = next((v for k, v in (stream.get('tags') or {}).items() if k.upper().split('-')[0] == 'DURATION'), '')
         found = re.fullmatch(r'(\d+):(\d\d):(\d\d(?:\.\d+)?)', str(tag).strip())
         if found:
-            seconds = int(found[1]) * 3600 + int(found[2]) * 60 + float(found[3])
+            seconds = int(found[1]) * 3600 + int(found[2]) * 60 + float(found[3]) - (_number(stream.get('start_time')) or 0.0)
     return seconds if seconds and seconds > 0 else None
 
 
@@ -459,14 +459,16 @@ class Packet:
     decoded: float | None = None        # when a player needs it: earlier than ``time`` where pictures are out of order
 
 
-def packets(path, index: int, *, around: tuple[float, float] | None = None, cancel=None) -> list[Packet]:
+def packets(path, index: int, *, around: tuple[float | None, float] | None = None, cancel=None) -> list[Packet]:
     """A track's packets in the order they are stored. ``around``: only those from the key frame before the first moment
-    to about the second one (as the file counts: ``clip_zero`` added)."""
+    to about the second one (as the file counts: ``clip_zero`` added). None for the first: from the beginning (a jump to a
+    recording's first moment would land after it)."""
     path = Path(path)
     args = [proc.exe('ffprobe'), '-v', 'error', '-protocol_whitelist', 'file,pipe', '-fflags', '+genpts',
             '-select_streams', str(index)]
     if around is not None:
-        args += ['-read_intervals', f'{around[0]:.6f}%{around[1]:.6f}']
+        begin = '' if around[0] is None else f'{around[0]:.6f}'
+        args += ['-read_intervals', f'{begin}%{around[1]:.6f}']
     result = proc.run([*args, '-show_entries', 'packet=pts_time,dts_time,duration_time,flags:format=start_time', '-of',
                        'compact=nk=0', str(path)], cancel=cancel, check=False)
     rows = [dict(part.split('=', 1) for part in line.split('|')[1:] if '=' in part)

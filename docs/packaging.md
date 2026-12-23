@@ -52,6 +52,8 @@ signature (Mac), starts each once, and only then moves them into place. If anyth
 Actions -> Setup download -> Run workflow does this for real on both systems and prints the encoders and filters found.
 Run it before a release.
 
+GitHub's test machines install ffmpeg with the same code (`app.setup.install`), so the tests run with what users get.
+
 ## 4. Updates
 
 `app/update/` reads the releases of the repository named in `core/identity.py`, at most once a day by itself. A release

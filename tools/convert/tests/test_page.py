@@ -116,6 +116,38 @@ def test_stop_and_go_on(page, qtbot, folder, monkeypatch):
     assert states(page) == [rows.DONE, rows.DONE]
 
 
+def test_videos_whose_reading_was_stopped_can_be_added_again(page, qtbot, folder, monkeypatch, ctx):
+    paths = [make_clip(folder / f'{name}.mp4', seconds=1) for name in ('one', 'two')]
+    real = media.read
+
+    def slow(path, *, cancel=None):
+        while True:
+            cancel.check()
+            time.sleep(0.01)
+    monkeypatch.setattr(media, 'read', slow)
+    page.accept_files(paths)
+    qtbot.waitUntil(lambda: states(page) == [rows.READING, rows.READING], timeout=10000)
+    ctx.jobs.cancel_all()
+    qtbot.waitUntil(lambda: page._reading == 0, timeout=10000)
+    assert not page.rows
+    monkeypatch.setattr(media, 'read', real)
+    assert [row.state for row in add(page, qtbot, *paths)] == [rows.READY, rows.READY]
+
+
+def test_convert_pressed_in_the_moment_the_last_one_ends(page, qtbot, folder):
+    row, = add(page, qtbot, make_clip(folder / 'one.mp4', seconds=1))
+    page.press()
+    first = page.job
+    limit = time.monotonic() + 30
+    while first.active and time.monotonic() < limit:        # without the window hearing of it
+        time.sleep(0.002)
+    assert page.queue is not None and not page.working()
+    page.start([row])
+    qtbot.waitUntil(lambda: page.job is not first, timeout=10000)
+    over(page, qtbot)
+    assert states(page) == [rows.DONE] and page.job.error in ('', None)
+
+
 def test_a_video_added_or_taken_off_while_it_works(page, qtbot, folder, monkeypatch):
     first, second = add(page, qtbot, make_clip(folder / 'one.mp4', seconds=1), make_clip(folder / 'two.mp4', seconds=1))
     real, held = encode.make, {'on': True}

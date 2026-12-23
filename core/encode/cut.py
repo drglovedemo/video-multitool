@@ -19,7 +19,7 @@ from .checks import check, decode
 from .codecs import tag
 from .damage import is_serious, lost_seconds
 from .make import CHECK_WEIGHT, Made, with_ending
-from .plan import RESULT
+from .plan import RESULT, counted_from_start
 from .problems import Damaged, TooShort, in_words
 from .progress import Meter
 from .run import explain, run, source
@@ -120,7 +120,7 @@ class _Pieces:
 def _pieces(clip: media.Clip, begin: float, end: float, cancel) -> _Pieces:
     zero = media.clip_zero(clip.info)
     found = media.packets(clip.path, clip.video.index, cancel=cancel,
-                          around=(max(0.0, begin - _READ_EARLY) + zero, end + _REORDER + zero))
+                          around=(begin - _READ_EARLY + zero if begin > _READ_EARLY else None, end + _REORDER + zero))
     first = next((number for number, packet in enumerate(found)
                   if packet.key and packet.time is not None and abs(packet.time - begin) <= _NEAR), None)
     if first is None:
@@ -151,11 +151,12 @@ def _copy_args(clip, begin: float, end: float, pieces: _Pieces, chosen: tracks.T
     video = ['-map', f'0:{clip.video.index}', '-c', 'copy']
     pick = rf'noise=drop=lt(pts\,startpts)+gte(n\,{pieces.stored})'
     other = rf'noise=drop=lt(pts*tb\,{early - _NUDGE:.6f}),setts=ts=TS-{early:.6f}/TB'
-    args = ['-fflags', '+genpts', *(['-ss', f'{jump:.6f}'] if jump else []), '-t', f'{end - jump + _REORDER:.6f}',
+    used = {clip.video.index, *(track.index for track in (*chosen.audio, *chosen.subtitles))}
+    args = ['-fflags', '+genpts', *counted_from_start(clip, used, jump), *(['-ss', f'{jump:.6f}'] if jump else []), '-t', f'{end - jump + _REORDER:.6f}',
             *source(clip.path), *window, *video, '-bsf:v:0', pick + ',setts=pts=PTS-STARTPTS:dts=DTS-STARTPTS']
     for number, track in enumerate(chosen.audio):
         args += ['-map', f'0:{track.index}', f'-bsf:a:{number}', other]
-    args += tracks.other_args(chosen, container, places=True)
+    args += tracks.other_args(chosen, container, places=True, begin=early)
     if container in ('mp4', 'mov'):
         args += ['-movflags', '+faststart', '-strict', 'unofficial']        # for Dolby Vision's description
         if 'mov' not in clip.container.split(','):
@@ -180,7 +181,7 @@ def _hashes(path: Path) -> list[str]:
 
 def _starts_with_key_frame(made: media.Clip, cancel):
     zero = media.clip_zero(made.info)
-    found = media.packets(made.path, made.video.index, around=(zero, zero + _REORDER), cancel=cancel)
+    found = media.packets(made.path, made.video.index, around=(None, zero + _REORDER), cancel=cancel)
     first = found[0] if found else None
     if first is None or not first.key or first.hidden or first.time != min(p.time for p in found if p.time is not None):
         raise ConversionError(texts.CUT_DIFFERS)

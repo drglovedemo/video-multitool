@@ -5,7 +5,7 @@ from bisect import bisect_right
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from core import encode, words
+from core import encode, frames, words
 from core.encode import cut
 from core.errors import Cancelled, MultitoolError, any_file_problem
 
@@ -108,10 +108,10 @@ def real_start(clip, part: Part, keyframes: list[float] | None) -> float | None:
 
 def nearest_frame(clip, seconds: float) -> float:
     """The start of the frame shown at this moment, where the frame rate is even; so that a mark is a frame."""
-    rate = clip.video.fps
-    if not rate or clip.video.variable:
+    if not frames.steady(clip):
         return seconds
-    return float(int(seconds * rate + 1e-3) / rate)
+    track = clip.video
+    return float(track.start + max(0, frames.number_at(track, seconds)) / track.fps)
 
 
 STEPS = (1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200)
@@ -154,10 +154,11 @@ class Outcome:
         return [(number, one) for number, one in enumerate(self.made, 1) if isinstance(one, Exception)]
 
 
-def save(job, clip, parts: list[Part], how: str, keyframes, guard, folder: str, moved) -> Outcome:
-    """The job: every part its own file. ``moved(number, percent, seconds_left)`` for the part being saved."""
+def save(job, clip, parts: list[Part], how: str, keyframes, guard, folder: str, moved, made: list | None = None) -> Outcome:
+    """The job: every part its own file. ``moved(number, percent, seconds_left)`` for the part being saved.
+    ``made``: gets every part's outcome as it comes, so what is saved is known after a Stop too."""
     whole = sum(part.seconds for part in parts)
-    before, made = 0.0, []
+    before, made = 0.0, [] if made is None else made
     for number, (part, name) in enumerate(zip(parts, names(clip, len(parts)))):
         def progress(percent, left=None, number=number, part=part, before=before):
             moved(number, percent, left)

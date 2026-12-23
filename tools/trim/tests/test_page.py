@@ -1,4 +1,6 @@
 """The page with a real small video: open, mark, save. The sound stays off: nothing is played aloud."""
+import time
+
 import pytest
 from PySide6.QtCore import QPoint, Qt
 
@@ -224,3 +226,24 @@ def test_the_page_fits_the_smallest_window(in_language, app_look, opened):
         opened._refresh()
         hint = opened.minimumSizeHint()
         assert hint.width() <= 960 and hint.height() <= 524, how     # 600 without the two bars
+
+
+def test_what_was_saved_before_a_stop_is_shown(opened, qtbot, monkeypatch):
+    real, calls = encode.make, []
+
+    def second_one_waits(*args, cancel, **more):
+        calls.append(1)
+        if len(calls) == 1:
+            return real(*args, cancel=cancel, **more)
+        while True:
+            cancel.check()
+            time.sleep(0.01)
+    monkeypatch.setattr(encode, 'make', second_one_waits)
+    opened.parts.all = [logic.Part(0.0, 1.0), logic.Part(2.0, 3.0)]
+    opened._changed()
+    opened.press()
+    qtbot.waitUntil(lambda: len(calls) == 2, timeout=30000)
+    opened.press()
+    qtbot.waitUntil(lambda: not opened.saving() and opened.outcome is not None, timeout=10000)
+    assert len(opened.outcome.saved) == 1 and opened.show_files.isVisibleTo(opened)
+    assert opened.result.text() == texts.SAVED.format(count=1) and opened.unsaved()

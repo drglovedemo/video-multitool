@@ -5,7 +5,7 @@ from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QMenu, QScrollArea, QVBoxLayout, QWidget
 
 from core import encode, media, parallel, safety, sendto, theme, words
-from core.errors import Cancelled, MediaError, MultitoolError
+from core.errors import Cancelled, MediaError, MultitoolError, any_file_problem
 from core.jobs import FAILED
 from core.widgets import button, label, page, show_file
 
@@ -128,11 +128,12 @@ class ConvertPage(QWidget):
 
     def accept_files(self, paths) -> None:
         """Files and folders for the list; also while it works. They are looked at in the background."""
-        listed = {row.path for row in self.rows.values()}
+        listed, mine = {row.path for row in self.rows.values()}, []
 
         def read(job):
             found, _skipped = media.collect(paths)
             fresh = [path for path in found if path not in listed]
+            mine.extend(fresh)
             self.told.found.emit(fresh)
 
             def one(_number, path):
@@ -146,10 +147,13 @@ class ConvertPage(QWidget):
                     raise
                 except MultitoolError as error:
                     self.told.read.emit(path, error)
+                except OSError as error:
+                    self.told.read.emit(path, any_file_problem(error))
             parallel.run_all(one, fresh, workers=AT_ONCE, cancel=job.token)
             return len(fresh), len(found) - len(fresh), len(_skipped)
         self._reading += 1
-        self.ctx.jobs.submit(texts.JOB_ADD, texts.TITLE, read, on_done=self._all_read, ask_before_close=False)
+        self.ctx.jobs.submit(texts.JOB_ADD, texts.TITLE, read, on_done=lambda result: self._all_read(result, mine),
+                             ask_before_close=False)
 
     def _add_rows(self, paths: list):
         for path in paths:
@@ -176,8 +180,11 @@ class ConvertPage(QWidget):
                 break
         self._refresh()
 
-    def _all_read(self, result):
+    def _all_read(self, result, paths):
         self._reading -= 1
+        for row in list(self.rows.values()):            # stopped before their turn: off the list, so they can be added again
+            if result is None and row.state == rows.READING and row.path in paths:
+                self.take_off(row)
         if result is not None:
             added, already, skipped = result
             if not added:
@@ -247,8 +254,11 @@ class ConvertPage(QWidget):
 
     def start(self, chosen: list):
         """Convert these rows with the choices made now, or add them to the queue that is running."""
-        chosen = [row for row in chosen if row.clip is not None]
+        chosen = [row for row in chosen if row.clip is not None and row.key in self.rows]
         if not chosen:
+            return
+        if self.queue is not None and not self.working():       # the last one has ended this moment and is still being cleared
+            QTimer.singleShot(20, self, lambda: self.start(chosen))
             return
         if not self.working():
             settings = logic.settings_of(self.command.choice)

@@ -87,7 +87,7 @@ def frame_times(clip, seconds: float, *, after: float = 2.0, cancel=None) -> lis
     """When the frames around a moment start: from the key frame before it to ``after`` seconds later. Empty when the
     file keeps no times (some AVI files)."""
     moment = seconds + media.clip_zero(clip.info)
-    found = media.packets(clip.path, _track(clip).index, around=(moment - _RUN_UP, moment + after), cancel=cancel)
+    found = media.packets(clip.path, _track(clip).index, around=(moment - _RUN_UP if seconds > _RUN_UP else None, moment + after), cancel=cancel)
     return sorted({packet.time for packet in found if packet.time is not None and not packet.hidden})
 
 
@@ -161,10 +161,14 @@ def _picture(clip, seconds: float, size, options, cancel, *, exact=False) -> Pic
 def _last_before(clip, seconds: float, size, options, cancel) -> Picture | None:
     """The last frame before a moment that has none of its own: the picture ended earlier than the file says."""
     start = max(0.0, seconds - _LOOK_BACK) if math.isfinite(seconds) else 0.0
-    data = _run(_command(clip, start, size, options, length=_LOOK_BACK + 0.1), cancel)
-    length = size[0] * size[1] * 3
-    whole = len(data) // length * length
-    return _made(data[max(0, whole - length):whole], size)
+    length, kept = size[0] * size[1] * 3, bytearray()
+
+    def keep(data):                 # only the newest whole frame and what follows it: all of them would fill the memory
+        kept.extend(data)
+        if len(kept) >= 2 * length:
+            del kept[:(len(kept) // length - 1) * length]
+    proc.stream_bytes(_command(clip, start, size, options, length=_LOOK_BACK + 0.1), keep, cancel=cancel, chunk_size=1 << 20)
+    return _made(bytes(kept[:length]), size)
 
 
 def _run(args, cancel) -> bytes:

@@ -65,8 +65,10 @@ def test_the_ruler_has_round_steps_with_room_for_their_words(length, width, step
     assert step == logic.STEPS[-1] or step / length * width >= 72
 
 
-def clip(name='a.mov', codec='h264', fps=25, variable=False):
-    return SimpleNamespace(path=Path(name), seconds=100.0, video=SimpleNamespace(codec=codec, fps=fps, variable=variable))
+def clip(name='a.mov', codec='h264', fps=25, variable=False, start=0.0):
+    track = SimpleNamespace(index=0, codec=codec, fps=fps, variable=variable, start=start)
+    rates = dict(avg_frame_rate=f'{fps}/1', r_frame_rate=f'{fps}/1')
+    return SimpleNamespace(path=Path(name), seconds=100.0, video=track, info=dict(streams=[dict(index=0, **rates)]))
 
 
 def test_a_lossless_cut_starts_at_the_point_before_the_mark():
@@ -80,6 +82,8 @@ def test_marks_are_whole_frames():
     assert logic.nearest_frame(clip(fps=25), 1.05) == pytest.approx(1.04)
     assert logic.nearest_frame(clip(fps=25), 1.04) == pytest.approx(1.04)
     assert logic.nearest_frame(clip(variable=True), 1.05) == 1.05
+    assert logic.nearest_frame(clip(start=0.03), 1.05) == pytest.approx(1.03)            # counted from the first picture
+    assert logic.nearest_frame(clip(start=0.03), 0.0) == pytest.approx(0.03)
 
 
 def test_exact_cuts_keep_the_kind_of_file():
