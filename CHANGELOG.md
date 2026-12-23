@@ -13,6 +13,9 @@ breaking change raises MINOR.
   ring inside the button. It shows only while you use the keyboard; with the mouse everything looks as before.
 - **Keyboard:** Tab goes from the names at the top through the page to the bottom bar, instead of jumping between them.
 - **Subtitles** and **Settings:** Tab leaves a list instead of going through every cell in it.
+- **MPG and MPEG files:** the preview reaches the very end, and joined clips no longer stand still for a moment between them.
+- **M2V files:** the preview and pictures show the moment you ask for; they could be seconds off.
+- **Old phone videos (3G2 with H.263):** a lossless cut works now; it is saved as a MOV file.
 
 ## v.0.4.0 — 2026-12-23
 

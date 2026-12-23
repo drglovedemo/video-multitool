@@ -51,7 +51,7 @@ def container_for(clip: media.Clip) -> str:
     """The source's own kind of file where possible; else one that holds its picture and all its sound."""
     kinds, suffix, video = clip.container.split(','), clip.path.suffix.lower(), clip.video.codec
     if 'mov' in kinds:
-        wanted = ['mov'] if suffix == '.mov' else ['mp4', 'mov']
+        wanted = ['mov'] if suffix == '.mov' or video == 'h263' else ['mp4', 'mov']      # MP4 cannot hold old phones' H.263
     elif 'webm' in kinds:
         wanted = ['webm'] if suffix == '.webm' else []
     else:
@@ -129,8 +129,8 @@ class _Pieces:
 
 def _pieces(clip: media.Clip, begin: float, end: float, cancel) -> _Pieces:
     zero = media.clip_zero(clip.info)
-    found = media.packets(clip.path, clip.video.index, cancel=cancel,
-                          around=(begin - _READ_EARLY + zero if begin > _READ_EARLY else None, end + _REORDER + zero))
+    around = (begin - _READ_EARLY + zero if begin > _READ_EARLY else None, end + _REORDER + zero) if clip.jumps else None
+    found = media.packets(clip.path, clip.video.index, cancel=cancel, around=around)
     first = next((number for number, packet in enumerate(found)
                   if packet.key and packet.time is not None and abs(packet.time - begin) <= _NEAR), None)
     if first is None:
@@ -154,7 +154,7 @@ def _plain(clip: media.Clip, container: str) -> str:
 
 def _copy_args(clip, begin: float, end: float, pieces: _Pieces, chosen: tracks.Tracks, container: str,
                result: str) -> list:
-    jump = max(0.0, begin - _READ_EARLY)
+    jump = max(0.0, begin - _READ_EARLY) if clip.jumps else 0.0
     skip = begin - jump - pieces.needed - _NUDGE
     early = begin - jump - skip             # the copy begins this much before the key frame's moment: taken off below
     window = ['-ss', f'{skip:.6f}', '-t', f'{end - begin + early:.6f}']
