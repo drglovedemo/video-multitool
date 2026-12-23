@@ -1,6 +1,6 @@
 """Hand files to the copy of the app that is already running, before Qt is loaded.
 
-Explorer starts one copy of the app per opened song. Each copy only has to pass its file to the running copy and quit,
+Explorer starts one copy of the app per opened file. Each copy only has to pass its file to the running copy and quit,
 so this module does that with Python's own socket (macOS) or named pipe (Windows), the same channel ``QLocalServer``
 listens on in ``app.single``. Loading Qt for it took most of each copy's ~0.18 s on the Mac.
 
@@ -18,26 +18,23 @@ import re
 import socket
 import time
 
-from core import system
+from core import identity, system
 from . import focus
 
-NAME_ENV = 'VIDEO_MULTITOOL_INSTANCE'     # another name for the socket (tests, a test copy of the app)
+NAME_ENV = identity.ENV_INSTANCE          # another name for the socket (tests, a test copy of the app)
 CONNECT_S = 1.0                           # reaching the running copy
-REPLY_S = 3.0                             # waiting for its "ok" (the files are in its queue)
+REPLY_S = 3.0                             # waiting for its "ok" (it has the files)
 
 
 def server_name() -> str:
-    """The socket's name: one per user (and per test, through ``VIDEO_MULTITOOL_INSTANCE``)."""
-    name = os.environ.get(NAME_ENV) or f'VideoMultitool-{getpass.getuser()}'
+    """The socket's name: one per user (and per test, through ``NAME_ENV``)."""
+    name = os.environ.get(NAME_ENV) or f'{identity.APP_ID}-{getpass.getuser()}'
     return re.sub(r'[^A-Za-z0-9_.-]', '_', name)
 
 
-def message(paths, queue: bool = False) -> bytes:
-    """One JSON line: the files and when this copy started (``Incoming`` uses it to keep a selection together).
-    ``queue`` (right-click → Add to queue): the files only join the end of the queue."""
+def message(paths) -> bytes:
+    """One JSON line: the files and when this copy started (``Incoming`` uses it to keep a selection together)."""
     data = {'files': [str(p) for p in paths], 'started': system.process_started()}
-    if queue:
-        data['queue'] = True
     return json.dumps(data).encode() + b'\n'
 
 
@@ -48,12 +45,11 @@ def socket_path(name: str) -> str | None:
     return os.path.join(folder, name) if folder else None
 
 
-def send(paths, name: str | None = None, queue: bool = False) -> bool:
+def send(paths, name: str | None = None) -> bool:
     """Give the running copy ``paths`` (an empty list brings its window forward). True: it has them, quit now."""
     name = name or server_name()
-    data = message(paths, queue)
-    if not queue:
-        focus.allow_foreground()             # this copy was just started by a click: the running one may take the front
+    data = message(paths)
+    focus.allow_foreground()                 # this copy was just started by a click: the running one may take the front
     if system.IS_WINDOWS:
         return _send_pipe(rf'\\.\pipe\{name}', data)
     path = socket_path(name)

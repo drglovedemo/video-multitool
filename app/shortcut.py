@@ -3,7 +3,7 @@
     python -m app.shortcut            -> shortcut in this project folder
     python -m app.shortcut --desktop  -> also one on the Desktop
 
-Windows: a .lnk shortcut. Mac: an "Video Multitool.app" you can double-click or drag to the Dock.
+Windows: a .lnk shortcut. Mac: a "Video Multitool.app" you can double-click or drag to the Dock.
 """
 from __future__ import annotations
 
@@ -16,13 +16,15 @@ import shlex
 import shutil
 from pathlib import Path
 
+from core.identity import APP_ID, APP_NAME, BUNDLE_ID
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
 def icon_path() -> Path:
     # Kept in the project folder, not AppData: when this runs from a packaged app (such as an MSIX
     # app), writes to AppData can be redirected to a private copy that Explorer cannot see.
-    return ROOT / 'assets' / 'Video Multitool.ico'
+    return ROOT / 'assets' / f'{APP_NAME}.ico'
 
 
 def write_icon() -> Path:
@@ -39,7 +41,7 @@ def write_icon() -> Path:
 def pythonw() -> Path:
     """The project's own ``.venv`` pythonw.exe when it exists, whichever Python runs this: the shortcut and
     "Open with" then start the same Python and Qt files, which stay in Windows' file cache. A second Python with its
-    own copy of Qt made a double-click on a song, with the app closed, read and virus-scan ~0.7 GB of cold files."""
+    own copy of Qt would make a double-click on a file, with the app closed, read and virus-scan ~0.7 GB."""
     project = ROOT / '.venv' / 'Scripts' / 'pythonw.exe'
     if project.is_file():
         return project
@@ -57,13 +59,13 @@ def desktop_folder() -> Path:
 
 
 def create(folder: Path) -> Path:
-    link = folder / 'Video Multitool.lnk'
+    link = folder / f'{APP_NAME}.lnk'
     icon = write_icon()
     script = (
         '$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:MT_LINK); '
         '$s.TargetPath = $env:MT_TARGET; $s.Arguments = $env:MT_ARGS; '
         '$s.WorkingDirectory = $env:MT_DIR; $s.IconLocation = $env:MT_ICON; '
-        "$s.Description = 'Download, tag, convert and edit audio'; $s.Save()"
+        "$s.Description = 'Everyday video jobs'; $s.Save()"
     )
     env = dict(os.environ, MT_LINK=str(link), MT_TARGET=str(pythonw()), MT_ARGS=f'"{ROOT / "run.pyw"}"',
                MT_DIR=str(ROOT), MT_ICON=f'{icon},0')
@@ -74,8 +76,7 @@ def create(folder: Path) -> Path:
 
 # ---------- Mac ----------
 
-BUNDLE_ID = 'local.video-multitool'
-LOG_FILE = Path.home() / 'Library' / 'Logs' / 'Video Multitool.log'
+LOG_FILE = Path.home() / 'Library' / 'Logs' / f'{APP_NAME}.log'
 
 
 def launcher_script(python: str) -> str:
@@ -93,7 +94,7 @@ def create_mac(folder: Path) -> Path:
     from PySide6.QtGui import QGuiApplication
     from core.theme import save_icns
     _app = QGuiApplication.instance() or QGuiApplication(['shortcut'])
-    bundle = folder / 'Video Multitool.app'
+    bundle = folder / f'{APP_NAME}.app'
     if bundle.exists():
         shutil.rmtree(bundle)
     macos, resources = bundle / 'Contents' / 'MacOS', bundle / 'Contents' / 'Resources'
@@ -101,14 +102,14 @@ def create_mac(folder: Path) -> Path:
     resources.mkdir()
     if not save_icns(resources / 'AppIcon.icns'):
         raise RuntimeError('Could not make the app icon (the macOS program "iconutil" failed).')
-    launcher = macos / 'VideoMultitool'
+    launcher = macos / APP_ID
     launcher.write_bytes(launcher_script(sys.executable).encode())
     launcher.chmod(0o755)
-    plist = {'CFBundleName': 'Video Multitool', 'CFBundleDisplayName': 'Video Multitool',
-             'CFBundleIdentifier': BUNDLE_ID, 'CFBundleExecutable': 'VideoMultitool',
+    plist = {'CFBundleName': APP_NAME, 'CFBundleDisplayName': APP_NAME,
+             'CFBundleIdentifier': BUNDLE_ID, 'CFBundleExecutable': APP_ID,
              'CFBundleIconFile': 'AppIcon', 'CFBundlePackageType': 'APPL', 'CFBundleVersion': '1',
              'NSHighResolutionCapable': True,
-             # offered in Finder's "Open with" for audio files (Viewer, rank Alternate: never takes a default)
+             # offered in Finder's "Open with" for video files (Viewer, rank Alternate: never takes a default)
              'CFBundleDocumentTypes': document_types()}
     (bundle / 'Contents' / 'Info.plist').write_bytes(plistlib.dumps(plist))
     return bundle

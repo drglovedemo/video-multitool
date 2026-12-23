@@ -1,25 +1,24 @@
-"""Letting the user choose Video Multitool to open audio files. No windows here: Settings calls it.
+"""Letting the user choose Video Multitool to open video files. No windows here: Settings calls it.
 
 Neither Windows nor macOS lets an app make itself the default by itself; this only makes the app a **choice** the user
 then confirms once (right-click → Open with / Get Info → Open with). It never changes which app is the default.
 
 Windows (per user, ``HKEY_CURRENT_USER`` only, no administrator rights), following Microsoft's documentation:
-- a ProgID (``VideoMultitool.AudioFile.1``) whose open command runs this project's ``pythonw.exe`` with ``run.pyw "%1"``,
-  with ``MultiSelectModel = Player`` (a selection of up to 100 songs; Explorer starts the app once per file and
+- a ProgID (``VideoMultitool.VideoFile.1``) whose open command runs this project's ``pythonw.exe`` with ``run.pyw
+  "%1"``, with ``MultiSelectModel = Player`` (a selection of up to 100 files; Explorer starts the app once per file and
   ``app.single`` gathers them into one window, in name order) and ``AllowSilentDefaultTakeOver`` (Windows never makes it
   the default on its own);
-- the ProgID added to ``OpenWithProgids`` of every audio extension (the "Open with" list);
+- the ProgID added to ``OpenWithProgids`` of every video extension (the "Open with" list);
 - ``Capabilities`` (name, description, icon, ``FileAssociations``) and a ``RegisteredApplications`` entry, so it appears
   in Settings → Apps → Default apps;
 - the ProgID's ``Application`` subkey (ApplicationName, ApplicationIcon), which browsers use so that Windows shows their
   name rather than the program file's. Microsoft names an app by its program file (``FriendlyAppName`` of
   ``Applications\\<file>.exe``, else the file's own description); for ``pythonw.exe`` that is "Python" and changing it
-  would rename every Python program, so it is left alone. Whether "Open with" shows "Video Multitool" was not checked on a
-  real Windows computer.
+  would rename every Python program, so it is left alone.
 Paths are fixed when it is set up: set it up again after moving the project or making a new ``.venv``. A packaged
 build writes its own program instead of pythonw.exe + run.pyw, and uses that program's icon.
 
-macOS: the ``.app`` made by ``app/shortcut.py`` declares the audio types (``CFBundleDocumentTypes``: role Viewer, rank
+macOS: the ``.app`` made by ``app/shortcut.py`` declares the video types (``CFBundleDocumentTypes``: role Viewer, rank
 Alternate, so it is offered without taking any default) and is registered with Launch Services (``lsregister``). A
 packaged Mac app declares the same types in its own Info.plist (``packager/recipe.py``) and registers itself.
 """
@@ -30,23 +29,23 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
 
-from core import media, system
+from core import identity, media, system
 
 from . import launch
 
 ROOT = Path(__file__).resolve().parent.parent
-APP_NAME = 'Video Multitool'
-PROG_ID = 'VideoMultitool.AudioFile.1'
-APP_KEY = r'Software\VideoMultitool'
-DESCRIPTION = 'Plays audio files in the Video Multitool Player.'
+APP_NAME = identity.APP_NAME
+PROG_ID = f'{identity.APP_ID}.VideoFile.1'
+APP_KEY = f'Software\\{identity.APP_ID}'
+DESCRIPTION = 'Everyday video jobs: convert, trim, play and more.'
 CLASSES = 'Software\\Classes\\'
 REGISTERED = r'Software\RegisteredApplications'
 SZ, NONE = 'sz', 'none'                  # registry value kinds
 
 
-def audio_extensions() -> list[str]:
-    """The audio types offered (``core.media.AUDIO_EXTENSIONS``: video containers are left out)."""
-    return sorted(media.AUDIO_EXTENSIONS)
+def video_extensions() -> list[str]:
+    """The file types offered (``core.media.VIDEO``)."""
+    return sorted(media.VIDEO)
 
 
 # ---------- Windows ----------
@@ -68,8 +67,8 @@ class Names:
 
 
 def test_names(tag: str = 'Test') -> Names:
-    return Names(prog_id=f'VideoMultitool{tag}.AudioFile.1', app_key=f'Software\\VideoMultitool{tag}',
-                 app_name=f'Video Multitool {tag}')
+    return Names(prog_id=f'{identity.APP_ID}{tag}.VideoFile.1', app_key=f'{APP_KEY}{tag}',
+                 app_name=f'{APP_NAME} {tag}')
 
 
 def open_command(program: Path, script: Path | None = None) -> str:
@@ -78,13 +77,13 @@ def open_command(program: Path, script: Path | None = None) -> str:
 
 def windows_values(pythonw: Path, script: Path | None, icon: Path, extensions=None, names: Names = Names()) -> list[Value]:
     """Every registry value that makes the app a choice for these extensions (see the module text)."""
-    extensions = audio_extensions() if extensions is None else list(extensions)
+    extensions = video_extensions() if extensions is None else list(extensions)
     prog = CLASSES + names.prog_id
     icon_ref = f'{icon},0'
     capabilities = names.app_key + r'\Capabilities'
     values = [
-        Value(prog, '', 'Audio file'),
-        Value(prog, 'FriendlyTypeName', 'Audio file'),
+        Value(prog, '', 'Video file'),
+        Value(prog, 'FriendlyTypeName', 'Video file'),
         Value(prog, 'AllowSilentDefaultTakeOver', '', NONE),
         Value(prog + r'\DefaultIcon', '', icon_ref),
         Value(prog + r'\Application', 'ApplicationName', names.app_name),
@@ -107,7 +106,7 @@ def windows_values(pythonw: Path, script: Path | None, icon: Path, extensions=No
 def windows_removal(extensions=None, names: Names = Names()) -> tuple[list[str], list[tuple[str, str]]]:
     """What "Remove" deletes: whole keys that are the app's own, and single values in keys shared with other apps (the
     extensions' ``OpenWithProgids`` and ``RegisteredApplications``). Nothing else is touched (no default is changed)."""
-    extensions = audio_extensions() if extensions is None else list(extensions)
+    extensions = video_extensions() if extensions is None else list(extensions)
     keys = [CLASSES + names.prog_id, names.app_key]
     values = [(CLASSES + extension + r'\OpenWithProgids', names.prog_id) for extension in extensions]
     values.append((REGISTERED, names.app_name))
@@ -209,13 +208,13 @@ def default_apps_link(names: Names = Names()) -> str:
 # ---------- macOS ----------
 
 def document_types() -> list[dict]:
-    """``CFBundleDocumentTypes`` for the Mac ``.app``: anything macOS knows as audio (``public.audio``), plus the
+    """``CFBundleDocumentTypes`` for the Mac ``.app``: anything macOS knows as a video (``public.movie``), plus the
     extensions themselves for types this Mac has no name for (some are only named when another player, such as VLC, is
     installed). Role Viewer and rank Alternate: offered in Open with, never taking a default."""
     common = {'CFBundleTypeRole': 'Viewer', 'LSHandlerRank': 'Alternate'}
-    return [dict(common, CFBundleTypeName='Audio', LSItemContentTypes=['public.audio']),
-            dict(common, CFBundleTypeName='Audio file',
-                 CFBundleTypeExtensions=[extension.lstrip('.') for extension in audio_extensions()])]
+    return [dict(common, CFBundleTypeName='Video', LSItemContentTypes=['public.movie']),
+            dict(common, CFBundleTypeName='Video file',
+                 CFBundleTypeExtensions=[extension.lstrip('.') for extension in video_extensions()])]
 
 
 def lsregister_command(bundle: Path) -> list[str]:
@@ -223,7 +222,7 @@ def lsregister_command(bundle: Path) -> list[str]:
 
 
 def set_up_mac(bundle: Path | None = None, run=subprocess.run) -> Path:
-    """Make the ``.app`` again (with the audio types) in the project folder and register it with Launch Services. A
+    """Make the ``.app`` again (with the video types) in the project folder and register it with Launch Services. A
     packaged app registers itself (it already declares the types) and makes nothing."""
     bundle = bundle or launch.mac_bundle()
     if bundle is None:
@@ -232,6 +231,6 @@ def set_up_mac(bundle: Path | None = None, run=subprocess.run) -> Path:
     done = run(lsregister_command(bundle), capture_output=True, text=True)
     if done.returncode != 0:
         from core.errors import MultitoolError
-        raise MultitoolError('macOS did not accept the app as a choice for audio files '
-                             f'(lsregister said: {(done.stderr or done.stdout).strip()[:200]}).')
+        from . import texts
+        raise MultitoolError(texts.OPEN_WITH_MAC_REFUSED.format(reason=(done.stderr or done.stdout).strip()[:200]))
     return bundle

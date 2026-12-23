@@ -1,7 +1,7 @@
 """Windows job objects: a started program and everything it starts, as one thing that can be ended at once.
 
 Windows itself ends the programs of a job when its last handle closes, which happens however the app ends (also when it
-crashes or is ended in Task Manager). Only ``core.proc`` uses this, for ffmpeg, ffprobe, yt-dlp and the like. Programs that
+crashes or is ended in Task Manager). Only ``core.proc`` uses this, for ffmpeg and ffprobe. Programs that
 must outlive the app (the update helper, a restarted copy) are started elsewhere and are never in a job. Windows only.
 """
 from __future__ import annotations

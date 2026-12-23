@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QEvent, QModelIndex, QObject, QSize, Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut, QWindow
-from PySide6.QtWidgets import (QAbstractButton, QAbstractSlider, QApplication, QComboBox, QFrame, QHeaderView, QLabel,
+from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSlider, QAbstractSpinBox, QApplication, QComboBox, QFrame, QHeaderView, QLabel,
                                QMessageBox, QPushButton, QSizePolicy, QStyledItemDelegate, QTabBar,
                                QTreeView, QWidget)
 
@@ -116,12 +116,13 @@ def add_shortcut(parent: QWidget, keys: str, slot, shown_on: QWidget | None = No
 # ---------- plain-key shortcuts and the control that has the focus ----------
 
 _ARROWS = (Qt.Key.Key_Left, Qt.Key.Key_Right)
+_UP_DOWN = (Qt.Key.Key_Up, Qt.Key.Key_Down)
 
 
 def keeps_key(widget, key) -> bool:
     """True when the focused ``widget`` uses this plain key itself, so a window shortcut must leave it alone:
     Space presses a button or opens a drop-down; Left/Right move a slider or a tab bar, move the focus from one
-    button to the next, or open and close a folder row of a tree.
+    button to the next, or open and close a folder row of a tree; Up/Down move through a list, a drop-down or a number box.
     A button or drop-down only counts when the person got there with the keyboard (Tab): a button that has the
     focus from a mouse click or from the window opening does not keep the keys, so Space still plays and pauses."""
     keyboard = widget.window().testAttribute(Qt.WidgetAttribute.WA_KeyboardFocusChange)
@@ -135,6 +136,9 @@ def keeps_key(widget, key) -> bool:
         if isinstance(widget, QTreeView):
             current = widget.currentIndex()
             return current.isValid() and widget.model().hasChildren(current)
+    if key in _UP_DOWN:
+        return (isinstance(widget, (QAbstractItemView, QAbstractSlider, QAbstractSpinBox))
+                or keyboard and isinstance(widget, (QAbstractButton, QComboBox)))
     return False
 
 
@@ -171,8 +175,8 @@ class _KeyGuard(QObject):
        clears it when the mouse is used instead of moving the focus), so a button that is still focused from earlier
        does not keep Space once the person is back on the mouse.
     3. A click that reaches the window twice is let through once (``DoubleClickFilter``).
-    it no longer watches the whole application (every paint, layout and mouse move of every widget went
-    through Python: ~17,500 events while the window was built, ~170 ms on Windows). It watches only what it needs
+    It never watches the whole application (every paint, layout and mouse move of every widget would go through
+    Python: ~17,500 events while the window is built, ~170 ms on Windows). It watches only what it needs
     (``watch``): each window's own events (mouse presses and releases arrive there first) and the control that has
     the keyboard focus (Qt asks only that control about a shortcut key); it moves along as the focus moves."""
 
@@ -1022,8 +1026,7 @@ class FoldRow(SettingRow):
 
 
 class SettingGroup(QWidget):
-    """A short heading and one frame holding its rows, with a thin line between rows (not one box per setting).
-    Call ``line_up()`` once the rows that don't apply on this computer are hidden."""
+    """A short heading and one frame holding its rows, with a thin line between rows (not one box per setting)."""
 
     def __init__(self, title: str):
         super().__init__()
@@ -1048,19 +1051,6 @@ class SettingGroup(QWidget):
             self.rows_layout.addWidget(row.body)
             row.body.setVisible(False)          # closed at the start (it has a parent now)
         return row
-
-    def line_up(self):
-        """Lines between the rows shown, and rounded corners on the first and last (their hover shade)."""
-        shown = [row for row in self.rows if not row.isHidden()]
-        for index, row in enumerate(shown):
-            first, last = index == 0, index == len(shown) - 1
-            _set_property(row, 'place', 'only' if first and last else 'first' if first else 'last' if last else 'mid')
-        for row in self.rows:
-            if isinstance(row, FoldRow):
-                inner = [child for child in row.body.findChildren(SettingRow) if child.parent() is row.body
-                         and not child.isHidden()]
-                for index, child in enumerate(inner):
-                    _set_property(child, 'place', 'first' if index == 0 else 'mid')
 
 
 def divider(vertical: bool = False, length: int = 18) -> QFrame:

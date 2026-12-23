@@ -1,21 +1,11 @@
-"""Owner-facing texts of the window shell: the sidebar's page names, the title bar's buttons, restarting for a
-new language, and the Settings page (with Settings → Advanced → Run tests, ``app/selftest.py``). English; the Spanish
-(Mexico) texts are in ``texts_es_mx.py`` (``core.language``). Words in braces are filled in by the code. The setup
-window and the updates have their own: ``app/setup/texts.py``, ``app/update/texts.py``.
+"""Texts of the Settings page (with Run tests, ``app/selftest.py``), restarting for a new language, a start that failed,
+the tray menu and originals that are not in their place. English; the Spanish (Mexico) texts are in ``texts_es_mx.py``
+(``core.language``). Words in braces are filled in by the code. The window has its own texts in ``window_texts.py``, the
+setup window and the updates in ``app/setup/texts.py`` and ``app/update/texts.py``; a page's name is the ``title`` of
+its ``ToolSpec``.
 """
 from core import language
 from core.language import Plural
-
-# ----- the sidebar (and each page's heading): tool id → name; a tool not listed keeps its own title -----
-TOOL_NAMES = {'downloader': 'Download', 'library': 'Library & Tags', 'converter': 'Convert', 'analyzer': 'BPM & Key',
-              'player': 'Player'}
-SETTINGS = 'Settings'
-
-# ----- the title bar's window buttons (Windows): tooltip and spoken name -----
-MINIMIZE = 'Minimize'
-MAXIMIZE = 'Maximize'
-RESTORE = 'Restore'
-CLOSE = 'Close'
 
 # ----- restarting for a new language (Settings → App → Language, the setup window's language step) -----
 BUTTON_RESTART = 'Restart now'
@@ -25,25 +15,24 @@ RESTART_FAILED = 'Video Multitool could not open again by itself ({reason}). Ope
 # ----- the app could not start (app/startfail.py): a system message box, before any window -----
 START_FAILED_TITLE = 'Video Multitool could not start'
 START_FAILED = 'Video Multitool could not start.\n\nReason: {reason}'
-START_FIX_SOURCE = ('Something it needs is not installed. Open a terminal in the app’s folder ({folder}), run this line and '
-                    'start the app again:\n\n{command}')
+START_FIX_SOURCE = ('Something it needs is not installed. Open a terminal in the app’s folder ({folder}), run this '
+                    'line and start the app again:\n\n{command}')
 START_FIX_PACKAGED = ('A part of the app is missing or damaged (a virus scanner may have removed it). Download the app '
                       'again and replace its folder:\n\n{page}')
-START_FIX_OTHER = ('Start it once more. If it fails again, one of your settings may be the cause: rename this file and the '
-                   'app starts with the standard settings:\n\n{settings}')
+START_FIX_OTHER = ('Start it once more. If it fails again, one of your settings may be the cause: rename this file '
+                   'and the app starts with the standard settings:\n\n{settings}')
 START_LOG = 'The details, to show to whoever helps you with the app, are in:\n\n{log}'
 
 # ===== the Settings page =====
 GROUP_FILES = 'Files'
 GROUP_PROGRAMS = 'Programs'
-GROUP_DOWNLOADS = 'Downloads'
 GROUP_APP = 'App'
 GROUP_ADVANCED = 'Advanced'
 
 # ----- Files -----
 OUTPUT_FOLDER = 'Output folder'
-OUTPUT_FOLDER_NOTE = ('Everything the app makes goes into this folder. Your originals are not changed, unless you choose “Save to '
-                      'original” or “Convert next to originals”.')
+OUTPUT_FOLDER_NOTE = ('Everything the app makes goes into this folder. Your originals stay as they are, unless you '
+                      'ask otherwise.')
 BUTTON_OPEN = 'Open'
 OPEN_NAME = 'Open the output folder'
 BUTTON_CHOOSE = 'Choose…'
@@ -51,18 +40,18 @@ CHOOSE_NAME = 'Choose the output folder'             # also the folder window's 
 OUTPUT_PROBLEM = '{problem} The output folder is still {folder}.'
 OUTPUT_CHANGED = ('New jobs will use this folder. Files already made stay where they are (nothing is moved), and jobs '
                   'already running finish in the old folder.')
-LOG_OUTPUT_SET = 'Output folder set to {folder}'
+LOG_OUTPUT_SET = 'Output folder changed.'
 CREATED = 'Files created in this output folder'
 CREATED_COLUMNS = ('Time', 'Kind', 'File (inside the output folder)', 'From')
 CREATED_TIP = 'Double-click a file to show it in {manager}.'
-CREATED_EMPTY = 'Nothing yet. Files you download, save, convert or export will be listed here.'
+CREATED_EMPTY = 'Nothing yet. Files the app makes will be listed here.'
 CREATED_NONE = 'None yet'
 CREATED_COUNT = Plural('{count} file made by the app, newest first', '{count} files made by the app, newest first')
 BUTTON_REFRESH = 'Refresh'
 REFRESH_NAME = 'Refresh the list of created files'
 
 # ----- Programs -----
-PROGRAMS = 'ffmpeg, ffprobe, yt-dlp and deno'
+PROGRAMS = 'ffmpeg and ffprobe'
 BUTTON_CHECK_AGAIN = 'Check again'
 CHECK_AGAIN_NAME = 'Check the programs again'
 PATH_NAME = '{name} program path'
@@ -81,107 +70,69 @@ CHECKING = 'Checking…'
 CHECKING_NAME = '{name}: checking'
 FOUND_NAME = '{name}: found, {text}'
 PROBLEM_NAME = '{name}: problem: {text}'
-DENO_FOUND_NAME = 'deno: found'
-DENO_MISSING_NAME = 'deno: not found. {text}'
 PROGRAMS_MISSING = 'Missing or not working: {names}'
-PROGRAMS_ALL_FOUND = 'All four found'
-PROGRAMS_OLD = 'All four found. yt-dlp is {age}: update it if downloads fail.'
-VERSION_NEWEST = '{version} · newest version'       # yt-dlp's version is its release date
-VERSION_AGE_ELSEWHERE = '{version} · {age}. Update it on the Download page: More options → Update yt-dlp'
-
-# ----- Downloads -----
-SIGN_IN = 'Use sign-in from browser'
-SIGN_IN_NOTE = ('The app lets yt-dlp read this browser’s sign-in only while it downloads, and stores nothing but the '
-                'browser’s name.')
-SIGN_IN_TIP = ('For sites that only work when you are signed in, for example age-restricted YouTube videos. Sign in to '
-               'the site in that browser first.')
-SIGN_IN_NONE = 'None'
-DOWNLOADS_AT_ONCE = 'Downloads at once'
-DOWNLOADS_AT_ONCE_NOTE = 'Lower it if a site starts refusing downloads.'
-DOWNLOADS_AT_ONCE_TIP = 'How many links are downloaded at the same time (each one in order).'
+PROGRAMS_ALL_FOUND = 'Both found'
 
 # ----- App -----
 LANGUAGE = 'Language'
 LANGUAGE_NOTE = 'A new language shows after Video Multitool restarts.'
 LANGUAGE_RESTART = 'Restart Video Multitool to use {language}.'
-FILES_AT_ONCE = 'Files at once'
-FILES_AT_ONCE_NOTE = 'How many files are tagged, exported, converted or read at the same time.'
-FILES_AT_ONCE_TIP = 'Automatic uses half of this computer’s processor threads (2 to 8).'
+VIDEOS_AT_ONCE = 'Videos at once'
+VIDEOS_AT_ONCE_NOTE = 'How many videos are worked on at the same time. Two are rarely faster than one.'
+VIDEOS_AT_ONCE_TIP = 'One video already uses the whole processor. With two, the computer gets slower to use.'
 AUTOMATIC = 'Automatic ({count})'
-STATUS_BAR = 'Status bar'
-STATUS_BAR_NOTE = ('The bar at the bottom with messages and Activity. When it’s off, messages pop up briefly in the '
-                   'corner; Activity opens with {keys}')
-SKIN = 'Skin'
-SKIN_NOTE = 'How the app looks. Every skin has a light and a dark version. Applies at once.'
 APPEARANCE = 'Appearance'
-APPEARANCE_NOTE = 'Light or dark look. System follows your computer and changes with it. Applies at once.'
+APPEARANCE_NOTE = 'System follows your computer and changes with it.'
 APPEARANCE_CHOICES = {'system': 'System', 'light': 'Light', 'dark': 'Dark'}
 ANIMATIONS = 'Animations'
 ANIMATIONS_NAME = 'Use animations'
-ANIMATIONS_NOTE = ('Short, quiet movements when something appears or moves, for example Activity opening. Off: '
-                   'everything changes at once.')
+ANIMATIONS_NOTE = 'Short, quiet movements when something appears or moves. Off: everything changes at once.'
 REDUCED_MOTION = 'Your computer asks for less motion, so nothing moves.'
-BRING_FORWARD = 'Bring the window forward when I open songs'
-BRING_FORWARD_NOTE = ('Double-click a song in Explorer or Finder and the app comes to the front, even when it is minimized '
-                      'or in the tray. Off: the song still plays, but the window stays where it is.')
-REOPEN_LIST = 'Reopen the Player’s last list when the app starts'
-REOPEN_LIST_NOTE = ('Your songs come back with the last one where you left it, paused. Songs you open from Explorer or Finder '
-                    'still play at once. Off: the Player starts empty and its list is not kept.')
-MEDIA_KEYS = 'Use the keyboard’s media keys for the Player'
-MEDIA_KEYS_NOTE = ('Play/Pause, Next and Previous work the Player while it has a song playing or paused, also when another '
-                   'program is in front. Other music programs do not get these keys meanwhile.')
+BRING_FORWARD = 'Bring the window forward when I open files'
+BRING_FORWARD_NOTE = ('Double-click a video in Explorer or Finder and the app comes to the front, even when it is '
+                      'minimized or in the tray. Off: the file opens, but the window stays where it is.')
 TRAY = 'Close button keeps the app running in the tray'
-TRAY_NOTE = ('The window hides instead of closing, so songs you open later play at once. Click the tray icon to show '
-             'it; choose Quit in its menu to close the app.')
+TRAY_NOTE = ('The window hides instead of closing. Click the tray icon to show it; choose Quit in its menu to close '
+             'the app.')
 NO_TRAY = 'This computer shows no tray area, so the app cannot hide there.'
 START_WITH_WINDOWS = 'Start with Windows'
-START_WITH_WINDOWS_NOTE = ('Starts hidden in the tray when you sign in to Windows, so the first song you open plays at '
-                           'once.')
+START_WITH_WINDOWS_NOTE = 'Starts hidden in the tray when you sign in, so the first video you open shows at once.'
 START_READ_FAILED = 'Could not read the Windows start-up list: {error}'
 START_MOVED = ('Start with Windows was set up for another copy of the app or Python. Turn it off and on again to use '
                'this one.')
 START_SWITCHED_OFF = ('Switched off in Task Manager → Startup apps, so Windows does not start it. Switch it on there '
                       'to use this.')
 START_CHANGE_FAILED = 'Could not change the Windows start-up list: {error}'
-OPEN_WITH = 'Open audio files with Video Multitool'
+OPEN_WITH = 'Open video files with Video Multitool'
 BUTTON_REMOVE = 'Remove'
-REMOVE_TIP = 'Take Video Multitool off "Open with" again. Other apps are not changed.'
+REMOVE_TIP = 'Take Video Multitool off “Open with” again. Other apps are not changed.'
 REMOVE_NAME = 'Remove Video Multitool from Open with'
 BUTTON_SET_UP = 'Set up'
-SET_UP_TIP = 'Add Video Multitool to "Open with" for audio files (not videos).'
-SET_UP_NAME = 'Set up opening audio files with Video Multitool'
-OPEN_WITH_WINDOWS_ABOUT = ('Adds Video Multitool to "Open with" for audio files (not videos). Windows then lets you '
-                           'choose it; nothing changes until you do.')
-OPEN_WITH_WINDOWS_DONE = ('Set up. To use it: right-click an audio file → Open with → Choose another app → '
-                          'Video Multitool → Always. Set up again if you move this folder.')
+SET_UP_TIP = 'Add Video Multitool to “Open with” for video files.'
+SET_UP_NAME = 'Set up opening video files with Video Multitool'
+OPEN_WITH_WINDOWS_ABOUT = ('Adds Video Multitool to “Open with” for video files. Windows then lets you choose it; '
+                           'nothing changes until you do.')
+OPEN_WITH_WINDOWS_DONE = ('Set up. To use it: right-click a video → Open with → Choose another app → Video Multitool → '
+                          'Always. Set up again if you move this folder.')
 OPEN_WITH_MOVED = 'Set up for another folder or Python. Press Set up again.'
-OPEN_WITH_MAC_ABOUT = ('Adds Video Multitool to "Open with" for audio files (not videos). Nothing changes until you '
-                       'choose it.')
-OPEN_WITH_MAC_DONE = ('Set up. To use it: select an audio file in Finder, press ⌘I, choose Video Multitool under '
-                      '"Open with", then Change All…. Set up again if you move this folder.')
-RIGHT_CLICK = 'Add to queue from the right-click menu'
-RIGHT_CLICK_NOTE = ('Right-click audio files or folders in Explorer → Show more options → "Add to Video Multitool '
-                    'queue". They join the end of the Player\'s queue without interrupting the song playing.')
-RIGHT_CLICK_LABEL = 'Add to Video Multitool queue'
-RIGHT_CLICK_MOVED = 'Set up for another copy of the app or Python. Turn it off and on again.'
-RIGHT_CLICK_FAILED = 'Could not change the right-click menu: {error}'
+OPEN_WITH_MAC_ABOUT = 'Adds Video Multitool to “Open with” for video files. Nothing changes until you choose it.'
+OPEN_WITH_MAC_DONE = ('Set up. To use it: select a video in Finder, press ⌘I, choose Video Multitool under “Open '
+                      'with”, then Change All…. Set up again if you move this folder.')
+OPEN_WITH_MAC_REFUSED = 'macOS did not accept the app as a choice for video files ({reason}).'
 OPEN_WITH_SETTING_UP = 'Setting up…'
-OPEN_WITH_JOB = 'Set up opening audio files'
+OPEN_WITH_JOB = 'Set up opening video files'
 OPEN_WITH_FAILED = 'That did not work: {error}'
-OPEN_WITH_REMOVED = 'Removed. Video Multitool is no longer offered in "Open with". Other apps were not changed.'
+OPEN_WITH_REMOVED = 'Removed. Video Multitool is no longer offered in “Open with”. Other apps were not changed.'
 
 # ----- Advanced → Run tests (and app/selftest.py) -----
 RUN_TESTS = 'Run tests'
-RUN_TESTS_NOTE = ('Run the app’s automatic tests to check that the tools work on this computer. They use test sounds in '
-                  'a temporary folder: your settings, music and output folder are never touched.')
+RUN_TESTS_NOTE = ('Check that the app works on this computer. The tests use small videos of their own in a temporary '
+                  'folder; your settings and files are never touched.')
 TEST = 'Test'
-TEST_NOTE = ('Which tool to test. "App and shared parts" covers the window, tags, safety and encoding used by every '
-             'tool.')
+TEST_NOTE = '“App and shared parts” covers the window, file safety and everything the pages have in common.'
 TEST_NAME = 'Which tests to run'
-SUITES = {'All tools': 'All tools', 'Download': 'Download', 'Library & Tags': 'Library & Tags', 'Convert': 'Convert',
-          'BPM & Key': 'BPM & Key', 'Player': 'Player', 'App and shared parts': 'App and shared parts'}
-ONLINE = 'Include online tests'
-ONLINE_NOTE = 'Also download a short clip from the internet to test the Download tool.'
+SUITE_ALL = 'Everything'
+SUITE_SHARED = 'App and shared parts'
 BUTTON_DETAILS = 'Details…'
 DETAILS_TIP = 'Which tests failed and why, as text you can copy.'
 DETAILS_NAME = 'Details of the test results'
@@ -201,98 +152,26 @@ TESTS_FINISHED_IN = 'finished in {seconds}s'
 TESTS_NONE = 'No tests were found.'
 TESTS_COULD_NOT_RUN = 'The tests could not run (exit code {code}). Details are under Activity → Log.'
 LOG_TESTS_RUNNING = 'Running tests: {suite}'
-LOG_TESTS_RUNNING_ONLINE = 'Running tests: {suite} (with online tests)'
 LOG_TESTS_FINISHED = 'Tests finished: {summary}'
 
-# ----- Activity (the job list, the technical log), the bottom bar and the pop-up message -----
-CLOSE_ACTIVITY = 'Close Activity'
-FULLSCREEN = 'Fullscreen, on or off'
-
-# ----- the list of keyboard shortcuts (keys_window.py) -----
-SHORTCUTS = 'Keyboard shortcuts'
+# ----- Advanced → Keyboard shortcuts (the list itself: window_texts.py) -----
 SHORTCUTS_SETTING_NOTE = 'Every key you can use, page by page. {key} opens the list from anywhere.'
 SHORTCUTS_SHOW = 'Show shortcuts'
-SHORTCUTS_NOTE = 'A page’s shortcuts work while that page is open.'
-SHORTCUTS_COLUMNS = ('What it does', 'Keys')
-SHORTCUTS_EVERYWHERE = 'Everywhere'
 
-ACTIVITY = 'Activity'
-ACTIVITY_TIP = 'Show every job and the technical log.'
-MESSAGE_TIP = 'Click to open Activity.'             # the bottom bar's words
-COPY_MESSAGE = 'Copy message'
-ACTIVITY_RUNNING = 'Activity · {count} running'
-ACTIVITY_WAITING = 'Activity · {count} waiting'
-ACTIVITY_BOTH = 'Activity · {running} of {count} running'       # the others wait for their turn
-ACTIVITY_SHOWN = ', shown'                          # said after the button's name by a screen reader
-ACTIVITY_HIDDEN = ', hidden'
-TAB_JOBS = 'Jobs'
-TAB_LOG = 'Log'
-JOBS_COLUMNS = ('Job', 'Status', 'Progress')       # (the last column holds the Cancel buttons: no title)
-JOBS_NAME = 'Jobs'
-LOG_NAME = 'Technical log'
-LOG_COPY = 'Copy'
-LOG_COPY_TIP = 'Copy the whole log, to paste it elsewhere.'
-LOG_COPY_NAME = 'Copy the log'
-LOG_COPIED = 'Copied'
-LOG_OPEN = 'Open file'
-LOG_OPEN_TIP = ('Open the log file. It also has the lines of earlier runs, with their dates, and stays on this computer '
-                '({path}).')
-LOG_OPEN_NAME = 'Open the log file'
-LOG_NO_FILE = 'There is no log file yet.'
-JOB_TOOLS = {'Download': 'Download', 'Library': 'Library & Tags', 'Convert': 'Convert', 'BPM & Key': 'BPM & Key',
-             'Player': 'Player'}                    # the tool a job belongs to, as its tooltip names it
-JOB_TOOLTIP = '{tool}: {title}'
-JOB_PROGRESS_NAME = 'Progress of {title}'
-JOB_CANCEL = 'Cancel'
-JOB_CANCEL_NAME = 'Cancel job: {title}'
-JOB_CANCEL_TIP = 'Cancel: {title}'
-JOB_STATUS = '{state} · {message}'
-JOB_RUNNING_LINE = '{title} · {message}'
-JOB_FAILED_LINE = '{title} failed: {message}'
-JOB_DETAILS_TITLE = 'Job details'
-JOB_OPEN_SETTINGS = 'Open Settings'
-CANCEL_ALL = 'Cancel all'
-CANCEL_ALL_NAME = 'Cancel all running jobs'
-CLEAR_FINISHED = 'Clear finished'
-CLEAR_FINISHED_NAME = 'Clear finished jobs from the list'
-
-# ----- the window's own messages, the close question and the tray menu -----
-TOOL_LOAD_FAILED = 'The “{name}” tool could not be loaded. The other tools still work.'
-NAV_MORE = 'More'                                   # the ▾ next to a sidebar entry that has no menu name of its own
-NAV_MORE_NAME = '{title}: {what}'
-READY = 'Ready'
-# Settings file problems (core.settings.Settings.problem), shown once after start-up
-SETTINGS_DAMAGED = ('Your settings file was damaged, so Video Multitool started with the standard settings. '
-                    'The old file was kept as “{name}” in the same folder.')
-SETTINGS_DAMAGED_NOT_KEPT = ('Your settings file was damaged and could not be set aside, so Video Multitool started '
-                             'with the standard settings and will not save changes this time. Close the app and '
-                             'check the file “{name}”.')
-SETTINGS_UNREADABLE = ('Your settings file could not be read right now (another program may be using it), so '
-                       'Video Multitool started with the standard settings and will not save changes this time. '
-                       'Close the app and open it again.')
-SETTINGS_WRONG_VALUES = 'Some settings had values that cannot be used, so their standard values are used: {names}.'
-SETTINGS_NOT_SAVED = ('Your settings could not be saved: another program may be using the settings file, or the disk is '
-                      'full. They stay as you set them while the app is open, and saving is tried again with your next '
-                      'change and when you close the app.')
-FILES_NO_TOOL = 'That tool is not available, so the files were not added.'
-FILES_NOT_ADDED = 'The files could not be added (the technical log under Activity says why).'
-PLAYER_UNAVAILABLE_SONG = 'The Player is not available, so the song cannot be played.'
-PLAYER_UNAVAILABLE_SONGS = 'The Player is not available, so the songs cannot be played.'
-# A song the app was replacing when it was stopped (app/lostsongs.py)
-LOST_TITLE = 'A song is not in its folder'
-LOST_SUMMARY = Plural('“{name}” is missing from its folder.', '{count} songs are missing from their folders.')
-LOST_WHY = ('Video Multitool was stopped (a crash, a power cut…) while it was putting a changed version in place of the '
-            'original. The app has moved nothing since; here is where each version is.')
-LOST_SONG = ('{name}\n{folder}\n\nOld version, as it was before:\n{old}\n\n'
-             'New version, with the changes, under a temporary name:\n{new}')
-LOST_OLD_IN_BIN = 'Look in the Recycle Bin (Trash on a Mac)'
-LOST_WHAT_NOW = ('To get a song back, rename its new version to the song’s own name, or copy the old version into its '
-                 'folder. This message comes back at every start until the song is in its folder again. If you have '
-                 'already sorted it out another way, delete the file with the temporary name.')
-CLOSE_QUESTION = Plural('{count} job is still running. Cancel it and close?',
-                        '{count} jobs are still running. Cancel them and close?')
-UNEXPECTED_ERROR = 'Unexpected error: {error} (details under Activity → Log)'
+# ----- the tray menu -----
 TRAY_SHOW = 'Show Video Multitool'
 TRAY_QUIT = 'Quit'
+
+# ----- a file the app was replacing when it was stopped (app/lostfiles.py) -----
+LOST_TITLE = 'A file is not in its folder'
+LOST_SUMMARY = Plural('“{name}” is missing from its folder.', '{count} files are missing from their folders.')
+LOST_WHY = ('Video Multitool was stopped (a crash, a power cut…) while it was putting a changed version in place of '
+            'the original. The app has moved nothing since; here is where each version is.')
+LOST_FILE = ('{name}\n{folder}\n\nOld version, as it was before:\n{old}\n\n'
+             'New version, with the changes, under a temporary name:\n{new}')
+LOST_OLD_IN_BIN = 'Look in the Recycle Bin (Trash on a Mac)'
+LOST_WHAT_NOW = ('To get a file back, rename its new version to the file’s own name, or copy the old version into its '
+                 'folder. This message comes back at every start until the file is in its folder again. If you have '
+                 'already sorted it out another way, delete the file with the temporary name.')
 
 language.register(__name__)

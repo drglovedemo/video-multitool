@@ -1,14 +1,16 @@
-"""v.8.10.0: the window opens where it was, as large as it was, on the page it showed (app/placement.py). Off-screen
+"""The window opens where it was, as large as it was, on the page it showed (app/placement.py). Off-screen
 windows only: Qt's stand-in screen is 800x800, so the places that need a real screen are tested on ``fit`` alone."""
 import pytest
 from PySide6.QtCore import QRect, Qt
 
-from app import placement
+from app import placement, registry
 from app.window import MINIMUM_SIZE, MainWindow, default_size
 from core import motion, settings
 
 MAIN = QRect(0, 0, 1920, 1032)
 LEFT = QRect(-2560, 0, 2560, 1392)
+PAGES = [loaded.name for loaded in registry.discover()]
+FIRST, LAST = PAGES[0], PAGES[-1]
 SMALL = QRect(0, 0, 1280, 672)          # the main screen after its scaling was set to 150 %
 
 
@@ -37,7 +39,7 @@ def test_a_damaged_entry_opens_the_window_as_on_the_first_start(qtbot, saved):
     window = MainWindow(lazy=True)
     qtbot.addWidget(window)
     assert (window.width(), window.height()) == default_size() and not window.isMaximized()
-    assert sorted(window.tool_widgets) == ['downloader']
+    assert sorted(window.tool_widgets) == [FIRST]
 
 
 def opened(qtbot, **saved) -> MainWindow:
@@ -63,23 +65,20 @@ def test_size_place_and_page_come_back(qtbot, one_screen):
     window = opened(qtbot)
     window.show()
     window.setGeometry(20, 30, 1100, 650)
-    window.show_tool('converter')
-    window.show_tool('settings')                    # starting on Settings would start every program: the tool counts
+    window.show_tool(LAST)
+    window.show_tool('settings')                    # starting on Settings would start every program: the page counts
     window.close()
-    assert saved() == {'x': 20, 'y': 30, 'width': 1100, 'height': 650, 'maximized': False, 'page': 'converter'}
+    assert saved() == {'x': 20, 'y': 30, 'width': 1100, 'height': 650, 'maximized': False, 'page': LAST}
     again = opened(qtbot)
     assert again.size().toTuple() == (1100, 650)
-    assert sorted(again.tool_widgets) == ['converter']                  # built first, as the page shown first is
-    assert again.tabs.currentWidget() is again.tool_widgets['converter']
-    songs = MainWindow(lazy=True, first='player')                       # opened with songs: still the Player
-    qtbot.addWidget(songs)
-    assert sorted(songs.tool_widgets) == ['player']
+    assert sorted(again.tool_widgets) == [LAST]                  # built first, as the page shown first is
+    assert again.stack.currentWidget() is again.tool_widgets[LAST]
 
 
 @pytest.mark.gui
 def test_a_page_that_no_longer_exists_means_the_first_one(qtbot):
     window = opened(qtbot, page='karaoke')
-    assert window.tabs.currentIndex() == 0 and sorted(window.tool_widgets) == ['downloader']
+    assert window.tabs.current() == 0 and sorted(window.tool_widgets) == [FIRST]
 
 
 @pytest.mark.gui

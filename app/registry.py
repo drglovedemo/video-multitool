@@ -12,7 +12,7 @@ from core.toolkit import ToolSpec
 
 @dataclass
 class LoadedTool:
-    name: str                      # package name, e.g. 'downloader'
+    name: str                      # package name, e.g. 'convert'
     spec: ToolSpec | None
     error: str = ''                # traceback if the tool could not be loaded
 

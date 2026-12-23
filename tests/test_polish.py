@@ -1,24 +1,33 @@
-"""Polish: keyboard shortcuts, screen-reader names, window size, visual fixes, per-system texts.
+"""Keyboard shortcuts, screen-reader names, window size, texts that differ per system.
 
-Hidden windows only; key presses are sent to the window by the test, never to the real keyboard.
+Hidden windows only; key presses are sent to the window by the test, never to the real keyboard. Tests that go page by page
+take the pages from ``tools/``.
 """
-from pathlib import Path
-
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFileDialog, QLabel, QScrollArea
+from PySide6.QtGui import QAccessible, QKeySequence, QShortcut
+from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSlider, QAbstractSpinBox, QApplication, QComboBox,
+                               QFileDialog, QHeaderView, QLineEdit, QScrollArea, QScrollBar, QWidget)
 
+from app import registry, settings_page
+from app.setup import runner, sources
+from app.setup import texts as setup_texts
 from app.window import MINIMUM_SIZE, MainWindow, default_size
 from core import system, theme
+from core.errors import ToolNotFound
+from core.toolkit import VIDEO
 from core.widgets import header_width, shortcut_text
 
 pytestmark = pytest.mark.gui
+SPECS = [loaded.spec for loaded in registry.discover()]
+PAGES = [spec.id for spec in SPECS]
+CONTROLS = (QAbstractButton, QLineEdit, QComboBox, QAbstractSpinBox, QAbstractSlider, QAbstractItemView)
 
 
 @pytest.fixture
 def window(qtbot, monkeypatch):
-    monkeypatch.setattr(QFileDialog, 'getOpenFileNames', lambda *a, **k: (opened.append(True) or [], ''))
-    opened.clear()
+    for name in ('getOpenFileName', 'getOpenFileNames'):
+        monkeypatch.setattr(QFileDialog, name, lambda *a, **k: ([], ''))
     win = MainWindow()
     qtbot.addWidget(win)
     win.show()
@@ -27,62 +36,68 @@ def window(qtbot, monkeypatch):
     return win
 
 
-opened = []
-
-
 def press(qtbot, window, keys):
-    from PySide6.QtGui import QKeySequence
+    """The key arrives where the focus is, as from a keyboard."""
     combo = QKeySequence(keys)[0]
-    qtbot.keyClick(window, combo.key(), combo.keyboardModifiers())
+    qtbot.keyClick(QApplication.focusWidget() or window, combo.key(), combo.keyboardModifiers())
     # Let go of Ctrl explicitly: otherwise Qt keeps thinking it is held, and later tests that select table
     # rows would toggle the selection instead.
     qtbot.keyRelease(window, Qt.Key.Key_Control)
 
 
-def test_ctrl_numbers_switch_tools_and_open_settings(qtbot, window):
-    titles = [window.tabs.tabText(i) for i in range(window.tabs.count())]
-    press(qtbot, window, 'Ctrl+2')
-    assert window.tabs.currentIndex() == 1
-    press(qtbot, window, 'Ctrl+4')
-    assert window.tabs.currentIndex() == 3
-    press(qtbot, window, 'Ctrl+5')
-    assert titles[window.tabs.currentIndex()] == 'Player'
-    press(qtbot, window, 'Ctrl+6')
-    assert titles[window.tabs.currentIndex()] == 'Settings'
-    press(qtbot, window, 'Ctrl+1')
-    assert window.tabs.currentIndex() == 0
-    assert shortcut_text('Ctrl+1') in window.tabs.buttons[0].toolTip()
-    assert shortcut_text('Ctrl+5') in window.tabs.buttons[4].toolTip()
-    assert shortcut_text('Ctrl+6') in window.tabs.buttons[-1].toolTip()
+def test_ctrl_numbers_open_the_pages_in_the_bar_and_ctrl_comma_settings(qtbot, window):
+    pages = window.tabs.pages
+    keys = {f'Ctrl+{place}': number for place, number in
+            enumerate([number for number, page in enumerate(pages) if page.section == VIDEO][:9], 1)}
+    keys['Ctrl+,'] = len(pages) - 1
+    for combo, number in [*keys.items(), ('Ctrl+1', 0)]:
+        press(qtbot, window, combo)
+        assert window.tabs.current() == number, combo
+        assert shortcut_text(combo) in pages[number].button.toolTip()
+    assert pages[keys['Ctrl+,']].title == 'Settings'
     if system.IS_MAC:
         assert shortcut_text('Ctrl+1') == '⌘1'          # Qt turns Ctrl into the Cmd key on a Mac
 
 
-@pytest.mark.parametrize('tool', ['library', 'converter', 'analyzer', 'player'])
-def test_ctrl_o_adds_files_on_the_page_shown(qtbot, window, tool):
-    press(qtbot, window, 'Ctrl+O')                      # Download has no Ctrl+O: nothing opens
-    assert opened == []
-    window.show_tool(tool)
-    press(qtbot, window, 'Ctrl+O')
-    assert opened == [True]
+@pytest.mark.parametrize('name', PAGES)
+def test_a_pages_keys_work_while_it_is_shown_and_only_then(qtbot, window, name):
+    page = window.tool_widgets[name]
+    fired = []
+    for shortcut in page.findChildren(QShortcut):
+        shortcut.activated.disconnect()                 # what the key does is the page's own tests' matter
+        shortcut.activated.connect(lambda keys=shortcut.key().toString(): fired.append(keys))
+    every = sorted({shortcut.key().toString() for shortcut in page.findChildren(QShortcut)})
+    window.show_tool('settings')
+    for keys in every:
+        press(qtbot, window, keys)
+    assert fired == []
+    qtbot.mouseClick(window.tabs.pages[PAGES.index(name)].button, Qt.MouseButton.LeftButton)
+    assert window.stack.currentWidget() is page
+    for keys in every:
+        press(qtbot, window, keys)
+    assert sorted(fired) == every
 
 
-def test_ctrl_s_saves_all_changes_in_library(qtbot, window):
-    window.show_tool('library')
-    library = window.tool_widgets['library']
-    press(qtbot, window, 'Ctrl+S')
-    assert library.status.text() == 'Nothing to save.'
-    assert shortcut_text('Ctrl+S') in library.save_all_button.toolTip()
+def without_name(part: QWidget) -> list[str]:
+    """The controls a screen reader would announce without saying what they are."""
+    own = [control for control in part.findChildren(QWidget) if isinstance(control, CONTROLS)
+           and control.window() is part.window()                    # not the lists inside drop-downs
+           and not isinstance(control, (QScrollBar, QHeaderView)) and not isinstance(control.parent(), QAbstractSpinBox)
+           and control.isVisibleTo(part)]
+    assert own
+    return [f'{type(control).__name__} in {type(control.parent()).__name__}' for control in own
+            if not QAccessible.queryAccessibleInterface(control).text(QAccessible.Text.Name).strip()]
 
 
-def test_controls_have_names_for_screen_readers(window):
-    download, library = window.tool_widgets['downloader'], window.tool_widgets['library']
-    converter, analyzer = window.tool_widgets['converter'], window.tool_widgets['analyzer']
-    assert download.rule.accessibleName() == 'Audio format'
-    assert download.urls.accessibleName() == 'Links to download'
-    assert library.boxes['album_artist'].accessibleName() == 'Album Artist'
-    assert converter.rate.accessibleName() == 'Sample rate (Hz)'
-    assert analyzer.range_box.accessibleName() == 'BPM range'
+@pytest.mark.parametrize('name', [*PAGES, 'settings'])
+def test_every_control_of_a_page_has_a_name_for_screen_readers(window, name):
+    window.show_tool(name)
+    assert without_name(window.stack.currentWidget()) == []
+
+
+def test_every_control_around_the_pages_has_a_name_for_screen_readers(window):
+    window.toggle_drawer()
+    assert without_name(window.title_bar) + without_name(window.bottom_bar) + without_name(window.drawer) == []
 
 
 def test_window_fits_a_small_screen():
@@ -91,53 +106,43 @@ def test_window_fits_a_small_screen():
     assert MINIMUM_SIZE[0] <= 1366 - 16 and MINIMUM_SIZE[1] <= 768 - 40 - 40     # taskbar + title bar
 
 
-def test_library_headers_are_not_cut_off(window):
-    from tools.library.ui import COLUMNS
-    view = window.tool_widgets['library'].view
-    header = view.header()
-    track = [key for key, _, _ in COLUMNS].index('track')
-    assert view.columnWidth(track) >= header_width(header, track)
+def test_activitys_headers_are_not_cut_off(qtbot, window, app_look):
+    window.resize(*MINIMUM_SIZE)
+    window.toggle_drawer()
+    qtbot.wait(30)
+    tree = window.drawer.tree
+    header = tree.header()
+    named = [column for column in range(header.count()) if tree.headerItem().text(column)]
+    assert len(named) == 3
+    assert [column for column in named if tree.columnWidth(column) < header_width(header, column)] == []
 
 
 def test_quiet_buttons_have_a_hover_shade():
-    assert (f'QPushButton[role="ghost"]:hover, QPushButton[role="icon"]:hover {{ background: {theme.P["hover"]};'
-            in theme.QSS)
+    for mode, palette in theme.PALETTES.items():
+        assert f'QPushButton:hover {{ background: {palette["hover"]}; }}' in theme.build_qss(palette)
+        assert palette['hover'] not in (palette['ground'], palette['raised']), mode
 
 
-def test_settings_page_scrolls_instead_of_squeezing(window):
-    from app.settings_page import SettingsPage
-    page = window.findChild(SettingsPage)
-    assert page.findChild(QScrollArea) is not None
+def test_settings_page_scrolls_instead_of_squeezing(qtbot, window):
+    window.resize(*MINIMUM_SIZE)
+    window.show_tool('settings')
+    qtbot.wait(30)
+    page = window.settings_page
+    scroll = page.findChild(QScrollArea)
+    content = scroll.widget()
+    assert scroll.verticalScrollBar().maximum() > 0 and scroll.horizontalScrollBar().maximum() == 0
+    assert content.height() >= content.minimumSizeHint().height()
 
 
-def test_texts_fit_the_system(window):
-    from app.settings_page import SettingsPage
-    page = window.findChild(SettingsPage)
-    page.show_programs(page._check_number, {name: (True, '1.0') for name in ('ffmpeg', 'ffprobe', 'yt-dlp')}
-                       | {'deno': (False, '')})
-    from app.setup import runner
-    from app.setup import texts as setup_texts
-    if runner.can_install('deno'):                      # Windows, Apple silicon Macs: Install does it
-        assert page.deno.text() == setup_texts.DENO_MISSING_INSTALL
-    else:                                               # elsewhere: the command to type
-        assert system.DENO_INSTALL in page.deno.text()
-    assert ('brew install deno' in system.DENO_INSTALL) == system.IS_MAC
-    texts = [label.text() for label in page.findChildren(QLabel)]
-    assert not [t for t in texts if 'few minutes' in t]
+@pytest.mark.parametrize('installable', [True, False])
+def test_a_missing_program_says_what_can_be_done_on_this_computer(monkeypatch, installable):
+    def gone(name):
+        raise ToolNotFound(name)
+    monkeypatch.setattr(settings_page.proc, 'version', gone)
+    monkeypatch.setattr(runner, 'can_install', lambda unit: installable)
+    for found, text in settings_page.program_report().values():
+        assert not found and (setup_texts.BUTTON_INSTALL + ',' in text) == installable and 'Browse…' in text
 
 
-def test_player_keys_work_only_while_the_player_is_shown(qtbot, window):
-    player = window.tool_widgets['player']
-    press(qtbot, window, 'Space')                       # another page is shown: nothing happens
-    assert player.status.text() == ''
-    window.show_tool('player')
-    press(qtbot, window, 'Space')
-    assert player.status.text() == 'Add songs to the list first.'
-    from tools.player import logic
-    player.queue.add([logic.PlayerTrack(Path('/music/a.mp3'), 'a', length=100.0)])
-    player._refill()
-    skipped = []
-    player.skip = skipped.append
-    press(qtbot, window, 'Right')
-    press(qtbot, window, 'Left')
-    assert skipped == [5, -5]
+def test_installing_by_hand_is_explained_for_this_system():
+    assert ('brew install ffmpeg' in sources.manual('ffmpeg')) == system.IS_MAC

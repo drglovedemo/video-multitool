@@ -1,11 +1,13 @@
 """Start with Windows: one value in the user's own "Run" list (HKEY_CURRENT_USER, no admin rights), named
 "Video Multitool", that starts this project's pythonw.exe with ``run.pyw --background`` (a packaged build: its own
-program with ``--background``): the app starts hidden in the tray at sign-in, so a song opened later plays at
+program with ``--background``): the app starts hidden in the tray at sign-in, so a file opened later shows at
 once. Turning it off deletes that value only. Windows only.
 No Qt here; the registry is passed in (tests use a fake one, ``default_registry`` is replaced in conftest.py)."""
 from __future__ import annotations
 
 from pathlib import Path
+
+from core import identity
 
 from . import launch
 from .fileassoc import Value
@@ -13,7 +15,7 @@ from .fileassoc import Value
 RUN_KEY = r'Software\Microsoft\Windows\CurrentVersion\Run'
 # Where Windows notes what was switched off in Task Manager → Startup apps (or Settings → Apps → Startup). Only read.
 APPROVED_KEY = r'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
-NAME = 'Video Multitool'
+NAME = identity.APP_NAME
 FLAG = '--background'               # run.pyw's argument for a start without a window
 
 

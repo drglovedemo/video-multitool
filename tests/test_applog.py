@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from app import texts
+from app import window_texts
 from core import applog
 from core.applog import AppLog
 
@@ -85,7 +85,7 @@ def test_the_window_and_jobs_write_to_it_and_background_errors_too(qtbot, log, m
     window = MainWindow()
     qtbot.addWidget(window)
     install_excepthook(window)
-    window.jobs.submit('Read', 'Library', lambda job: job.log('one song'), ask_before_close=False).thread.join(5)
+    window.jobs.submit('Read', 'Convert', lambda job: job.log('one video'), ask_before_close=False).thread.join(5)
 
     def broken():
         raise ValueError('nobody saw this before')
@@ -94,8 +94,8 @@ def test_the_window_and_jobs_write_to_it_and_background_errors_too(qtbot, log, m
     thread.join(5)
     assert log.flush(5)
     text = log.path.read_text('utf-8')
-    assert '[Read] one song' in text and 'background (reader)' in text and 'nobody saw this before' in text
-    late = window.jobs.submit('Late', 'Library', lambda job: None, start=False, ask_before_close=False)
+    assert '[Read] one video' in text and 'background (reader)' in text and 'nobody saw this before' in text
+    late = window.jobs.submit('Late', 'Convert', lambda job: None, start=False, ask_before_close=False)
     window.jobs.stop(1)
     late.log('said while closing')
     assert log.flush(5) and '[Late] said while closing' in log.path.read_text('utf-8')
@@ -117,12 +117,12 @@ def test_the_log_tab_has_times_and_its_two_buttons(qtbot, log, monkeypatch):
     monkeypatch.setattr(activity.QGuiApplication, 'clipboard',
                         lambda: type('Clip', (), {'setText': lambda self, text: copied.append(text)})())
     drawer.copy_log.click()
-    assert re.fullmatch(r'\d\d:\d\d:\d\d  hello', copied[0]) and drawer.copy_log.text() == texts.LOG_COPIED
+    assert re.fullmatch(r'\d\d:\d\d:\d\d  hello', copied[0]) and drawer.copy_log.text() == window_texts.LOG_COPIED
 
     opened = []
     monkeypatch.setattr(activity.QDesktopServices, 'openUrl', lambda url: opened.append(url.toLocalFile()) or True)
     drawer.open_log.click()
-    assert opened == [] and texts.LOG_NO_FILE in drawer.log_view.toPlainText()
+    assert opened == [] and window_texts.LOG_NO_FILE in drawer.log_view.toPlainText()
     monkeypatch.setattr(applog, '_current', log)
     log.write('x')
     drawer.open_log.click()

@@ -1,7 +1,7 @@
-"""V5.1: opening audio files with Video Multitool from Explorer/Finder. One running copy (other copies hand their files
-over and quit), files gathered in a sensible order, audio to the Player and anything else to Library & Tags, the Windows
-registration (a fake registry everywhere; the real one, under test-only names, only on Windows), the Mac app's audio
-types, and the Settings group. No default app is ever changed: tests use test-only names and made-up extensions."""
+"""Opening video files with the app from Explorer or Finder. One running copy (other copies hand their files over and
+quit), files gathered in a sensible order, the Windows registration (a fake registry everywhere; the real one, under
+test-only names, only on Windows), the Mac app's video types, and the Settings row. No default app is ever changed:
+tests use test-only names and made-up extensions."""
 from __future__ import annotations
 
 import os
@@ -16,7 +16,7 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtCore import QEvent, QUrl
 from PySide6.QtGui import QDesktopServices, QFileOpenEvent
-from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+from PySide6.QtWidgets import QApplication
 
 from app import fileassoc, handover, single
 from core import media, system
@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture
 def name(monkeypatch):
     """A socket name of this test's own, so no real running copy of the app is ever reached."""
-    value = f'amt-test-{uuid.uuid4().hex[:10]}'
+    value = f'vmt-test-{uuid.uuid4().hex[:10]}'
     monkeypatch.setenv(single.NAME_ENV, value)
     return value
 
@@ -37,8 +37,8 @@ def name(monkeypatch):
 # ----- order -----
 
 def test_a_selection_is_put_in_folder_then_natural_name_order_without_repeats():
-    given = ['/m/b/10 c.wav', '/m/b/02 b.wav', '/m/a/Z.mp3', '/m/b/1 a.wav', '/m/b/02 b.wav', '/m/a/y.mp3']
-    assert single.in_order(given) == ['/m/a/y.mp3', '/m/a/Z.mp3', '/m/b/1 a.wav', '/m/b/02 b.wav', '/m/b/10 c.wav']
+    given = ['/m/b/10 c.mkv', '/m/b/02 b.mkv', '/m/a/Z.mp4', '/m/b/1 a.mkv', '/m/b/02 b.mkv', '/m/a/y.mp4']
+    assert single.in_order(given) == ['/m/a/y.mp4', '/m/a/Z.mp4', '/m/b/1 a.mkv', '/m/b/02 b.mkv', '/m/b/10 c.mkv']
 
 
 def test_the_socket_name_is_per_user_and_can_be_changed_for_tests(monkeypatch):
@@ -70,8 +70,8 @@ def test_copies_started_together_hand_their_files_to_the_running_one_in_order(qt
     incoming = single.Incoming(server)
     batches = []
     incoming.ready.connect(lambda paths, more: batches.append((paths, more)))
-    files = [f'/music/{n} song.mp3' for n in (7, 3, 12, 1, 5)]
-    copies = [start_copy(file) for file in files]                 # all at once, like Explorer with five songs
+    files = [f'/videos/{n} video.mp4' for n in (7, 3, 12, 1, 5)]
+    copies = [start_copy(file) for file in files]                 # all at once, like Explorer with five files
     qtbot.waitUntil(lambda: all(c.poll() is not None for c in copies), timeout=30000)
     # None became a second window. Normally all go the fast way; a Windows pipe busy for over a second uses Qt's.
     assert all(c.stdout.read().strip() in ('SENT', 'HANDED') for c in copies)
@@ -84,7 +84,7 @@ def test_copies_started_together_hand_their_files_to_the_running_one_in_order(qt
     server.close()
 
 
-def test_a_copy_delayed_before_handover_queues_its_file(qtbot, name, tmp_path):
+def test_a_copy_delayed_before_handover_still_joins_its_selection(qtbot, name, tmp_path):
     _, server = single.claim([], name)
     incoming = single.Incoming(server)
     incoming._timer.setInterval(0)
@@ -93,20 +93,20 @@ def test_a_copy_delayed_before_handover_queues_its_file(qtbot, name, tmp_path):
     marker = tmp_path / 'ready'
     code = ('import sys; from pathlib import Path; from PySide6.QtCore import QCoreApplication; '
             'app = QCoreApplication([]); from app import single; Path(sys.argv[1]).touch(); '
-            'input(); sys.exit(0 if single.claim(["late.mp3"])[0] else 1)')
-    clicked = time.time()                       # both songs were opened now, however long this copy takes to load
+            'input(); sys.exit(0 if single.claim(["late.mp4"])[0] else 1)')
+    clicked = time.time()                       # both files were opened now, however long this copy takes to load
     with subprocess.Popen([sys.executable, '-c', code, str(marker)], cwd=ROOT, stdin=subprocess.PIPE,
                           creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)) as copy:
         try:
             qtbot.waitUntil(marker.exists, timeout=15000)
-            incoming.add(['first.mp3'], started=clicked)
+            incoming.add(['first.mp4'], started=clicked)
             qtbot.waitUntil(lambda: len(batches) == 1)
             copy.stdin.write(b'go\n')
             copy.stdin.flush()
             qtbot.waitUntil(lambda: copy.poll() is not None, timeout=15000)
             assert copy.returncode == 0
             qtbot.waitUntil(lambda: len(batches) == 2)
-            assert batches == [(['first.mp3'], False), (['late.mp3'], True)]
+            assert batches == [(['first.mp4'], False), (['late.mp4'], True)]
         finally:
             if copy.poll() is None:
                 copy.terminate()
@@ -124,21 +124,21 @@ def test_a_start_without_files_only_brings_the_window_forward(qtbot, name):
 
 
 def test_a_copy_hands_over_without_loading_qt(qtbot, name):
-    """V5.95: Python's own socket (Mac) or named pipe (Windows) reaches Qt's server."""
+    """Python's own socket (Mac) or named pipe (Windows) reaches Qt's server."""
     handed, server = single.claim([], name)
     incoming = single.Incoming(server)
     batches = []
     incoming.ready.connect(lambda paths, more: batches.append((paths, more)))
-    copy = start_copy('/music/x song.mp3')
+    copy = start_copy('/videos/x video.mp4')
     qtbot.waitUntil(lambda: copy.poll() is not None and bool(batches), timeout=30000)
     assert copy.stdout.read().strip() == 'SENT'
-    assert batches == [(['/music/x song.mp3'], False)]
+    assert batches == [(['/videos/x video.mp4'], False)]
     server.close()
 
 
 def test_the_fast_hand_over_gives_up_when_no_copy_runs(name):
     t = time.perf_counter()
-    assert handover.send(['/music/a.mp3'], name) is False
+    assert handover.send(['/videos/a.mp4'], name) is False
     assert time.perf_counter() - t < 0.5                          # a failed attempt costs a cold start nothing
 
 
@@ -150,7 +150,7 @@ def test_the_fast_hand_over_gives_up_on_a_crashed_copys_socket(name):
     left.bind(path)
     left.close()                                                  # the file stays, nobody answers
     try:
-        assert handover.send(['/music/a.mp3'], name) is False
+        assert handover.send(['/videos/a.mp4'], name) is False
     finally:
         os.unlink(path)
 
@@ -223,7 +223,7 @@ def test_connection_handlers_do_not_keep_their_receiver_alive(qtbot):
 def test_a_copy_that_crashed_does_not_block_the_next_start(qtbot, name):
     handed, server = single.claim([], name)
     server.close()                                                # nobody answers any more
-    handed, again = single.claim(['/music/a.mp3'], name)
+    handed, again = single.claim(['/videos/a.mp4'], name)
     assert not handed and again is not None and again.isListening()
     again.close()
 
@@ -232,10 +232,10 @@ def test_the_macs_open_file_events_are_gathered_too(qtbot):
     incoming = single.Incoming()
     batches = []
     incoming.ready.connect(lambda paths, more: batches.append((paths, more)))
-    for path in ('/m/2.mp3', '/m/1.mp3'):                         # Finder sends one event per file
+    for path in ('/m/2.mp4', '/m/1.mp4'):                         # Finder sends one event per file
         assert incoming.eventFilter(QApplication.instance(), QFileOpenEvent(path))
     qtbot.waitUntil(lambda: len(batches) == 2, timeout=3000)
-    assert batches == [(['/m/2.mp3'], False), (['/m/1.mp3'], True)]     # the first plays at once, the second queues
+    assert batches == [(['/m/2.mp4'], False), (['/m/1.mp4'], True)]     # the first goes at once, the second belongs to it
     assert not incoming.eventFilter(QApplication.instance(), QEvent(QEvent.Type.Show))
 
 
@@ -244,56 +244,39 @@ def test_the_macs_open_file_events_are_gathered_too(qtbot):
 @pytest.fixture
 def window(qtbot, monkeypatch):
     from app.window import MainWindow
-    monkeypatch.setattr(QFileDialog, 'getOpenFileNames', lambda *a, **k: ([], ''))
     win = MainWindow()
     qtbot.addWidget(win)
-    win.played, win.sent = [], []
-    monkeypatch.setattr(win.tool_widgets['player'], 'open_files', lambda paths, more: win.played.append((paths, more)))
-    win.bus.files.connect(lambda target, paths: win.sent.append((target, paths)))
+    win.taken = []
+    monkeypatch.setattr(win, 'take_files', win.taken.append)        # which page takes them: tests/test_handoffs.py
     return win
 
 
-def test_audio_files_play_in_the_player_and_others_go_to_library(qtbot, window, tmp_path, monkeypatch):
-    monkeypatch.setattr(QMessageBox, 'information', lambda *a, **k: None)     # Library's "Skipped files" (not a song)
-    songs = [tmp_path / '1 a.mp3', tmp_path / '2 b.flac']
-    video, folder = tmp_path / 'clip.mp4', tmp_path / 'Album'
-    for path in (*songs, video):
-        path.write_bytes(b'x')
-    folder.mkdir()
-    window.show_tool('library')
-    window.open_paths([str(p) for p in songs])
-    assert window.played == [([str(p) for p in songs], False)]         # a new selection: the first plays, the rest queue
-    assert window.tabs.currentWidget() is window.tool_widgets['player'] and window.sent == []
-    window.played.clear()
-    lists = [tmp_path / 'Mix.m3u8', tmp_path / 'old.M3U']               # playlists play too
-    for path in lists:
-        path.write_bytes(b'x')
-    window.open_paths([str(p) for p in lists])
-    assert window.played == [([str(p) for p in lists], False)] and window.sent == []
-    window.played.clear()
-    window.open_paths([str(video), str(folder)])
-    assert window.played == [] and window.sent == [('library', [str(video), str(folder)])]
-    qtbot.waitUntil(lambda: not window.tool_widgets['library'].busy(), timeout=20000)   # let its reading finish
+def test_opened_files_reach_the_window_and_the_rest_of_a_selection_too(qtbot, window):
+    incoming = single.Incoming()
+    incoming.ready.connect(window.open_paths)                       # as app.main does
+    incoming.add(['/m/2.mp4'], started=time.time())
+    assert window.taken == [['/m/2.mp4']]
+    incoming.add(['/m/3.mp4', '/m/1.mp4'], started=time.time())
+    qtbot.waitUntil(lambda: len(window.taken) == 2, timeout=3000)
+    assert window.taken[1] == ['/m/1.mp4', '/m/3.mp4']
 
 
-def test_opening_songs_brings_a_minimized_window_back_unless_the_setting_is_off(qtbot, window, tmp_path, monkeypatch):
-    """v.8.7.1: Settings → "Bring the window forward when I open songs" (on by default)."""
+def test_opening_files_brings_a_minimized_window_back_unless_the_setting_is_off(window):
     from app import focus
-    song = tmp_path / 'a.mp3'
-    song.write_bytes(b'x')
     window.show()
     window.showMinimized()
     assert window.isMinimized() and focus.enabled(window.ctx.settings)         # on without ever being switched
-    window.open_paths([str(song)])
-    assert not window.isMinimized() and window.played[-1] == ([str(song)], False)
+    window.open_paths(['/m/a.mp4'])
+    assert not window.isMinimized() and window.taken[-1] == ['/m/a.mp4']
+    window.showMinimized()
+    window.open_paths(['/m/b.mp4'], True)                       # the rest of a selection does not pull it up once more
+    assert window.isMinimized() and window.taken[-1] == ['/m/b.mp4']
     window.settings_page.bring_forward.setChecked(False)                        # the Settings switch
     assert window.ctx.settings.get(focus.SETTING) is False
-    window.showMinimized()
-    window.open_paths([str(song)])                                              # still plays, but the window stays put
-    assert window.isMinimized() and window.played[-1] == ([str(song)], False)
-    window.settings_page.bring_forward.setChecked(True)                         # the Settings switch writes the setting
-    assert window.ctx.settings.get(focus.SETTING) is True
-    window.open_paths([str(song)])
+    window.open_paths(['/m/c.mp4'])                                             # still opened, but the window stays put
+    assert window.isMinimized() and window.taken[-1] == ['/m/c.mp4']
+    window.settings_page.bring_forward.setChecked(True)
+    window.open_paths(['/m/d.mp4'])
     assert not window.isMinimized()
 
 
@@ -301,12 +284,11 @@ def test_a_copy_started_by_explorer_lets_the_running_one_take_the_front(monkeypa
     from app import focus, handover
     calls = []
     monkeypatch.setattr(focus, 'allow_foreground', lambda: calls.append(True))
-    handover.send(['a.mp3'], name='no-such-copy-running')       # nobody listens: only the permission matters here
-    handover.send(['a.mp3'], name='no-such-copy-running', queue=True)           # Add to queue never brings it forward
+    handover.send(['a.mp4'], name='no-such-copy-running')       # nobody listens: only the permission matters here
     assert calls == [True]
 
 
-def test_delayed_copies_queue_and_a_new_open_later_plays(qtbot, monkeypatch):
+def test_delayed_copies_join_and_a_new_open_later_is_its_own(qtbot, monkeypatch):
     now = 100.0
     monkeypatch.setattr(single, 'time', SimpleNamespace(time=lambda: now))
     incoming = single.Incoming()
@@ -314,46 +296,46 @@ def test_delayed_copies_queue_and_a_new_open_later_plays(qtbot, monkeypatch):
     batches = []
     incoming.ready.connect(lambda paths, more: batches.append((paths, more)))
 
-    incoming.add(['/m/3.mp3'], started=99)
+    incoming.add(['/m/3.mp4'], started=99)
     qtbot.waitUntil(lambda: not incoming._timer.isActive())
-    now += 10  # much later than V5.3's two-second window
-    incoming.add(['/m/12.mp3'], started=99)                     # started with the selection: queues
+    now += 10
+    incoming.add(['/m/12.mp4'], started=99)                     # started with the selection: belongs to it
     qtbot.waitUntil(lambda: len(batches) == 2)
     now += 1
-    incoming.add(['/m/new.mp3'], started=now)                   # a later, separate open: plays
+    incoming.add(['/m/new.mp4'], started=now)                   # a later, separate open: its own
     qtbot.waitUntil(lambda: len(batches) == 3 and not incoming._timer.isActive())
-    incoming.add(['/m/finder.mp3'])  # Finder events have no sender process
-    qtbot.waitUntil(lambda: batches[-1][0] == ['/m/finder.mp3'])
-    assert batches == [(['/m/3.mp3'], False), (['/m/12.mp3'], True), (['/m/new.mp3'], False),
-                       (['/m/finder.mp3'], False)]
+    incoming.add(['/m/finder.mp4'])  # Finder events have no sender process
+    qtbot.waitUntil(lambda: batches[-1][0] == ['/m/finder.mp4'])
+    assert batches == [(['/m/3.mp4'], False), (['/m/12.mp4'], True), (['/m/new.mp4'], False),
+                       (['/m/finder.mp4'], False)]
 
 
 @pytest.mark.parametrize('seconds_later', [1.0, 1.5, 2.0])
-def test_a_second_double_click_soon_after_the_first_plays_at_once(qtbot, monkeypatch, seconds_later):
-    """v.8.7.1: another double-click in Explorer a second or two later is a new selection, even when its copy started
-    before the first song reached the running app (the first copy is slow to start) or within a second of it."""
+def test_a_second_double_click_soon_after_the_first_is_opened_at_once(qtbot, monkeypatch, seconds_later):
+    """Another double-click in Explorer a second or two later is a new selection, even when its copy started
+    before the first file reached the running app (the first copy is slow to start) or within a second of it."""
     now = 100.0
     monkeypatch.setattr(single, 'time', SimpleNamespace(time=lambda: now))
     incoming = single.Incoming()
     batches = []
     incoming.ready.connect(lambda paths, more: batches.append((paths, more)))
-    incoming.add(['/m/one.mp3'], started=98.0)                  # its copy took 2 s to reach the running app
-    incoming.add(['/m/two.mp3'], started=98.0 + seconds_later)  # clicked a moment later, before that (or just after)
-    assert batches[0] == (['/m/one.mp3'], False)
-    assert batches[1] == (['/m/two.mp3'], False)                # plays, not queued
+    incoming.add(['/m/one.mp4'], started=98.0)                  # its copy took 2 s to reach the running app
+    incoming.add(['/m/two.mp4'], started=98.0 + seconds_later)  # clicked a moment later, before that (or just after)
+    assert batches[0] == (['/m/one.mp4'], False)
+    assert batches[1] == (['/m/two.mp4'], False)                # on its own, not added
 
 
-def test_a_selection_whose_copies_start_close_together_still_queues(qtbot, monkeypatch):
+def test_a_selection_whose_copies_start_close_together_still_belongs_together(qtbot, monkeypatch):
     now = 100.0
     monkeypatch.setattr(single, 'time', SimpleNamespace(time=lambda: now))
     incoming = single.Incoming()
     batches = []
     incoming.ready.connect(lambda paths, more: batches.append((paths, more)))
     for number in range(40):                                    # 40 copies, 50 ms apart: 2 s from first to last
-        incoming.add([f'/m/{number:02}.mp3'], started=98.0 + number * 0.05)
+        incoming.add([f'/m/{number:02}.mp4'], started=98.0 + number * 0.05)
     qtbot.waitUntil(lambda: len(batches) == 2, timeout=3000)
-    assert batches[0] == (['/m/00.mp3'], False)
-    assert batches[1][1] is True and len(batches[1][0]) == 39   # all the others only queue
+    assert batches[0] == (['/m/00.mp4'], False)
+    assert batches[1][1] is True and len(batches[1][0]) == 39   # all the others belong to it
 
 
 def test_windows_creation_time_conversion_and_fallback(monkeypatch):
@@ -385,10 +367,10 @@ def test_windows_reports_the_creation_time_even_when_python_starts_late():
     assert before <= started <= observed
 
 
-def test_only_audio_types_are_offered_never_video():
-    assert {'.mp3', '.flac', '.wav', '.m4a', '.ogg', '.opus', '.aiff'} <= media.AUDIO_EXTENSIONS
-    assert not media.AUDIO_EXTENSIONS & {'.mp4', '.mkv', '.webm', '.mov', '.avi', '.flv', '.3gp'}
-    assert fileassoc.audio_extensions() == sorted(media.AUDIO_EXTENSIONS)
+def test_only_video_types_are_offered():
+    assert {'.mp4', '.mkv', '.mov', '.webm', '.avi', '.m4v'} <= media.VIDEO
+    assert not media.VIDEO & {'.mp3', '.flac', '.wav', '.jpg', '.png', '.gif', '.srt'}
+    assert fileassoc.video_extensions() == sorted(media.VIDEO)
 
 
 # ----- Windows: the registry, as values (checked everywhere) -----
@@ -413,24 +395,24 @@ class FakeRegistry:
             del self.keys[other]
 
 
-PATHS = (Path(r'C:\Music Tools\video-multitool\.venv\Scripts\pythonw.exe'),
-         Path(r'C:\Music Tools\video-multitool\run.pyw'), Path(r'C:\Music Tools\video-multitool\assets\a.ico'))
+PATHS = (Path(r'C:\Video Tools\video-multitool\.venv\Scripts\pythonw.exe'),
+         Path(r'C:\Video Tools\video-multitool\run.pyw'), Path(r'C:\Video Tools\video-multitool\assets\a.ico'))
 
 
 def test_the_windows_registration_is_per_user_and_never_sets_a_default():
     values = fileassoc.windows_values(*PATHS)
     by = {(v.key, v.name): v for v in values}
-    prog = r'Software\Classes\VideoMultitool.AudioFile.1'
+    prog = r'Software\Classes\VideoMultitool.VideoFile.1'
     command = by[(prog + r'\shell\open\command', '')].data
     assert command == rf'"{PATHS[0]}" "{PATHS[1]}" "%1"'                       # quoted: the folder has a space
-    assert by[(prog + r'\shell\open', 'MultiSelectModel')].data == 'Player'      # a selection of up to 100 songs
+    assert by[(prog + r'\shell\open', 'MultiSelectModel')].data == 'Player'      # a selection of up to 100 files
     assert by[(prog, 'AllowSilentDefaultTakeOver')].kind == fileassoc.NONE      # Windows never makes it default itself
     assert by[(prog + r'\Application', 'ApplicationName')].data == 'Video Multitool'
     assert by[(r'Software\RegisteredApplications', 'Video Multitool')].data == r'Software\VideoMultitool\Capabilities'
-    for extension in fileassoc.audio_extensions():
-        assert by[(rf'Software\Classes\{extension}\OpenWithProgids', 'VideoMultitool.AudioFile.1')].kind == 'none'
+    for extension in fileassoc.video_extensions():
+        assert by[(rf'Software\Classes\{extension}\OpenWithProgids', 'VideoMultitool.VideoFile.1')].kind == 'none'
         assert by[(r'Software\VideoMultitool\Capabilities\FileAssociations', extension)].data == fileassoc.PROG_ID
-    assert not any('.mp4' in v.key or '.mkv' in v.key or v.name in ('.mp4', '.mkv') for v in values)
+    assert not any('.mp3' in v.key or v.name in ('.mp3', '.jpg') for v in values)
     for value in values:              # nothing that decides a default: an extension key itself, UserChoice, the machine
         key = value.key.lower()
         if key.startswith('software\\classes\\.'):
@@ -439,13 +421,13 @@ def test_the_windows_registration_is_per_user_and_never_sets_a_default():
 
 
 def test_setting_up_and_removing_leaves_other_apps_alone():
-    other = {r'Software\Classes\.mp3\OpenWithProgids': {'VLC.mp3': ('', 'none')},
+    other = {r'Software\Classes\.mp4\OpenWithProgids': {'VLC.mp4': ('', 'none')},
              r'Software\RegisteredApplications': {'VLC': ('Software\\VideoLAN\\Capabilities', 'sz')},
-             r'Software\Classes\.mp3': {'': ('VLC.mp3', 'sz')}}
+             r'Software\Classes\.mp4': {'': ('VLC.mp4', 'sz')}}
     registry = FakeRegistry(other)
     fileassoc.set_up_windows(registry, paths=PATHS)
     assert fileassoc.windows_state(registry, pythonw=Path(r'C:\elsewhere\pythonw.exe')) == 'moved'
-    assert registry.get(r'Software\Classes\.mp3', '') == 'VLC.mp3'                      # the default is untouched
+    assert registry.get(r'Software\Classes\.mp4', '') == 'VLC.mp4'                      # the default is untouched
     fileassoc.remove_windows(registry)
     assert all(registry.keys.get(key) == values for key, values in other.items())     # other apps exactly as before
     assert not any('VideoMultitool' in key or any('VideoMultitool' in n or 'Video Multitool' in n for n in values)
@@ -460,13 +442,13 @@ def test_the_state_says_when_it_is_set_up_for_this_folder():
 
 
 def test_the_default_apps_link():
-    assert fileassoc.default_apps_link() == 'ms-settings:defaultapps?registeredAppUser=Audio%20Multitool'
+    assert fileassoc.default_apps_link() == 'ms-settings:defaultapps?registeredAppUser=Video%20Multitool'
 
 
 @pytest.mark.skipif(not system.IS_WINDOWS, reason='the real registry exists only on Windows')
 def test_the_real_registry_under_test_only_names_is_written_and_removed():
     names = fileassoc.test_names(f'Pytest{uuid.uuid4().hex[:6]}')
-    extensions = ['.amtestaudio']                                   # a made-up type: no real file type is touched
+    extensions = ['.vmtestvideo']                                   # a made-up type: no real file type is touched
     real = fileassoc.WindowsRegistry()
     try:
         fileassoc.set_up_windows(real, names, extensions, PATHS)
@@ -474,29 +456,29 @@ def test_the_real_registry_under_test_only_names_is_written_and_removed():
         assert real.get(prog + r'\shell\open\command', '') == fileassoc.open_command(PATHS[0], PATHS[1])
         assert real.get(prog + r'\shell\open', 'MultiSelectModel') == 'Player'
         assert real.get(fileassoc.REGISTERED, names.app_name) == names.app_key + r'\Capabilities'
-        assert real.get(r'Software\Classes\.amtestaudio\OpenWithProgids', names.prog_id) in ('', None, b'')
+        assert real.get(r'Software\Classes\.vmtestvideo\OpenWithProgids', names.prog_id) in ('', None, b'')
         assert fileassoc.windows_state(real, names, PATHS[0]) == 'moved'
     finally:
         fileassoc.remove_windows(real, names, extensions)
-        real.delete_tree(r'Software\Classes\.amtestaudio')
+        real.delete_tree(r'Software\Classes\.vmtestvideo')
     assert real.get(fileassoc.CLASSES + names.prog_id + r'\shell\open\command', '') is None
     assert real.get(fileassoc.REGISTERED, names.app_name) is None
 
 
 # ----- macOS -----
 
-def test_the_mac_app_declares_audio_as_a_viewer_that_takes_no_default():
+def test_the_mac_app_declares_videos_as_a_viewer_that_takes_no_default():
     types = fileassoc.document_types()
     assert all(t['CFBundleTypeRole'] == 'Viewer' and t['LSHandlerRank'] == 'Alternate' for t in types)
-    assert types[0]['LSItemContentTypes'] == ['public.audio']
+    assert types[0]['LSItemContentTypes'] == ['public.movie']
     extensions = types[1]['CFBundleTypeExtensions']
-    assert 'mp3' in extensions and 'flac' in extensions and not {'mp4', 'mkv', 'mov'} & set(extensions)
+    assert {'mp4', 'mkv', 'mov'} <= set(extensions) and not {'mp3', 'flac'} & set(extensions)
     bundle = Path('/x/A.app')
     assert fileassoc.lsregister_command(bundle) == [system.LSREGISTER, '-f', str(bundle)]
 
 
 @pytest.mark.skipif(not system.IS_MAC, reason='the .app is made only on a Mac (iconutil)')
-def test_the_made_mac_app_has_the_audio_types(tmp_path):
+def test_the_made_mac_app_has_the_video_types(tmp_path):
     from app.shortcut import create_mac
     bundle = create_mac(tmp_path)
     info = plistlib.loads((bundle / 'Contents' / 'Info.plist').read_bytes())
@@ -562,37 +544,37 @@ def test_settings_says_plainly_when_setting_up_fails(qtbot, settings_page, monke
     monkeypatch.setattr(module.system, 'IS_MAC', True)
 
     def refuse():
-        raise MultitoolError('macOS did not accept the app as a choice for audio files.')
+        raise MultitoolError('macOS did not accept the app as a choice for video files.')
     monkeypatch.setattr(module.fileassoc, 'set_up_mac', refuse)
     settings_page.open_with_setup.click()
     qtbot.waitUntil(lambda: settings_page.open_with_note.text().startswith('That did not work'), timeout=5000)
     assert settings_page.open_with_note.property('role') == 'error' and settings_page.open_with_setup.isEnabled()
 
 
-def test_the_first_song_is_handed_on_at_once_and_the_rest_of_the_selection_follows(qtbot, monkeypatch):
-    """V5.75: no waiting before the first song; copies started together (even arriving much later) only queue."""
+def test_the_first_file_is_handed_on_at_once_and_the_rest_of_the_selection_follows(qtbot, monkeypatch):
+    """No waiting before the first file; copies started together (even arriving much later) belong together."""
     now = 100.0
     monkeypatch.setattr(single, 'time', SimpleNamespace(time=lambda: now))
     incoming = single.Incoming()
     batches = []
     incoming.ready.connect(lambda paths, more: batches.append((paths, more)))
-    incoming.add(['/m/3.mp3'], started=99.6)
-    assert batches == [(['/m/3.mp3'], False)]                  # at once, before any timer
-    incoming.add(['/m/12.mp3'], started=99.7)
-    incoming.add(['/m/1.mp3'], started=100.4)                  # started after the handover, but with the selection
+    incoming.add(['/m/3.mp4'], started=99.6)
+    assert batches == [(['/m/3.mp4'], False)]                  # at once, before any timer
+    incoming.add(['/m/12.mp4'], started=99.7)
+    incoming.add(['/m/1.mp4'], started=100.4)                  # started after the handover, but with the selection
     qtbot.waitUntil(lambda: len(batches) == 2, timeout=3000)
-    assert batches[1] == (['/m/1.mp3', '/m/12.mp3'], True)
+    assert batches[1] == (['/m/1.mp4', '/m/12.mp4'], True)
     now = 130.0
-    incoming.add(['/m/later.mp3'], started=129.9)              # a new open much later plays
-    assert batches[2] == (['/m/later.mp3'], False)
+    incoming.add(['/m/later.mp4'], started=129.9)              # a new open much later is its own
+    assert batches[2] == (['/m/later.mp4'], False)
 
 
 def test_files_wait_while_held_and_go_together_on_release(qtbot):
     incoming = single.Incoming(held=True)
     batches = []
     incoming.ready.connect(lambda paths, more: batches.append((paths, more)))
-    incoming.add(['/m/2.mp3'])
-    incoming.add(['/m/1.mp3'])
+    incoming.add(['/m/2.mp4'])
+    incoming.add(['/m/1.mp4'])
     assert batches == []
     incoming.release()
-    assert batches == [(['/m/1.mp3', '/m/2.mp3'], False)]
+    assert batches == [(['/m/1.mp4', '/m/2.mp4'], False)]

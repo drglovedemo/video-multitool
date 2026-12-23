@@ -21,7 +21,7 @@ class Cancelled(MultitoolError):
 
 
 class ToolMissing(MultitoolError):
-    """ffmpeg, ffprobe or yt-dlp could not be found."""
+    """ffmpeg or ffprobe could not be found."""
 
 
 class ToolNotFound(ToolMissing):

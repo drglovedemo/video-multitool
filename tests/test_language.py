@@ -4,54 +4,38 @@ Language and Restart now. Hidden or off-screen windows only.
 The 960×600 layout in Spanish is checked in tests/test_layout.py (its page tests run in both languages).
 """
 import importlib
+import re
 import string
 import sys
 import types
+from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QLocale
 from PySide6.QtWidgets import QAbstractButton, QApplication, QFileDialog
 
+from app import registry
 from core import language, programs
 from core.language import Plural
 
-# Every texts module translated so far (docs/translation.md lists the ones still to come).
-TEXT_MODULES = ['core.texts', 'app.texts', 'app.setup.texts', 'app.update.texts',
-                'tools.downloader.texts', 'tools.library.texts', 'tools.converter.texts',
-                'tools.analyzer.texts', 'tools.player.texts', 'tools.player.mini_texts']
+ROOT = Path(__file__).resolve().parent.parent
+FOLDERS = ('core', 'app', 'tools')
 
-# Texts that are the same in both languages on purpose: names, symbols and numbers only.
-SAME_IN_SPANISH = {
-    "core.texts.TAGS_FIELD_NAMES['bpm']",
-    "core.texts.SKIN_NAMES['playlist']",      # Playlist 98: a name
-    'core.texts.FINDER',                    # the Mac's file manager is called Finder in Spanish too
-    'core.texts.MISSING_FILE',              # only the file's name in quotes
-    "app.setup.texts.UNIT_NAMES['yt-dlp']",
-    "app.setup.texts.UNIT_NAMES['deno']",
-    'app.setup.texts.REASON_HTTP',          # "error 404" is Spanish too
-    'app.update.texts.LOG_HELPER_LINE',     # only the helper's own line, indented
-    'tools.downloader.texts.MODE_AUDIO',    # Audio and Video are the same words in Spanish
-    'tools.downloader.texts.MODE_VIDEO',
-    'tools.downloader.texts.YTDLP_SAYS',    # only the program's name and its own line
-    'tools.library.texts.SKIP_REASON',      # only the name and the system's reason, in brackets
-    'core.texts.COVER_CROPPED_END',         # only the full stop
-    'tools.converter.texts.STREAM_CHANNELS[1]',     # mono
-    'tools.converter.texts.COUNT_SUFFIX',   # only a number in brackets
-    'tools.player.texts.STREAM_NAMED',      # only the song's name and what is wrong with it
-    'tools.player.texts.GAIN_ZERO',         # "0 dB" is the same
-    'app.texts.JOB_TOOLTIP',                # only the names, joined
-    'app.texts.JOB_STATUS',
-    'app.texts.JOB_RUNNING_LINE',
-    'app.texts.NAV_MORE_NAME',
-    "tools.library.texts.FIELD_LABELS['bpm']",
-    'tools.analyzer.texts.COLUMNS[1]',      # BPM and Camelot are names
-    'tools.analyzer.texts.COLUMNS[3]',
-    "tools.analyzer.texts.TAGS_DIFFER['bpm']",     # "BPM 120 → 128"
-    'tools.analyzer.texts.CSV_HEADER[1]',
-    'tools.analyzer.texts.CSV_HEADER[3]',
-    'tools.analyzer.texts.DETAILS_SUMMARY', # only the song's name and what happened to it
-    'core.texts.ENCODE_CHANGED',            # only the field names and the numbers
-}
+
+def modules(pattern: str) -> list[str]:
+    """The modules whose files are named like this, wherever they are: a new page's texts are covered by being there."""
+    return sorted('.'.join(path.relative_to(ROOT).with_suffix('').parts) for folder in FOLDERS
+                  for path in (ROOT / folder).rglob(pattern))
+
+
+SPANISH_END = language.suffix(language.SPANISH)
+TEXT_MODULES = [name.removesuffix(SPANISH_END) for name in modules(f'*texts{SPANISH_END}.py')]
+
+# Words that are the same in both languages, and names. A text made only of these, of figures and signs, or of {fields}
+# may read the same in Spanish; any other word means that the text is still in English.
+SAME_WORDS = set("""video videos normal extras error fps s
+    finder discord nitro tv webm""".split())
+NAMES = ('Nitro Basic',)
 
 
 def fields(text: str) -> set:
@@ -59,28 +43,49 @@ def fields(text: str) -> set:
     return {(name, spec) for _, name, spec, _ in string.Formatter().parse(text) if name is not None}
 
 
+def reads_the_same_in_both(text: str) -> bool:
+    for name in NAMES:
+        text = text.replace(name, '')
+    words = re.findall(r'[^\W_]+', re.sub(r'\{[^}]*\}', ' ', text))
+    technical = re.compile(r'[A-Z]*\d+[A-Z\d]*|[A-Z]{1,4}')               # MP4, H.264, AV1, MOV
+    return all(word.casefold() in SAME_WORDS or technical.fullmatch(word) for word in words)
+
+
+def single_texts(where: str, english, theirs):
+    """(where, English text, Spanish text) for every single text in a value: tables, lists and plural forms, however deep."""
+    if isinstance(english, dict):
+        assert isinstance(theirs, dict) and set(theirs) == set(english), where
+        inside = [(f'{where}[{key!r}]', english[key], theirs[key]) for key in english]
+    elif isinstance(english, (tuple, list)):
+        assert isinstance(theirs, type(english)) and len(theirs) == len(english), where
+        inside = [(f'{where}[{place}]', *both) for place, both in enumerate(zip(english, theirs))]
+    elif isinstance(english, Plural):
+        assert isinstance(theirs, Plural), where
+        inside = [(f'{where}.{form}', *both) for form, both in zip(('one', 'other'), zip(english.forms(), theirs.forms()))]
+    else:
+        yield where, english, theirs
+        return
+    for each in inside:
+        yield from single_texts(*each)
+
+
 def pairs(name: str):
-    """(where, English text, Spanish text or None) for every single text of a module, tables and forms included."""
+    """(where, English text, Spanish text or None) for every single text of a module."""
     importlib.import_module(name)
     spanish = language.translation(name, language.SPANISH)
-    assert spanish is not None, f'{name} has no Spanish module'
     for key, english in language.english(name).items():
-        theirs = getattr(spanish, key, None)
-        where = f'{name}.{key}'
-        if isinstance(english, dict):
-            assert isinstance(theirs, dict) and set(theirs) == set(english), where
-            for entry, text in english.items():
-                yield f'{where}[{entry!r}]', text, theirs[entry]
-        elif isinstance(english, (tuple, list)):
-            assert isinstance(theirs, type(english)) and len(theirs) == len(english), where
-            for index, text in enumerate(english):
-                yield f'{where}[{index}]', text, theirs[index]
-        elif isinstance(english, Plural):
-            assert isinstance(theirs, Plural), where
-            for form, text, their_text in zip(('one', 'other'), english.forms(), theirs.forms()):
-                yield f'{where}.{form}', text, their_text
-        else:
-            yield where, english, theirs
+        yield from single_texts(f'{name}.{key}', english, getattr(spanish, key, None))
+
+
+def test_every_texts_module_has_its_spanish_twin():
+    """Found on disk, so nothing has to be listed: each ``*texts.py`` beside its ``*texts_es_mx.py``, and both in use."""
+    english = [name for name in modules('*texts.py')]
+    assert english == TEXT_MODULES and 'app.window_texts' in english
+    for name in english:
+        importlib.import_module(name)
+    assert set(english) <= set(language.registered())
+    pages = {loaded.name for loaded in registry.discover()}
+    assert {f'tools.{page}.texts' for page in pages} <= set(english)
 
 
 @pytest.mark.parametrize('name', TEXT_MODULES)
@@ -94,8 +99,7 @@ def test_every_english_text_has_a_spanish_one_with_the_same_fields(name):
 def test_no_spanish_text_is_empty_or_left_in_english(name):
     for where, english, spanish in pairs(name):
         assert spanish and spanish.strip(), f'{where} is empty'
-        if where not in SAME_IN_SPANISH:
-            assert spanish != english, f'{where} is still English'
+        assert spanish != english or reads_the_same_in_both(english), f'{where} is still English'
 
 
 def test_the_spanish_modules_have_no_texts_english_does_not_have():
@@ -108,14 +112,14 @@ def test_the_spanish_modules_have_no_texts_english_does_not_have():
 
 
 def test_switching_the_language_changes_every_registered_text_and_back():
-    from app import texts as app_texts
+    from app import window_texts
     from app.setup import texts as setup_texts
     from core import errors
     language.use(language.SPANISH)
-    assert app_texts.TOOL_NAMES['library'] == 'Biblioteca y etiquetas' and app_texts.SETTINGS == 'Configuración'
+    assert window_texts.ACTIVITY == 'Actividad' and window_texts.SETTINGS == 'Configuración'
     assert setup_texts.LANGUAGE_TITLE == 'Idioma' and str(errors.Cancelled()) == 'Cancelado'
     language.use(language.ENGLISH)
-    assert app_texts.TOOL_NAMES['library'] == 'Library & Tags' and app_texts.SETTINGS == 'Settings'
+    assert window_texts.ACTIVITY == 'Activity' and window_texts.SETTINGS == 'Settings'
     assert str(errors.Cancelled()) == 'Cancelled'
 
 
@@ -184,22 +188,23 @@ def window(qtbot, monkeypatch):
     return make
 
 
-def test_the_saved_language_is_used_at_the_next_start(qtbot, qapp, isolated_settings, window):
-    """What app.main does before any widget is built: the saved choice wins over the computer's language."""
+@pytest.mark.parametrize('in_language', ['es-MX'], indirect=True)
+def test_the_saved_language_is_used_at_the_next_start(qapp, isolated_settings, window, in_language):
+    """What app.main does before any widget is built: the saved choice wins over the computer's language. (``in_language``
+    reads the pages' names again: here they were loaded long before.)"""
     from app.main import use_language
+    language.use(language.ENGLISH)
     isolated_settings.set(language.SETTING, language.SPANISH)
     translator = use_language(qapp)
     try:
         assert language.current() == language.SPANISH
         win = window()
-        names = [button.accessibleName() for button in win.tabs.buttons]
-        assert names == ['Descargar', 'Biblioteca y etiquetas', 'Convertir', 'BPM y tonalidad', 'Reproductor',
-                         'Configuración']
-        win.show_tool('settings')
-        assert win.page_title.text() == 'Configuración'
+        spanish = [importlib.import_module(f'tools.{loaded.name}.texts_es_mx').TITLE for loaded in registry.discover()]
+        assert [page.title for page in win.tabs.pages] == [*spanish, 'Configuración']
+        assert [page.button.accessibleName() for page in win.tabs.pages if page.button] == \
+            [page.title for page in win.tabs.pages if page.button]
         page = win.settings_page
-        assert [group.heading.text() for group in page.groups.values()] == \
-            ['Archivos', 'Programas', 'Descargas', 'Aplicación', 'Avanzado']
+        assert [group.heading.text() for group in page.groups.values()] == ['Archivos', 'Programas', 'Aplicación', 'Avanzado']
         assert page.language.currentData() == language.SPANISH and page.language_restart.isHidden()
     finally:
         if translator is not None:
@@ -220,6 +225,8 @@ def test_qts_own_words_follow_the_language(qtbot, qapp, isolated_settings):
 
 
 def test_first_start_without_a_language_shows_the_language_step_first(qtbot, isolated_settings, window, monkeypatch):
+    from app.setup import texts_es_mx as setup_es
+    setup_en = language.english('app.setup.texts')
     isolated_settings.set(language.SETTING, None)
     monkeypatch.setattr(programs, 'missing', lambda *names: [])          # even when every program is found
     win = window()
@@ -236,11 +243,8 @@ def test_first_start_without_a_language_shows_the_language_step_first(qtbot, iso
     setup.language_continue.click()
     assert isolated_settings.get(language.SETTING) == language.SPANISH
     assert language.current() == language.SPANISH
-    assert setup.windowTitle() == 'Elige un tema' and setup.look_step.isVisible() and setup.look_continue.isDefault()
-    assert setup.language_step is None and not setup.programs_step.isVisible()
-    setup.look_continue.click()
-    assert setup.windowTitle() == 'Configurar programas' and setup.programs_step.isVisible()
-    assert setup.look_step is None
+    assert setup.language_step is None and setup.programs_step.isVisible() and setup.done_button.isDefault()
+    assert setup.windowTitle() == setup_es.WINDOW_TITLE != setup_en['WINDOW_TITLE']
     assert setup.rows['ffmpeg'].name.text() == 'ffmpeg y ffprobe'
     # the main window was built in English: a restart shows Spanish everywhere, and both places offer it
     assert setup.restart_button.isVisible() and 'Español (México)' in setup.restart_note.text()
@@ -257,8 +261,7 @@ def test_the_language_step_starts_with_the_computers_language(qtbot, isolated_se
     assert setup.language_choice.value() == language.SPANISH and setup.windowTitle() == 'Idioma'
     setup.language_continue.click()                               # the same as the window: no restart needed
     assert isolated_settings.get(language.SETTING) == language.SPANISH
-    setup.look_continue.click()
-    assert not setup.restart_button.isVisible() and setup.windowTitle() == 'Configurar programas'
+    assert setup.programs_step.isVisible() and not setup.restart_button.isVisible()
 
 
 def test_run_setup_again_shows_the_language_step_and_a_missing_program_does_not(qtbot, window, monkeypatch):
@@ -267,10 +270,9 @@ def test_run_setup_again_shows_the_language_step_and_a_missing_program_does_not(
     setup = win.settings_page.open_setup()                         # Run setup again
     assert setup.language_step is not None and setup.language_step.isVisible()
     setup.language_continue.click()                                # English again: nothing to restart
-    setup.look_continue.click()
-    assert not setup.restart_button.isVisible()
+    assert setup.programs_step.isVisible() and not setup.restart_button.isVisible()
     setup.close()
-    monkeypatch.setattr(programs, 'missing', lambda *names: ['deno'])
+    monkeypatch.setattr(programs, 'missing', lambda *names: ['ffmpeg'])
     assert win.offer_setup() is setup and setup.language_step is None and setup.programs_step.isVisible()
 
 
@@ -334,7 +336,7 @@ def test_restart_now_does_nothing_when_the_window_stays_open(qtbot, window, monk
     assert win.restart_app() is False and started == []
 
 
-def test_a_new_copy_is_started_the_way_the_owner_starts_the_app(monkeypatch):
+def test_a_new_copy_is_started_the_way_this_one_was_started(monkeypatch):
     import subprocess
     from app import launch
     calls = []
@@ -346,7 +348,7 @@ def test_a_new_copy_is_started_the_way_the_owner_starts_the_app(monkeypatch):
     assert options['stdin'] == subprocess.DEVNULL and options['close_fds']
 
 
-def test_the_setup_window_in_spanish_has_no_cut_off_buttons(qtbot, isolated_settings, window):
+def test_the_setup_window_in_spanish_has_no_cut_off_buttons(qtbot, app_look, isolated_settings, window):
     from app.setup import texts
     isolated_settings.set(language.SETTING, language.SPANISH)
     language.use(language.SPANISH)
@@ -354,41 +356,10 @@ def test_the_setup_window_in_spanish_has_no_cut_off_buttons(qtbot, isolated_sett
     win.show()
     setup = win.settings_page.open_setup()
     qtbot.waitExposed(setup)
-    for step in ('language', 'look', 'programs'):
+    for step in ('language', 'programs'):
         visible = [b for b in setup.findChildren(QAbstractButton) if b.isVisible() and b.text().strip()]
-        assert visible and all(b.width() >= b.sizeHint().width() - 2 for b in visible), step
+        assert visible and all(b.width() >= b.sizeHint().width() for b in visible), step
         assert setup.height() >= setup.layout().totalHeightForWidth(setup.width()) - 1, step
-        if step != 'programs':
-            (setup.language_continue if step == 'language' else setup.look_continue).click()
-    assert setup.windowTitle() == texts.WINDOW_TITLE == 'Configurar programas'
-
-
-def test_the_version_on_the_settings_button_never_touches_its_name(qtbot):
-    """Configuración is longer than Settings: the version moves closer to the edge, then hides (tooltip instead)."""
-    from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton
-    from app.window import VersionFit
-    button = QPushButton('  S')
-    qtbot.addWidget(button)
-    version = QLabel('v.8.4.0')
-    box = QHBoxLayout(button)
-    box.addStretch()
-    box.addWidget(version)
-    fit = VersionFit(button, version, box)
-    button.resize(186, 36)
-    button.show()
-    fit.fit()
-    assert not version.isHidden() and box.contentsMargins().right() == 12 and button.toolTip() == ''
-    button.setText('  ' + 'Configuración' * 3)
-    fit.fit()
-    assert version.isHidden() and button.toolTip() == 'v.8.4.0'
-    button.setText('  S')
-    fit.fit()
-    assert not version.isHidden() and button.toolTip() == ''
-    button.setToolTip('Shortcut: Ctrl+6')                       # the button's own tooltip is kept either way
-    button.setText('  ' + 'Configuración' * 3)
-    fit.fit()
-    fit.fit()
-    assert button.toolTip() == 'Shortcut: Ctrl+6\nv.8.4.0'
-    button.setText('  S')
-    fit.fit()
-    assert button.toolTip() == 'Shortcut: Ctrl+6'
+        if step == 'language':
+            setup.language_continue.click()
+    assert setup.windowTitle() == texts.WINDOW_TITLE

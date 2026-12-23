@@ -1,7 +1,7 @@
 """The app's Qt style: Fusion, plus the two things a style sheet cannot do.
 
 - **Check boxes with a check mark.** Style sheets can only fill the box. Here every check box is painted: each
-  ``QCheckBox`` and the check boxes inside lists (album tracks, export choices). A ``QCheckBox``'s box fills and its mark
+  ``QCheckBox`` and the check boxes inside lists. A ``QCheckBox``'s box fills and its mark
   draws in over 100 ms (``core.motion``; no movement with Reduce Motion or the Animations setting off, nor on its
   first appearance).
 - **Rounded drop-down lists.** The open list of every ``QComboBox`` gets a frameless, see-through window, so the style

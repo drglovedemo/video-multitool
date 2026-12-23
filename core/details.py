@@ -1,9 +1,9 @@
-"""The Details window (UX-09 of the V3.85 UI audit): the whole of a message, readable without hovering or widening a
+"""The Details window: the whole of a message, readable without hovering or widening a
 column, selectable with the mouse or the keyboard, with Copy details and, where it helps, one button that leads to the
 fix (for example Open Settings). Every tool, Activity and Settings use it, so a problem always reads the same way.
 
 It does not wait for an answer (``open``, not ``exec``): the window behind keeps working, and a Details window opened
-from another popup (the album window) appears on top of that popup.
+from another popup appears on top of that popup.
 """
 from __future__ import annotations
 

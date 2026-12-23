@@ -8,7 +8,7 @@ import traceback
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QAccessible, QGuiApplication
-from PySide6.QtWidgets import (QApplication, QMainWindow, QPlainTextEdit, QSplitter, QStackedWidget, QVBoxLayout,
+from PySide6.QtWidgets import (QApplication, QMainWindow, QPlainTextEdit, QSplitter, QVBoxLayout,
                                QWidget)
 
 import core
@@ -128,15 +128,14 @@ class MainWindow(QMainWindow):
         content = QVBoxLayout(central)
         content.setContentsMargins(0, 0, 0, 0)
         content.setSpacing(0)
-        self.stack = QStackedWidget()
-        self.stack.setObjectName('Pages')
+        self.stack = navigator.Pages()
         self.tabs = navigator.Navigator(self.stack)
         self.title_bar = titlebar.TitleBar(self, self.tabs, self.close_from_title_bar)
         content.addWidget(self.title_bar)
         # The page and Activity share the height through a splitter: drag the line between them.
         self.split = QSplitter(Qt.Orientation.Vertical)
         self.split.setChildrenCollapsible(False)
-        self.split.addWidget(self.stack)
+        self.split.addWidget(navigator.PageArea(self.stack))
         content.addWidget(self.split, 1)
         self.drawer = ActivityDrawer(self.jobs, self.log_view, open_settings=lambda: self.show_tool('settings'))
         self.drawer.setVisible(False)
@@ -177,6 +176,7 @@ class MainWindow(QMainWindow):
         self.bus.status.connect(self._page_says)
         self.bus.message.connect(self.bottom_bar.show_message)
         # The programs are looked for on a thread: on the window's thread the search can freeze it for a moment. The settings note follows "Ready".
+        self._programs_said = ''                # what the bottom bar was last told about missing programs
         self._programs_missing: list | None = None      # the start-up check's answer, once it came
         self._setup_when_checked = False                # offer_setup_when_checked() came before the answer
         self.programs_checked.connect(self._programs_known)
@@ -602,12 +602,15 @@ class MainWindow(QMainWindow):
             self.settings_page.open_setup(language_step=False)
 
     def _show_programs(self, missing):
-        if missing:
-            self.bottom_bar.show_message(setup_texts.BAR_MISSING.format(count=len(missing), names=', '.join(missing)), error=True)
-        elif broken := [name for name in programs.NEEDED if name in self.settings_page.installs.broken]:
-            self.bottom_bar.show_message(setup_texts.BAR_BROKEN.format(count=len(broken), names=', '.join(broken)), error=True)
-        else:
-            self.bottom_bar.show_message(texts.READY, announce=False)
+        broken = [name for name in programs.NEEDED if name in self.settings_page.installs.broken]
+        bar, said = self.bottom_bar, self._programs_said
+        self._programs_said = ''
+        if missing or broken:
+            words, names = (setup_texts.BAR_MISSING, missing) if missing else (setup_texts.BAR_BROKEN, broken)
+            self._programs_said = words.format(count=len(names), names=', '.join(names))
+            bar.show_message(self._programs_said, error=True)
+        elif bar.message() in ('', said):           # never in the place of something else that was just said
+            bar.show_message(texts.READY, announce=False)
 
     def report_settings_problem(self):
         """Once after start-up: say plainly if settings.json was damaged or unreadable (core.settings.load), in the

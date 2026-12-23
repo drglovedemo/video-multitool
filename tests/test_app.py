@@ -1,4 +1,4 @@
-"""Window shell, background jobs and tool isolation (hidden windows; no mouse or keyboard)."""
+"""The window around the pages, background jobs, and pages kept apart from each other (hidden windows; no mouse or keyboard)."""
 import time
 
 import pytest
@@ -26,8 +26,7 @@ def test_job_runs_and_reports(qtbot):
 
 
 def test_finished_jobs_have_no_cancel_in_activity_even_after_the_list_is_laid_out(qtbot):
-    """v.8.1.0: Activity's list showed every row widget again whenever it laid out its rows, so a finished job's
-    Cancel came back as soon as Activity was opened."""
+    """The list shows every widget in a row again whenever it lays its rows out: a finished job's Cancel must not come back."""
     import threading
     from app.activity import ActivityDrawer, LogView
     manager = JobManager()
@@ -73,86 +72,79 @@ def test_job_failure_and_cancel(qtbot):
     qtbot.waitUntil(lambda: job.state == CANCELLED, timeout=5000)
 
 
-def test_window_loads_tools_and_settings(qtbot):
+def opened_window(qtbot) -> MainWindow:
     window = MainWindow()
     qtbot.addWidget(window)
-    titles = [window.tabs.tabText(i) for i in range(window.tabs.count())]
-    assert titles[-1] == 'Settings'
-    assert not [i for i in range(window.tabs.count()) if isinstance(window.tabs.widget(i), ToolError)], titles
+    return window
 
 
-def test_broken_tool_does_not_break_others(qtbot, monkeypatch):
-    real = registry.discover
-
-    def with_broken():
-        return real() + [registry.LoadedTool('broken', None, 'Traceback: boom')]
-
-    monkeypatch.setattr(registry, 'discover', with_broken)
-    window = MainWindow()
-    qtbot.addWidget(window)
-    titles = [window.tabs.tabText(i) for i in range(window.tabs.count())]
-    assert 'broken' in titles and 'Settings' in titles
-    broken = window.tabs.widget(titles.index('broken'))
-    assert isinstance(broken, ToolError)
-    assert not window.tabs.buttons[titles.index('broken')].icon().isNull()     # the warning sign beside its name
+def test_every_page_found_is_in_the_bar_in_order_and_settings_comes_last(qtbot):
+    window = opened_window(qtbot)
+    found = [loaded.spec for loaded in registry.discover()]
+    assert found, 'no pages in tools/'
+    assert [page.title for page in window.tabs.pages] == [spec.title for spec in found] + ['Settings']
+    assert list(window.tool_widgets) == [spec.id for spec in found]
+    broken = {name: page.details for name, page in window.tool_widgets.items() if isinstance(page, ToolError)}
+    assert broken == {}
+    assert window.stack.widget(window.stack.count() - 1) is window.settings_page
 
 
-def test_player_load_failure_leaves_sidebar_navigation_working(qtbot, monkeypatch):
+def test_a_page_whose_folder_is_broken_does_not_stop_the_others(qtbot, monkeypatch):
+    real = registry.discover()
+    monkeypatch.setattr(registry, 'discover', lambda: [*real, registry.LoadedTool('broken', None, 'Traceback: boom')])
+    window = opened_window(qtbot)
+    titles = [page.title for page in window.tabs.pages]
+    assert titles == [loaded.spec.title for loaded in real] + ['broken', 'Settings']
+    shown = window.stack.widget(titles.index('broken'))
+    assert isinstance(shown, ToolError) and shown.details == 'Traceback: boom'
+    window.tabs.pages[titles.index('broken')].button.click()
+    assert window.stack.currentWidget() is shown
+    for loaded in real:
+        window.show_tool(loaded.name)
+        assert window.current_id() == loaded.name
+
+
+@pytest.mark.parametrize('failing', [loaded.name for loaded in registry.discover()])
+def test_a_page_that_fails_while_it_is_built_shows_its_error_and_the_rest_works(qtbot, monkeypatch, failing):
     original = registry.widget_class
 
     def load(spec):
-        if spec.id == 'player':
-            raise ImportError('Player unavailable')
+        if spec.id == failing:
+            raise ImportError('a part is missing')
         return original(spec)
 
     monkeypatch.setattr(registry, 'widget_class', load)
-    window = MainWindow()
-    qtbot.addWidget(window)
-    assert isinstance(window.tool_widgets['player'], ToolError)
-    assert window.player_panel is None
+    window = opened_window(qtbot)
+    assert isinstance(window.tool_widgets[failing], ToolError)
+    assert 'a part is missing' in window.tool_widgets[failing].details
+    assert [name for name, page in window.tool_widgets.items() if isinstance(page, ToolError)] == [failing]
+    window.show_tool(failing)
+    assert window.stack.currentWidget() is window.tool_widgets[failing]
     window.show_tool('settings')
     assert window.stack.currentWidget() is window.settings_page
 
 
-def test_speed_settings(qtbot, isolated_settings):
-    from app.settings_page import SettingsPage
-    from core import parallel
-    window = MainWindow()
-    qtbot.addWidget(window)
-    page = window.findChild(SettingsPage)
-    assert page.parallel_files.value() == 0
-    assert page.parallel_files.text() == f'Automatic ({parallel.auto_files()})'
-    page.parallel_files.setValue(5)
-    page.parallel_downloads.setValue(2)
-    assert isolated_settings.get('parallel_files') == 5 and parallel.file_workers() == 5
-    assert parallel.download_workers() == 2
+def test_pages_are_told_when_they_are_shown_and_hidden_and_one_that_fails_at_it_is_only_logged(qtbot, monkeypatch):
+    window = opened_window(qtbot)
+    first = next(iter(window.tool_widgets.values()))
+    told, lines = [], []
 
-
-def test_warm_up_readies_every_tool_once_and_a_failing_one_is_only_logged(qtbot, monkeypatch):
-    """V6.05: app.main calls MainWindow.warm_up; tools that have warm_up() get ready early."""
-    win = MainWindow()
-    qtbot.addWidget(win)
-    calls, lines = [], []
-
-    class Ready:
-        def warm_up(self):
-            calls.append('ready')
-
-    class Broken:
-        def warm_up(self):
-            raise RuntimeError('no sound card')
-
-    monkeypatch.setattr(win, 'tool_widgets', {'broken': Broken(), 'ready': Ready(), 'plain': object()})
-    monkeypatch.setattr(win.sink, 'write', lines.append)
-    win.warm_up()
-    win.warm_up()                                       # the timer, the first song and the command line may all ask
-    assert calls == ['ready']
-    assert len(lines) == 1 and 'broken could not get ready early' in lines[0] and 'no sound card' in lines[0]
+    def fails():
+        told.append('hidden')
+        raise RuntimeError('no sound card')
+    monkeypatch.setattr(first, 'shown', lambda: told.append('shown'), raising=False)
+    monkeypatch.setattr(first, 'hidden', fails, raising=False)
+    monkeypatch.setattr(window.sink, 'write', lines.append)
+    window.show_tool('settings')
+    assert told == ['hidden'] and window.stack.currentWidget() is window.settings_page
+    assert len(lines) == 1 and 'no sound card' in lines[0]
+    window.tabs.open(0)
+    assert told == ['hidden', 'shown']
 
 
 def test_no_part_of_the_window_is_shown_as_a_window_of_its_own_while_it_is_built(qtbot):
-    """V6.15: showing a widget before it is put into the page makes it a separate window for a moment (the Settings
-    page's "Open audio files" group did, costing ~30 ms of every start on a Mac; on Windows its Remove button too)."""
+    """Showing a widget before it is put into the page makes it a separate window for a moment, which costs time at every
+    start and can flash on the screen."""
     from PySide6.QtCore import QEvent, QObject
     from PySide6.QtWidgets import QApplication, QWidget
 

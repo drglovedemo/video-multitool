@@ -1,6 +1,6 @@
 """One running copy of the app, and the files the computer asks it to open.
 
-When Explorer opens several selected songs with Video Multitool it starts the app once per file, all at the same time;
+When Explorer opens several selected files with Video Multitool it starts the app once per file, all at the same time;
 Finder may also start it, or send files to the copy already running. So:
 
 - ``claim(paths)`` runs as the app starts. Under a lock file (copies starting together take turns), it tries to hand the
@@ -8,10 +8,10 @@ Finder may also start it, or send files to the copy already running. So:
   ``QLocalSocket``). If that works, this copy quits. Otherwise this copy listens on that socket and becomes the running
   one. With no files, a second start only brings the running window forward.
 - ``Incoming`` gathers what arrives (the command line, other copies, the Mac's open-file events). The first file of a
-  selection is handed on at once so it plays without delay; the rest of the selection follows in a sensible order (by
-  folder, then by name, with numbers in number order) and joins the queue without interrupting it.
+  selection is handed on at once so it shows without delay; the rest of the selection follows in a sensible order (by
+  folder, then by name, with numbers in number order) and joins it.
 
-a copy first tries ``handover.send``, the same message through Python's own socket or pipe, before Qt is even
+A copy first tries ``handover.send``, the same message through Python's own socket or pipe, before Qt is even
 loaded (about 0.13 s faster on the Mac). ``claim`` is the fallback and the way the first copy starts listening.
 """
 from __future__ import annotations
@@ -20,7 +20,6 @@ import json
 import os
 import time
 import weakref
-from pathlib import Path
 
 from PySide6.QtCore import QDir, QEvent, QLockFile, QObject, QTimer, Signal
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
@@ -47,7 +46,7 @@ def weakly(method):
 
     A finished connection's handlers used to hold the last reference to ``Incoming``. Deleting the connection
     (``deleteLater``) then freed ``Incoming``, which deleted its server, which deleted the same connection a second
-    time, in the middle of its first deletion: a crash (GitHub's Mac tests; docs/lessons.md)."""
+    time, in the middle of its first deletion: a crash."""
     owner, function = weakref.ref(method.__self__), method.__func__
 
     def call(*args):
@@ -57,19 +56,18 @@ def weakly(method):
     return call
 
 
-def send(name: str, paths, queue: bool = False) -> bool:
+def send(name: str, paths) -> bool:
     """Give the running copy our files and process start time. Return True on handover."""
-    if not queue:
-        focus.allow_foreground()                 # see app.focus: lets the running copy take the front
+    focus.allow_foreground()                     # see app.focus: lets the running copy take the front
     socket = QLocalSocket()
     socket.connectToServer(name)
     if not socket.waitForConnected(CONNECT_MS):
         return False
-    socket.write(handover.message(paths, queue))
+    socket.write(handover.message(paths))
     socket.flush()
     written = socket.waitForBytesWritten(CONNECT_MS) or socket.bytesToWrite() == 0
     if written:
-        socket.waitForReadyRead(3000)            # its "ok": the files are in its queue (they would be read anyway)
+        socket.waitForReadyRead(3000)            # its "ok": it has the files (they would be read anyway)
     socket.disconnectFromServer()
     return written
 
@@ -86,7 +84,7 @@ def watch_file_open(app, incoming: 'Incoming') -> bool:
     return True
 
 
-def claim(paths, name: str | None = None, queue: bool = False) -> tuple[bool, QLocalServer | None]:
+def claim(paths, name: str | None = None) -> tuple[bool, QLocalServer | None]:
     """``(True, None)``: a running copy took ``paths``; this copy should quit. ``(False, server)``: this copy is the
     running one now and ``server`` listens for the next ones (None if it could not listen: the app still works, only a
     second start opens a second window)."""
@@ -95,7 +93,7 @@ def claim(paths, name: str | None = None, queue: bool = False) -> tuple[bool, QL
     lock.setStaleLockTime(LOCK_MS)
     locked = lock.tryLock(LOCK_MS)
     try:
-        if send(name, paths, queue):
+        if send(name, paths):
             return True, None
         QLocalServer.removeServer(name)          # what a copy that crashed left behind (nobody answered)
         server = QLocalServer()
@@ -109,17 +107,16 @@ def claim(paths, name: str | None = None, queue: bool = False) -> tuple[bool, QL
 class Incoming(QObject):
     """Gather files from argv, Finder and other copies, and hand them on as fast as possible.
 
-    The first file(s) of a new selection are handed on at once as ``ready(paths, False)``, so the first song starts
+    The first file(s) of a new selection are handed on at once as ``ready(paths, False)``, so the first one shows
     without waiting. Everything that belongs to the same selection and arrives later is gathered until nothing new has
-    come for ``BATCH_MS`` and handed on in order as ``ready(paths, True)``: it joins the queue and never interrupts.
+    come for ``BATCH_MS`` and handed on in order as ``ready(paths, True)``: it joins the files already there.
     A file from another copy of the app belongs to the selection when that copy started within ``GAP_S`` of the
-    copies already in it (Explorer starts one copy per song within a few milliseconds of each other, however slowly each
-    then runs). A copy started a second or two after, by another double-click, is a new selection and plays at once
-    (it used to queue when it started before the first song was handed on or within a second of the first
-    copy); a file from Finder or the command line belongs to it when it arrives while the selection is still coming in. ``wake()`` brings the window forward when
-    another copy starts without files. With ``held=True`` nothing is handed on until ``release()`` (the window exists)."""
+    copies already in it (Explorer starts one copy per file within a few milliseconds of each other, however slowly each
+    then runs). A copy started a second or two after, by another double-click, is a new selection. A file from Finder or
+    the command line belongs to it when it arrives while the selection is still coming in. ``wake()`` brings the window
+    forward when another copy starts without files. With ``held=True`` nothing is handed on until ``release()`` (the
+    window exists)."""
     ready = Signal(list, bool)
-    queued = Signal(list)       # right-click → Add to queue; gathered like ``late``, they only join the end
     wake = Signal()
 
     def __init__(self, server: QLocalServer | None = None, parent=None, held: bool = False):
@@ -135,11 +132,6 @@ class Incoming(QObject):
         self._selection_first: float | None = None      # when its first copy started (or when it arrived)
         self._selection_last: float | None = None       # when its latest copy started
         self._late: list[str] = []
-        self._queued: list[str] = []
-        self._queue_timer = QTimer(self)
-        self._queue_timer.setSingleShot(True)
-        self._queue_timer.setInterval(BATCH_MS)
-        self._queue_timer.timeout.connect(self._flush_queued)
         self.server = server
         if server is not None:
             server.setParent(self)
@@ -154,24 +146,15 @@ class Incoming(QObject):
     def release(self):
         """Hand on what arrived while held (as one selection, in order) and stop holding."""
         self._held = False
-        if self._queued:
-            self._queue_timer.start()
         waiting, self._waiting = self._waiting, []
         if waiting:
             started = [s for _, s in waiting if s is not None]
             self._begin([p for paths, _ in waiting for p in paths], min(started) if started else None)
 
-    def add(self, paths, started: float | None = None, queue: bool = False):
-        """``started``: when the copy of the app that sent them started (None: the command line or Finder).
-        ``queue``: Add to queue (Explorer starts one copy per item): gathered until nothing new has come for
-        ``BATCH_MS``, then handed on in order as ``queued(paths)``."""
+    def add(self, paths, started: float | None = None):
+        """``started``: when the copy of the app that sent them started (None: the command line or Finder)."""
         paths = [str(p) for p in paths]
         if not paths:
-            return
-        if queue:
-            self._queued.extend(paths)
-            if not self._held:
-                self._queue_timer.start()
             return
         if self._held:
             self._waiting.append((paths, started))
@@ -233,13 +216,12 @@ class Incoming(QObject):
             started = message.get('started')
             if type(started) not in (int, float):
                 started = None
-            queue = message.get('queue') is True
         except (ValueError, AttributeError, UnicodeDecodeError):
-            files, started, queue = [], None, False
+            files, started = [], None
         connection.write(b'ok\n')
         connection.flush()
         if files:
-            self.add(files, started, queue)
+            self.add(files, started)
         else:
             self.wake.emit()
 
@@ -252,8 +234,3 @@ class Incoming(QObject):
         late, self._late = self._late, []
         if late:
             self.ready.emit(in_order(late), True)
-
-    def _flush_queued(self):
-        queued, self._queued = self._queued, []
-        if queued:
-            self.queued.emit(in_order(queued))

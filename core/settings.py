@@ -19,7 +19,6 @@ from . import identity, system
 APP_NAME = identity.APP_NAME
 SAVE_TRIES, SAVE_STEP_S = 3, 0.02       # a save tries this often at once (it runs on the window's thread: never long),
 RETRY_S, RETRY_STEP_S = 5.0, 0.25       # then goes on in the background for this long
-STATUS_BAR = 'status_bar'       # Settings → App → Status bar; off: messages pop up in the corner
 
 DEFAULTS = {
     'output_root': str(system.videos_dir() / APP_NAME),
@@ -32,9 +31,6 @@ DEFAULTS = {
     'animations': True,
     # Look of the window (core.theme): 'system' (follow Windows/macOS), 'light' or 'dark'.
     'appearance': 'system',
-    # The bottom bar with messages and Activity. Off: messages pop up for 4 s in the window's
-    # bottom-right corner, and Activity opens with Ctrl+J (Cmd+J on a Mac).
-    STATUS_BAR: True,
     # Self-update of the packaged app (app/update): when GitHub was last asked (seconds since 1970; at most once
     # a day at start-up), and the newer release found then (None: none).
     'update_checked': 0,
@@ -223,9 +219,8 @@ class Settings:
         return _merge(defaults or {}, saved if isinstance(saved, dict) else {})
 
     def update_section(self, name: str, **values):
-        """Change some settings of a tool's block. Nothing is written when they already have these values (v.8.6.1:
-        Download and Convert store their choices as their pages are built, so every start wrote settings.json twice
-        with nothing changed)."""
+        """Change some settings of a tool's block. Nothing is written when they already have these values
+        (a page stores its choices as it is built: that would write settings.json at every start with nothing changed)."""
         with self._lock:
             block = self._data.get(name)
             if not isinstance(block, dict):

@@ -1,6 +1,6 @@
 """What starts this copy of the app: from source, the project's own ``pythonw.exe`` with ``run.pyw``; as a
-packaged build (PyInstaller, ``packager/``), the app's own program. Start with Windows and "Open with" write this command
-into Windows, so it must name whichever copy set them up. No Qt here.
+packaged build (PyInstaller, ``packager/``), the app's own program. Start with Windows and "Open with" write this
+command into Windows, so it must name whichever copy set them up. No Qt here.
 """
 from __future__ import annotations
 
@@ -24,13 +24,14 @@ def program() -> tuple[Path, Path | None]:
 
 
 def command_line(program: Path, script: Path | None, *args: str) -> str:
-    """A Windows command line: the program and the script in quotes (folders can have spaces), then ``args`` as given."""
+    """A Windows command line: the program and the script in quotes (folders can have spaces), then ``args``
+    as given."""
     return ' '.join([f'"{program}"'] + ([f'"{script}"'] if script else []) + list(args))
 
 
 def start_new_copy():
-    """Start another copy of the app the way the user starts it, on its own (Restart now after a new language,
-    v.8.4.0). The caller then quits; the new copy waits for nothing, so this copy must already have stopped listening
+    """Start another copy of the app the way the user starts it, on its own (Restart now after a new
+    language). The caller then quits; the new copy waits for nothing, so this copy must already have stopped listening
     for other copies (``single.Incoming.stop_listening``)."""
     import os
     import subprocess

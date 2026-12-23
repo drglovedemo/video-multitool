@@ -1,12 +1,10 @@
-"""Table columns the person controls (UX-12 of the V3.85 UI audit): every column can be dragged wider or narrower,
-right-clicking a header (or a page's own "Columns…" button) shows or hides columns, and the choice is remembered.
+"""Table columns the person controls: every column can be dragged wider or narrower, right-clicking a header (or a page's own
+"Columns…" button) shows or hides columns, and the choice is remembered.
 
-Before, Library & Tags gave fixed widths to the secondary columns and let Title, Artist, Album and Album Artist share
-what was left, so the columns that identify a song got narrow and could not be widened. Now the identifying columns
-start with the spare room (``identity``) and keep at least ``MIN_IDENTITY`` px, the last column fills the rest, and
-changing a width never touches the selection.
+The columns that say which file it is start with the spare room (``identity``) and keep at least ``MIN_IDENTITY`` px, the last column
+fills the rest, and changing a width never touches the selection.
 
-the spare room can be shared unevenly (``weights``: Title gets more than Genre), and a width the person drags is
+The spare room can be shared unevenly (``weights``: a name gets more than a date), and a width the person drags is
 theirs: it stays, also after a restart, while the columns they never touched go on sharing what is left. The column the
 list is sorted by is remembered too, and columns of less use can step aside while the list is small (``aside``).
 """

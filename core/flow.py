@@ -1,7 +1,7 @@
-"""A row of buttons that wraps onto a second line when the window is too narrow (UX-11 of the V3.85 UI audit).
+"""A row of buttons that wraps onto a second line when the window is too narrow.
 
-A plain QHBoxLayout squeezes its buttons until their words are cut off ("nload as al" instead of "Download as
-album") once the window is narrower than the row; ``FlowRow`` moves what does not fit onto the next line instead, so
+A plain QHBoxLayout squeezes its buttons until their words are cut off ("ow in fold" instead of
+"Show in folder") once the window is narrower than the row; ``FlowRow`` moves what does not fit onto the next line instead, so
 every button stays whole and reachable. ``align='right'`` keeps each line against the right edge (rows that end with
 the page's main button, as most action rows here do).
 

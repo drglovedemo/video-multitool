@@ -1,15 +1,18 @@
 """The app could not start: started by double-click there is no console, so without this nothing at all would
-show. Write ``start-error.log`` next to settings.json and say it in the system's own message box, which works even when Qt
-or a package is missing. Only Python's own modules are used here, and everything but this file is loaded only when needed.
+show. Write ``start-error.log`` next to settings.json and say it in the system's own message box, which works even when
+Qt or a package is missing. Only Python's own modules and the app's names (``core.identity``) are used here; everything
+else is loaded only when needed.
 """
 from __future__ import annotations
 
 import os
 import sys
 
+from core.identity import APP_NAME, ENV_CHECK
+
 LOG = 'start-error.log'             # next to settings.json; each failed start replaces it
 SOURCE_FIX = r'.\.venv\Scripts\python.exe' if os.name == 'nt' else '.venv/bin/python'
-FALLBACK = 'Video Multitool could not start.\n\n{error}\n\n{log}'      # when even the texts cannot be loaded
+FALLBACK = '{app} could not start.\n\n{error}\n\n{log}'      # when even the texts cannot be loaded
 
 
 def run(start) -> int:
@@ -28,7 +31,7 @@ def report(error: Exception):
         from . import texts
         title, text = texts.START_FAILED_TITLE, message(error, log)
     except Exception:                   # a damaged copy of the app: say it in English
-        title, text = 'Video Multitool', FALLBACK.format(error=_reason(error), log=log or '')
+        title, text = APP_NAME, FALLBACK.format(app=APP_NAME, error=_reason(error), log=log or '')
     if sys.stderr is not None:
         print(text, file=sys.stderr)
     if not _hidden():
@@ -73,7 +76,7 @@ def _write_log(error: Exception):
         path = _settings_file().with_name(LOG)
         path.parent.mkdir(parents=True, exist_ok=True)
         lines = [time.strftime('%Y-%m-%d %H:%M:%S'),
-                 f'Video Multitool {core.shown_version()}, Python {platform.python_version()}, {platform.platform()}', '',
+                 f'{APP_NAME} {core.shown_version()}, Python {platform.python_version()}, {platform.platform()}', '',
                  ''.join(traceback.format_exception(error))]
         path.write_bytes('\n'.join(lines).encode('utf-8', 'replace'))
         return path
@@ -105,7 +108,7 @@ def _use_language():
 
 def _hidden() -> bool:
     """The start-up check of a build (app/startcheck.py) and the tests: nobody is there to press OK."""
-    return bool(os.environ.get('VIDEO_MULTITOOL_CHECK')) or os.environ.get('QT_QPA_PLATFORM') == 'offscreen'
+    return bool(os.environ.get(ENV_CHECK)) or os.environ.get('QT_QPA_PLATFORM') == 'offscreen'
 
 
 def _box(title: str, text: str):

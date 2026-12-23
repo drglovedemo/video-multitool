@@ -7,6 +7,7 @@ device, and never use the internet (except those marked ``online``, with ``--onl
 from __future__ import annotations
 
 import hashlib
+import importlib
 import os
 import shutil
 import socket
@@ -53,11 +54,18 @@ def pytest_collection_modifyitems(config, items):
 WINDOW_THREADS = ('job:', 'check-programs', 'sweep-temp-folders', 'save-settings', 'frames')
 
 
+def _stop_loading_pictures():
+    """What the app does when it closes: the pictures a page still waits for would hold up every test's end."""
+    for module, stop in (('core.strip', 'stop_all'), ('core.playback.errands', 'close')):
+        if module in sys.modules:
+            getattr(sys.modules[module], stop)()
+
+
 @pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_runtest_teardown(item):
     """Wait for the background threads before pytest-qt deletes the test's windows. A job counts as ended a
-    moment before its last signals are sent; deleting its window in that moment can crash the whole run without a message
-    (docs/lessons.md)."""
+    moment before its last signals are sent; deleting its window in that moment can crash the whole run without a message."""
+    _stop_loading_pictures()
     threads = [thread for thread in threading.enumerate() if thread.name.startswith(WINDOW_THREADS)]
     for thread in threads:
         job = getattr(thread, 'job', None)
@@ -103,9 +111,14 @@ class FakeRegistry:
 def in_language(request):
     """The window built in English and in Spanish (Spanish text runs ~30% longer; both must fit)."""
     from core import language
-    language.use(request.param)
+
+    def use(code):
+        language.use(code)
+        for name in [name for name in sys.modules if name.startswith('tools.') and name.endswith('.tool')]:
+            importlib.reload(sys.modules[name])         # a page's name is read once, when the app starts
+    use(request.param)
     yield request.param
-    language.use(language.ENGLISH)
+    use(language.ENGLISH)
 
 
 @pytest.fixture(autouse=True)

@@ -1,7 +1,8 @@
 """Runs the app's own automatic tests (pytest) from Settings → Advanced, as a background job.
 
-The tests run in a separate Python process, with their own temporary settings and output
-folder (see conftest.py), so they never touch your real settings, library or output folder.
+The tests run in a separate Python process, with their own temporary settings and output folder (see conftest.py), so
+they never touch your real settings, videos or output folder. What can be tested is built from the pages that are there
+(``app.registry``): a new page brings its own entry.
 A packaged build has no Python and no test files: there ``unavailable`` says so and the button is off.
 """
 from __future__ import annotations
@@ -15,28 +16,43 @@ from pathlib import Path
 from core import proc
 from core.errors import MultitoolError
 
-from . import launch, texts
+from . import launch, registry, texts
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# What can be tested: label shown in Settings -> test folders (relative to ROOT).
-SUITES = {
-    'All tools': ['tests', 'tools'],
-    'Download': ['tools/downloader/tests'],
-    'Library & Tags': ['tools/library/tests'],
-    'Convert': ['tools/converter/tests'],
-    'BPM & Key': ['tools/analyzer/tests'],
-    'Player': ['tools/player/tests'],
-    'App and shared parts': ['tests'],
-}
+ALL, SHARED = 'all', 'shared'           # the two sets that are not a page (their keys; a page's key is its id)
 
-# 'tools/library/tests/test_library.py::test_save PASSED     [ 42%]'
+# 'tools/convert/tests/test_convert.py::test_save PASSED     [ 42%]'
 _RESULT = re.compile(r'^(?P<test>\S+::\S+)\s+(?P<outcome>PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)'
                      r'(?:\s.*?)?(?:\[\s*(?P<percent>\d+)%\])?\s*$')
 # '==== 2 failed, 150 passed, 3 skipped in 95.12s (0:01:35) ===='
 _COLLECTED = re.compile(r'collected (\d+) items?')
 _SUMMARY = re.compile(r'^=+ (?P<text>.*\d+ (?:passed|failed|error|errors|skipped|deselected|warnings?|xfailed|'
                       r'xpassed|no tests ran).*) =+$')
+
+
+@dataclass(frozen=True)
+class Suite:
+    key: str
+    title: str               # shown in Settings, in the language in use
+    folders: list[str]       # the test folders, relative to ROOT
+
+
+def suites() -> list[Suite]:
+    """What can be tested: everything, each page that has tests (also one that did not load), the app itself."""
+    pages = []
+    for tool in registry.discover():
+        folder = f'tools/{tool.name}/tests'
+        if (ROOT / folder).is_dir():
+            pages.append(Suite(tool.name, tool.spec.title if tool.spec else tool.name, [folder]))
+    return [Suite(ALL, texts.SUITE_ALL, ['tests', 'tools']), *pages, Suite(SHARED, texts.SUITE_SHARED, ['tests'])]
+
+
+def _suite(key: str) -> Suite:
+    found = next((suite for suite in suites() if suite.key == key), None)
+    if found is None:
+        raise MultitoolError(texts.UNKNOWN_SUITE.format(suite=key))
+    return found
 
 
 @dataclass
@@ -51,13 +67,8 @@ def unavailable() -> str:
     return texts.TESTS_PACKAGED if launch.packaged() else ''
 
 
-def command(suite: str, online: bool = False) -> list[str]:
-    if suite not in SUITES:
-        raise MultitoolError(texts.UNKNOWN_SUITE.format(suite=suite))
-    args = [python(), '-m', 'pytest', *SUITES[suite], '-v', '--tb=short', '--color=no', '-p', 'no:cacheprovider']
-    if online:
-        args.append('--online')
-    return args
+def command(key: str) -> list[str]:
+    return [python(), '-m', 'pytest', *_suite(key).folders, '-v', '--tb=short', '--color=no', '-p', 'no:cacheprovider']
 
 
 def python() -> str:
@@ -81,7 +92,7 @@ def parse_summary(line: str) -> str | None:
     return match.group('text') if match else None
 
 
-def run(job, suite: str, online: bool = False) -> Outcome:
+def run(job, key: str) -> Outcome:
     """Body of the background job: run the tests, report progress, return (or raise) the outcome."""
     if unavailable():
         raise MultitoolError(unavailable())
@@ -93,8 +104,7 @@ def run(job, suite: str, online: bool = False) -> Outcome:
     summary = ''
     counts = {'passed': 0, 'failed': 0, 'done': 0, 'total': 0}
     started = time.monotonic()
-    shown = texts.SUITES.get(suite, suite)
-    job.log((texts.LOG_TESTS_RUNNING_ONLINE if online else texts.LOG_TESTS_RUNNING).format(suite=shown))
+    job.log(texts.LOG_TESTS_RUNNING.format(suite=_suite(key).title))
     job.report(None, texts.TESTS_STARTING)
 
     def on_line(line: str):
@@ -125,8 +135,7 @@ def run(job, suite: str, online: bool = False) -> Outcome:
         elif failures and line.strip():
             job.log(line)   # after a failure, pytest prints why: keep it in the log
 
-    code = proc.stream(command(suite, online), on_stdout=on_line, on_stderr=job.log, cancel=job.token,
-                       cwd=ROOT)
+    code = proc.stream(command(key), on_stdout=on_line, on_stderr=job.log, cancel=job.token, cwd=ROOT)
     summary = summary or texts.TESTS_FINISHED_IN.format(seconds=f'{time.monotonic() - started:.0f}')
     job.log(texts.LOG_TESTS_FINISHED.format(summary=summary))
     if code == 5:

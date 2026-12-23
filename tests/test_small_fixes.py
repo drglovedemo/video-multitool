@@ -1,4 +1,4 @@
-"""v.8.5.1 small fixes: a failure setting the Mac menu name is logged (old audit #10), and every GitHub workflow asks
+"""A failure setting the Mac menu name is logged, and every GitHub workflow asks
 for the least access (read-only code)."""
 import ctypes
 import logging

@@ -1,8 +1,8 @@
 """The app's language: English or Spanish (Mexico). No Qt and nothing slow: imported at start-up.
 
-How texts work (docs/translation.md):
+How texts work:
 
-- Owner-facing texts live in ``texts.py`` modules as English constants (``WINDOW_TITLE = 'Set up programs'``). English
+- Texts people read live in ``texts.py`` modules as English constants (``WINDOW_TITLE = 'Set up programs'``). English
   is the source and the fallback. Each such module ends with ``language.register(__name__)``.
 - The Spanish texts are in the sibling module ``texts_es_mx.py``, with the same names and the same ``{fields}``. While
   Spanish is in use, ``register`` and ``use`` copy them over the English constants, so the code keeps reading

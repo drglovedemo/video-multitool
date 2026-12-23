@@ -1,68 +1,37 @@
-"""The app icon: phosphor level bars and a light dot on the display strips' dark glass; three bars and no dot
-when small."""
+"""The app icon: four frames, one of them outlined in red, on black."""
 import struct
 import sys
 
 import pytest
-from PySide6.QtGui import QColor
 
 from core import theme
 
 ALL_SIZES = (16, 24, 32, 48, 64, 128, 256)
 
 
-def _is_bar(color: QColor) -> bool:
-    """The phosphor green of the bars (#78f0cc), not the dark glass or the light dot."""
-    return color.green() > 180 and color.red() < 170 and color.alpha() == 255
-
-
-def _bar_count(size: int, y_fraction: float = 0.5) -> int:
-    """How many separate bars the row at the middle of the icon crosses."""
+@pytest.mark.parametrize('size', ALL_SIZES)
+def test_icon_has_the_right_size_and_fills_its_square(qapp, size):
     image = theme._draw_icon(size)
-    y = int(size * y_fraction)
-    runs, inside = 0, False
-    for x in range(size):
-        bar = _is_bar(image.pixelColor(x, y))
-        runs += bar and not inside
-        inside = bar
-    return runs
+    assert (image.width(), image.height()) == (size, size)
+    for x, y in ((0, 0), (size - 1, size - 1), (size // 2, 1)):
+        assert image.pixelColor(x, y).name() == theme.DARK['ground'] and image.pixelColor(x, y).alpha() == 255
 
 
 @pytest.mark.parametrize('size', ALL_SIZES)
-def test_icon_has_the_right_size_and_rounded_corners(qapp, size):
+def test_the_frames_can_be_told_apart_at_every_size(qapp, size):
     image = theme._draw_icon(size)
-    assert (image.width(), image.height()) == (size, size)
-    assert image.pixelColor(0, 0).alpha() == 0 and image.pixelColor(size - 1, size - 1).alpha() == 0   # rounded corner
-    assert image.pixelColor(size // 2, 1 + size // 16).alpha() == 255                                  # but a filled body
+
+    def at(x, y):
+        return image.pixelColor(int(size * x), int(size * y)).name()
+    assert at(.3, .3) == at(.7, .3) == theme.DARK['text'] and at(.7, .7) == theme.DARK['edge']
+    assert at(.3, .7) == theme.DARK['ground']                       # the third one is only an outline
+    colours = {image.pixelColor(x, int(size * .7)).name() for x in range(size // 2)}
+    assert theme.DARK['live'] in colours
 
 
 def test_app_icon_holds_every_size(qapp):
     sizes = {(s.width(), s.height()) for s in theme.app_icon().availableSizes()}
     assert {(n, n) for n in ALL_SIZES} <= sizes
-
-
-def test_big_icon_has_four_bars_and_the_dot(qapp):
-    assert _bar_count(128) == 4 and _bar_count(256) == 4
-    for size in (32, 48, 128):                      # the dot sits upper right, light
-        dot = theme._draw_icon(size).pixelColor(round(size * 97 / 128), round(size * 40 / 128))
-        assert dot.name() == QColor(theme.P['on_primary']).name()
-
-
-def test_small_icon_has_three_bars_and_no_dot(qapp):
-    for size in (16, 20, 24):
-        assert _bar_count(size) == 3
-        image = theme._draw_icon(size)
-        spot = image.pixelColor(round(size * 97 / 128), round(size * 40 / 128))   # where the dot would be
-        assert spot.name() != QColor(theme.P['on_primary']).name()
-        light = [image.pixelColor(x, y) for x in range(size) for y in range(size)
-                 if image.pixelColor(x, y).alpha() == 255 and image.pixelColor(x, y).lightness() > 200]
-        assert not light                           # nothing light at all: only phosphor bars on the dark glass
-
-
-def test_icon_uses_the_palette(qapp):
-    image = theme._draw_icon(64)
-    assert image.pixelColor(32, 4).name() == QColor(theme.P['vfd_glass']).name()   # body
-    assert any(_is_bar(image.pixelColor(x, 32)) for x in range(64))
 
 
 def test_ico_file_holds_every_size(qapp, tmp_path):

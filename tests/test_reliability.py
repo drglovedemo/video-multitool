@@ -21,13 +21,13 @@ class FakeWindowsError(OSError):
     winerror = 32       # ERROR_SHARING_VIOLATION: the file is open in another program
 
 
-def windows_error(code, name='song.flac'):
+def windows_error(code, name='video.mkv'):
     error = FakeWindowsError(None, 'x', name)
     error.winerror = code
     return error
 
 
-def disk_full(name='song.flac'):
+def disk_full(name='video.mkv'):
     return OSError(errno.ENOSPC, 'No space left on device', name)
 
 
@@ -35,24 +35,24 @@ def disk_full(name='song.flac'):
 
 @pytest.mark.parametrize('error, words', [
     (disk_full(), 'drive is full'),
-    (PermissionError(errno.EACCES, 'Permission denied', 'song.flac'), 'not allowed'),
-    (OSError(errno.EROFS, 'Read-only file system', 'song.flac'), 'read-only'),
-    (OSError(errno.ENAMETOOLONG, 'File name too long', 'song.flac'), 'too long'),
-    (OSError(errno.EBUSY, 'Device or resource busy', 'song.flac'), 'open in another program'),
+    (PermissionError(errno.EACCES, 'Permission denied', 'video.mkv'), 'not allowed'),
+    (OSError(errno.EROFS, 'Read-only file system', 'video.mkv'), 'read-only'),
+    (OSError(errno.ENAMETOOLONG, 'File name too long', 'video.mkv'), 'too long'),
+    (OSError(errno.EBUSY, 'Device or resource busy', 'video.mkv'), 'open in another program'),
 ])
 def test_expected_os_errors_become_plain_messages(error, words):
     problem = file_problem(error)
     assert isinstance(problem, FileProblem) and isinstance(problem, MultitoolError)
-    assert words in str(problem) and '“song.flac”' in str(problem)
+    assert words in str(problem) and '“video.mkv”' in str(problem)
     assert 'Errno' not in str(problem)
 
 
 def test_windows_codes_win_over_errno():
     # Windows reports a file in use with errno EACCES; its winerror (32) says what really happened.
-    error = FakeWindowsError(errno.EACCES, 'The process cannot access the file', 'song.flac')
+    error = FakeWindowsError(errno.EACCES, 'The process cannot access the file', 'video.mkv')
     assert 'open in another program' in str(file_problem(error))
     for code, words in ((112, 'drive is full'), (5, 'not allowed'), (206, 'too long')):
-        error = FakeWindowsError(None, 'x', 'song.flac')
+        error = FakeWindowsError(None, 'x', 'video.mkv')
         error.winerror = code
         assert words in str(file_problem(error))
 
@@ -67,20 +67,20 @@ def test_unplugged_and_network_drives_get_plain_messages(words, codes):
 
 def test_a_missing_drive_is_named():
     assert '“Q:' in str(file_problem(FileNotFoundError(errno.ENOENT, 'No such file', 'Q:\\'))).replace('\\', '')
-    assert 'could not be found' in str(file_problem(FileNotFoundError(errno.ENOENT, 'No such file', 'a.mp3')))
+    assert 'could not be found' in str(file_problem(FileNotFoundError(errno.ENOENT, 'No such file', 'a.mp4')))
 
 
 @pytest.mark.skipif(os.name != 'nt', reason='Windows names')
 def test_a_name_windows_does_not_accept_gets_a_plain_message(tmp_path):
-    for name in ('a?b.mp3', '\U0001F3B5' * 180 + '.mp3'):
+    for name in ('a?b.mp4', '\U0001F3B5' * 180 + '.mp4'):
         with pytest.raises(OSError) as caught:
             open(tmp_path / name, 'xb')
         assert file_problem(caught.value) is not None, (caught.value, name)
 
 
 def test_file_names_and_unexpected_errors():
-    temp = os.path.join('Out', 'Tagged', '.videomultitool-abc123', 'song.flac')
-    assert 'a temporary file in Tagged' in str(file_problem(disk_full(temp)))
+    temp = os.path.join('Out', 'Convert', '.videomultitool-abc123', 'video.mkv')
+    assert 'a temporary file in Convert' in str(file_problem(disk_full(temp)))
     assert 'a file' in str(file_problem(OSError(errno.ENOSPC, 'No space left on device')))
     assert file_problem(OSError(errno.EINVAL, 'Invalid argument')) is None       # a bug, not a disk problem
     assert explain(ValueError('bug')) is None
@@ -94,12 +94,12 @@ def test_file_names_and_unexpected_errors():
 def test_disk_full_fails_only_that_item(workers):
     def work(index, item):
         if item == 'b':
-            raise disk_full('b.flac')
+            raise disk_full('b.mkv')
         return item.upper()
 
     outcomes = parallel.run_all(work, ['a', 'b', 'c', 'd'], workers=workers)
     assert outcomes[0] == 'A' and outcomes[2:] == ['C', 'D']
-    assert isinstance(outcomes[1], FileProblem) and '“b.flac”' in str(outcomes[1])
+    assert isinstance(outcomes[1], FileProblem) and '“b.mkv”' in str(outcomes[1])
 
 
 @pytest.mark.parametrize('workers', [1, 4])
@@ -113,7 +113,7 @@ def test_other_errors_are_still_bugs(workers):
 
 @pytest.mark.parametrize('workers', [1, 4])
 def test_a_file_error_the_app_has_no_words_for_fails_only_that_item(workers, monkeypatch):
-    """v.8.10.0: before, one odd error of a network drive ended the whole batch and lost what was already done."""
+    """One odd error of a network drive ended the whole batch and lost what was already done."""
     logged = []
     monkeypatch.setattr(safety, '_log', logged.append)
 
@@ -121,7 +121,7 @@ def test_a_file_error_the_app_has_no_words_for_fails_only_that_item(workers, mon
         if item == 2:
             raise OSError(errno.EINVAL, 'Invalid argument')
         if item == 3:
-            raise windows_error(64, 'Z:/a.mp3')
+            raise windows_error(64, 'Z:/a.mp4')
         return item
 
     outcomes = parallel.run_all(work, [1, 2, 3, 4], workers=workers)
@@ -137,13 +137,13 @@ def test_job_shows_a_plain_message_for_disk_full(qtbot):
     logged = []
 
     def fills_the_disk(job):
-        raise disk_full('export.m4a')
+        raise disk_full('export.mov')
 
     job = manager.submit('Export', 'tests', fills_the_disk, start=False)
     job.logged.connect(logged.append)
     job.start()
     qtbot.waitUntil(lambda: job.state == FAILED, timeout=5000)
-    assert job.message.startswith('The drive is full') and '“export.m4a”' in job.error
+    assert job.message.startswith('The drive is full') and '“export.mov”' in job.error
     assert not any('Traceback' in line for line in logged)
 
     def bug(job):
@@ -169,15 +169,15 @@ def age(path, days):
 
 def test_sweep_removes_only_old_unused_temp_folders(tmp_path):
     guard = OutputGuard(tmp_path / 'Out')
-    downloads = guard.folder(safety.DOWNLOADS)
+    downloads = guard.folder('GIFs')
     stale = downloads / '.videomultitool-crashed'
     (stale / 'part').mkdir(parents=True)
-    (stale / 'part' / 'song.m4a.part').write_bytes(b'x')
-    recent = guard.folder(safety.TAGGED) / '.videomultitool-other-copy'      # maybe another copy of the app
+    (stale / 'part' / 'video.mov.part').write_bytes(b'x')
+    recent = guard.folder('Convert') / '.videomultitool-other-copy'      # maybe another copy of the app
     recent.mkdir()
     touched = downloads / '.videomultitool-old-but-touched'                   # old folder, new file inside
     touched.mkdir()
-    nested = guard.folder(safety.DOWNLOADS, 'Playlist') / '.videomultitool-nested'
+    nested = guard.folder('GIFs', 'Playlist') / '.videomultitool-nested'
     nested.mkdir()
     lookalike_file = downloads / '.videomultitool-file'
     lookalike_file.write_bytes(b'not a folder')
@@ -188,8 +188,8 @@ def test_sweep_removes_only_old_unused_temp_folders(tmp_path):
     os.utime(recent, None)
     (touched / 'new.tmp').write_bytes(b'just written')
 
-    with guard.workspace(safety.CONVERTED) as busy:
-        (busy / 'converting.flac').write_bytes(b'x')
+    with guard.workspace('Convert') as busy:
+        (busy / 'converting.mkv').write_bytes(b'x')
         age(busy, 3)                                    # old, but a job of this app is using it
         removed = guard.sweep_workspaces()
         assert busy.is_dir()
@@ -203,7 +203,7 @@ def test_sweep_removes_only_old_unused_temp_folders(tmp_path):
 def test_window_sweeps_in_the_background_after_start(qtbot, isolated_settings):
     from app.window import MainWindow
     guard = safety.current_guard()
-    stale = guard.folder(safety.CONVERTED) / '.videomultitool-left-over'
+    stale = guard.folder('Convert') / '.videomultitool-left-over'
     stale.mkdir()
     age(stale, 2)
     window = MainWindow()
@@ -221,14 +221,14 @@ def test_damaged_manifest_is_backed_up_before_it_is_replaced(tmp_path, monkeypat
     notes = []
     monkeypatch.setattr(safety, '_log', notes.append)
     guard = OutputGuard(tmp_path / 'Out')
-    damaged = b'{"Tagged/song.mp3": {"path": "Tagged/so'
+    damaged = b'{"Convert/video.mp4": {"path": "Convert/so'
     (guard.root / safety.MANIFEST).parent.mkdir(parents=True)
     (guard.root / safety.MANIFEST).write_bytes(damaged)
     assert guard.entries() == []
-    folder = guard.folder(safety.TAGGED)
-    with guard.workspace(safety.TAGGED) as work:
+    folder = guard.folder('Convert')
+    with guard.workspace('Convert') as work:
         (work / 'x').write_bytes(b'new')
-        made = guard.finalize(work / 'x', folder, 'new.mp3')
+        made = guard.finalize(work / 'x', folder, 'new.mp4')
     backups = list(guard.root.glob('.videomultitool-manifest.broken-*.json'))
     assert len(backups) == 1 and backups[0].read_bytes() == damaged
     assert json.loads((guard.root / safety.MANIFEST).read_text('utf-8'))   # a valid new list
@@ -246,20 +246,20 @@ def test_damaged_manifest_that_cannot_be_backed_up_is_never_overwritten(tmp_path
     guard = OutputGuard(tmp_path / 'Out')
     guard.root.mkdir(parents=True)
     (guard.root / safety.MANIFEST).write_bytes(b'not json')
-    folder = guard.folder(safety.TAGGED)
-    with guard.workspace(safety.TAGGED) as work:
+    folder = guard.folder('Convert')
+    with guard.workspace('Convert') as work:
         (work / 'x').write_bytes(b'new')
         with pytest.raises(MultitoolError, match='damaged'):
-            guard.finalize(work / 'x', folder, 'new.mp3')
+            guard.finalize(work / 'x', folder, 'new.mp4')
     assert (guard.root / safety.MANIFEST).read_bytes() == b'not json'
 
 
 def test_unchanged_since_recorded(tmp_path):
     guard = OutputGuard(tmp_path / 'Out')
-    folder = guard.folder(safety.TAGGED)
-    with guard.workspace(safety.TAGGED) as work:
+    folder = guard.folder('Convert')
+    with guard.workspace('Convert') as work:
         (work / 'x').write_bytes(b'made by the app')
-        made = guard.finalize(work / 'x', folder, 'song.mp3')
+        made = guard.finalize(work / 'x', folder, 'video.mp4')
     assert guard.unchanged_since_recorded(made)
     made.write_bytes(b'changed by another program')
     assert guard.is_own(made) and not guard.unchanged_since_recorded(made)

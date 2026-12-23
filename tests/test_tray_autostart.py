@@ -57,7 +57,7 @@ def test_a_start_switched_off_in_task_manager_is_said_and_left_alone(qtbot, fake
     assert fake_run_registry.values[where] == off               # the user's choice in Windows is never changed
     fake_run_registry.values[where] = on                        # switched on again there
     window.show()
-    window.tabs.setCurrentWidget(page)
+    window.show_tool('settings')
     assert page.isVisible() and note.text() == '' and note.isHidden()
 
 
@@ -130,17 +130,15 @@ def test_quit_from_the_tray_closes_a_hidden_window_and_ends_the_app(qtbot, monke
     assert QApplication.instance().quitOnLastWindowClosed()
 
 
-def test_the_tray_menu_opens_the_mini_player_and_its_button_brings_the_window_back(qtbot, monkeypatch):
+def test_the_tray_menu_brings_the_window_back_and_quits(qtbot, monkeypatch):
     window = tray_window(qtbot, monkeypatch)
+    quits = []
+    monkeypatch.setattr(QApplication, 'quit', lambda *_: quits.append(1))
     window.show()
     window.hide()                                           # closed to the tray
-    entries = {action.text(): action for action in window.tray.menu.actions()}
-    entries['Mini player'].trigger()                        #
-    player = window.tool_widgets['player']
-    qtbot.waitExposed(player.mini)
-    assert player.mini.isVisible() and not window.isVisible()
-    player.mini.full_button.click()
-    assert window.isVisible() and window.tabs.currentWidget() is player and not player.mini.isVisible()
-    assert window.focusWidget() in (None, window)            # no button with a keyboard ring
-    window.tray.remove()
-    window.tray = None
+    entries = {action.text(): action for action in window.tray.menu.actions() if action.text()}
+    assert list(entries) == [texts.TRAY_SHOW, texts.TRAY_QUIT]
+    entries[texts.TRAY_SHOW].trigger()
+    assert window.isVisible() and quits == []
+    entries[texts.TRAY_QUIT].trigger()
+    assert quits == [1] and window.tray is None

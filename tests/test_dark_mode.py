@@ -1,6 +1,6 @@
-"""Dark mode: both palettes have the same roles, a switch restyles the whole app at once (style sheet,
-painted parts, icons), 'System' follows the computer's colour scheme, old settings files still load, and the key
-text/control colour pairs keep their contrast in both looks.
+"""Dark mode: a switch restyles the whole app at once (style sheet,
+painted parts, icons), 'System' follows the computer's colour scheme, and old settings files still load.
+Contrasts: test_look.py.
 
 Hidden or off-screen windows only.
 """
@@ -24,58 +24,21 @@ def back_to_light():
     theme.plain()               # the other tests run without the app's style sheet, palette and font
 
 
-def luminance(hex_colour: str) -> float:
-    c = QColor(hex_colour)
-    parts = [v / 255 for v in (c.red(), c.green(), c.blue())]
-    parts = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in parts]
-    return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
-
-
-def ratio(a: str, b: str) -> float:
-    high, low = sorted((luminance(a), luminance(b)), reverse=True)
-    return (high + 0.05) / (low + 0.05)
-
-
-def test_both_palettes_have_the_same_roles():
-    assert set(theme.LIGHT) == set(theme.DARK)
-    for name, palette in theme.PALETTES.items():
-        for role, colour in palette.items():
-            assert QColor(colour).isValid(), (name, role)
-
-
 def test_apply_refills_the_one_palette_in_place(qapp):
     same = theme.PALETTE
     theme.apply('dark')
-    assert theme.PALETTE is same and theme.PALETTE['background'] == theme.DARK['background']
-    assert theme.TEXT == theme.DARK['text'] and theme.current() == 'dark' and theme.is_dark()
+    assert theme.PALETTE is same and theme.PALETTE['ground'] == theme.DARK['ground']
+    assert theme.current() == 'dark' and theme.is_dark()
     theme.apply('light')
-    assert theme.PALETTE['background'] == theme.LIGHT['background'] and theme.DIM == theme.LIGHT['muted']
+    assert theme.PALETTE['ground'] == theme.LIGHT['ground']
 
 
 def test_a_switch_changes_the_style_sheet_and_the_native_palette(qapp):
     theme.apply('light')
     light_sheet = qapp.styleSheet()
     theme.apply('dark')
-    assert qapp.styleSheet() != light_sheet and theme.DARK['background'] in qapp.styleSheet()
-    assert qapp.palette().color(qapp.palette().ColorRole.Window).name() == theme.DARK['background']
-
-
-CONTRAST = [('text', 'background', 4.5), ('text', 'panel', 4.5), ('text', 'field', 4.5), ('text', 'surface', 4.5),
-            ('muted', 'background', 4.5), ('muted', 'panel', 4.5), ('muted', 'surface', 4.5),
-            ('faint', 'background', 4.5), ('faint', 'panel', 4.5), ('on_primary', 'primary', 4.5),
-            ('on_primary', 'primary_hover', 4.5), ('text', 'selection', 4.5), ('text', 'changed', 4.5),
-            ('text', 'changed_selected', 4.5), ('teal', 'background', 4.5), ('teal', 'panel', 4.5),
-            ('danger', 'background', 4.5), ('danger', 'danger_tint', 4.5), ('warning', 'background', 4.5),
-            ('warning', 'panel', 4.5), ('control_border', 'field', 3.0), ('control_border', 'background', 3.0),
-            ('vfd_text', 'vfd_glass', 4.5), ('vfd_dim', 'vfd_glass', 4.5), ('vfd_alert', 'vfd_glass', 4.5),
-            ('text', 'hover', 4.5), ('muted', 'hover', 4.5), ('text', 'pressed', 4.5), ('text', 'panel_hover', 4.5)]
-
-
-@pytest.mark.parametrize('mode', ['light', 'dark'])
-@pytest.mark.parametrize('front,back,least', CONTRAST)
-def test_text_and_control_contrast(mode, front, back, least):
-    palette = theme.PALETTES[mode]
-    assert ratio(palette[front], palette[back]) >= least, (mode, front, back, ratio(palette[front], palette[back]))
+    assert qapp.styleSheet() != light_sheet and theme.DARK['ground'] in qapp.styleSheet()
+    assert qapp.palette().color(qapp.palette().ColorRole.Window).name() == theme.DARK['ground']
 
 
 def test_old_settings_load_with_the_system_default(tmp_path):
@@ -132,37 +95,36 @@ def pixel(widget, x, y) -> str:
 def test_the_open_window_restyles_live_including_painted_parts_and_icons(window, qapp):
     theme.apply('light')
     qapp.processEvents()
-    nav = next(b for b in window.findChildren(QPushButton) if b.property('nav') and not b.icon().isNull())
+    nav = next(b for b in window.findChildren(QPushButton) if not b.icon().isNull())
     light_window = pixel(window, 600, 300)
     light_icon = nav.icon().pixmap(18, 18).toImage()
     theme.apply('dark')
     qapp.processEvents()
     assert pixel(window, 600, 300) != light_window
     assert QColor(pixel(window, 600, 300)).lightness() < 90
-    assert nav.icon().pixmap(18, 18).toImage() != light_icon      # the sidebar icons were made again
+    assert nav.icon().pixmap(18, 18).toImage() != light_icon      # icons were made again
     theme.apply('light')
     qapp.processEvents()
     assert pixel(window, 600, 300) == light_window
 
 
 def test_the_body_font_is_the_applications_font_not_a_style_sheet_rule(qapp):
-    """v.8.6.1: a font in the sheet's ``*`` rule made Qt set and announce every widget's font again at each restyle."""
+    """A font in the sheet's ``*`` rule made Qt set and announce every widget's font again at each restyle."""
     everything = theme.current_qss().split('* {')[1].split('}')[0]
     assert 'font' not in everything and 'color' in everything
     theme.apply('light')
-    assert qapp.font().family() == fonts.UI
-    assert qapp.font().pointSizeF() == pytest.approx(float(theme.scale_points(theme.BODY_SIZE)[:-2]))
+    assert qapp.font().family() == fonts.SANS and qapp.font().pixelSize() == theme.BODY
 
 
 def test_plain_gives_back_qts_own_font_sheet_and_palette(qapp):
     """Tests that put the look on end with theme.plain(): apply also sets the application's font, and a later
-    test that measures sizes must not get it without the sheet (macOS: the Player page came out 1 px too tall)."""
+    test that measures sizes must not get it without the sheet."""
     font = qapp.font()
     theme.apply('dark')
     assert qapp.font() != font
     theme.plain()
     assert qapp.font() == font and not qapp.styleSheet()
-    assert qapp.palette().color(QPalette.ColorRole.Window).name() != theme.DARK['background']
+    assert qapp.palette().color(QPalette.ColorRole.Window).name() != theme.DARK['ground']
 
 
 class _StyleChanges(QObject):
@@ -177,7 +139,7 @@ class _StyleChanges(QObject):
 
 
 def test_a_switch_restyles_each_widget_twice_and_ends_as_it_started(qtbot, qapp, monkeypatch):
-    """v.8.6.1: a switch took 2.2 s on Windows because Qt restyled each widget about ten times; now twice (about 5
+    """A switch once took seconds on Windows because Qt restyled each widget about ten times; now twice (about 5
     style-change events per widget instead of 10), with the same fonts and colours as before the switch."""
     theme.apply('light')                # as app.main does: the look first, then the window
     monkeypatch.setattr(QFileDialog, 'getOpenFileNames', lambda *a, **k: ([], ''))

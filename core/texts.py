@@ -90,15 +90,6 @@ NOTHING_FOUND = 'Nothing was added: no videos were found there.'
 FILES_MISSING = '{names} could not be found (moved or deleted).'
 FILES_MISSING_MORE = '{names} and more could not be found (moved or deleted).'
 
-# ----- core.intake: when adding files brings nothing, or leaves some out -----
-INTAKE_READING = 'Reading files…'
-INTAKE_CANCELLED = 'Cancelled. Nothing was added.'
-INTAKE_FAILED = 'Adding files failed: {reason} (Activity → Details… has more).'
-INTAKE_UNKNOWN = 'unknown problem'
-INTAKE_SKIPPED_TITLE = 'Skipped files'
-INTAKE_SKIPPED = Plural('Skipped {count} file:\n\n{listing}', 'Skipped {count} files:\n\n{listing}')
-INTAKE_MORE = '\n…and {count} more'
-
 # ----- core.sendto: "Send to ▸" in the lists' right-click menus -----
 SEND_TO = 'Send to'
 SEND_SENT = Plural('Sent {count} file to {tool}.', 'Sent {count} files to {tool}.')
@@ -111,6 +102,8 @@ MEDIA_EMPTY = '{name} is empty (0 bytes).'
 MEDIA_NOT_MEDIA = '{name} could not be read: it is damaged, incomplete, or not a video.'
 MEDIA_FFPROBE_FAILED = 'ffprobe could not read {name}: {reason}'
 MEDIA_FFPROBE_UNREADABLE = 'ffprobe returned unreadable data for {name}'
+MEDIA_NO_ROOM = ('There is not enough free space for this: about {needed} GB is needed and {free} GB is free. Free up some space '
+                 'or choose another output folder in Settings.')
 
 # ----- jobs (core/jobs.py, shown in Activity and Details) -----
 JOB_STATES = {'Queued': 'Queued', 'Running': 'Running', 'Done': 'Done', 'Failed': 'Failed',

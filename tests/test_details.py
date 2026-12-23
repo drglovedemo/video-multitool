@@ -1,4 +1,4 @@
-"""Safe "Show in Finder/Explorer" and the shared Details window (UX-05 and UX-09 of the V3.85 UI audit).
+"""Safe "Show in Finder/Explorer" and the shared Details window.
 
 Nothing here opens a real Finder or Explorer window: the launch is replaced by a list that records the command.
 Message boxes and Details windows do not wait (``open``), so a hidden window never hangs a test.
@@ -39,16 +39,16 @@ def everything_in(folder: Path) -> set:
     return {p.relative_to(folder) for p in folder.rglob('*')}
 
 
-# ---------- UX-05: showing a file never creates anything ----------
+# ---------- showing a file never creates anything ----------
 
 def test_a_missing_file_is_explained_and_nothing_is_created(qtbot, tmp_path, launched):
     folder = tmp_path / 'Converted'
     folder.mkdir()
     before = everything_in(tmp_path)
-    assert widgets.show_file(folder / 'song.mp3') is False
-    assert everything_in(tmp_path) == before and launched == []      # no "song.mp3" folder, no Finder
+    assert widgets.show_file(folder / 'clip.mp4') is False
+    assert everything_in(tmp_path) == before and launched == []      # no "clip.mp4" folder, no Finder
     [box] = open_boxes()
-    assert '“song.mp3” was moved or deleted' in box.text() and str(folder) in box.text()
+    assert '“clip.mp4” was moved or deleted' in box.text() and str(folder) in box.text()
     containing = next(b for b in box.buttons() if b.text() == 'Open containing folder')
     containing.click()
     assert launched == [['open', str(folder)]]                         # the folder it was in, which exists
@@ -56,7 +56,7 @@ def test_a_missing_file_is_explained_and_nothing_is_created(qtbot, tmp_path, lau
 
 
 def test_no_open_containing_folder_when_that_folder_is_gone_too(qtbot, tmp_path, launched):
-    gone = tmp_path / 'Gone' / 'song.mp3'
+    gone = tmp_path / 'Gone' / 'clip.mp4'
     widgets.show_file(gone)
     [box] = open_boxes()
     assert 'gone too' in box.text()
@@ -66,33 +66,32 @@ def test_no_open_containing_folder_when_that_folder_is_gone_too(qtbot, tmp_path,
 
 
 def test_opening_a_missing_folder_does_not_make_it(qtbot, tmp_path, launched):
-    assert widgets.open_folder(tmp_path / 'Albums') is False
+    assert widgets.open_folder(tmp_path / 'Films') is False
     [box] = open_boxes()
-    assert 'The folder “Albums” was moved or deleted' in box.text()
+    assert 'The folder “Films” was moved or deleted' in box.text()
     box.close()
-    assert not (tmp_path / 'Albums').exists() and launched == []
+    assert not (tmp_path / 'Films').exists() and launched == []
 
 
 def test_an_existing_file_and_folder_are_shown_as_before(qtbot, tmp_path, launched):
-    song = tmp_path / 'song.mp3'
-    song.write_bytes(b'x')
-    assert widgets.show_file(song) and widgets.open_folder(tmp_path)
-    assert launched == [['open', '-R', str(song)], ['open', str(tmp_path)]] and open_boxes() == []
+    clip = tmp_path / 'clip.mp4'
+    clip.write_bytes(b'x')
+    assert widgets.show_file(clip) and widgets.open_folder(tmp_path)
+    assert launched == [['open', '-R', str(clip)], ['open', str(tmp_path)]] and open_boxes() == []
 
 
-def test_settings_created_files_list_with_a_deleted_file(qtbot, isolated_settings, launched, guard, fixture_dir):
+def test_settings_created_files_list_with_a_deleted_file(qtbot, isolated_settings, launched, guard):
     """The exact case from the audit: a file in "Files created by the app" that was deleted since."""
     from app.settings_page import SettingsPage
     from core.bus import Bus
     from core.safety import current_guard
     from core.toolkit import Context
-    import shutil
 
     folder = guard.folder('Converted')
     with guard.workspace('Converted') as work:
-        temp = work / 'tone.mp3'
-        shutil.copyfile(fixture_dir / 'tone.mp3', temp)
-        published = guard.finalize(temp, folder, 'tone.mp3', source='test', kind='convert')
+        temp = work / 'clip.mp4'
+        temp.write_bytes(b'video')
+        published = guard.finalize(temp, folder, 'clip.mp4', source='test', kind='convert')
     published.unlink()                                  # moved or deleted outside the app
     page = SettingsPage(Context(isolated_settings, jobs.JobManager(), Bus(), lambda line: None, current_guard))
     qtbot.addWidget(page)
@@ -101,22 +100,22 @@ def test_settings_created_files_list_with_a_deleted_file(qtbot, isolated_setting
     page.reveal(page.table.model().index(0, 2))
     assert everything_in(guard.root) == before and not published.exists()
     [box] = open_boxes()
-    assert '“tone.mp3” was moved or deleted' in box.text()
+    assert '“clip.mp4” was moved or deleted' in box.text()
     box.close()
 
 
-# ---------- UX-09: the Details window ----------
+# ---------- the Details window ----------
 
 def test_details_window_shows_everything_selectable_and_copies_it(qtbot):
     long_error = 'Could not copy the browser’s sign-in data. ' * 8
-    dialog = details.show_details(None, 'Download details', 'song: Failed', long_error)
+    dialog = details.show_details(None, 'Convert details', 'clip: Failed', long_error)
     qtbot.addWidget(dialog)
-    assert dialog.isVisible() and dialog.windowTitle() == 'Download details'
+    assert dialog.isVisible() and dialog.windowTitle() == 'Convert details'
     assert dialog.body.toPlainText() == long_error and dialog.body.isReadOnly()
     assert dialog.body.textInteractionFlags() & Qt.TextInteractionFlag.TextSelectableByKeyboard
     assert dialog.body.accessibleName() == 'Details' and dialog.focusWidget() is dialog.body
     dialog.copy_button.click()
-    assert QGuiApplication.clipboard().text() == f'song: Failed\n\n{long_error.strip()}'
+    assert QGuiApplication.clipboard().text() == f'clip: Failed\n\n{long_error.strip()}'
     assert dialog.copy_button.text() == 'Copied'
     qtbot.keyClick(dialog.body, Qt.Key.Key_Escape)                  # Esc closes, like any window
     assert not dialog.isVisible()
@@ -133,19 +132,19 @@ def test_details_window_fix_button_closes_it_and_runs_the_fix(qtbot):
 
 
 def test_row_text_uses_the_full_message_from_the_tooltip(qtbot):
-    item = QTreeWidgetItem(['song.flac', '', 'Failed: ffmpeg…'])
-    item.setToolTip(0, '/music/song.flac')
+    item = QTreeWidgetItem(['clip.mov', '', 'Failed: ffmpeg…'])
+    item.setToolTip(0, '/videos/clip.mov')
     item.setToolTip(2, 'Failed: ffmpeg said: Invalid data found when processing input')
     assert details.tree_item_text(item, ['Source file', 'Audio stream', 'Status / output']) == (
-        'Source file: /music/song.flac\nStatus / output: Failed: ffmpeg said: Invalid data found when processing input')
+        'Source file: /videos/clip.mov\nStatus / output: Failed: ffmpeg said: Invalid data found when processing input')
     table = QTableWidget(1, 3)
     qtbot.addWidget(table)
     table.setHorizontalHeaderLabels(['Title', 'Status', ''])
     status = QTableWidgetItem('Failed')
     status.setToolTip('Private video\nMembers-only')
-    for column, cell in enumerate((QTableWidgetItem('Song'), status, QTableWidgetItem('hidden'))):
+    for column, cell in enumerate((QTableWidgetItem('Clip'), status, QTableWidgetItem('hidden'))):
         table.setItem(0, column, cell)
-    assert details.table_row_text(table, 0) == 'Title: Song\nStatus:\nPrivate video\nMembers-only'
+    assert details.table_row_text(table, 0) == 'Title: Clip\nStatus:\nPrivate video\nMembers-only'
 
 
 def test_a_job_keeps_its_log_lines_and_why_it_failed(qtbot):

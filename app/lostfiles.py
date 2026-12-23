@@ -1,7 +1,7 @@
-"""Songs without a file in their place: the app was stopped (a crash, a power cut, Task Manager) while it was
-replacing one ("Save to original", "Convert next to originals"), between "old version to the Recycle Bin" and "new version
-in place". A moment after start-up the window looks for them in the list of changes and tells the user where both
-versions are, at every start until the song is back. Nothing is moved: which version to keep is the user's decision.
+"""Originals that are not in their place: the app was stopped (a crash, a power cut, Task Manager) while it was
+replacing one ("Save to original", "Convert next to originals"), between "old version to the Recycle Bin" and "new
+version in place". A moment after start-up the window looks for them in the list of changes and tells the user where
+both versions are, at every start until the file is back. Nothing is moved: which version to keep is the user's decision.
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ def _age(entry: dict) -> float:
 
 
 def find(guard, sleep=time.sleep) -> list[dict]:
-    """The songs to tell about (``OutputGuard.lost_originals``). Runs on a background thread: when one began only just
+    """The files to tell about (``OutputGuard.lost_originals``). Runs on a background thread: when one began only just
     now, it waits and looks again."""
     lost = guard.lost_originals()
     youngest = min(map(_age, lost), default=SETTLE_S)
@@ -43,14 +43,14 @@ def summary(lost: list[dict]) -> str:
 def details(lost: list[dict]) -> str:
     parts = [texts.LOST_WHY]
     for entry in lost:
-        song, backup = Path(entry['path']), entry.get('backup')
+        file, backup = Path(entry['path']), entry.get('backup')
         old = str(backup) if backup and Path(backup).is_file() else texts.LOST_OLD_IN_BIN
-        parts.append(texts.LOST_SONG.format(name=song.name, folder=song.parent, old=old, new=entry['new_version']))
+        parts.append(texts.LOST_FILE.format(name=file.name, folder=file.parent, old=old, new=entry['new_version']))
     return '\n\n'.join([*parts, texts.LOST_WHAT_NOW])
 
 
 def show(parent, lost: list[dict]):
     """The window that says it (it does not wait for an answer); its text can be selected and copied."""
     dialog = show_details(parent, texts.LOST_TITLE, summary(lost), details(lost))
-    dialog.resize(680, 440)                 # the whole text of one song without scrolling
+    dialog.resize(680, 440)                 # the whole text of one file without scrolling
     return dialog

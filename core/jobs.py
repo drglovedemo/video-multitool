@@ -12,7 +12,7 @@ import traceback
 from collections import deque
 from datetime import datetime
 
-from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 
 from . import applog, texts
 from .errors import Cancelled, MultitoolError, file_problem
@@ -124,6 +124,7 @@ class Job(QObject):
 
 class JobManager(QObject):
     added = Signal(object)
+    _told = Signal(object)
     removed = Signal(object)        # an old finished job left the list by itself (KEPT_JOBS)
 
     def __init__(self, log=None, parent=None):
@@ -131,6 +132,7 @@ class JobManager(QObject):
         self.jobs: list[Job] = []
         self.stopping = False                   # stop() was called: the app is closing
         self._log = log
+        self._told.connect(self._forget, Qt.ConnectionType.QueuedConnection)
 
     def submit(self, title: str, tool: str, fn, *, on_done=None, on_failed=None, start=True,
                ask_before_close: bool = True) -> Job:
@@ -160,6 +162,9 @@ class JobManager(QObject):
         if job.thread is not None and job.thread.is_alive():        # still telling the others that it finished
             QTimer.singleShot(20, self, lambda: self._let_go(job))
             return
+        self._told.emit(job)            # its answers wait in the window's queue: this one stands behind them
+
+    def _forget(self, job: Job):
         job.fn = job.result = None
         finished = [j for j in self.jobs if not j.active]
         for old in finished[:-KEPT_JOBS]:

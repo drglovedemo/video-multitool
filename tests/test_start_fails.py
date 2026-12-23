@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from app import launch, startfail, texts
+from app import launch, startfail, window_texts
 from app import main as app_main
 from core import language, settings
 from core.settings import DEFAULTS, Settings
@@ -70,7 +70,7 @@ def test_no_box_in_the_start_up_check_or_off_screen(monkeypatch):
     startfail.run(raising(ValueError('x')))
 
 
-def test_a_copy_that_failed_takes_no_songs_from_the_next_start(monkeypatch, qapp):
+def test_a_copy_that_failed_takes_no_videos_from_the_next_start(monkeypatch, qapp):
     from app import handover, single
     stopped = []
     monkeypatch.setattr(handover, 'send', lambda *a, **k: False)
@@ -91,7 +91,7 @@ def raising_any(error):
 def test_run_pyw_itself_reports_a_failed_start(tmp_path):
     """The real file, in a copy of the project without its code: 'app.main' cannot be loaded."""
     root = tmp_path / 'copy'
-    for name in ('run.pyw', 'app/__init__.py', 'app/startfail.py'):
+    for name in ('run.pyw', 'app/__init__.py', 'app/startfail.py', 'core/__init__.py', 'core/identity.py'):
         target = root / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((launch.ROOT / name).read_bytes())
@@ -115,11 +115,11 @@ def test_a_value_of_the_wrong_kind_gives_the_standard_one(tmp_path, name):
 
 def test_usable_and_empty_values_are_no_problem(tmp_path):
     path = tmp_path / 'settings.json'
-    saved = {'update_checked': 12.5, 'cookies_browser': None, 'update_found': {'version': '9'}, 'tool_paths': {'ffmpeg': 'f'}}
+    saved = {'update_checked': 12.5, 'output_root': None, 'update_found': {'version': '9'}, 'tool_paths': {'ffmpeg': 'f'}}
     path.write_text(json.dumps(saved), 'utf-8')
     store = Settings(path)
-    assert store.problem is None and store.get('update_checked') == 12.5 and store.get('cookies_browser') == ''
-    assert store.get('tool_paths') == {'ffmpeg': 'f', 'ffprobe': '', 'yt-dlp': ''}
+    assert store.problem is None and store.get('update_checked') == 12.5 and store.get('output_root') == DEFAULTS['output_root']
+    assert store.get('tool_paths') == {'ffmpeg': 'f', 'ffprobe': ''}
 
 
 @pytest.mark.gui
@@ -128,9 +128,9 @@ def test_the_window_opens_with_wrong_values_and_says_so_once(qtbot):
     path = settings.config_path()
     path.write_text(json.dumps({'parallel_files': 'x', 'output_root': 5, 'language': 'en'}), 'utf-8')
     settings.reset()
-    settings.current().set('output_root', str(path.parent / 'Output'))      # (never the real Music folder)
+    settings.current().set('output_root', str(path.parent / 'Output'))      # (never the real Videos folder)
     window = MainWindow()
     qtbot.addWidget(window)
     window.report_settings_problem()
-    assert window.bottom_bar._message == texts.SETTINGS_WRONG_VALUES.format(names='parallel_files, output_root')
+    assert window.bottom_bar._message == window_texts.SETTINGS_WRONG_VALUES.format(names='parallel_files, output_root')
     assert Settings(path).problem is None

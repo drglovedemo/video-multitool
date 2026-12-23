@@ -426,6 +426,10 @@ class BottomBar(QFrame):
             self._announced = ('message', self._message_serial)
         self.refresh()
 
+    def message(self) -> str:
+        """The last words of ``show_message``, also while a job's words stand in their place."""
+        return self._message
+
     def show_page_line(self, text: str):
         """What the open page says about its own work; '' when it has nothing to say."""
         self._page_line = text
@@ -462,7 +466,7 @@ class BottomBar(QFrame):
     @staticmethod
     def _job_line(job) -> str:
         line = window_texts.JOB_RUNNING_LINE.format(title=job.title, message=job.message) if job.message else job.title
-        return line if job.progress is None else f'{line} · {int(job.progress)}%'
+        return line if job.progress is None or job.state != jobs_module.RUNNING else f'{line} · {int(job.progress)}%'
 
     def _announce(self, key):
         """Tell a screen reader about a finished job or a new message, once. Progress is never read out."""

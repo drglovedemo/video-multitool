@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from PySide6.QtCore import QEvent, QSize, Qt, Signal
 from PySide6.QtGui import QCursor
-from PySide6.QtWidgets import QApplication, QMenu, QPushButton, QStackedWidget, QWidget
+from PySide6.QtWidgets import QApplication, QMenu, QPushButton, QScrollArea, QStackedWidget, QWidget
 
 from core import motion, theme
 from core.toolkit import EXTRAS, VIDEO
@@ -21,6 +21,35 @@ from . import window_texts as texts
 SETTINGS = 'settings'           # the third place a page can stand: at the end of the line
 LEFT = theme.SIDE - 9           # px: the first name's words then start at the page's margin
 BEFORE_EXTRAS = 14
+
+
+class Pages(QStackedWidget):
+    """The pages, one shown at a time. It asks for the room of the open page, not of the tallest one."""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName('Pages')
+        self.currentChanged.connect(self.updateGeometry)
+
+    def minimumSizeHint(self) -> QSize:     # noqa: N802 (Qt's name)
+        page = self.currentWidget()
+        return page.minimumSizeHint() if page is not None else super().minimumSizeHint()
+
+    def heightForWidth(self, _width: int) -> int:     # noqa: N802 (else the scroll area gives a page its usual height)
+        return self.minimumSizeHint().height()
+
+
+class PageArea(QScrollArea):
+    """Holds the pages. When Activity leaves less room than the open page needs, the page keeps its height and can be scrolled."""
+
+    def __init__(self, pages: Pages):
+        super().__init__()
+        self.setObjectName('PageArea')
+        self.setFrameShape(QScrollArea.Shape.NoFrame)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setWidgetResizable(True)
+        self.setWidget(pages)
 
 
 @dataclass

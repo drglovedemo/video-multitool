@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from core import icons, proc, system, theme, widgets
+from core import icons, proc, system, widgets
 
 posix_only = pytest.mark.skipif(os.name == 'nt', reason='process groups are for Mac/Linux')
 
@@ -49,10 +49,10 @@ def test_show_in_finder(monkeypatch, tmp_path):
     calls = []
     monkeypatch.setattr(system, 'IS_MAC', True)
     monkeypatch.setattr(subprocess, 'Popen', lambda args, *a, **k: calls.append(args))
-    song = tmp_path / 'song.mp3'
-    song.write_bytes(b'x')
-    assert widgets.show_file(song) and widgets.open_folder(tmp_path) and widgets.show_file(tmp_path)
-    assert calls == [['open', '-R', str(song)], ['open', str(tmp_path)], ['open', str(tmp_path)]]
+    video = tmp_path / 'video.mp4'
+    video.write_bytes(b'x')
+    assert widgets.show_file(video) and widgets.open_folder(tmp_path) and widgets.show_file(tmp_path)
+    assert calls == [['open', '-R', str(video)], ['open', str(tmp_path)], ['open', str(tmp_path)]]
 
 
 def test_show_in_explorer(monkeypatch, tmp_path):
@@ -61,35 +61,23 @@ def test_show_in_explorer(monkeypatch, tmp_path):
     monkeypatch.setattr(system, 'IS_WINDOWS', True)
     monkeypatch.setattr(subprocess, 'Popen', lambda args, *a, **k: calls.append(args))
     monkeypatch.setattr(widgets.os, 'startfile', lambda path: calls.append(['startfile', path]), raising=False)
-    song = tmp_path / 'song.mp3'
-    song.write_bytes(b'x')
-    assert widgets.show_file(song) and widgets.open_folder(tmp_path)
-    assert calls == [['explorer', '/select,', str(song)], ['startfile', str(tmp_path)]]
+    video = tmp_path / 'video.mp4'
+    video.write_bytes(b'x')
+    assert widgets.show_file(video) and widgets.open_folder(tmp_path)
+    assert calls == [['explorer', '/select,', str(video)], ['startfile', str(tmp_path)]]
 
 
-def test_points_scaled_for_mac():
-    assert theme.scale_points('a { font-size: 10pt; } b { font-size: 8.5pt; }', 1.5) == \
-        'a { font-size: 15.0pt; } b { font-size: 12.8pt; }'
-    assert theme.scale_points('font-size: 10pt', 1.0) == 'font-size: 10pt'
-
-
-def test_every_sidebar_icon_is_drawn(qapp):
-    for key in ('downloader', 'library', 'converter', 'analyzer', 'settings'):
+def test_icons_are_drawn(qapp):
+    for key in ('video', 'settings', 'close', 'folder_open', 'refresh', 'install', 'warning', 'error'):
         pixmap = icons.line_icon(key, '#ffffff')
         assert pixmap is not None and not pixmap.isNull()
         assert any(pixmap.toImage().pixelColor(x, y).alpha() for x in range(36) for y in range(36))   # not blank
     assert icons.line_icon('nothing', '#ffffff') is None
 
 
-def test_sidebar_icons_are_lucide_on_every_system(qapp):
-    """One icon set everywhere: no Windows icon font, so a Mac shows the same icons."""
-    assert not widgets.glyph_icon('library', '#888888', '#ffffff').isNull()
-    assert not hasattr(theme, 'icon_font_family') and not hasattr(theme, 'ICON_FONT')
-
-
 @posix_only
 def test_cancel_stops_the_whole_process_tree(tmp_path):
-    """Cancelling must also stop what the program started (yt-dlp starts ffmpeg)."""
+    """Cancelling must also stop what the program started (a script starts ffmpeg)."""
     marker = tmp_path / 'child.pid'
     script = f"sleep 60 & echo $! > '{marker}'; wait"
     token = proc.CancelToken()
@@ -127,17 +115,15 @@ def test_mac_app_is_built(qapp, tmp_path):
     assert b'<string>Video Multitool</string>' in (bundle / 'Contents' / 'Info.plist').read_bytes()
 
 
-def test_mac_hidden_copies_are_not_songs(tmp_path):
+def test_mac_hidden_copies_are_not_videos(tmp_path):
     from core import media
-    from tools.library import logic as library
-    (tmp_path / 'a.mp3').write_bytes(b'x')
-    (tmp_path / '._a.mp3').write_bytes(b'x')          # the invisible copy Macs leave on some drives
-    assert [p.name for p in media.collect([tmp_path])[0]] == ['a.mp3']
-    assert [p.name for p in library.collect([tmp_path])[0]] == ['a.mp3']
+    (tmp_path / 'a.mp4').write_bytes(b'x')
+    (tmp_path / '._a.mp4').write_bytes(b'x')          # the invisible copy Macs leave on some drives
+    assert [p.name for p in media.collect([tmp_path])[0]] == ['a.mp4']
 
 
 def test_https_context_always_has_certificates_and_checks_them():
-    """python.org Python on a Mac has no certificates of its own: artwork downloads failed (V3.35 fix)."""
+    """python.org Python on a Mac has no certificates of its own: without this every download fails."""
     import ssl
     from core import system
     context = system.ssl_context()

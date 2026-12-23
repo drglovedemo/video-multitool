@@ -1,6 +1,4 @@
-"""Spanish (Mexico) texts of ``core/texts.py``: same names, same {fields}. Informal "tú"; glossary in
-docs/translation.md.
-"""
+"""Spanish (Mexico) texts of ``core/texts.py``: same names, same {fields}. Informal "tú"."""
 from core.language import Plural
 
 # ----- core.errors -----
@@ -89,15 +87,6 @@ NOTHING_FOUND = 'No se agregó nada: ahí no se encontraron videos.'
 FILES_MISSING = 'No se encontró {names} (se movió o se borró).'
 FILES_MISSING_MORE = 'No se encontró {names} ni otros (se movieron o se borraron).'
 
-# ----- core.intake -----
-INTAKE_READING = 'Leyendo archivos…'
-INTAKE_CANCELLED = 'Cancelado. No se agregó nada.'
-INTAKE_FAILED = 'No se pudieron agregar los archivos: {reason} (Actividad → Detalles… dice más).'
-INTAKE_UNKNOWN = 'problema desconocido'
-INTAKE_SKIPPED_TITLE = 'Archivos omitidos'
-INTAKE_SKIPPED = Plural('Se omitió {count} archivo:\n\n{listing}', 'Se omitieron {count} archivos:\n\n{listing}')
-INTAKE_MORE = '\n…y {count} más'
-
 # ----- core.sendto -----
 SEND_TO = 'Enviar a'
 SEND_SENT = Plural('Se envió {count} archivo a {tool}.', 'Se enviaron {count} archivos a {tool}.')
@@ -110,6 +99,8 @@ MEDIA_EMPTY = '{name} está vacío (0 bytes).'
 MEDIA_NOT_MEDIA = 'No se pudo leer {name}: está dañado, incompleto o no es un video.'
 MEDIA_FFPROBE_FAILED = 'ffprobe no pudo leer {name}: {reason}'
 MEDIA_FFPROBE_UNREADABLE = 'ffprobe devolvió datos ilegibles de {name}'
+MEDIA_NO_ROOM = ('No hay suficiente espacio libre: se necesitan unos {needed} GB y hay {free} GB libres. Libera espacio o elige '
+                 'otra carpeta de salida en Configuración.')
 
 # ----- jobs (core/jobs.py, shown in Activity and Details) and the Play / Add to queue note (core/bus.py) -----
 JOB_STATES = {'Queued': 'En cola', 'Running': 'En curso', 'Done': 'Listo', 'Failed': 'Falló',

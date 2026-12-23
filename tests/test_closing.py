@@ -26,28 +26,28 @@ def window(qtbot, monkeypatch):
 
 
 @pytest.fixture
-def song(tmp_path):
-    music = tmp_path / 'Music'
-    music.mkdir()
-    path = music / 'song.mp3'
+def original(tmp_path):
+    folder = tmp_path / 'Videos'
+    folder.mkdir()
+    path = folder / 'beach.mp4'
     path.write_bytes(b'old version')
     return path
 
 
-def save_job(window, song, trash):
-    """A job that replaces ``song`` as "Save to original" does."""
+def save_job(window, original, trash):
+    """A job that puts a new version in place of ``original`` (``OutputGuard.replace_original``)."""
     guard = safety.current_guard()
 
     def work(job):
-        with guard.workspace(safety.TAGGED) as workspace:
-            temp, stamp = guard.copy_original_in(song, workspace, job.token)
+        with guard.workspace() as workspace:
+            temp, stamp = guard.copy_original_in(original, workspace, job.token)
             temp.write_bytes(b'new version')
             return guard.replace_original(temp, stamp, cancel=job.token, trash=trash)
-    return window.jobs.submit('Save', 'Library', work)
+    return window.jobs.submit('Save', 'test', work)
 
 
 def slow_bin(folder, reached, seconds=0.4):
-    """A stand-in Recycle Bin: the song has left its place, and the bin takes its time to say so."""
+    """A stand-in Recycle Bin: the file has left its place, and the bin takes its time to say so."""
     folder.mkdir()
 
     def trash(path):
@@ -59,15 +59,15 @@ def slow_bin(folder, reached, seconds=0.4):
     return trash
 
 
-def test_closing_waits_until_a_song_being_replaced_is_back_in_its_place(qtbot, window, song, tmp_path):
+def test_closing_waits_until_a_file_being_replaced_is_back_in_its_place(qtbot, window, original, tmp_path):
     reached = threading.Event()
-    save_job(window, song, slow_bin(tmp_path / 'Bin', reached))
-    assert reached.wait(5) and not song.exists()            # the moment the app used to be able to end in
+    save_job(window, original, slow_bin(tmp_path / 'Bin', reached))
+    assert reached.wait(5) and not original.exists()            # the moment the app used to be able to end in
     window.show()
     assert window.close()
     assert not window.isVisible()
-    assert song.read_bytes() == b'new version'
-    assert sorted(p.name for p in song.parent.iterdir()) == ['song.mp3']        # no hidden half-file
+    assert original.read_bytes() == b'new version'
+    assert sorted(p.name for p in original.parent.iterdir()) == ['beach.mp4']        # no hidden half-file
     assert [entry['step'] for entry in safety.current_guard().changes()] == ['done']
 
 
@@ -88,7 +88,7 @@ def test_closing_keeps_the_windows_place_and_still_waits_for_the_jobs(qtbot, win
     assert (saved['width'], saved['height']) == (1000, 650)
 
 
-def test_closing_waits_for_every_song_worked_on_at_the_same_time(window):
+def test_closing_waits_for_every_video_worked_on_at_the_same_time(window):
     from core import parallel
     begun, ended = threading.Barrier(3), []
 
@@ -120,24 +120,25 @@ def test_a_program_a_job_started_has_ended_before_the_app_does(window):
     assert codes == ['cancelled'] and not job.thread.is_alive() and time.monotonic() - began < 10
 
 
-def test_a_song_waiting_for_its_turn_when_cancel_comes_is_not_touched(window, song, tmp_path):
+def test_a_file_waiting_for_its_turn_when_cancel_comes_is_not_touched(window, original):
     guard, calls = safety.current_guard(), []
-    with guard._swap_lock:                                  # another song is just being replaced
-        job = save_job(window, song, lambda path: calls.append(path))
+    with guard._swap_lock:                                  # another file is just being replaced
+        job = save_job(window, original, lambda path: calls.append(path))
         deadline = time.monotonic() + 5
-        while not list(song.parent.glob('.videomultitool-*')) and time.monotonic() < deadline:
+        while not list(original.parent.glob(safety.PREFIX + '*')) and time.monotonic() < deadline:
             time.sleep(0.01)                                # its new version is ready beside it
         time.sleep(0.05)
         job.cancel()
     job.thread.join(5)
-    assert job.state == CANCELLED and calls == [] and song.read_bytes() == b'old version'
-    assert [p.name for p in song.parent.iterdir()] == ['song.mp3'] and guard.changes() == []
+    assert job.state == CANCELLED and calls == [] and original.read_bytes() == b'old version'
+    assert [p.name for p in original.parent.iterdir()] == ['beach.mp4'] and guard.changes() == []
 
 
 def test_a_job_that_hangs_does_not_keep_the_app_open(window, monkeypatch):
     monkeypatch.setattr(window_module, 'CLOSE_WAIT_S', 0.2)
-    release, exits = threading.Event(), []
-    window.jobs.submit('Stuck', 'Convert', lambda job: release.wait(20))
+    running, release, exits = threading.Event(), threading.Event(), []
+    window.jobs.submit('Stuck', 'test', lambda job: running.set() or release.wait(20))
+    assert running.wait(5)                                  # a job that did not begin yet is simply dropped
     begun = time.monotonic()
     assert window.close()
     assert 0.2 <= time.monotonic() - begun < 5
@@ -149,9 +150,9 @@ def test_a_job_that_hangs_does_not_keep_the_app_open(window, monkeypatch):
     assert app_main.leave(7, window) == 7 and exits == [0]
 
 
-def test_a_song_being_replaced_gets_more_time_than_a_job_that_hangs(qtbot):
+def test_a_file_being_replaced_gets_more_time_than_a_job_that_hangs(qtbot):
     jobs, release = JobManager(), threading.Event()
-    jobs.submit('Save', 'Library', lambda job: release.wait(20))
+    jobs.submit('Save', 'test', lambda job: release.wait(20))
     threading.Timer(0.5, release.set).start()
     assert jobs.stop(0.1, 10, busy=lambda: True)            # past the ordinary limit, but it ended
     assert safety.swap_running() is False
@@ -159,9 +160,9 @@ def test_a_song_being_replaced_gets_more_time_than_a_job_that_hangs(qtbot):
 
 def test_nothing_starts_and_no_answer_arrives_once_the_app_is_closing(qtbot):
     jobs, ran, answers = JobManager(), [], []
-    jobs.submit('Read', 'Library', lambda job: time.sleep(0.1), on_done=answers.append)
+    jobs.submit('Read', 'test', lambda job: time.sleep(0.1), on_done=answers.append)
     assert jobs.stop(5)
-    late = jobs.submit('Next', 'Library', lambda job: ran.append(1))
+    late = jobs.submit('Next', 'test', lambda job: ran.append(1))
     late.thread.join(5)
     qtbot.wait(20)
     assert late.state == CANCELLED and ran == [] and answers == []
@@ -169,7 +170,7 @@ def test_nothing_starts_and_no_answer_arrives_once_the_app_is_closing(qtbot):
 
 def test_a_job_cancelled_before_it_begins_does_nothing(qtbot):
     jobs, ran = JobManager(), []
-    job = jobs.submit('Read', 'Library', lambda job: ran.append(1), start=False)
+    job = jobs.submit('Read', 'test', lambda job: ran.append(1), start=False)
     job.cancel()
     job.start()
     job.thread.join(5)
@@ -181,18 +182,17 @@ def test_a_job_cancelled_before_it_begins_does_nothing(qtbot):
 # ----- "No, don't close" while the window is hidden in the tray -----
 @pytest.fixture
 def hidden_window(window, monkeypatch):
-    """In the tray, with tag edits not saved yet; the user answers No."""
-    from types import SimpleNamespace
-    library = window.tool_widget('library')
-    monkeypatch.setattr(type(library.model), 'tracks', [SimpleNamespace(changed=True)])
-    window.asked = []
-    monkeypatch.setattr(library, 'can_close', lambda: window.asked.append(window.isVisible()) or False)
+    """In the tray, with a page that has something unsaved and asks before it lets the window close; the answer is No."""
+    asking = next(iter(window.tool_widgets.values()))
+    window.asked, window.ended, window.answer = [], [], False
+    monkeypatch.setattr(asking, 'has_unsaved', lambda: True, raising=False)
+    monkeypatch.setattr(asking, 'can_close', lambda: window.asked.append(window.isVisible()) or window.answer, raising=False)
     window.show()
     window.hide()
-    window.ended = []
     monkeypatch.setattr(window, '_quit_application', lambda: window.ended.append('quit'))
     monkeypatch.setattr(window_module.launch, 'start_new_copy', lambda: window.ended.append('new copy'))
-    return window
+    yield window
+    window.answer = True                                        # so it can be closed after the test
 
 
 def test_no_keeps_the_app_open_when_it_restarts_from_the_tray(hidden_window):
@@ -215,7 +215,7 @@ def test_a_job_in_the_tray_and_no_keeps_the_app_open(window, monkeypatch):
     release = threading.Event()
     window.show()
     window.hide()
-    window.jobs.submit('Convert', 'Convert', lambda job: release.wait(20))
+    window.jobs.submit('Busy', 'test', lambda job: release.wait(20))
     try:
         assert window.quit_app() is False and window.isVisible()
     finally:
@@ -223,19 +223,26 @@ def test_a_job_in_the_tray_and_no_keeps_the_app_open(window, monkeypatch):
         release.set()
 
 
-def test_a_restart_goes_on_after_the_page_saved_its_edits(hidden_window, monkeypatch):
-    """"Save all changes" answers the question; the page closes the window again when saving is done."""
+def test_a_restart_goes_on_after_the_page_saved_its_edits(hidden_window):
+    """Saving answers the question; the page closes the window again when saving is done."""
     window = hidden_window
     assert window.restart_app() is False                        # the page is saving
-    monkeypatch.setattr(window.tool_widget('library'), 'can_close', lambda: True)
+    window.answer = True
     window.close_again()
     assert window.ended == ['new copy', 'quit']
 
 
-def test_an_ordinary_close_forgets_an_earlier_restart(hidden_window, monkeypatch):
+def test_an_ordinary_close_forgets_an_earlier_restart(hidden_window):
     window = hidden_window
     window.restart_app()
     window.close()                                              # asked again, now only to close
-    monkeypatch.setattr(window.tool_widget('library'), 'can_close', lambda: True)
+    window.answer = True
     window.close_again()
     assert window.ended == [] and not window.isVisible()
+
+
+# ----- every page: what is not saved is not lost without a question -----
+def test_a_page_that_can_have_something_unsaved_is_asked_before_the_window_closes(window):
+    """``has_unsaved`` only brings the window forward; the question itself is ``can_close`` (docs/contracts/pages.md)."""
+    assert [name for name, page in window.tool_widgets.items()
+            if hasattr(page, 'has_unsaved') and not hasattr(page, 'can_close')] == []

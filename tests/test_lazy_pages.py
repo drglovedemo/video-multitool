@@ -1,73 +1,78 @@
-"""v.8.6.2: the app builds only the page shown first before the window appears; the others follow one per turn of
-the event loop, or at once when they are needed."""
+"""The app builds only the page shown first before the window appears; the others follow one per turn of the event loop, or
+at once when they are needed. The pages are the ones in ``tools/``."""
+import pytest
+
 from app import registry
 from app.window import MainWindow, ToolError
-from core import startlog
+from core import settings
 
-ALL = ['analyzer', 'converter', 'downloader', 'library', 'player']
+pytestmark = pytest.mark.gui
+SPECS = [loaded.spec for loaded in registry.discover()]
+ALL = [spec.id for spec in SPECS]
+LAST = ALL[-1]
 
 
-def _window(qtbot, **kw):
-    window = MainWindow(lazy=True, **kw)
+def _window(qtbot, page=None):
+    if page:
+        settings.current().set('window', {'page': page})        # as saved when the app was closed on it
+    window = MainWindow(lazy=True)
     qtbot.addWidget(window)
     return window
 
 
 def test_only_the_first_page_is_built_and_the_rest_follow(qtbot):
     window = _window(qtbot)
-    assert sorted(window.tool_widgets) == ['downloader']
-    assert window.tabs.currentWidget() is window.tool_widgets['downloader']
-    assert window.tabs.count() == len(ALL) + 1             # every sidebar button is there already
+    assert list(window.tool_widgets) == ALL[:1]
+    assert window.stack.currentWidget() is window.tool_widgets[ALL[0]]
+    assert [page.title for page in window.tabs.pages] == [spec.title for spec in SPECS] + ['Settings']   # all there already
     window.build_rest()
-    qtbot.waitUntil(lambda: sorted(window.tool_widgets) == ALL, timeout=5000)
-    assert window.player_panel is not None                 # the Player's sidebar panel arrived with it
-    assert window.tabs.menu_buttons                        # and its ▾ menu
-    assert window.stack.count() == len(ALL) + 1            # the empty pages are gone
+    qtbot.waitUntil(lambda: sorted(window.tool_widgets) == sorted(ALL), timeout=5000)
+    assert window.stack.count() == len(ALL) + 1                 # the empty pages are gone
+    assert [window.stack.widget(place).property('tool_id') for place in range(len(ALL))] == ALL      # each in its place
 
 
-def test_songs_opened_build_the_player_first(qtbot):
-    window = _window(qtbot, first='player')
-    assert sorted(window.tool_widgets) == ['player']
-    assert window.tabs.currentWidget() is window.tool_widgets['player']
-    assert window.player_panel is not None
+def test_the_page_of_last_time_is_built_first(qtbot):
+    window = _window(qtbot, page=LAST)
+    assert list(window.tool_widgets) == [LAST]
+    assert window.stack.currentWidget() is window.tool_widgets[LAST] and window.current_id() == LAST
 
 
-def test_a_waiting_page_is_built_when_clicked_or_sent_files(qtbot):
+@pytest.mark.parametrize('spec', SPECS[1:], ids=ALL[1:])
+def test_a_waiting_page_is_built_when_it_is_clicked(qtbot, spec):
     window = _window(qtbot)
-    titles = [window.tabs.tabText(i) for i in range(window.tabs.count())]
-    index = titles.index('Convert')
-    window.tabs.buttons[index].click()
-    assert window.tabs.currentWidget() is window.tool_widgets['converter']
-    assert window.tabs.currentIndex() == index
-    assert window.tool_widget('library') is window.tool_widgets['library']
+    index = ALL.index(spec.id)
+    page = window.tabs.pages[index]
+    if page.button is not None:
+        page.button.click()
+    else:                                                       # it stands in the Extras menu
+        window.tabs.open_menu(window.tabs.extras).actions()[window.tabs.menu_pages(window.tabs.extras).index(index)].trigger()
+    assert list(window.tool_widgets) == [ALL[0], spec.id]
+    assert window.stack.currentWidget() is window.tool_widgets[spec.id] and window.tabs.current() == index
     window.build_all()
-    assert sorted(window.tool_widgets) == ALL
+    assert sorted(window.tool_widgets) == sorted(ALL)
 
 
-def test_after_the_first_sound_the_rest_is_built(qtbot, monkeypatch, tmp_path):
-    monkeypatch.setattr(startlog, '_started', 1.0)
-    monkeypatch.setattr(startlog, '_done', False)
-    monkeypatch.setattr(startlog, '_when_finished', [])
-    monkeypatch.setattr(startlog, 'line', lambda: '')
-    monkeypatch.setattr('core.settings.config_path', lambda: tmp_path / 'settings.json')
-    window = _window(qtbot, first='player')
-    window.build_rest(after_sound=True)
-    qtbot.wait(50)
-    assert sorted(window.tool_widgets) == ['player']        # waits for the sound
-    startlog.finish('first sound')
-    qtbot.waitUntil(lambda: sorted(window.tool_widgets) == ALL, timeout=5000)
+def test_a_waiting_page_is_built_when_it_is_sent_files(qtbot, monkeypatch):
+    window = _window(qtbot)
+    taker = next(spec.id for spec in SPECS[1:] if spec.accepts)
+    assert taker not in window.tool_widgets and window.takes_files(taker)       # offered without being built
+    assert taker not in window.tool_widgets
+    taken = []
+    monkeypatch.setattr(registry.widget_class(SPECS[ALL.index(taker)]), 'accept_files', lambda _page, paths: taken.append(paths))
+    assert window.bus.send(taker, ['a.mp4']) is None
+    assert taken == [['a.mp4']] and window.current_id() == taker
 
 
-def test_a_tool_failing_later_still_shows_its_error_page(qtbot, monkeypatch):
+def test_a_page_failing_later_still_shows_its_error_page(qtbot, monkeypatch):
     real = registry.widget_class
 
     def failing(spec):
-        if spec.id == 'library':
+        if spec.id == LAST:
             raise RuntimeError('boom')
         return real(spec)
 
     monkeypatch.setattr(registry, 'widget_class', failing)
     window = _window(qtbot)
     window.build_all()
-    assert isinstance(window.tool_widgets['library'], ToolError)
-    assert sorted(window.tool_widgets) == ALL
+    assert isinstance(window.tool_widgets[LAST], ToolError) and 'boom' in window.tool_widgets[LAST].details
+    assert sorted(window.tool_widgets) == sorted(ALL)

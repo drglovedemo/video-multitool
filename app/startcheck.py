@@ -1,7 +1,7 @@
-"""A start-up check, only when the ``VIDEO_MULTITOOL_CHECK`` environment variable names a file: once the window
-is up, write a report of what loaded to that file and quit. ``packager/check.py`` uses it to prove that a packaged build
-starts on a computer without Python and that every part of the app is inside it, and to time the start. Nothing sets
-that variable in normal use, so normally this module is not even imported.
+"""A start-up check, only when the environment variable ``ENV`` names a file: once the window is up, write a report of
+what loaded to that file and quit. ``packager/check.py`` uses it to prove that a packaged build starts on a computer
+without Python and that every part of the app is inside it, and to time the start. Nothing sets that variable in normal
+use, so normally this module is not even imported. No sound device is opened.
 """
 from __future__ import annotations
 
@@ -14,10 +14,13 @@ import time
 import traceback
 from pathlib import Path
 
-ENV = 'VIDEO_MULTITOOL_CHECK'
+from core.identity import ENV_CHECK as ENV
+
+from . import launch
+
 PACKAGES = ('app', 'core', 'tools')
 # Imported only when needed (never at start-up), so a packaging mistake would only show when that part is used.
-LATER = ('numpy', 'scipy.signal', 'PySide6.QtMultimedia')
+LATER = ('PySide6.QtMultimedia',)
 
 
 def requested() -> str:
@@ -34,8 +37,49 @@ def module_names() -> list[str]:
     return sorted(set(names))
 
 
+# ---------- the parts that only show when they are used: each returns a number for the report, or raises ----------
+
+def media_backend() -> int:
+    """Qt plays videos with an ffmpeg of its own, which is a plugin: it must be there and load with all its
+    libraries."""
+    from PySide6.QtCore import QLibraryInfo, QPluginLoader
+    folder = Path(QLibraryInfo.path(QLibraryInfo.LibraryPath.PluginsPath)) / 'multimedia'
+    files = [path for path in folder.glob('*ffmpegmediaplugin*') if path.suffix in ('.dll', '.dylib', '.so')]
+    if not files:
+        raise FileNotFoundError(f'no ffmpeg plugin in {folder}')
+    loader = QPluginLoader(str(files[0]))
+    if not loader.load():
+        raise ImportError(loader.errorString())
+    return len(files)
+
+
+def fonts() -> int:
+    from PySide6.QtGui import QFontDatabase
+    files = sorted((launch.ROOT / 'assets' / 'fonts').rglob('*.ttf'))
+    return _all_good(files, lambda path: QFontDatabase.addApplicationFont(str(path)) >= 0)
+
+
+def icons() -> int:
+    from PySide6.QtSvg import QSvgRenderer
+    files = sorted((launch.ROOT / 'assets' / 'icons').rglob('*.svg'))
+    return _all_good(files, lambda path: QSvgRenderer(str(path)).isValid())
+
+
+def _all_good(files: list[Path], loads) -> int:
+    broken = [path.name for path in files if not loads(path)]
+    if broken or not files:
+        raise ValueError('did not load: ' + ', '.join(broken) if files else 'none found')
+    return len(files)
+
+
+def https_certificates() -> int:
+    """How many trusted web certificates there are: the setup window and the updates download over https."""
+    from core import system
+    return system.ssl_context().cert_store_stats()['x509_ca']
+
+
 def report(window) -> dict:
-    """What loaded: the time the window was up, every module (and failures), the tools' pages, a little real work."""
+    """What loaded: the time the window was up, every module (and failures), the pages, a little real work."""
     shown_at = time.time()
     failed = {}
     names = module_names()
@@ -44,31 +88,29 @@ def report(window) -> dict:
             importlib.import_module(name)
         except Exception:
             failed[name] = traceback.format_exc(limit=4)
-    from .window import ToolError
-    work = {}
-    try:                                          # numpy and scipy's compiled parts really run, not only import
-        import numpy
-        from scipy.signal import sosfilt
-        work['eq_filter'] = float(sosfilt([[1, 0, 0, 1, 0, 0]], numpy.ones(4))[-1])
-    except Exception:
-        failed['eq_filter'] = traceback.format_exc(limit=4)
-    try:
-        from PySide6.QtMultimedia import QMediaDevices
-        work['sound_outputs'] = len(QMediaDevices.audioOutputs())
-    except Exception:
-        failed['sound_outputs'] = traceback.format_exc(limit=4)
-    try:                                          # the setup window can be made, and https downloads can be checked
-        from core import system
+
+    def setup_rows() -> int:
         from .setup.window import SetupWindow
         setup = SetupWindow(window.settings_page.installs, window)
-        work['setup_rows'] = len(setup.rows)
+        rows = len(setup.rows)
         setup.deleteLater()
-        work['https_certificates'] = system.ssl_context().cert_store_stats()['x509_ca']
-    except Exception:
-        failed['setup'] = traceback.format_exc(limit=4)
+        return rows
+
+    work = {}
+    for part in (media_backend, fonts, icons, https_certificates, setup_rows):
+        try:
+            work[part.__name__] = part()
+        except Exception:
+            failed[part.__name__] = traceback.format_exc(limit=4)
     from core import __version__
+
+    from . import registry
+    from .window import ToolError
     window.build_all()                            # every page, also those still waiting
-    return {'shown_at': shown_at, 'version': __version__, 'packaged': bool(getattr(sys, 'frozen', False)),
+    for tool in registry.discover():
+        if tool.spec is not None and tool.spec.id not in window.tool_widgets:
+            failed[f'page {tool.name}'] = 'the page was not built'
+    return {'shown_at': shown_at, 'version': __version__, 'packaged': launch.packaged(),
             'python': sys.version.split()[0], 'imported': names, 'failed': failed, 'work': work,
             'tools': sorted(window.tool_widgets), 'tool_errors': len(window.findChildren(ToolError))}
 

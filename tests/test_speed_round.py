@@ -1,4 +1,4 @@
-"""The v.8.6.1 speed round (start-up and page switching on Windows): each speed-up keeps the old behaviour."""
+"""Speed of starting and switching pages: each shortcut the app takes must not change what it does."""
 import json
 
 import pytest
@@ -48,7 +48,7 @@ def test_the_key_guard_sees_no_events_of_controls_without_the_focus(qtbot, guard
     quiet.repaint()
     focused.repaint()
     qtbot.wait(20)
-    assert not any(obj is quiet for obj in guard.seen)          # before v.8.6.1 every event went through Python
+    assert not any(obj is quiet for obj in guard.seen)          # (else every event goes through Python)
     assert any(obj is focused for obj in guard.seen)
     quiet.setFocus(Qt.FocusReason.TabFocusReason)              # the guard moves with the focus
     guard.seen.clear()
@@ -147,12 +147,11 @@ def test_the_status_text_is_restyled_only_when_its_look_changes(qtbot, monkeypat
     restyled = []
     monkeypatch.setattr(activity, 'set_role', lambda widget, role: restyled.append(role) or widgets.set_role(widget,
                                                                                                            role))
-    bar.text.setProperty('role', 'dim')
     for _ in range(3):
-        bar._text_role('dim')
+        bar.show_message('Saved 3 videos.')
     assert restyled == []
-    bar._text_role('error')
-    bar._text_role('error')
+    bar.show_message('The drive is full.', error=True)
+    bar.show_message('The drive is still full.', error=True)
     assert restyled == ['error'] and bar.text.property('role') == 'error'
 
 
@@ -220,7 +219,7 @@ def test_update_section_still_never_writes_over_an_unreadable_file(tmp_path, mon
 def test_pages_that_take_a_parent_are_built_inside_the_page_stack(qtbot):
     window = MainWindow()
     qtbot.addWidget(window)
-    for tool in ('analyzer', 'converter', 'library'):
+    for tool in ('convert', 'trim'):
         assert window.tool_widgets[tool].parentWidget() is window.stack
     assert window.settings_page.parentWidget() is window.stack
 
@@ -234,42 +233,15 @@ def test_a_page_that_fails_halfway_inside_the_stack_leaves_only_the_error_page(q
             QPushButton('half built', self)
             raise RuntimeError('boom')
 
-    monkeypatch.setattr(registry, 'widget_class', lambda spec: Broken if spec.id == 'analyzer' else original(spec))
+    monkeypatch.setattr(registry, 'widget_class', lambda spec: Broken if spec.id == 'trim' else original(spec))
     window = MainWindow()
     qtbot.addWidget(window)
-    assert isinstance(window.tool_widgets['analyzer'], ToolError)
+    assert isinstance(window.tool_widgets['trim'], ToolError)
     window.show()
     qtbot.waitExposed(window)
     qtbot.wait(10)
     children = window.stack.findChildren(QWidget, '', Qt.FindChildOption.FindDirectChildrenOnly)
     assert all(window.stack.indexOf(child) >= 0 for child in children)          # the half-built page is gone
-
-
-# ---------- a settings row whose place changes later still gets its thin line's width ----------
-
-@pytest.fixture
-def styled(qapp):
-    old = qapp.styleSheet()
-    qapp.setStyleSheet(theme.scale_points(theme.build_qss(theme.PALETTE), 1.0))
-    yield qapp
-    qapp.setStyleSheet(old)
-
-
-def test_a_row_lined_up_after_it_was_styled_takes_its_line_into_its_size(qtbot, styled):
-    """Before v.8.6.1 this only came right by chance, when the page was styled a second time as it was moved into the
-    window; the last rows of Settings → App sat 1 px off."""
-    group = widgets.SettingGroup('Group')
-    qtbot.addWidget(group)
-    rows = [group.add(widgets.SettingRow(f'Row {n}', 'A note')) for n in range(3)]
-    group.resize(500, 300)
-    group.show()
-    qtbot.waitExposed(group)                        # styled before they have a place (no line above)
-    group.line_up()
-    assert [row.property('place') for row in rows] == ['first', 'mid', 'last']
-    assert [row.contentsMargins().top() for row in rows] == [0, 1, 1]       # the 1 px line above mid and last
-    rows[2].hide()
-    group.line_up()
-    assert rows[1].property('place') == 'last' and rows[1].contentsMargins().top() == 1
 
 
 # ---------- the start-up program check runs on a thread ----------
@@ -279,7 +251,7 @@ def checked_window(qtbot, monkeypatch):
     """A window whose program search is a stand-in that notes the thread it ran on."""
     import threading
     from core import programs
-    state = {'missing': ['yt-dlp'], 'threads': []}
+    state = {'missing': ['ffprobe'], 'threads': []}
 
     def missing(*_args):
         state['threads'].append(threading.current_thread())
@@ -299,10 +271,10 @@ def checked_window(qtbot, monkeypatch):
 def test_the_start_up_program_check_runs_off_the_windows_thread(qtbot, checked_window):
     import threading
     assert checked_window.state['threads'] and threading.main_thread() not in checked_window.state['threads']
-    assert checked_window._programs_missing == ['yt-dlp']
+    assert checked_window._programs_missing == ['ffprobe']
     checked_window.bottom_bar.show_message('other')
     checked_window.check_programs_in_background()
-    qtbot.waitUntil(lambda: 'yt-dlp' in checked_window.bottom_bar.text.text(), timeout=5000)
+    qtbot.waitUntil(lambda: 'ffprobe' in checked_window.bottom_bar.text.text(), timeout=5000)
 
 
 def test_the_settings_note_follows_the_program_check(qtbot, monkeypatch):

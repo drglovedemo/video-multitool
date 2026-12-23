@@ -1,16 +1,16 @@
-"""Bringing the window forward when songs are opened from Explorer or Finder.
+"""Bringing the window forward when files are opened from Explorer or Finder.
 
 Windows only lets a program take the front when the program that has it allows that. Explorer starts a new copy of the
-app for the double-clicked song; that copy is allowed, the running copy (which owns the window) is not. So the new copy
-calls ``allow_foreground()`` before it hands the song over, and the running copy then restores and raises the window
+app for the double-clicked file; that copy is allowed, the running copy (which owns the window) is not. So the new copy
+calls ``allow_foreground()`` before it hands the file over, and the running copy then restores and raises the window
 with ``raise_window``. A minimized window is restored to the state it had (maximized stays maximized).
-The setting (``SETTING``, on unless switched off) only decides whether opening songs does this at all.
+The setting (``SETTING``, on unless switched off) only decides whether opening files does this at all.
 """
 from __future__ import annotations
 
 from core import system
 
-SETTING = 'bring_forward_on_open'       # settings.json: False = opening songs from Explorer leaves the window where it is
+SETTING = 'bring_forward_on_open'       # settings.json: False = opening files leaves the window where it is
 ASFW_ANY = -1                           # AllowSetForegroundWindow: any process may take the front
 SW_SHOW, SW_RESTORE = 5, 9
 
