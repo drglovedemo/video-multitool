@@ -222,9 +222,11 @@ def _stored_as(clip) -> str:
 def _filters(clip, size) -> str:
     """To the wanted size (square pixels; ffmpeg has already turned the picture) and, for HDR, down to normal colours.
 
-    Written with basic filters: ffmpeg copies without "zscale" (the usual one on a Mac) can do it too."""
+    Written with basic filters: ffmpeg copies without "zscale" (the usual one on a Mac) can do it too. "area" is the better way
+    to make a picture smaller, but on the way to rgb48 it loses the colour (skin turns magenta) when the height stays the same;
+    "bicubic" does not."""
     track = clip.video
-    scale = f'scale={size[0]}:{size[1]}:flags=area{_stored_as(clip)},setsar=1'
+    scale = f'scale={size[0]}:{size[1]}:flags={'bicubic' if track.hdr else 'area'}{_stored_as(clip)},setsar=1'
     if not track.hdr:
         return scale
     light = _PQ if track.hdr == 'pq' else _HLG

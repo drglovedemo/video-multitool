@@ -15,6 +15,8 @@ Three new pages.
   before it is saved, to be sure that it holds what you typed. What you type is not remembered.
 - **Preview and strips:** HD videos that do not say how their colours are stored are now shown in the right colours; they looked slightly off before.
   Converted and trimmed files were already right.
+- **Preview of HDR videos:** colours could come out badly wrong (skin turned magenta) when the picture was shown at the video's own size.
+  Converted and trimmed files were already right.
 - **Trim:** opening an empty folder could leave the page at "Opening…" for good; now it always says that there is no video in it.
 
 ## v.0.1.1 — 2026-12-22

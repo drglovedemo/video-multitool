@@ -2,6 +2,7 @@
 frame number in the picture (eight black or white bars: the bits of the number)."""
 from __future__ import annotations
 
+import math
 import os
 
 import pytest
@@ -139,6 +140,37 @@ def test_hdr_is_toned_down(tmp_path):
             assert pixel(picture, 100, 45)[0] >= 252
             assert pixel(picture, 140, 45)[0] <= 3
             assert max(pixel(picture, 60, 45)) - min(pixel(picture, 60, 45)) <= 3      # white stays white
+
+
+def hdr_code(rgb, transfer) -> tuple[int, ...]:
+    """What an HDR video stores (10 bit; brightness, blue, red) for a colour as a normal screen shows it."""
+    light = [((value / 255 + 0.099) / 1.099) ** (1 / 0.45) for value in rgb]
+    wide = [sum(part * value for part, value in zip(row, light)) for row in
+            ((0.6274, 0.3293, 0.0433), (0.0691, 0.9195, 0.0114), (0.0164, 0.0880, 0.8956))]
+    if transfer == 'smpte2084':
+        powers = [(203 * value / 10000) ** 0.1593017578125 for value in wide]
+        red, green, blue = (((0.8359375 + 18.8515625 * power) / (1 + 18.6875 * power)) ** 78.84375 for power in powers)
+    else:
+        scene = [(203 * value / 1000) ** (1 / 1.2) for value in wide]
+        red, green, blue = (math.sqrt(3 * value) if value <= 1 / 12 else 0.17883277 * math.log(12 * value - 0.28466892) + 0.55991073
+                            for value in scene)
+    bright = 0.2627 * red + 0.6780 * green + 0.0593 * blue
+    return round(64 + 876 * bright), round(512 + 896 * (blue - bright) / 1.8814), round(512 + 896 * (red - bright) / 1.4746)
+
+
+@pytest.mark.parametrize('transfer', ['smpte2084', 'arib-std-b67'])
+def test_hdr_keeps_its_colours_at_every_size(tmp_path, transfer):
+    """At the video's own size skin came out magenta: ffmpeg loses the colour there with some ways of scaling."""
+    skin = 150, 90, 50
+    code = hdr_code(skin, transfer)
+    ffmpeg('-f', 'lavfi', '-i', 'color=black:s=320x180:r=10:d=1,format=yuv420p10le,geq=lum={}:cb={}:cr={},'.format(*code) +
+           f'setparams=color_primaries=bt2020:color_trc={transfer}:colorspace=bt2020nc:range=tv', '-c:v', 'ffv1', tmp_path / 'hdr.mkv')
+    clip = media.read(tmp_path / 'hdr.mkv')
+    assert clip.video.hdr
+    for width, height in ((320, 180), (318, 179), (160, 90), (80, 45)):
+        picture = frames.still(clip, 0.5, max_width=width, max_height=height)
+        assert pixel(picture, picture.width // 2, picture.height // 2) == pytest.approx(skin, abs=5), (width, height)
+    assert pixel(frames.small(clip, 0.5, height=180), 50, 50) == pytest.approx(skin, abs=5)
 
 
 def test_grab_hands_over_every_picture(tmp_path):
