@@ -3,7 +3,7 @@ import pytest
 
 from conftest import ffmpeg, make_clip, snapshot
 from core import frames, media
-from core.errors import Cancelled, ConversionError, MultitoolError
+from core.errors import Cancelled, ConversionError, MultitoolError, ProcessFailed
 from tools.gifs import animate, logic, readback, texts
 
 from .helpers import Job, busy, colour, files_in, number, numbered, pixel, played
@@ -213,3 +213,33 @@ def test_reading_back_notices_a_cut_off_file(videos, guard):
     (videos / 'not.gif').write_bytes(b'hello there, this is no picture at all')
     with pytest.raises(ValueError):
         readback.read(videos / 'not.gif')
+
+
+@pytest.fixture
+def cut_off(tmp_path):
+    """An uneven frame rate, and only the first part of the file: the rest of its pictures cannot be read."""
+    whole, cut = tmp_path / 'whole.mp4', tmp_path / 'cut.mp4'
+    ffmpeg('-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30:d=10', '-vf', "select='not(mod(n\\,5)*mod(n\\,3))'", '-fps_mode',
+           'vfr', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', whole)
+    data = whole.read_bytes()
+    cut.write_bytes(data[:int(len(data) * 0.45)])
+    return media.read(cut)
+
+
+@pytest.mark.parametrize('kind', [logic.GIF, logic.WEBP])
+def test_past_the_damage_the_page_says_it_is_damaged(cut_off, guard, kind):
+    with pytest.raises(MultitoolError) as failed:
+        make(cut_off, guard, 6.0, 8.0, kind=kind)
+    said = str(failed.value)
+    assert said.startswith('Damaged at') and 'NAL' not in said
+    assert not files_in(guard.root)
+
+
+def test_ffmpegs_own_words_never_reach_the_page(videos, guard, monkeypatch):
+    clip = media.read(make_clip(videos / 'a.mp4', seconds=3))
+    def refused(*_args, **_more):
+        raise ProcessFailed('Invalid NAL unit size (47 > 44).')
+    monkeypatch.setattr(animate, 'run', refused)
+    with pytest.raises(ConversionError) as failed:
+        make(clip, guard, kind=logic.WEBP)
+    assert str(failed.value) == texts.CANNOT_MAKE

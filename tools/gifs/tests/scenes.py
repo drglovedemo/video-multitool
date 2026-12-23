@@ -118,6 +118,17 @@ def done(window, temp):
     clips.wait_for_frames()
 
 
+def notes(window, temp):
+    """The most the page has to say after making one."""
+    from tools.gifs import texts
+    from tools.gifs.ui import Outcome
+    done(window, temp)
+    page = window.tool_widgets['gifs']
+    page.outcome = Outcome(page.outcome.said, (texts.MADE_SMALLER.format(width=240, height=134, rate='10'),
+                                               texts.SMALL_DAMAGE, texts.NOTHING_MOVES), page.outcome.paths)
+    page._refresh()
+
+
 def failed(window, temp):
     from tools.gifs import texts
     from tools.gifs.ui import Outcome
@@ -139,5 +150,5 @@ def long_name(window, temp):
 
 
 SCENES = {'gifs-empty': empty, 'gifs-gif': gif, 'gifs-fit': fit, 'gifs-stills': stills, 'gifs-frame': frame,
-          'gifs-sheet': sheet, 'gifs-working': working, 'gifs-done': done, 'gifs-failed': failed,
+          'gifs-sheet': sheet, 'gifs-working': working, 'gifs-done': done, 'gifs-notes': notes, 'gifs-failed': failed,
           'gifs-too-long': too_long, 'gifs-long-name': long_name}

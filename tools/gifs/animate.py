@@ -19,7 +19,7 @@ from core.encode.plan import SEEK_EARLY, counted_from_start
 from core.encode.problems import Damaged, in_words
 from core.encode.progress import Meter
 from core.encode.run import explain, run, source
-from core.errors import ConversionError, MediaError, ProcessFailed
+from core.errors import ConversionError, FileProblem, MediaError, ProcessFailed
 
 from . import logic, readback, texts
 
@@ -311,12 +311,24 @@ class _Maker:
             report = run(args, seconds=self.spec.part.seconds, progress=advance, cancel=self.job.token,
                          log=self.job.log, cwd=self.workspace)
         except ProcessFailed as error:
-            raise explain(error, self.clip.path, f'{logic.stem(self.clip)}.{self.spec.kind}') from error
+            raise self._why(error) from error
         if report.lost_from is not None:
             at = self.spec.part.start + report.lost_from
             if is_serious(lost_seconds(self.clip, report), self.spec.part.seconds):
                 raise Damaged(first_damage(self.clip, at, self.job.token))
             self.damaged = True
+
+    def _why(self, error: ProcessFailed):
+        """A full drive or a lost file says so. Anything else gets the page's own words, never ffmpeg's (those are in the
+        log): a source that cannot be read at that place is damaged there."""
+        problem = explain(error, self.clip.path, f'{logic.stem(self.clip)}.{self.spec.kind}')
+        if isinstance(problem, FileProblem):
+            return problem
+        part = self.spec.part
+        at = first_damage(self.clip, part.start, self.job.token)
+        if at != part.start and at <= part.end + 1.0:           # ``part.start`` again: it read well
+            return Damaged(at)
+        return ConversionError(texts.CANNOT_MAKE)
 
     def check(self, result: Path, attempt: Try) -> readback.Animation:
         """Read it back: the size, the number of pictures and the length must be what was asked for."""
