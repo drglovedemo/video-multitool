@@ -414,6 +414,100 @@ def test_a_version_nobody_checked_comes_back_out_of_the_bin(setup, monkeypatch, 
         assert len(guard.lost_originals()) == 1
 
 
+def saved_unseen(bin_, stamp, content=b'OLD VERSION'):
+    """Another program saves after the last look, with the same size and the same date ("keep the file's date")."""
+    def trash(path):
+        path.write_bytes(content)
+        os.utime(path, ns=(stamp.mtime_ns, stamp.mtime_ns))
+        return bin_(path)
+    return trash
+
+
+def test_a_version_with_the_same_size_and_date_comes_back_out_of_the_bin(setup):
+    guard, video, bin_ = setup
+    cm, temp, stamp = edit(guard, video)
+    with cm, pytest.raises(FileProblem, match='changed by another program'):
+        guard.replace_original(temp, stamp, trash=saved_unseen(bin_, stamp))
+    assert video.read_bytes() == b'OLD VERSION' and leftovers(video.parent) == [] and not any(bin_.folder.iterdir())
+    assert guard.changes() == [] and guard.lost_originals() == [] and not any((guard.root / safety.ORIGINALS).glob('*.mkv'))
+
+
+@pytest.mark.parametrize('trouble', ['in use', 'saved again', 'bin refuses'])
+def test_when_that_version_cannot_come_back_nothing_is_lost_and_it_is_said(setup, monkeypatch, trouble):
+    guard, video, bin_ = setup
+    cm, temp, stamp = edit(guard, video)
+    real, moves = safety._move_into_place, []
+
+    def move(source, target):
+        moves.append(Path(source))
+        if trouble == 'in use' and len(moves) == 2 or trouble == 'bin refuses' and len(moves) == 3:
+            raise PermissionError(13, 'denied')
+        if trouble == 'saved again' and len(moves) == 2:
+            Path(source).write_bytes(b'and somebody saved once more')
+        real(source, target)
+    monkeypatch.setattr(safety, '_move_into_place', move)
+    where = bin_.folder / '1-video.mkv'
+    with cm, pytest.raises(FileProblem, match='old version is safe at') as caught:
+        guard.replace_original(temp, stamp, trash=saved_unseen(bin_, stamp))
+    assert str(where) in str(caught.value) and where.read_bytes() == b'OLD VERSION' and leftovers(video.parent) == []
+    assert video.read_bytes() == (b'and somebody saved once more' if trouble == 'saved again' else b'new version')
+    assert [path.read_bytes() for path in (guard.root / safety.ORIGINALS).glob('*.mkv')] == [b'old version']
+
+
+def test_when_nothing_can_go_back_into_the_place_all_versions_are_there_and_the_next_start_says_so(setup, monkeypatch):
+    """Also what a crash in the middle of swapping back would leave."""
+    guard, video, bin_ = setup
+    cm, temp, stamp = edit(guard, video)
+    real, moves = safety._move_into_place, []
+
+    def move(source, target):
+        moves.append(source)
+        if len(moves) > 2:
+            raise PermissionError(13, 'denied')
+        real(source, target)
+    monkeypatch.setattr(safety, '_move_into_place', move)
+    with cm, pytest.raises(FileProblem, match='old version is safe at'):
+        guard.replace_original(temp, stamp, trash=saved_unseen(bin_, stamp))
+    [lost] = guard.lost_originals()
+    assert not video.exists() and Path(lost['new_version']).read_bytes() == b'new version'
+    assert Path(lost['backup']).read_bytes() == b'old version' and (bin_.folder / '1-video.mkv').read_bytes() == b'OLD VERSION'
+
+
+def test_the_file_in_the_bin_is_read_only_after_the_new_version_is_in_place(setup, monkeypatch):
+    """Reading a large file takes long, and until then the video would have no file in its folder."""
+    guard, video, bin_ = setup
+    cm, temp, stamp = edit(guard, video)
+    real, there = safety.file_sha256, []
+
+    def reading(path, *args):
+        if Path(path).parent == bin_.folder:
+            there.append(video.exists() and video.read_bytes())
+        return real(path, *args)
+    monkeypatch.setattr(safety, 'file_sha256', reading)
+    with cm:
+        assert guard.replace_original(temp, stamp, trash=bin_).in_recycle_bin
+    assert there == [b'new version']
+
+
+@pytest.mark.parametrize('error, says', [(PermissionError(13, 'denied'), 'read-only'), (OSError(28, 'full'), 'full')])
+def test_when_the_folder_takes_no_new_files_the_message_names_the_video(setup, monkeypatch, error, says):
+    guard, video, bin_ = setup
+    cm, temp, stamp = edit(guard, video)
+    real = OutputGuard._exclusive_copy
+
+    def copy(origin, target, cancel):
+        if Path(target).parent == video.parent:
+            error.filename = str(target)
+            raise error
+        real(origin, target, cancel)
+    monkeypatch.setattr(OutputGuard, '_exclusive_copy', staticmethod(copy))
+    with cm, pytest.raises(FileProblem) as caught:
+        guard.replace_original(temp, stamp, trash=bin_)
+    assert 'video.mkv' in str(caught.value)
+    assert says in str(caught.value) and safety.WORKSPACE_PREFIX not in str(caught.value)
+    assert video.read_bytes() == b'old version' and bin_.calls == [] and leftovers(video.parent) == []
+
+
 def test_two_copies_of_the_app_take_turns(setup):
     guard, video, bin_ = setup
     other = OutputGuard(guard.root)                 # as in a second copy of the app

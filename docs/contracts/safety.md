@@ -15,7 +15,8 @@
   first (swept after a crash) and gets its name when it is whole. It stands in the change log, not in the list of created files.
 - `guard.check_beside(original)`: raises `FileProblem` when that folder takes no new files; ask before long work.
 - `guard.replace_original(temp, stamp, ..., expected=None)`: puts a finished file in the place of the user's own and keeps the old
-  version. `expected`: the SHA-256 that was proven; anything else is refused. **Pages do not call it: details are saved through
+  version. `expected`: the SHA-256 that was proven; anything else is refused. The file that went to the Recycle Bin is read whole once
+  the new one is in place: if another program had changed it unnoticed (same size and date), it is put back. **Pages do not call it: details are saved through
   `core.tags.save`, which proves first that picture and sound are unchanged ([tags.md](tags.md)).**
 - `guard.forget_backup(backup, original)`: removes a copy from `Originals backup` once the original holds exactly the same again.
 

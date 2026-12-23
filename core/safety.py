@@ -286,7 +286,8 @@ def _remove_staged(staged: Path):
 
 def _is_another(where, stamp: OriginalStamp) -> bool:
     """True if the file in the Recycle Bin is certainly not the version that was loaded. (Where the system does not say
-    where it is, or it cannot be read, as in the Mac's Trash: not certain.)"""
+    where it is, or it cannot be read, as in the Mac's Trash: not certain.) Quick, because the video has no file in its folder at
+    this moment: one with the same size and date is read only after the swap."""
     if where is None:
         return False
     try:
@@ -296,12 +297,17 @@ def _is_another(where, stamp: OriginalStamp) -> bool:
         return False
 
 
+def _sha_of(where) -> str | None:
+    """The SHA-256 of a file, or None where there is none or it cannot be read (the Mac's Trash)."""
+    try:
+        return file_sha256(where) if where is not None and Path(where).is_file() else None
+    except OSError:
+        return None
+
+
 def _holds(where, sha: str) -> bool:
     """True if ``where`` is a file with exactly this SHA-256."""
-    try:
-        return where is not None and Path(where).is_file() and file_sha256(where) == sha
-    except OSError:
-        return False
+    return _sha_of(where) == sha
 
 
 def _in_gigabytes(size: int, up: bool = False) -> str:
@@ -652,7 +658,8 @@ class OutputGuard:
         4. the new version is renamed into the original's place: nothing else is done between 3 and 4, the only moment the
            video has no file in its folder (a crash there: ``changes()`` shows it, with where both versions are). If that fails, the old version is put back,
            and if even that fails, the new version stays too, so ``lost_originals`` tells the user at every start;
-        5. only when the old version is found in the Recycle Bin, byte for byte, is the backup copy removed.
+        5. the file in the Recycle Bin is read whole. If it is the old version, byte for byte, the backup copy is removed. If
+           another program had changed it and kept its size and date, it is put back and the new version goes.
 
         ``trash``: moves a file to the Recycle Bin and returns where it is now (or None); tests pass a stand-in.
         ``expected``: the SHA-256 ``temp`` must have (what ``core.proof`` spoke of): anything else is refused before 2."""
@@ -668,6 +675,7 @@ class OutputGuard:
                 raise FileProblem(texts.SWAP_FAILED.format(name=original.name, reason=texts.NOT_THE_CHECKED_ONE))
             backup = self._publish_backup(original, stamp, cancel)
             staged, started, touched, change_id = None, False, False, os.urandom(6).hex()
+            binned = None
             put_back = False
             try:
                 staged = self._stage_beside(temp, original, new_sha, cancel, change_id)
@@ -681,6 +689,8 @@ class OutputGuard:
                                       'sha256_before': stamp.sha256, 'sha256_after': new_sha})
                     started = True
                     self._still_as_loaded(original, stamp)      # after the log, which may have had to wait
+                    new = os.stat(staged)
+                    placed = new.st_size, new.st_mtime_ns
                     touched = True
                     try:
                         where = trash(original)
@@ -702,7 +712,12 @@ class OutputGuard:
                     except OSError as error:
                         self._put_back(original, where, backup, stamp)
                         raise FileProblem(texts.SWAP_FAILED.format(name=original.name, reason=error)) from error
-                    staged = None
+                    beside, staged = staged, None
+                binned = _sha_of(where)
+                if binned not in (None, stamp.sha256):
+                    staged = self._swap_back(original, Path(where), beside, placed)
+                    put_back = True
+                    raise FileProblem(texts.ORIGINAL_CHANGED.format(name=original.name))
             except BaseException:
                 if staged is not None and (not touched or os.path.lexists(original)):
                     _remove_staged(staged)
@@ -711,7 +726,7 @@ class OutputGuard:
                     if started:
                         self._note_change({'id': change_id, 'kind': kind, 'step': 'undone', 'path': str(original)})
                 raise
-            in_bin = _holds(where, stamp.sha256)
+            in_bin = binned == stamp.sha256
             if in_bin:
                 self._drop_backup(backup)
             old_version = where if in_bin else backup
@@ -777,6 +792,11 @@ class OutputGuard:
                 break
             except FileExistsError:
                 continue
+            except PermissionError as error:        # the folder takes no new files
+                raise FileProblem(texts.ORIGINAL_READ_ONLY.format(name=original.name)) from error
+            except OSError as error:
+                error.filename, error.filename2 = str(original), None       # its hidden name says nothing to anybody
+                raise
         else:
             raise FileProblem(texts.ORIGINAL_READ_ONLY.format(name=original.name))
         try:
@@ -791,6 +811,29 @@ class OutputGuard:
             _remove_staged(staged)
             raise
         return staged
+
+    @staticmethod
+    def _swap_back(original: Path, where: Path, beside: Path, placed: tuple[int, int]) -> Path:
+        """``where`` (in the Recycle Bin) holds a version nobody checked: back into its place with it. The new version returns to its
+        hidden name ``beside`` the original, for the caller to remove; if somebody saved over it meanwhile (``placed``: its
+        size and date when it was put there), it stays."""
+        problem = FileProblem(texts.OLD_VERSION_AT.format(name=original.name, where=where))
+        try:
+            _move_into_place(original, beside)
+        except OSError as error:                # in use: the new version stays, and the other one in the bin
+            raise problem from error
+        try:
+            now = os.stat(beside)               # not read whole: the video has no file in its folder at this moment
+            if (now.st_size, now.st_mtime_ns) != placed:
+                raise problem
+            _move_into_place(where, original)
+        except (OSError, FileProblem) as error:
+            try:
+                _move_into_place(beside, original)
+            except OSError:
+                pass                            # ``lost_originals`` tells it at every start
+            raise problem from error
+        return beside
 
     @staticmethod
     def _put_back(original: Path, where, backup: Path, stamp: OriginalStamp):
