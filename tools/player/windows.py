@@ -82,6 +82,9 @@ class _View(QWidget):
         if not self.session.playing or self.bar.underMouse() or QApplication.activePopupWidget() is not None:
             self._hides.start()                 # not now: ask again later
             return
+        focused = self.focusWidget()
+        if focused is not None and self.bar.isAncestorOf(focused):
+            self.setFocus()                     # else Qt looks for the next control while the bar goes, and that shows it again
         self.bar.hide()
         self._cover(0)
         self.setCursor(Qt.CursorShape.BlankCursor)

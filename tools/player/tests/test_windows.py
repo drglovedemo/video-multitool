@@ -1,6 +1,7 @@
 """The full screen and the small window. On the platform without a screen: what the system does with them is not seen here."""
 import pytest
 from PySide6.QtCore import QRect, Qt
+from PySide6.QtWidgets import QApplication
 
 from tools.player import windows
 from tools.player.tests.helpers import add, new_page, page, playing, ready, stay, videos  # noqa: F401
@@ -110,12 +111,21 @@ def test_nothing_opens_without_a_file(page):            # noqa: F811
     assert page.big is None and page.small is None
 
 
-def test_tab_brings_the_controls_back_in_full_screen(opened, qtbot, monkeypatch):
+@pytest.mark.parametrize('kind', ['big', 'small'])
+def test_tab_brings_the_controls_back_and_they_go_again(opened, qtbot, monkeypatch, kind):
     monkeypatch.setattr(windows, 'HIDES_AFTER', 200)
     opened.session.toggle()
     playing(opened, qtbot)
-    opened.toggle_big()
-    big = opened.big
-    qtbot.waitUntil(lambda: not big.bar.isVisible(), timeout=5000)
-    qtbot.keyClick(big, Qt.Key.Key_Tab)
-    assert big.bar.isVisible() and big.bar.isAncestorOf(big.focusWidget())
+    opened.toggle_big() if kind == 'big' else opened.toggle_small()
+    view = getattr(opened, kind)
+    view.activateWindow()
+    qtbot.waitUntil(view.isActiveWindow, timeout=5000)      # only then a control in it really has the focus
+    view.show_bar()
+    qtbot.waitUntil(lambda: not view.bar.isVisible(), timeout=5000)
+    for _ in range(2):
+        qtbot.keyClick(view, Qt.Key.Key_Tab)
+        assert view.bar.isVisible() and view.bar.isAncestorOf(QApplication.focusWidget()) and view.screen_.covered == view.bar.height()
+        assert view.cursor().shape() != Qt.CursorShape.BlankCursor
+        view._hides.timeout.emit()              # the first time already, not after the focus has gone through all its controls
+        assert not view.bar.isVisible() and view.screen_.covered == 0 and view.cursor().shape() == Qt.CursorShape.BlankCursor
+        assert QApplication.focusWidget() is view
