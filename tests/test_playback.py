@@ -4,8 +4,10 @@ The test clips carry their frame number in the picture: eight black or white bar
 from __future__ import annotations
 
 import math
+import os
 import re
 import sys
+import threading
 import time
 from array import array
 
@@ -15,7 +17,7 @@ from PySide6.QtGui import QColor, QImage
 
 from conftest import ROOT, ffmpeg, make_clip
 from core import hidden, media, theme
-from core.playback import Picture, Player, equalizer, errands, sound, stretch, surface, texts
+from core.playback import Picture, Player, card, equalizer, errands, sound, stretch, surface, texts
 
 pytestmark = pytest.mark.gui
 BARS = r"geq=lum='if(mod(floor(N/pow(2,floor(X/20))),2),235,16)':cb=128:cr=128"
@@ -735,6 +737,41 @@ def test_a_late_answer_beside_the_frame_does_not_replace_the_right_picture(playe
     assert player.still is right and not player.busy
     player._sink.blockSignals(False)
     player._media.blockSignals(False)
+
+
+def test_a_tv_recording_shows_moving_pictures_from_its_start(player, picture, qtbot, tmp_path):
+    """Sent to its first frame, Qt had no picture before the next key frame: here after more than three seconds."""
+    clip = numbered(tmp_path / 'a.ts', extra=('-g', '100'))
+    opened(player, qtbot, clip)
+    assert number(picture.shown()) == 0
+    seen = []
+    player.picture_changed.connect(lambda: player.frame is not None and seen.append(number(picture.shown())))
+    player.play()
+    qtbot.waitUntil(lambda: player.position > 2.5, timeout=20000)
+    player.pause()
+    assert len({frame for frame in seen if 0 < frame < 80}) > 10
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows only')
+@pytest.mark.parametrize('allowed', [True, False])
+def test_the_graphics_driver_is_kept_ready_once(qtbot, monkeypatch, allowed):
+    asked = []
+    monkeypatch.setattr(card, '_asked', False)
+    monkeypatch.setattr(card, '_open', lambda: asked.append(threading.current_thread()))
+    monkeypatch.setenv('QT_FFMPEG_DECODING_HW_DEVICE_TYPES', 'd3d11va' if allowed else ',')
+    card.keep_ready()
+    card.keep_ready()                                                   # once is enough
+    qtbot.waitUntil(lambda: len(asked) == allowed, timeout=5000)
+    assert threading.main_thread() not in asked                         # the window does not wait for it
+
+
+def test_a_computer_without_a_graphics_card_plays_too(monkeypatch):
+    def missing(_name):
+        raise OSError
+    monkeypatch.setattr(card.ctypes, 'WinDLL', missing, raising=False)
+    kept = list(card._kept)
+    card._open()
+    assert card._kept == kept
 
 
 class Deaf:

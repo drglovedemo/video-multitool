@@ -31,6 +31,12 @@ Rules:
   points), ffmpeg draws the frame and it is put on top.
 - Nothing plays while its page is hidden (`Picture` pauses its player).
 - When Qt leaves a paused seek unanswered for 1.2 s, ffmpeg draws the frame meanwhile; `busy` ends with whichever comes first.
+- On Windows the first video opens one Direct3D device that is never used and stays open (`card.py`). Without it the graphics
+  driver came and went with every file, and no thread could start meanwhile: opening held the window for 0.3 to 2 s, and a 4K
+  seek that ffmpeg helped with for up to 14 s (now about 0.03 s, and no seek above 2 s).
+- In TV recordings (TS, MPEG) Qt has no moving picture after a seek before the next key frame: usually half a second later, up to
+  10 s in unusual files. The picture there is right (ffmpeg draws it), and stays until then. From the start of a file just opened
+  it plays at once.
 - If Qt cannot play a file, `failed` says so, `play` does nothing, and `seek` and `step` go on working with ffmpeg's pictures.
 - Turning a large picture into colours takes the window's own time, so while playing it rests as long after each one: 4K shows
   fewer pictures a second (about 15), and the app stays quick. A thread for it does not help: PySide keeps Python's lock during
