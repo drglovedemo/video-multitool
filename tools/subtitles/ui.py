@@ -516,14 +516,14 @@ class SubtitlesPage(QWidget):
             self.outcome, self._stopped = MediaError(texts.NO_SOUND), False
             self._show_note()
             return
-        window = SpeechWindow(self.ctx, self)
+        window = SpeechWindow(self.ctx, self, tracks=len(self.clip.audio))
         window.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         window.go.connect(self._write_speech)
         keep_until_closed(window).open()
 
     def _write_speech(self, model: str, language: str, only: bool):
         """Fetches what is missing (the person has just agreed to it), then listens."""
-        clip, needs = self.clip, bool(engine.missing(model))
+        clip, needs, guard = self.clip, bool(engine.missing(model)), self.ctx.guard()
         if clip is None or self.working():
             return
 
@@ -536,8 +536,8 @@ class SubtitlesPage(QWidget):
                 return report
             if needs:
                 engine.fetch(model, progress=Meter(tell(texts.FETCHING)).step(0), cancel=job.token, log=job.log)
-            with tempfile.TemporaryDirectory(prefix=PREFIX, ignore_cleanup_errors=True) as folder:
-                return speech.write(clip, model, Path(folder), language=language, detector=only, progress=tell(texts.LISTENING),
+            with guard.workspace('Subtitles') as folder:            # the video's sound: a crash leaves it where the app clears up
+                return speech.write(clip, model, folder, language=language, detector=only, progress=tell(texts.LISTENING),
                                     cancel=job.token, log=job.log)
         self._run(texts.SPEECH_JOB, texts.FETCHING if needs else texts.LISTENING, work, self._heard)
 
@@ -746,8 +746,8 @@ class SubtitlesPage(QWidget):
         return any(entry.unsaved for entry in self.entries)
 
     def can_close(self) -> bool:
-        """Work being done right now is asked about by the window, as every job is."""
-        return self.working() or self._may_lose(self.entries)
+        """Also asked while the page works: the window's own question is about the job and says nothing of lines that are in no file yet."""
+        return self._may_lose(self.entries)
 
     def hidden(self):
         self.errands.forget('still')

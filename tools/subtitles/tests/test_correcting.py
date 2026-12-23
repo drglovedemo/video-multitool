@@ -3,9 +3,12 @@ import threading
 
 import pytest
 from PySide6.QtCore import QItemSelectionModel, Qt
+from PySide6.QtWidgets import QLabel
 
 from conftest import make_clip
+from core import proc
 from core.errors import MediaError
+from core.identity import PREFIX
 from tools.subtitles import cues, engine, speech, texts
 from tools.subtitles import speech_window as window_module
 from tools.subtitles import ui as page_module
@@ -94,6 +97,10 @@ def test_corrections_are_not_lost_without_a_question(opened, qtbot, folder, monk
     assert page.can_close() and not asked
     page.correcting.later.click()
     assert not page.can_close() and len(asked) == 1
+    with monkeypatch.context() as during:
+        during.setattr(page, 'working', lambda: True)
+        assert not page.can_close() and len(asked) == 2     # the window's question about the job says nothing of the lines
+    del asked[1:]
     page.take_off(page.entry)
     assert page.accept_files([str(folder / 'film.mp4')]) is None
     assert len(asked) == 3 and page.entries and not page.ctx.jobs.active()
@@ -166,10 +173,12 @@ def test_speech_becomes_a_corrected_and_saved_file(film, qtbot, whisper, ctx):
     assert ask(film).note.text() == texts.HERE_NOTE
 
 
-def test_stop_and_failure(film, qtbot, whisper, monkeypatch):
-    begun = threading.Event()
+def test_stop_and_failure(film, qtbot, whisper, monkeypatch, ctx):
+    begun, asked, places = threading.Event(), [], []
+    monkeypatch.setattr(page_module, 'confirm', lambda *args, **kwargs: asked.append(args) or False)
 
-    def slow(clip, *args, cancel, **kwargs):
+    def slow(clip, model, folder, *, cancel, **kwargs):
+        places.append(folder)
         begun.set()
         while True:
             cancel.check()
@@ -178,8 +187,10 @@ def test_stop_and_failure(film, qtbot, whisper, monkeypatch):
     film._write_speech('small', '', True)
     qtbot.waitUntil(begun.is_set, timeout=10000)
     assert film.working() and film.main.text() == texts.STOP and not film.speech.isEnabled()
+    assert film.can_close() and not asked           # nothing written yet; the window asks about the job
+    assert places[0].is_relative_to(ctx.guard().root) and places[0].name.startswith(PREFIX)     # cleared up after a crash
     press(film, qtbot)
-    assert film.note.text() == texts.STOPPED and film.entries == []
+    assert film.note.text() == texts.STOPPED and film.entries == [] and not places[0].exists()
 
     def fails(*args, **kwargs):
         raise MediaError(texts.NOBODY_SPEAKS)
@@ -187,6 +198,16 @@ def test_stop_and_failure(film, qtbot, whisper, monkeypatch):
     film._write_speech('small', '', True)
     qtbot.waitUntil(lambda: not film.working() and film.outcome is not None, timeout=10000)
     assert film.note.text() == texts.NOBODY_SPEAKS and film.speech.isEnabled()
+
+
+@pytest.mark.parametrize('tracks', [1, 2])
+def test_only_the_first_of_several_sound_tracks_is_heard_and_that_is_said(page, qtbot, tmp_path, whisper, tracks):       # noqa: F811
+    make_clip(tmp_path / 'one.mp4', seconds=2, size=(320, 180), sound=True)
+    proc.run([proc.exe('ffmpeg'), '-v', 'error', '-nostdin', '-i', str(tmp_path / 'one.mp4'), '-map', '0:v', *['-map', '0:a'] * tracks, '-c', 'copy',
+              str(tmp_path / 'talk.mp4')], timeout=60)
+    add(page, qtbot, tmp_path / 'talk.mp4')
+    said = [line.text() for line in ask(page).findChildren(QLabel)]
+    assert (texts.FIRST_TRACK.format(count=2) in said) == (tracks == 2)
 
 
 def test_a_video_without_sound_is_said_at_once(page, qtbot, tmp_path):        # noqa: F811

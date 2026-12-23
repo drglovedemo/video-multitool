@@ -20,7 +20,7 @@ class SpeechWindow(QDialog):
     """``go``: (model, language or '', listen only where somebody speaks). Nothing is fetched before that."""
     go = Signal(str, str, bool)
 
-    def __init__(self, ctx, parent=None):
+    def __init__(self, ctx, parent=None, *, tracks: int = 1):
         super().__init__(parent)
         self.ctx = ctx
         saved = ctx.settings.section('subtitles', DEFAULTS)
@@ -30,6 +30,9 @@ class SpeechWindow(QDialog):
         layout.setContentsMargins(20, 18, 20, 16)
         layout.setSpacing(0)
         layout.addWidget(label(texts.SPEECH_ABOUT, wrap=True))
+        if tracks > 1:
+            layout.addSpacing(8)
+            layout.addWidget(label(texts.FIRST_TRACK.format(count=tracks), 'warning', wrap=True))
         layout.addSpacing(16)
         model = saved['speech_model'] if saved['speech_model'] in engine.MODELS else 'small'
         self.model = Segmented(list(texts.EXACTS.items()), model)

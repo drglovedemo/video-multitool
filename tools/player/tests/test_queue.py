@@ -77,6 +77,19 @@ def test_removing_another_file_leaves_the_current_one():
     assert queue.current.path.stem == 'b' and queue.place == 0
 
 
+@pytest.mark.parametrize('names, broken', [('a', ''), ('abc', 'bc')])
+def test_shuffled_and_repeated_the_only_file_comes_again(names, broken):
+    queue = queue_of(names, 0)
+    queue.shuffle, queue.repeat = True, ALL
+    for entry in queue.entries:
+        entry.problem = 'broken' if entry.path.stem in broken else ''
+    for _ in range(3):
+        assert queue.following(by_itself=True) is queue.current
+        queue.choose(queue.current)
+    queue.repeat = OFF
+    assert queue.following(by_itself=True) is None
+
+
 def test_shuffled_every_file_comes_once_and_previous_goes_back_the_same_way():
     queue = queue_of('abcdef', 0)
     queue.shuffle = True

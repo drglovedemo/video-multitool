@@ -111,6 +111,7 @@ SPEECH = 'Escribir desde la voz…'
 SPEECH_TITLE = 'Escribir desde la voz'
 SPEECH_ABOUT = ('Escribe lo que se dice en el video, con Whisper. Todo ocurre en esta computadora: ni el video ni el sonido salen de '
                 'ella.')
+FIRST_TRACK = 'Este video tiene {count} pistas de sonido. Solo se escucha la primera.'
 EXACT = 'Qué tan exacto'
 EXACTS = {'small': 'Normal', 'turbo': 'Más exacto, más lento'}
 SPOKEN = 'Idioma que se habla'

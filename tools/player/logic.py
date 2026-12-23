@@ -119,6 +119,8 @@ class Queue:
             if not left and (self.repeat == ALL or not by_itself):
                 self._played = [self.current] if self.current is not None else []
                 left = [entry for entry in self.entries if entry is not self.current and not self._bad(entry)]
+                if not left and self.repeat == ALL and self.current is not None and not self._bad(self.current):
+                    return self.current         # the only one there is
             return self._random.choice(left) if left else None
         place = self.place + 1 if self.current is not None else self._next_place
         order = self.entries[place:] + (self.entries[:place] if self.repeat == ALL else [])

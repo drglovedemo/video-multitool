@@ -116,6 +116,7 @@ SPEECH = 'Write from speech…'
 SPEECH_TITLE = 'Write from speech'
 SPEECH_ABOUT = ('Writes down what is said in the video, with Whisper. This happens on this computer: no video and no sound ever '
                 'leaves it.')
+FIRST_TRACK = 'This video has {count} sound tracks. Only the first one is listened to.'
 EXACT = 'How exact'
 EXACTS = {'small': 'Normal', 'turbo': 'More exact, slower'}
 SPOKEN = 'Language spoken'
