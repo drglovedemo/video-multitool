@@ -219,6 +219,35 @@ def test_unusual_ass_files_get_no_font_of_the_computer_either(tmp_path, source):
     assert [name for name, _ in taken if name != 'Arial'] and all(name.startswith('Noto') for wish, name in taken if wish != 'Arial'), taken
 
 
+def asked_fonts(wanted):
+    """The fonts libass takes for this filter."""
+    said = hidden.run([proc.exe('ffmpeg'), '-v', 'verbose', '-nostdin', '-f', 'lavfi', '-i', 'color=gray:s=640x360:d=2:r=5', '-vf', wanted, '-f', 'null', '-'],
+                      capture_output=True, text=True, encoding='utf-8').stderr
+    return {name for _, name in re.findall(r'fontselect: \((.*?), \d+, \d+\) -> (\S+?),', said)}
+
+
+@pytest.mark.parametrize('text', [r'\{مرحبا} ok', r'{\p1}{\p(0)}مرحبا', r'{\p1}{\p 0}مرحبا', r'{\p1}m 0 0 l 9 9{\p0}مرحبا', r'back\مرحبا', r'a\\{\i1}مرحبا'])
+def test_letters_in_odd_places_get_a_font_of_the_app(tmp_path, text):
+    words = cues.parse(ASS[:ASS.rindex(',,') + 2] + text + '\n')
+    assert 'مرحبا' in words.cues[0].text                 # so a letter without a font is noticed there, too
+    taken = asked_fonts(drawn.prepare(tmp_path, words, Style(drawn.OWN), (640, 360)))
+    assert 'NotoSansArabic-Medium' in taken and all(name.startswith('Noto') for name in taken), taken
+    made = (tmp_path / drawn.FILE).read_text('utf-8')
+    assert not re.search(r'\\\{\\fn', made)               # libass would show the mark itself
+
+
+def test_letters_without_a_font_are_noticed_in_odd_places_too():
+    for text in (r'\{日本}', r'{\p1}m 0 0 l 9 9{\p(0)}日本'):
+        words = cues.parse(ASS[:ASS.rindex(',,') + 2] + text + '\n')
+        assert set(fonts.lacking(drawn.spoken(words))) == {'日', '本'}
+
+
+def test_a_backslash_before_other_letters_does_not_show_the_mark(tmp_path):
+    for text in ('back\\مرحبا', 'back\\<i>new</i>'):
+        assert all(name.startswith('Noto') for name in asked_fonts(drawn.prepare(tmp_path, Words('srt', (Cue(0, 1, text),)), Style(), (640, 360))))
+        assert not re.search(r'\\\{\\(fn|i)', (tmp_path / drawn.FILE).read_text('utf-8'))
+
+
 @pytest.mark.parametrize('text', [r'Hello {\r}ok', r'\hHello\N\Nthere', r'\NHé مرحبا ok', r'{\p1}m 0 0 l 100 0 100 50{\p0} Hello', r'{\fs60}Big{\r\i1}small'])
 def test_the_font_a_line_begins_with_changes_nothing(tmp_path, text):
     """So the font of a missing style, which only the computer has, cannot be seen."""

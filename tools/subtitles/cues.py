@@ -73,8 +73,11 @@ def parse(text: str, kind: str = '', encoding: str = 'utf-8', guessed: bool = Fa
 _TIME = r'(?:(\d{1,3})\s*:\s*)?(\d{1,2})\s*:\s*(\d{1,2})(?:\s*[,.:]\s*(\d{1,3}))?'
 _TIMES = re.compile(rf'^\s*{_TIME}\s*-+\s*>\s*{_TIME}(?:\s+.*)?$')
 
-# Meant as times, but broken: nothing but a time on one side of the arrow. (An arrow can be among the words, too.)
-_NEARLY = re.compile(r'^\s*(?:\d+\s*:[\d\s:.,]{0,40}[^\s>]{0,40}\s*-->|[^\s>]{0,40}\s*-->\s*\d+\s*:)')
+# Meant as times, but broken: nothing but a time (with three parts), and perhaps the number, on one side of the arrow. (An arrow can be
+# among the words, too: "10:30 --> the bus".)
+_CLOCK = r'\d+\s*[:;.]\s*\d{2}\s*[:;.,]'
+_NUMBER = r'(?:\d+[.)]?\s+)?'
+_NEARLY = re.compile(rf'(?:{_NUMBER}{_CLOCK}[\d\s:;.,]{{0,40}}[^\s>]{{0,40}}\s*-->|[^\s>]{{0,40}}\s*-->\s*{_CLOCK})')
 
 
 def _seconds(hours, minutes, seconds, part) -> float:
@@ -85,7 +88,7 @@ def _blocks(text: str, kind: str) -> tuple[list[Cue], int]:
     """The line with the times is what counts: numbers and blank lines around it are often missing or wrong."""
     lines = text.split('\n')
     places = [(number, match) for number, line in enumerate(lines) if '>' in line and (match := _TIMES.match(line))]
-    found, bad = [], sum('-->' in line and not _TIMES.match(line) and bool(_NEARLY.match(line)) for line in lines)
+    found, bad = [], sum('-->' in line and not _TIMES.match(line) and bool(_NEARLY.match(line.strip())) for line in lines)
     for (number, match), (following, _) in zip(places, [*places[1:], (len(lines) + 1, None)]):
         said = lines[number + 1:following]
         if following <= len(lines):
@@ -171,17 +174,27 @@ def events(text: str):
             yield match, dict(zip(order, match['rest'].split(',', len(order) - 1)))
 
 
+MARKS = re.compile(r'(\\[Nnh{}]|\{[^}]*\})')     # what is no plain word in an ASS line; \{ and \} are braces to be shown
+
+
+def draws(mark: str, now: bool) -> bool:
+    """Whether what follows this mark is a drawing, not words. ``now``: whether it was one before."""
+    asked = re.findall(r'\\\s*p(?!os|bo)\s*\(?\s*\+?([0-9]*)', mark)
+    return bool(asked[-1].strip('0')) if asked else now
+
+
 def _ass_words(text: str) -> str:
-    if re.search(r'\\p[1-9]', text):            # a drawing, not words
-        return ''
-    def turned(mark):
-        made = ''
-        for name, on in re.findall(r'\\([ibu])(\d*)(?![a-zA-Z(])', mark[0]):
-            made += f'<{name}>' if on not in ('', '0') else f'</{name}>'
-        return made
-    text = re.sub(r'\{[^}]*\}', turned, text.replace('<', '\ue000').replace('>', '\ue001'))
-    text = re.sub(r'\\[Nn]', '\n', text).replace(r'\h', ' ')
-    return _marks(text, 'ass').replace('\ue000', '<').replace('\ue001', '>')
+    made, drawing = [], False
+    for part in MARKS.split(text.replace('<', '\ue000').replace('>', '\ue001')):
+        if part.startswith('{') and part.endswith('}'):
+            drawing = draws(part, drawing)
+            made += [f'<{name}>' if on not in ('', '0') else f'</{name}>' for name, on in re.findall(r'\\([ibu])(\d*)(?![a-zA-Z(])', part)]
+        elif not drawing:
+            made.append({r'\N': '\n', r'\n': '\n', r'\h': ' ', r'\{': '\ue002', r'\}': '\ue003'}.get(part, part))
+    words = _marks(''.join(made), 'ass')
+    for mark, letter in zip('\ue000\ue001\ue002\ue003', '<>{}'):
+        words = words.replace(mark, letter)
+    return words
 
 
 # ----- writing -----

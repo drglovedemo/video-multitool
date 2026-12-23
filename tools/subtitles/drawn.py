@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import fonts
-from .cues import Cue, Words
+from .cues import MARKS, Cue, Words, draws
 
 OUTLINE, BOX, OWN = 'outline', 'box', 'own'             # OWN: as an ASS file says
 BOTTOM, TOP = 'bottom', 'top'
@@ -102,8 +102,8 @@ def _line(text: str) -> str:
 
 
 def _safe(text: str) -> str:
-    """Braces and backslashes as letters, not as commands."""
-    return re.sub(r'\\(?=[nNh{])', '\\\\\u2060', text).replace('{', r'\{').replace('}', r'\}')
+    """Braces and backslashes as letters, not as commands. (A mark may follow the last letter: it must not become \\{ with it.)"""
+    return re.sub(r'\\(?=[nNh{]|$)', '\\\\\u2060', text).replace('{', r'\{').replace('}', r'\}')
 
 
 # ----- an ASS file's own look -----
@@ -151,8 +151,8 @@ def _own_line(text: str, font: fonts.Font, found) -> str:
     """Names the font at the start and after every ``\\r``: the line's style may not exist, and libass would take a font of the computer."""
     made, style, drawing = [], font, False
     now = None
-    for part in re.split(r'(\{[^}]*\}|\\[Nnh])', text):
-        if part.startswith('{'):
+    for part in MARKS.split(text):
+        if part.startswith('{') and part.endswith('}'):
             def name(mark):
                 nonlocal font, now
                 if mark[1] is None:
@@ -161,8 +161,7 @@ def _own_line(text: str, font: fonts.Font, found) -> str:
                 font = now = found(mark[1]) if mark[1].strip() else style
                 return f'\\fn{font.name}'
             part = re.sub(r'\\\s*(?:fn([^\\}]*)|r[^\\}]*)', name, part)
-            if draws := re.findall(r'\\p(\d+)', part):
-                drawing = draws[-1] != '0'
+            drawing = draws(part, drawing)
             made.append(part)
             continue
         if part and now is None:
@@ -171,11 +170,12 @@ def _own_line(text: str, font: fonts.Font, found) -> str:
         if part in (r'\N', r'\n', r'\h') or drawing or not part:
             made.append(part)
         else:
-            for use, piece in fonts.runs(part, font):
+            brace = part in (r'\{', r'\}')
+            for use, piece in fonts.runs(part[1:] if brace else part, font):
                 if use is not now:
                     made.append(f'{{\\fn{use.name}}}')
                     now = use
-                made.append(piece)
+                made.append(part if brace else re.sub(r'\\$', '\\\\\u2060', piece))      # (see ``_safe``)
     return ''.join(made)
 
 

@@ -1,4 +1,6 @@
 """Subtitle files read and written: kinds, odd files, old encodings, languages. No ffmpeg."""
+import time
+
 import pytest
 
 from core.errors import MediaError
@@ -40,11 +42,29 @@ def test_only_the_marks_every_player_knows_stay_and_all_are_closed():
     assert found[0].text == 'Red <b>bold <i>both</i></b><i> tilted\n3 < 4 & 5 > 2 <3</i>'
 
 
+def test_braces_that_are_letters_and_words_after_a_drawing_are_read():
+    def first(text):
+        return cues.parse('[Events]\nDialogue: 0,0:00:01.00,0:00:02.00,A,,0,0,0,,' + text + '\n').cues[0].text
+    assert first(r'\{\an8} up {\i1}so\} ') == r'{\an8} up <i>so}</i>'
+    assert first(r'\{你好\} {\an8}ok') == '{你好} ok'
+    assert first(r'{\p1}m 0 0 l 9 9{\p(0)}Hello {\p2\bord1}m 1 1{\pos(1,1)} l 2 2{\p}you') == 'Hello you'
+
+
+def test_odd_files_are_read_quickly():
+    long = '[Events]\nDialogue: 0,0:00:01.00,0:00:02.00,A,,0,0,0,,{\\p' + '9' * 9000 + '}m 0 0{\\p0}ok\n'
+    assert cues.parse(long).cues[0].text == 'ok'
+    began = time.perf_counter()
+    for line in (' ' * 50000 + '-->', '1' * 50000 + ' -->', '1 ' * 25000 + '-->', '00:00:' + '1' * 50000 + '-->', '00:00:01' + ' ' * 50000 + '-->'):
+        cues.parse(SRT + '\n' + line + '\n')
+    assert time.perf_counter() - began < 5
+
+
 def test_an_arrow_among_the_words_is_no_piece_left_out():
-    for text in ('x --> y', 'Go home --> now', '--> this way', 'at 10:30 --> the bus', '2 --> 3'):
+    for text in ('x --> y', 'Go home --> now', '--> this way', 'at 10:30 --> the bus', '10:30 --> the bus', 'Bus --> 10:30', '2 --> 3', '1.5 --> 2.5', '1.2.3 --> 1.2.4', '3 buses --> 10:30'):
         words = cues.parse(SRT + f'\n3\n00:00:07,000 --> 00:00:08,000\n{text}\n')
         assert words.left_out == 0 and words.cues[1].text == text
-    for broken in ('00:xx --> 00:00:12,000', '00:00:11,000 --> soon', '--> 00:00:12,000', '00:00:11,000 -->', 'xx --> 00:00:12,000'):
+    for broken in ('00;00;11,000 --> 00;00;12,000', '00.00.11.000 --> 00.00.12.000', '3 00:00:11,000 --> 00:00:12,000', '3. 00:00:11,000 --> soon',
+                   '00:xx --> 00:00:12,000', '00:00:11,000 --> soon', '--> 00:00:12,000', '00:00:11,000 -->', 'xx --> 00:00:12,000'):
         assert cues.parse(SRT + f'\n3\n{broken}\nno time\n').left_out == 1, broken
 
 
