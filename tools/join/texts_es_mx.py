@@ -20,7 +20,10 @@ NOT_READABLE = 'Primero quita de la lista los clips que no se pueden leer'
 
 # ----- what will happen, and why -----
 COPIED = 'Los clips coinciden, así que se unen tal como están. Nada pierde calidad.'
-SOUND_ANEW = 'Las imágenes coinciden y quedan exactamente como están. Solo el sonido se hace de nuevo, porque es distinto.'
+SOUND_ANEW = 'Las imágenes coinciden y quedan exactamente como están. Solo el sonido se hace de nuevo, porque {why}.'
+WHY_SOUND = 'es distinto'
+WHY_VORBIS = 'el sonido Vorbis no se puede unir con exactitud'
+WHY_SHORT = 'en algunos clips termina antes que la imagen'
 CONVERTED = 'Cada clip se convierte una vez, en alta calidad, porque {why}.'
 WHY_SIZE = 'el tamaño de la imagen no es el mismo'
 WHY_COLOURS = 'solo algunos son HDR'

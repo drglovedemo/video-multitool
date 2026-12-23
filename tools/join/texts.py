@@ -21,7 +21,10 @@ NOT_READABLE = 'Take the clips that cannot be read off the list first'
 
 # ----- what will happen, and why -----
 COPIED = 'The clips match, so they are joined as they are. Nothing loses quality.'
-SOUND_ANEW = 'The pictures match and stay exactly as they are. Only the sound is made anew, because it differs.'
+SOUND_ANEW = 'The pictures match and stay exactly as they are. Only the sound is made anew, because {why}.'
+WHY_SOUND = 'it differs'
+WHY_VORBIS = 'Vorbis sound cannot be joined exactly'
+WHY_SHORT = 'in some clips it ends before the picture'
 CONVERTED = 'Every clip is converted once, in high quality, because {why}.'
 WHY_SIZE = 'their picture sizes differ'
 WHY_COLOURS = 'only some are HDR'

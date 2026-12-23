@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from core.media import AudioTrack, Clip, SubtitleTrack, VideoTrack
-from tools.join import plan, texts, work
+from tools.join import plan, texts
 
 
 def look(width=1920, height=1080, fps=30, seconds=10.0, sound=True, pictures=('same',), clean=True, subtitles=(), **video):
@@ -81,11 +81,49 @@ def test_a_sound_that_goes_on_makes_the_clip_longer_and_one_that_is_only_stored_
     assert (heard(9.0), heard(10.03), heard(11.0)) == (10.0, 10.0, 11.0)
 
 
+PIECE = 1024 / 48000
+
+
+def stored(one, heard: float, piece: float = PIECE):
+    """The look with sound stored in pieces from one piece before the start until about ``heard``."""
+    count = round(heard / piece) + 1
+    return replace(one, leads=(piece,), tails=(tuple(((n - 1) * piece, n * piece) for n in range(max(0, count - 47), count)),))
+
+
+def played(clips) -> list[float]:
+    """How far the sound of each clip begins from its time when only piece after piece is played."""
+    found, at, begin = [], 0.0, 0.0
+    ends, _ = plan.sound_ends(clips)
+    for one, step, end in zip(clips, plan.steps(clips), ends):
+        found.append(at - begin)
+        at += max(stop for start, stop in one.tails[0] if end is None or start < end) + one.leads[0]
+        begin += step
+    return found
+
+
 def test_copied_sound_stays_with_the_time_of_many_clips():
     """AAC comes in pieces of 21.3 ms: what each clip has too much or too little never adds up."""
-    clips = [replace(look(seconds=2.51), lead=1024 / 48000, piece=1024 / 48000) for _ in range(300)]
-    played = 0.0
-    entries = work._sound_steps(clips, [2.51] * 300)
-    for number, (_path, _step, end) in enumerate(entries[:-1], 1):
-        played += round((end + 1024 / 48000) * 48000 / 1024 + 0.5) * 1024 / 48000
-        assert abs(played - number * 2.51) < 0.012
+    clips = [stored(look(seconds=2.51), 2.53)] * 300
+    assert max(map(abs, played(clips))) < 0.012 and plan.sound_ends(clips)[1] < 0.012
+    assert plan.decide(clips).how == plan.COPY
+
+
+def test_sound_that_ends_too_early_is_not_copied():
+    assert plan.decide([stored(look(seconds=2.0), 1.98)] * 50).how == plan.COPY       # what the next clip stores before its start fills it
+    short = stored(look(seconds=2.0), 1.96)
+    assert plan.decide([short] * 2).how == plan.COPY                    # 0.02 s: nobody hears that
+    many = plan.decide([short] * 6)
+    assert many.how == plan.SOUND and many.why == texts.SOUND_ANEW.format(why=texts.WHY_SHORT)
+    assert plan.decide([stored(look(seconds=2.0), 2.02)] * 5 + [stored(look(seconds=2.0), 1.5)]).how == plan.COPY     # the last one may
+
+
+def test_a_second_sound_track_that_ends_early_counts_too():
+    one = stored(look(seconds=2.0), 2.02)
+    two = replace(one, leads=one.leads * 2, tails=(one.tails[0], stored(one, 1.7).tails[0]))
+    assert plan.sound_ends([two] * 3)[1] > 0.5
+
+
+def test_what_is_stored_counts_and_not_the_length_a_file_states():
+    one = look(seconds=10.0)
+    states_less = replace(one, clip=replace(one.clip, audio=(replace(one.clip.audio[0], seconds=9.8),)))
+    assert stored(states_less, 11.0).seconds == pytest.approx(11.0, abs=0.02) and stored(states_less, 10.04).seconds == 10.0

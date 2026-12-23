@@ -90,6 +90,15 @@ def failed(window, temp):
     page._over()
 
 
+def short_sound(window, temp):
+    """The pictures match, the sound cannot be copied."""
+    match(window, temp)
+    page = window.tool_widgets['join']
+    for row in page.list.rows:
+        row.look = replace(row.look, leads=(0.0,), tails=(((1.0, 1.02),),))
+    page._changed()
+
+
 def subtitles(window, temp):
     """The longest that is ever said about what happens."""
     from core.media import SubtitleTrack
@@ -100,4 +109,4 @@ def subtitles(window, temp):
     page._changed()
 
 
-SCENES = {f'join-{scene.__name__}': scene for scene in (empty, reading, match, differ, subtitles, unreadable, working, done, failed)}
+SCENES = {f'join-{scene.__name__}': scene for scene in (empty, reading, match, short_sound, differ, subtitles, unreadable, working, done, failed)}
