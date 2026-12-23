@@ -190,8 +190,8 @@ def _compare(old: _Index, new: _Index):
     if old.leaves == after:
         return
     first = next((number for number, (a, b) in enumerate(zip(old.leaves, after)) if a != b), min(len(old.leaves), len(after)))
-    path = (old.leaves + [((b'end',), b'')])[first][0]
+    path = (old.leaves if first < len(old.leaves) else after)[first][0]
     names = b'/'.join(path).decode('latin-1')
     what = ('details' if path[0] in (b'udta', b'meta') else 'data' if path[-1] in (b'stbl', b'stsc', b'stsz') else
-            'times' if path[-1] in (b'edts', b'stts', b'ctts', b'mvhd', b'mdhd') else 'tracks' if path[-1] in (b'trak', b'end') else 'about')
+            'times' if path[-1] in (b'edts', b'stts', b'ctts', b'mvhd', b'mdhd') else 'tracks' if path[-1] == b'trak' else 'about')
     raise Unproven(what, f'differs at {names}')

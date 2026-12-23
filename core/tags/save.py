@@ -1,0 +1,280 @@
+"""Saving edited details: into a copy, or into the original itself, and putting an old version back. No Qt.
+
+An original is only replaced after ``core.proof`` has compared the new file with it, and only by exactly the bytes that were
+compared (``OutputGuard.replace_original(expected=...)``). The original is not touched before that last step, which keeps the old
+version (Recycle Bin, or "Originals backup" in the output folder).
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import shutil
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+
+from .. import media, proc, proof, safety
+from ..errors import Cancelled, FileProblem, MediaError, MultitoolError, any_file_problem
+from . import (NUMBERS, CannotHold, Details, Unusual, check_kind, family, from_clip, read, stores, texts, write)
+
+KIND, BACK = 'details', 'undo'          # how these changes are called in the change log
+_SPARE = 50_000_000                     # bytes left free on a drive
+_MUXERS = {'mp4': 'mp4', 'mov': 'mov', 'mkv': 'matroska', 'webm': 'webm', 'avi': 'avi'}
+
+
+@dataclass(frozen=True)
+class Saved:
+    path: Path
+    details: Details
+    replaced: safety.Replaced | None = None     # the original itself was changed: where its old version is
+    rebuilt: bool = False                       # a copy that had to be put together anew
+
+
+class NotAsAsked(MultitoolError):
+    """The new file does not say what was asked."""
+
+
+class _Counted:
+    """A CancelToken for ``OutputGuard``, which looks at it once per MB it reads or writes: that tells how far it is."""
+
+    def __init__(self, token, expected: int, moved):
+        self._token, self._expected, self._moved, self._looks = token, max(1, expected >> 20), moved, 0
+
+    @property
+    def cancelled(self) -> bool:
+        self._looks += 1
+        self._moved(min(1.0, self._looks / self._expected))
+        return self._token is not None and self._token.cancelled
+
+
+def _part(moved, begin: float, end: float):
+    return lambda share: moved(begin + (end - begin) * min(1.0, share))
+
+
+def _check_cancel(cancel):
+    if cancel is not None and cancel.cancelled:
+        raise Cancelled()
+
+
+# ----- a copy -----
+
+@contextmanager
+def _in_plain_words():
+    """A full drive, a pulled plug or a refused file as a sentence for the user."""
+    try:
+        yield
+    except OSError as error:
+        raise any_file_problem(error) from error
+
+
+@_in_plain_words()
+def to_copy(source, changes: dict, guard, output: str, *, cancel=None, moved=lambda share: None) -> Saved:
+    """A copy with these details in the page's output folder; the original is only read. ``changes`` as ``tags.checked``
+    returns them. A file whose build does not allow it is put together anew by ffmpeg, without encoding anything."""
+    source = Path(source)
+    check_kind(source, changes)
+    size = os.stat(source).st_size
+    guard.check_room(size + _SPARE)
+    with guard.workspace(output) as workspace:
+        temp, rebuilt = workspace / f'new{source.suffix}', False
+        try:
+            details = _make(source, temp, changes, cancel, _part(moved, 0, 0.9))[0]
+        except (Unusual, proof.Unproven, NotAsAsked):
+            temp.unlink(missing_ok=True)
+            guard.check_room(2 * size + _SPARE)
+            whole, rebuilt = workspace / f'whole{source.suffix}', True
+            _rebuild(source, whole, cancel)
+            try:
+                details = _make(whole, temp, changes, cancel, _part(moved, 0.4, 0.9))[0]
+            except proof.Unproven as error:
+                raise MediaError(texts.COPY_DIFFERS) from error
+        path = guard.finalize(temp, guard.folder(output), source.name, source=source, kind=KIND, cancel=cancel)
+    moved(1.0)
+    return Saved(path, details, rebuilt=rebuilt)
+
+
+def _make(source: Path, temp: Path, changes: dict, cancel, moved):
+    """The new file, proven and read back: (its details, the proof)."""
+    size = max(1, os.stat(source).st_size)
+    before, written = read(source), _part(moved, 0, 0.3)
+    write(source, temp, changes, cancel=cancel, moved=lambda count: written(count / size))
+    proven = proof.prove(source, temp, changes, cancel=cancel, moved=_part(moved, 0.3, 0.98))
+    details = _read_back(temp, before, changes, cancel)
+    moved(1.0)
+    return details, proven
+
+
+def _read_back(path: Path, before: Details, changes: dict, cancel) -> Details:
+    """What the new file says, if that is what was asked: by this app's own reading and by ffprobe's."""
+    found, want = read(path), before.with_changes(changes)
+    same = all(getattr(found, name) == getattr(want, name) for name in ('title', 'year', 'show', *NUMBERS))
+    if 'cover' in changes and changes['cover'] is None:         # another attached picture may now stand in for it
+        same &= found.cover is None or found.cover != before.cover
+    else:
+        same &= found.cover == want.cover
+    clip = media.read(path, cancel=cancel)
+    also = from_clip(clip)
+    for name in changes:
+        if name == 'cover':
+            if changes[name] is not None:
+                same &= hashlib.sha256(changes[name].data).hexdigest() in _pictures(clip, cancel)
+            continue
+        a, b = getattr(also, name), getattr(want, name)
+        if name in NUMBERS and b is not None and family(path) == 'mp4':
+            b &= 0xFF                                           # all that ffprobe reads of it there
+        same &= a == b
+    if not same:
+        raise NotAsAsked(texts.NOT_READ_BACK)
+    return found
+
+
+def _pictures(clip, cancel) -> set[str]:
+    """SHA-256 of the cover pictures as ffprobe finds them."""
+    found = set()
+    for index in clip.covers:
+        result = proc.run([proc.exe('ffprobe'), '-v', 'error', '-protocol_whitelist', 'file,pipe', '-select_streams', str(index),
+                           '-read_intervals', '%+#1', '-show_data_hash', 'sha256', '-show_entries', 'packet=data_hash', '-of',
+                           'csv=p=0', str(clip.path)], cancel=cancel, check=False)
+        found |= {value.lower() for value in re.findall(r'SHA256:([0-9a-fA-F]{64})', result.stdout)}
+    return found
+
+
+def _rebuild(source: Path, target: Path, cancel):
+    """The same tracks in a newly written file of the same kind; every track's stored data has to come out the same."""
+    said: list[str] = []
+    code = proc.stream([proc.exe('ffmpeg'), '-v', 'error', '-nostdin', '-protocol_whitelist', 'file,pipe', '-i', str(source), '-map',
+                        '0', '-c', 'copy', '-copy_unknown', '-map_metadata', '0', '-map_chapters', '0', '-f',
+                        _MUXERS[family(source)], '-n', str(target)], on_stderr=said.append, cancel=cancel, gentle=True)
+    if code or not target.is_file():
+        raise Unusual('ffmpeg cannot write it anew')
+    a, b = media.read(source, cancel=cancel), media.read(target, cancel=cancel)
+
+    def tracks(clip):
+        return ([(track.codec, track.language, track.title, track.default) for track in (*clip.audio, *clip.subtitles)],
+                clip.video and (clip.video.codec, clip.video.width, clip.video.height, clip.video.rotation, clip.video.hdr,
+                                clip.video.bits), clip.chapters, len(clip.covers))
+    stored = [list(media.stream_hashes(clip.path, cancel=cancel).values()) for clip in (a, b)]
+    if tracks(a) != tracks(b) or stored[0] != stored[1] or abs((a.seconds or 0) - (b.seconds or 0)) > 0.5:
+        raise MediaError(texts.COPY_DIFFERS)
+
+
+# ----- the original itself -----
+
+def why_not(source, changes: dict | None = None) -> str:
+    """Why this original cannot be changed, as far as that can be told at once; '' when it can be tried."""
+    source = Path(source)
+    try:
+        if changes is not None:
+            check_kind(source, changes)
+        elif not stores(source):
+            return texts.NO_PLACE
+        if not os.access(source, os.W_OK) or not os.access(source.parent, os.W_OK):
+            return texts.READ_ONLY.format(name=source.name)
+        with open(source, 'r+b'):               # nothing is written: it only asks whether another program holds the file
+            pass
+    except CannotHold as error:
+        return str(error)
+    except PermissionError:
+        return texts.OPEN_ELSEWHERE.format(name=source.name)
+    except OSError as error:
+        return str(any_file_problem(error))
+    return ''
+
+
+def _room(guard, original: Path, old_size: int, new_size: int):
+    """The way there needs the new version and a copy of the old one in the output folder, and the new one beside the original."""
+    def there(place: Path):
+        while not place.exists() and place != place.parent:
+            place = place.parent
+        return place
+    needs = {}
+    for place, size in ((there(guard.root), old_size + new_size), (original.parent, new_size)):
+        drive = os.stat(place).st_dev
+        needs[drive] = place, needs.get(drive, (place, 0))[1] + size
+    for place, size in needs.values():
+        try:
+            free = shutil.disk_usage(place).free
+        except OSError:                         # a drive that does not say: writing will tell, before anything is changed
+            continue
+        if free < size + _SPARE:
+            raise FileProblem(texts.NO_ROOM.format(needed=f'{(size + _SPARE) / 1e9 + 0.05:.1f}', free=f'{free / 1e9:.1f}'))
+
+
+@_in_plain_words()
+def to_original(source, changes: dict, guard, output: str, *, cancel=None, moved=lambda share: None, trash=None) -> Saved:
+    """These details in the file itself. Refused (and the file untouched) unless the new version is proven to hold the same
+    picture and sound; the old version is kept."""
+    source = safety.resolve(source)
+    check_kind(source, changes)
+    if why := why_not(source, changes):
+        raise FileProblem(why)
+    size, ours = os.stat(source).st_size, guard.is_own(source)
+    _room(guard, source, size, size + sum(len(value.data) for name, value in changes.items() if name == 'cover' and value))
+    with guard.workspace(output) as workspace:
+        stamp = guard.stamp_original(source, _Counted(cancel, size, _part(moved, 0, 0.08)))
+        temp = workspace / f'new{source.suffix}'
+        try:
+            details, proven = _make(source, temp, changes, cancel, _part(moved, 0.08, 0.65))
+        except Unusual as error:
+            raise proof.Unproven('build', error.why) from error
+        if proven.before != stamp.sha256:
+            raise FileProblem(texts.CHANGED_SINCE.format(name=source.name))
+        _check_cancel(cancel)
+        counted = _Counted(cancel, 3 * size + 3 * os.stat(temp).st_size, _part(moved, 0.65, 0.99))
+        replaced = guard.replace_original(temp, stamp, kind=KIND, cancel=counted, trash=trash, expected=proven.after)
+    if ours:
+        guard.record(replaced.path, source=source, kind=KIND)
+    moved(1.0)
+    return Saved(replaced.path, details, replaced)
+
+
+# ----- the way back -----
+
+def change_of(guard, path) -> dict | None:
+    """The last change this app made to this original, if its old version is still there to be put back."""
+    wanted, last = os.path.normcase(str(safety.resolve(path))), None
+    for entry in guard.changes():               # newest first, but two of the same second stand oldest first
+        if os.path.normcase(str(entry.get('path', ''))) == wanted and entry.get('step') == 'done':
+            if last is None or str(entry.get('time', '')) >= str(last.get('time', '')):
+                last = entry
+    if last and last.get('kind') == KIND and last.get('old_version') and os.path.isfile(last['old_version']):
+        return last
+    return None
+
+
+@_in_plain_words()
+def put_back(change: dict, guard, *, cancel=None, moved=lambda share: None, trash=None) -> safety.Replaced:
+    """The old version of a changed original back in its place, the same careful way; the version that stood there goes where
+    old versions go. Refused when the file was changed again since."""
+    original, old = Path(change['path']), Path(change['old_version'])
+    if not old.is_file():
+        raise FileProblem(texts.OLD_VERSION_GONE.format(name=original.name))
+    if why := why_not(original, {}) if original.is_file() else '':
+        raise FileProblem(why)
+    size = os.stat(old).st_size
+    if original.is_file():
+        _room(guard, original, os.stat(original).st_size, size)
+    with guard.workspace(safety.ORIGINALS) as workspace:
+        stamp = guard.stamp_original(original, _Counted(cancel, size, _part(moved, 0, 0.15)))
+        if stamp.sha256 != change['sha256_after']:
+            raise FileProblem(texts.CHANGED_SINCE.format(name=original.name))
+        temp = guard.copy_in(old, workspace, _Counted(cancel, size, _part(moved, 0.15, 0.3)))
+        _check_cancel(cancel)
+        try:
+            replaced = guard.replace_original(temp, stamp, kind=BACK, trash=trash, expected=change['sha256_before'],
+                                              cancel=_Counted(cancel, 6 * size, _part(moved, 0.3, 0.99)))
+        except FileProblem:
+            if safety.file_sha256(temp) != change['sha256_before']:         # not the old version any more
+                raise FileProblem(texts.OLD_VERSION_GONE.format(name=original.name)) from None
+            raise
+    try:
+        os.utime(original, ns=(os.stat(original).st_atime_ns, os.stat(old).st_mtime_ns))    # its date comes back too
+        if not change.get('in_recycle_bin'):
+            guard.forget_backup(old, original)
+    except (OSError, MultitoolError):
+        pass                                    # the file is back; only its date or a spare copy is not as nice
+    if guard.is_own(original):
+        guard.record(original, kind=KIND)
+    moved(1.0)
+    return replaced

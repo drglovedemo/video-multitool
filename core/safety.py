@@ -630,7 +630,8 @@ class OutputGuard:
             raise FileProblem(texts.ORIGINAL_CHANGED.format(name=source.name))
         return OriginalStamp(source, after.st_size, after.st_mtime_ns, sha)
 
-    def replace_original(self, temp, stamp: OriginalStamp, *, kind: str = '', cancel=None, trash=None) -> Replaced:
+    def replace_original(self, temp, stamp: OriginalStamp, *, kind: str = '', cancel=None, trash=None,
+                         expected: str | None = None) -> Replaced:
         """Put the finished ``temp`` in place of the user's file ``stamp.path`` (the user asked for it: "Save to
         original" and the like). The old version is never lost:
 
@@ -649,7 +650,8 @@ class OutputGuard:
            and if even that fails, the new version stays too, so ``lost_originals`` tells the user at every start;
         5. only when the old version is found in the Recycle Bin, byte for byte, is the backup copy removed.
 
-        ``trash``: moves a file to the Recycle Bin and returns where it is now (or None); tests pass a stand-in."""
+        ``trash``: moves a file to the Recycle Bin and returns where it is now (or None); tests pass a stand-in.
+        ``expected``: the SHA-256 ``temp`` must have (what ``core.proof`` spoke of): anything else is refused before 2."""
         temp = self.check(temp)
         original = self._check_original(stamp.path)
         trash = trash or move_to_trash
@@ -658,6 +660,8 @@ class OutputGuard:
             if not os.access(original, os.W_OK) or not os.access(original.parent, os.W_OK):
                 raise FileProblem(texts.ORIGINAL_READ_ONLY.format(name=original.name))
             new_sha = file_sha256(temp, cancel)
+            if expected is not None and new_sha != expected:
+                raise FileProblem(texts.SWAP_FAILED.format(name=original.name, reason='the new version is not the one that was checked'))
             backup = self._publish_backup(original, stamp, cancel)
             staged, started, touched, change_id = None, False, False, os.urandom(6).hex()
             put_back = False
@@ -746,6 +750,16 @@ class OutputGuard:
             self._forget_own(backup)
         except (OSError, MultitoolError) as error:
             note(f'A backup copy is no longer needed but could not be removed ({_reason(error)}).')
+
+    def forget_backup(self, backup, original) -> bool:
+        """Remove a copy from ``Originals backup`` once the original holds exactly the same again. Anything else stays."""
+        backup = self.check(backup)
+        if backup.parent != self.root / ORIGINALS or not self.is_own(backup) or os.path.samefile(backup, original):
+            return False
+        if file_sha256(backup) != file_sha256(original):
+            return False
+        self._drop_backup(backup)
+        return not backup.exists()
 
     def _stage_beside(self, temp: Path, original: Path, sha: str, cancel, change_id: str) -> Path:
         """The new version, written next to the original under a hidden name and checked byte for byte."""
