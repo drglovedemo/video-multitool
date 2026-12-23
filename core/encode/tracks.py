@@ -76,15 +76,16 @@ def kbps(count: int, stereo: int) -> int:
     return min(stereo, _MONO_KBPS) if count == 1 else min(_MOST_KBPS, stereo * count // 2)
 
 
-def encoder(kind: str, count: int, number: int | None = None) -> list[str]:
-    """ffmpeg's arguments that make 'aac' or 'opus' with ``count`` channels of the result's sound track ``number`` (None: of all). Every page
-    takes them from here.
+def encoder(kind: str, count: int, rate: int, number: int | None = None) -> list[str]:
+    """ffmpeg's arguments that make 'aac' or 'opus' with ``count`` channels and ``rate`` kbit/s of the result's sound track ``number`` (None: of
+    all). Every page takes them from here.
 
-    AAC with one channel is made in ffmpeg's plainest way. Its two cleverer ones, the usual one before 9.1 and the usual one since, both hang for
-    good with some mono sounds, even a plain tone. With more channels they do not, and they sound better."""
+    AAC with one channel stays at 96: ffmpeg 9.1 can hang for good while it makes more than about 144 of it, with ordinary sounds. With more
+    channels it does not. (Its other ways of making AAC are no way out: "twoloop" hangs too, "fast" makes loud tones quieter.)"""
     which = 'a' if number is None else f'a:{number}'
-    plain = [f'-aac_coder:{which}', 'fast'] if kind == 'aac' and count == 1 else []
-    return [f'-c:{which}', _ENCODERS[kind], *plain]
+    if kind == 'aac' and count == 1:
+        rate = min(rate, _MONO_KBPS)
+    return [f'-c:{which}', _ENCODERS[kind], f'-b:{which}', f'{rate}k']
 
 
 def sound_args(tracks: Tracks, settings: Settings, stereo_kbps: int, begin: float, seconds: float | None) -> list[str]:
@@ -108,7 +109,7 @@ def sound_args(tracks: Tracks, settings: Settings, stereo_kbps: int, begin: floa
         chain += settings.sound_filters
         if count > 2:
             chain.append('aformat=channel_layouts=7.1|5.1|stereo|mono')
-        args += [*encoder(wanted, count, number), f'-b:a:{number}', f'{kbps(count, stereo_kbps)}k', f'-ar:a:{number}', _RATE,
+        args += [*encoder(wanted, count, kbps(count, stereo_kbps), number), f'-ar:a:{number}', _RATE,
                  f'-filter:a:{number}', ','.join(chain)]
         if count <= 2:
             args += [f'-ac:a:{number}', count]

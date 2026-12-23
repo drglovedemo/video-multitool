@@ -47,8 +47,8 @@ Title, chapters, languages and text subtitles are kept. The place where a video 
 lossless cut keeps it. Cover pictures are left out (a note says so), and so are tracks the result cannot hold: sound ffmpeg cannot
 read (the second track of iPhone clips with spatial sound), teletext and captions in MKV.
 
-**Making sound:** a page that calls ffmpeg itself takes the encoder from `tracks.encoder('aac' or 'opus', channels, number)`, never by
-name: ffmpeg's usual ways of making AAC can hang for good with some mono sounds (`tests/test_sound_encoder.py`).
+**Making sound:** a page that calls ffmpeg itself takes the encoder from `tracks.encoder('aac' or 'opus', channels, kbps, number)`,
+never by name: ffmpeg 9.1 can hang for good while it makes mono AAC at a high rate, so that stays at 96 (`tests/test_sound_encoder.py`).
 
 **Times are the clip's** (`media.md`): recordings (TS, VOB) are counted from their earliest track also when that one is not used
 (`plan.counted_from_start`). Marks go on real pictures: `track.start + n / fps`, never `n / fps`. An exact cut starts reading a second early,

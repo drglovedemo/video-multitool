@@ -203,7 +203,7 @@ def command(order: Order) -> list[str]:
             # (for a picture that stands still, slower presets make larger files and look the same)
             '-c:v', 'libx264', '-profile:v', 'high', '-preset', 'veryfast', '-tune', 'stillimage', '-crf', '18',
             '-maxrate', '20M', '-bufsize', '25M', '-g', str(2 * FPS),
-            *encoder('aac', 2), '-b:a', f'{SOUND_KBPS}k', '-movflags', '+faststart', RESULT]
+            *encoder('aac', 2, SOUND_KBPS), '-movflags', '+faststart', RESULT]
 
 
 # ----- what the page says -----

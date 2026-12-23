@@ -339,8 +339,7 @@ class _Job:
         spoken = next((plan.used_sounds(one.clip, self.shape.sounds) for one in self.looks if one.clip.audio), ())
         args, kbps = [], min(510, _KBPS * self.shape.channels // 2)
         for number, track in enumerate(spoken):
-            made = encoder('opus' if container == 'webm' else 'aac', self.shape.channels, number)
-            args += ['-map', f'{number + 1}:a', *made, f'-b:a:{number}', f'{kbps}k']
+            args += ['-map', f'{number + 1}:a', *encoder('opus' if container == 'webm' else 'aac', self.shape.channels, kbps, number)]
         return args + _spoken(spoken)
 
     def _names(self) -> list:
