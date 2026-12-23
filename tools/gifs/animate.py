@@ -266,7 +266,7 @@ class _Maker:
     def _reading(self) -> tuple[list, float]:
         clip, part = self.clip, self.spec.part
         early = SEEK_EARLY if any(name in clip.container.split(',') for name in _LOOSE) else 1.0
-        read_from = max(0.0, part.start - early)
+        read_from = max(0.0, part.start - early) if clip.jumps else 0.0
         if read_from and not frames.steady(clip):           # a picture that stands still may have begun much earlier
             read_from = min(read_from, max(0.0, logic.shown_time(clip, part.start, cancel=self.job.token) - 0.01))
         args = list(counted_from_start(clip, {clip.video.index}, read_from))

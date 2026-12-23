@@ -255,7 +255,7 @@ class Player(QObject):
         else:
             self._slow.stop()
             if sent is not None and not self._playing:
-                if self._steady and self._shows(sent):
+                if self._steady and self.clip.jumps and self._shows(sent):
                     if self._meanwhile:         # not needed any more
                         self._errands.forget('still')
                 elif self._drawn:               # beside the frame, and the right one is shown already
@@ -367,6 +367,8 @@ class Player(QObject):
                 self._position = min(self.seconds, max(0.0, begin))
         if self._behind:                        # Qt is further already than what was seen and heard: back to that
             self._go(self._position)
+        elif self.clip is not None and self.clip.video is not None and not self.clip.jumps:
+            self._settle.start()                # Qt counts such a file one picture apart from ffmpeg, which saves it
         self.moved.emit(self._position)
         self.picture_changed.emit()
 

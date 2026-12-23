@@ -7,6 +7,9 @@ breaking change raises MINOR.
 
 - **Library:** *Save a copy* takes long titles in MKV, WebM and AVI too. It failed there from about 250 letters, fewer with accents.
 - **Library:** sorting a list of thousands of videos no longer stops the window for many seconds while all of them are chosen.
+- **MPG and MPEG files:** the preview reaches the very end, and joined clips no longer stand still for a moment between them.
+- **M2V files:** the preview and pictures show the moment you ask for; they could be seconds off.
+- **Old phone videos (3G2 with H.263):** a lossless cut works now; it is saved as a MOV file.
 
 ## v.0.4.0 — 2026-12-23
 

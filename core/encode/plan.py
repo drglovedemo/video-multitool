@@ -92,7 +92,7 @@ def _part(clip: Clip, settings: Settings, fps: Fraction) -> _Part:
 
 def _read_from(clip: Clip, begin: float) -> float:
     early = SEEK_EARLY if any(name in clip.container.split(',') for name in _LOOSE_SEEK) else _A_LITTLE_EARLY
-    return max(0.0, begin - early)
+    return max(0.0, begin - early) if clip.jumps else 0.0
 
 
 def counted_from_start(clip: Clip, used, read_from: float) -> list:

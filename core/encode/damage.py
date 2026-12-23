@@ -25,7 +25,7 @@ def is_serious(lost: float, seconds: float | None) -> bool:
 def first_damage(clip: Clip, near: float, cancel=None) -> float:
     """The moment (in the clip) of the first piece after ``near`` that cannot be decoded: that part is read once more,
     stopping there. One thread, so the pictures before it have all come out when ffmpeg stops."""
-    begin, reached = max(0.0, near - _BEFORE), 0.0
+    begin, reached = max(0.0, near - _BEFORE) if clip.jumps else 0.0, 0.0
 
     def on_stdout(line):
         nonlocal reached
@@ -33,7 +33,8 @@ def first_damage(clip: Clip, near: float, cancel=None) -> float:
         if value.isdigit():
             reached = int(value) / 1_000_000
 
+    looked = _LOOKED_THROUGH + (0 if clip.jumps else near)
     args = [proc.exe('ffmpeg'), *COMMON, '-xerror', '-threads', 1, '-err_detect', 'explode', '-ss', f'{begin:.6f}', '-t',
-            _LOOKED_THROUGH, *source(clip.path), '-map', f'0:{clip.video.index}', '-map', '0:a?', '-f', 'null', '-']
+            looked, *source(clip.path), '-map', f'0:{clip.video.index}', '-map', '0:a?', '-f', 'null', '-']
     code = proc.stream(args, on_stdout=on_stdout, cancel=cancel, gentle=True)
     return begin + reached if code else near

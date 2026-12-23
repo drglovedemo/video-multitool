@@ -56,6 +56,10 @@ the file gets its name. Size and length limits of other services are in one plac
 (`Frames.of(clip)`, shared by all pages, 256 MB at most) and draws the row of frames that stands for a video. Painting is what loads them,
 so rows out of sight cost nothing. `core/playback/` plays with Qt and takes the exact still from ffmpeg when paused, so that stepping
 and marks are right to the frame.
+A bare picture stream (`.m2v`; `Clip.jumps` is false) cannot be jumped in: everything reads it from its start.
+
+`python tests/video_types.py table.md` tries every video type the app takes with every action, on made-up clips, and writes
+the table (about half an hour); `tests/test_video_types.py` is the quick part of it.
 
 ## 6. Files
 

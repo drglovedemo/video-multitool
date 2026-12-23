@@ -54,7 +54,7 @@ def small(clip, seconds: float, *, height: int, cancel=None) -> Picture | None:
     track = _track(clip)
     size = max(1, round(height * track.width / track.height)), max(1, height)
     # Frames no other frame needs are skipped (about half of them), which makes it twice as fast.
-    quick = ['-threads', _THREADS, '-skip_frame', 'noref']
+    quick = ['-threads', _THREADS, *(['-skip_frame', 'noref'] if clip.jumps else [])]      # skipped, a bare stream miscounts
     gentle = _Gentle(cancel)
     try:
         seconds = min(seconds, last_moment(clip))
@@ -87,7 +87,8 @@ def frame_times(clip, seconds: float, *, after: float = 2.0, cancel=None) -> lis
     """When the frames around a moment start: from the key frame before it to ``after`` seconds later. Empty when the
     file keeps no times (some AVI files)."""
     moment = seconds + media.clip_zero(clip.info)
-    found = media.packets(clip.path, _track(clip).index, around=(moment - _RUN_UP if seconds > _RUN_UP else None, moment + after), cancel=cancel)
+    around = (moment - _RUN_UP if seconds > _RUN_UP else None, moment + after) if clip.jumps else None
+    found = media.packets(clip.path, _track(clip).index, around=around, cancel=cancel)
     return sorted({packet.time for packet in found if packet.time is not None and not packet.hidden})
 
 
@@ -137,8 +138,12 @@ def _track(clip):
 def _command(clip, seconds: float, size, options, *, exact=False, length: float | None = None) -> list[str]:
     """The frames from this moment on. Times stay as the file counts them ("-copyts"): ffmpeg's own count starts at the
     picture in some kinds of files and at the sound in others."""
-    run_up = (_RUN_UP_TV if clip.container in ('mpegts', 'mpeg') else _RUN_UP) if exact else 0.0
-    begin = max(0.0, seconds - run_up)
+    if clip.jumps:
+        run_up = (_RUN_UP_TV if clip.container in ('mpegts', 'mpeg') else _RUN_UP) if exact else 0.0
+        begin = max(0.0, seconds - run_up)
+    else:                   # read from the start, and let what is before the moment go by
+        begin, exact = 0.0, True
+        length = None if length is None else length + seconds
     args = [proc.exe('ffmpeg'), '-v', 'error', '-nostdin', '-protocol_whitelist', 'file,pipe', '-copyts',
             *map(str, options)]
     if begin > 0:
