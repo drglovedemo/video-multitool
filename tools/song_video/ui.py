@@ -12,10 +12,11 @@ from core.encode import limits
 from core.errors import Cancelled, MultitoolError, any_file_problem
 from core.jobs import FAILED
 from core.playback import Player
+from core.shortlabel import ShortLabel
 from core.widgets import Segmented, add_shortcut, button, label, page, set_icon, set_role, show_file
 
 from . import logic, maker, pictures, rows, sound, texts
-from .controls import Pick, ShortLabel
+from .controls import Pick
 from .drawer import Drawer
 from .preview import LARGEST_SHARE, Preview
 from .songstrip import SongStrip

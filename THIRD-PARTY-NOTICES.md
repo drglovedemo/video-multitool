@@ -19,8 +19,8 @@ The packaged app (the zip on GitHub's Releases page) contains these programs and
 | Pillow | the logo in a QR code, and PNG files | MIT-CMU; the libraries inside it are listed below |
 
 Exact versions: `requirements-lock.txt`. Each library's own licence text is in its `*.dist-info` folder inside the
-app (Windows: `_internal`; Mac: `Contents/Resources`): `PySide6_Essentials`, `PySide6_Addons`, `shiboken6` and
-`pyinstaller`. Python's own licence is `licenses/python/LICENSE.txt` in the same place. The Qt packages carry at most
+app (Windows: `_internal`; Mac: `Contents/Resources`): `PySide6_Essentials`, `PySide6_Addons`, `shiboken6`,
+`pyinstaller`, `segno`, `zxing_cpp` and `pillow`. Python's own licence is `licenses/python/LICENSE.txt` in the same place. The Qt packages carry at most
 Qt's commercial-licence placeholder: Qt is used here under the GPL-3.0, whose text is `LICENSE`. The build stops if any
 of these texts is missing (`packager/recipe.py`, `packager/build.py`).
 
@@ -39,8 +39,7 @@ builds).
 
 ## Inside the QR code libraries
 
-The licence texts of `segno`, `zxing_cpp` and `pillow` are in their `*.dist-info` folders, in the same place as the
-others. Some of what is compiled into them is not named there, so it is named here.
+Some of what is compiled into these libraries is not named in their own licence texts, so it is named here.
 
 **Inside Pillow.** Its licence file has the texts for brotli, FreeType, HarfBuzz, Little CMS, libavif, libjpeg-turbo,
 libpng, libtiff, libwebp, OpenJPEG, xz and zlib-ng. This software is based in part on the work of the Independent JPEG

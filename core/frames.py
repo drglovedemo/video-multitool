@@ -145,7 +145,7 @@ def _command(clip, seconds: float, size, options, *, exact=False, length: float 
         args += ['-ss', f'{begin:.6f}']
     if length is not None:
         args += ['-t', f'{length:.3f}']
-    filters = _filters(clip.video, size)
+    filters = _filters(clip, size)
     if exact:
         filters = f'trim=start={seconds + media.clip_zero(clip.info):.6f},{filters}'
     return [*args, '-i', str(clip.path), '-map', f'0:{clip.video.index}', '-an', '-sn', '-dn', '-vf', filters,
@@ -210,11 +210,21 @@ _WHITE, _PEAK = 203, 1000       # nits: a white page in an HDR video, and the br
 _KNEE = 0.5                     # up to half of white nothing changes; what is brighter is pressed together below 1
 
 
-def _filters(track, size) -> str:
+def _stored_as(clip) -> str:
+    """For ``scale``: HD pictures that do not say how their colours are stored are HD's, as in ``encode.picture.colours``."""
+    from .encode import picture             # (only when a picture is made: not while the app starts)
+    track = clip.video
+    stream = next(stream for stream in clip.info['streams'] if stream['index'] == track.index)
+    said = stream.get('color_space') not in (None, '', 'unknown')
+    return ':in_color_matrix=bt709' if not said and picture.colours(track, stream, keep_wide=False).source_matrix == 'bt709' else ''
+
+
+def _filters(clip, size) -> str:
     """To the wanted size (square pixels; ffmpeg has already turned the picture) and, for HDR, down to normal colours.
 
     Written with basic filters: ffmpeg copies without "zscale" (the usual one on a Mac) can do it too."""
-    scale = f'scale={size[0]}:{size[1]}:flags=area,setsar=1'
+    track = clip.video
+    scale = f'scale={size[0]}:{size[1]}:flags=area{_stored_as(clip)},setsar=1'
     if not track.hdr:
         return scale
     light = _PQ if track.hdr == 'pq' else _HLG

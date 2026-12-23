@@ -6,10 +6,10 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
 
 from core import icons, theme, words
+from core.shortlabel import ShortLabel
 from core.widgets import button, label, set_icon, set_role
 
 from . import logic, texts
-from .controls import ShortLabel
 
 READING, READY, WAITING, WORKING, DONE, FAILED, STOPPED = STATES = (
     'reading', 'ready', 'waiting', 'working', 'done', 'failed', 'stopped')

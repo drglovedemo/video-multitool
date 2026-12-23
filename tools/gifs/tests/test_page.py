@@ -3,6 +3,7 @@ import pytest
 
 from conftest import ffmpeg, make_clip, snapshot
 from core import media
+from core.jobs import Job
 from tools.gifs import logic, texts
 from tools.gifs import ui as page_module
 
@@ -214,3 +215,13 @@ def test_the_strip_is_dragged(opened, qtbot):
     opened._edge_moved('start', 1.0, False)
     assert opened.marked == logic.Part(1.0, 3.0) and strip.part == opened.marked
     assert strip.seconds_at(strip.x_of(2.0)) == pytest.approx(2.0)
+
+
+def test_a_job_that_is_over_at_once_is_heard(page, qtbot, tmp_path, monkeypatch):
+    """An empty folder is read before the page has gone on: its answer must not be missed."""
+    start = Job.start
+    monkeypatch.setattr(Job, 'start', lambda job: (start(job), job.thread.join(10)))
+    (tmp_path / 'empty folder').mkdir()
+    page.accept_files([tmp_path / 'empty folder'])
+    qtbot.waitUntil(lambda: page.empty_problem.text() != '', timeout=5000)
+    assert page.empty_words.text() == texts.DROP_HERE

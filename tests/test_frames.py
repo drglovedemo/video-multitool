@@ -106,6 +106,21 @@ def test_turned_and_stretched_clips(tmp_path):
     assert (picture.width, picture.height) == (160, 45)
 
 
+@pytest.mark.parametrize('size, stored', [((1280, 720), 'bt709'), ((640, 360), 'bt601')])
+@pytest.mark.parametrize('tagged', [False, True])
+def test_colours_of_a_video_that_does_not_say_how_they_are_stored(tmp_path, size, stored, tagged):
+    """HD ones are watched, and converted, as HD (bt709); ffmpeg alone would take them for old TV's: red came out (187, 45, 32)."""
+    source = tmp_path / 'clip.mp4'
+    name = {'bt709': 'bt709', 'bt601': 'smpte170m'}[stored]
+    ffmpeg('-f', 'lavfi', '-i', f'color=0xC83C1E:s={size[0]}x{size[1]}:r=10:d=1,format=gbrp', '-vf',
+           f'scale=out_color_matrix={stored}:out_range=tv,format=yuv420p,setparams=colorspace={name if tagged else "unknown"}',
+           '-c:v', 'libx264', '-crf', 5, *(['-colorspace', name] if tagged else []), source)
+    clip = media.read(source)
+    assert bool(clip.info['streams'][0].get('color_space')) == tagged
+    for picture in (frames.still(clip, 0.5, max_width=160, max_height=90), frames.small(clip, 0.5, height=48)):
+        assert tuple(picture.rgb[:3]) == pytest.approx((200, 60, 30), abs=5)
+
+
 def test_hdr_is_toned_down(tmp_path):
     """White paper in an HDR video (203 nits) is stored as a middle value: untreated it would look grey."""
     levels = {'smpte2084': (0.3691, 0.5807, 0.7518), 'arib-std-b67': (0.38, 0.75, 1.0)}

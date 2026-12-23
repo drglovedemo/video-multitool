@@ -212,6 +212,13 @@ def test_run_tests_is_off_in_a_packaged_copy(qtbot, packaged, monkeypatch):
         selftest.run(None, selftest.ALL)
 
 
+def test_the_start_check_misses_no_kind_of_picture(qapp, monkeypatch):
+    assert startcheck.picture_kinds() >= 6
+    monkeypatch.setattr(startcheck, 'PICTURE_KINDS', {'png', 'never'})          # a build without one of Qt's plugins
+    with pytest.raises(ImportError, match='never'):
+        startcheck.picture_kinds()
+
+
 def test_settings_stay_in_the_same_place_when_packaged(packaged, monkeypatch):
     monkeypatch.delenv(identity.ENV_CONFIG, raising=False)
     assert settings.config_path() == system.app_data_dir('Video Multitool') / 'settings.json'

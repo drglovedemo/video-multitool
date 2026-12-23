@@ -11,7 +11,7 @@ import pytest
 
 from conftest import ffmpeg, make_clip, snapshot
 from core import media, proc
-from core.encode import CannotFit, Damaged, Settings, check, engine, make, presets, run, texts
+from core.encode import CannotFit, Damaged, Settings, check, engine, make, plan, presets, run, texts
 from core.encode.engine import GRAPHICS, Engine
 from core.errors import Cancelled, ConversionError, FileProblem, MultitoolError, ProcessFailed
 from tests.encode_help import first_loud, loud, pictures, raw, seconds_of
@@ -388,3 +388,14 @@ def test_the_work_goes_behind_other_programs():
     said = []
     proc.stream([sys.executable, '-c', ask], on_stdout=said.append, gentle=True)
     assert said == ['16384' if os.name == 'nt' else '10']
+
+
+@pytest.mark.parametrize('codec', ['h264', 'hevc'])
+def test_a_real_graphics_card_makes_the_same_video(tmp_path, guard, codec):
+    if engine().find_graphics(codec) is None:
+        pytest.skip(f'no graphics card here that makes {codec}')
+    settings = replace(presets.CUSTOM, format='mp4', codec=codec, graphics_card=True)
+    source = make_clip(tmp_path / 'clip.mp4')
+    assert plan(media.read(source), settings, engine()).encoder == engine().graphics(codec)
+    made = convert(source, settings, guard)
+    assert texts.GRAPHICS_FAILED not in made.notes and seconds_of(made.path) == [0] * 10 + [1] * 10

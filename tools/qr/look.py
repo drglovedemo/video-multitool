@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QColorDialog, QFrame, QHBoxLayout, QLabel, QSizeP
 
 from core import theme
 from core.icons import line_icon
+from core.shortlabel import ShortLabel
 from core.widgets import button, label, set_icon, set_role
 
 from . import texts
@@ -155,28 +156,6 @@ class Colours(QWidget):
         self.plain.setVisible((self.dark, self.light) != (BLACK, WHITE))
 
 
-class ShortLabel(QLabel):
-    """One line, shortened in the middle to what fits; the whole words are in its tooltip."""
-
-    def __init__(self, role: str = 'dim', parent=None):
-        super().__init__(parent)
-        self.setProperty('role', role)
-        self.setTextFormat(Qt.TextFormat.PlainText)
-        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
-
-    def minimumSizeHint(self) -> QSize:     # noqa: N802 (it can be any width)
-        return QSize(40, super().minimumSizeHint().height())
-
-    def is_cut(self) -> bool:
-        return self.fontMetrics().horizontalAdvance(self.text()) > self.contentsRect().width()
-
-    def paintEvent(self, _event):       # noqa: N802
-        painter = QPainter(self)
-        painter.setPen(QColor(theme.PALETTE['muted']))
-        shown = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideMiddle, self.contentsRect().width())
-        painter.drawText(self.contentsRect(), Qt.AlignmentFlag.AlignVCenter, shown)
-
-
 class LogoRow(QWidget):
     """"Add logo…", or the logo's name with a cross that takes it off."""
 
@@ -186,7 +165,7 @@ class LogoRow(QWidget):
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(8)
         self.add = button(texts.ADD_LOGO, add, 'outlined')
-        self.name = ShortLabel()
+        self.name = ShortLabel('dim')
         self.remove = button('', remove, 'icon', texts.REMOVE_LOGO)
         self.remove.setAccessibleName(texts.REMOVE_LOGO)
         set_icon(self.remove, 'close', STATE_ICON)
@@ -198,8 +177,7 @@ class LogoRow(QWidget):
 
     def show_logo(self, name: str, reading: bool = False):
         words = texts.LOGO_READING if reading else texts.LOGO_IS.format(name=name) if name else ''
-        self.name.setText(words)
-        self.name.setToolTip(words)
+        self.name.set_words(words)
         self.name.setVisible(bool(words))
         self.remove.setVisible(bool(name) and not reading)
 

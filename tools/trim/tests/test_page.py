@@ -7,6 +7,7 @@ from PySide6.QtCore import QPoint, Qt
 from conftest import make_clip, snapshot
 from core import encode, media
 from core.errors import ConversionError
+from core.jobs import Job
 from tools.trim import logic, texts
 from tools.trim import ui as page_module
 from tools.trim.cutstrip import TALL, TOP
@@ -247,3 +248,13 @@ def test_what_was_saved_before_a_stop_is_shown(opened, qtbot, monkeypatch):
     qtbot.waitUntil(lambda: not opened.saving() and opened.outcome is not None, timeout=10000)
     assert len(opened.outcome.saved) == 1 and opened.show_files.isVisibleTo(opened)
     assert opened.result.text() == texts.SAVED.format(count=1) and opened.unsaved()
+
+
+def test_a_job_that_is_over_at_once_is_heard(page, qtbot, tmp_path, monkeypatch):
+    """An empty folder is read before the page has gone on: its answer must not be missed."""
+    start = Job.start
+    monkeypatch.setattr(Job, 'start', lambda job: (start(job), job.thread.join(10)))
+    (tmp_path / 'empty folder').mkdir()
+    page.accept_files([tmp_path / 'empty folder'])
+    qtbot.waitUntil(lambda: page.empty_problem.text() != '', timeout=5000)
+    assert page.empty_words.text() == texts.DROP_HERE

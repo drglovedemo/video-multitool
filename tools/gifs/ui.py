@@ -212,8 +212,8 @@ class GifsPage(QWidget):
                 raise MediaError(texts.LENGTH_UNKNOWN.format(name=clip.path.name))
             return clip, len(found)
         self.empty_words.setText(texts.OPENING if self.clip is None else texts.DROP_HERE)
-        self.opening = job = self.ctx.jobs.submit(texts.OPENING.rstrip('…'), texts.TITLE, read, ask_before_close=False)
-        job.finished.connect(lambda result: self._opened(job, result))
+        self.opening = job = self.ctx.jobs.submit(texts.OPENING.rstrip('…'), texts.TITLE, read, ask_before_close=False,
+                                                  on_done=lambda result: self._opened(job, result))
         return None
 
     def _opened(self, job, result):
@@ -439,8 +439,7 @@ class GifsPage(QWidget):
                 def moved(number, count):
                     told.moved.emit(number / count * 100, texts.STATUS_STILLS.format(number=number, count=count))
                 return stills.save_stills(job, clip, times, choice['picture'], self.ctx.guard(root), moved=moved)
-        self.job = job = self.ctx.jobs.submit(title, texts.TITLE, work)
-        job.finished.connect(lambda result: self._done(job, mode, result))
+        self.job = job = self.ctx.jobs.submit(title, texts.TITLE, work, on_done=lambda result: self._done(job, mode, result))
         self._refresh()
 
     def _moved(self, percent: float, said: str):

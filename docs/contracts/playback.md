@@ -26,6 +26,10 @@ Rules:
   second), and on Windows the program then hung at its end (measured with PySide6 6.12.1). The way to more is Qt's own video
   widget, which draws on the graphics card.
 
+`core.playback.errands.Errands` is there for pages too: `send(kind, work, answer)` runs `work(cancel)` in the background and calls
+`answer(result)`, a method, on the window's thread (None: it failed). Of each kind only the newest counts: a newer one ends the older. Song to video
+draws its strip with it.
+
 Sound: goes to the system's default output, also when that changes; tests and hidden runs never open a sound device
 (`QT_QPA_PLATFORM=offscreen`).
 

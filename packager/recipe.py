@@ -34,7 +34,7 @@ LICENCE_FILES = ('LICENSE', 'THIRD-PARTY-NOTICES.md', 'licenses/LGPL-2.1.txt')
 
 # Libraries inside the packaged app whose own licence text must travel with it (BSD, GPL and Qt's terms all ask for it).
 # Names as pip knows them. PyInstaller is the build tool, but its start-up program is in every build.
-LICENCE_LIBRARIES = ('PySide6_Essentials', 'PySide6_Addons', 'shiboken6', 'pyinstaller')
+LICENCE_LIBRARIES = ('PySide6_Essentials', 'PySide6_Addons', 'shiboken6', 'segno', 'zxing-cpp', 'pillow', 'pyinstaller')
 # What counts as a licence text in a package's ``*.dist-info`` folder (anything inside ``licenses/`` counts too).
 _LICENCE_NAME = re.compile(r'^(licen[cs]e|copying|notice|authors)', re.IGNORECASE)
 _METADATA_FILES = ('METADATA',)    # names the package's licence in one line; small, so it goes along

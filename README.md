@@ -1,11 +1,14 @@
 # Video Multitool
 
-One app for everyday work on video files, on Windows and Mac. Two pages so far:
+One app for everyday work on video files, on Windows and Mac. Five pages so far:
 
 - **Convert:** make videos smaller, change their format, fit them under a size, or get them ready for a phone, Discord or a TV.
   Many at once if you like.
 - **Trim:** watch a video, mark one or more parts, save each part. *Exact* cuts right at your marks; *Lossless* keeps the original quality and
   shows where each part can really start.
+- **Song to video:** a song and a picture become a video for TikTok, Reels, Shorts, Stories or YouTube.
+- **GIFs & frames:** a GIF or animated WebP from a part of a video, exact still pictures, or a sheet with pictures from the whole video.
+- **QR codes** (in Extras): for a link, a text, a Wi-Fi network or a contact.
 
 Everything happens on your computer. **Your original files are never changed**: results go into their own folder, and nothing that exists is
 overwritten. The app is in English and Spanish (Mexico), light and dark. It works on files you already have; it does not download videos.
@@ -31,6 +34,14 @@ names a size that works.
 **Trim:** drop a video, go to a place, press **Start part here** and **End part here**. Drag the edges on the strip to correct them. Press
 **Save**. Exact cuts make the picture anew, in high quality; lossless cuts copy it.
 
+**Song to video:** drop songs, and pictures if you like; a song with a cover already has one. Pick the shape (9:16 for a phone), what fills the room
+around the picture, and press **Make video**. **Start here** and **End here** use only a part of the song.
+
+**GIFs & frames:** drop a video, mark a part as on Trim and press **Make GIF**. "Fit under" makes it as small as you type. *Stills* saves
+the picture you see, or one every few seconds; *Sheet* puts pictures from the whole video on one page.
+
+**QR codes:** type what the code should hold and press **Save code**. Try it with your phone before you print many.
+
 | Keys on Trim | |
 |---|---|
 | Space | play, pause |
@@ -44,7 +55,7 @@ F1 lists all shortcuts.
 ## Good to know
 
 - Results are in `Videos/Video Multitool` (Mac: `Movies/Video Multitool`). Change the folder at the bottom of the window.
-- Size limits of other services, such as Discord's, can change. The date they were looked up shows when you point at them.
+- Size and length limits of other services, such as Discord's or Instagram's, can change. The date they were looked up shows when you point at them.
 - HDR videos keep their HDR in H.265 and get normal colors in H.264, which plays everywhere.
 - In AVI files, the preview and an exact cut can be one or two pictures away from the mark. Other kinds of files are exact.
 - 4K videos play less smoothly in the preview on Trim (about 15 pictures a second). Saved files are not affected.

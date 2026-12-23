@@ -1,6 +1,8 @@
 # Background jobs (`core/jobs.py`)
 
 - `ctx.jobs.submit(title, tool, fn, on_done=..., on_failed=...) -> Job`, on the window's thread. `fn(job)` runs on its own thread.
+  Say with `on_done` who gets the answer: a signal connected after `submit` can miss a job that is over at once. Or submit with `start=False`,
+  connect, then `job.start()`.
 - In `fn`: `job.report(percent, message)`, `job.log(text)` (no file names), `job.token` (pass it to everything that starts
   a program; `job.token.check()` in loops). Return the result; raise `MultitoolError` with a sentence for the user.
 - `job.cancel()`; `job.state`: `Queued`, `Running`, `Done`, `Failed`, `Cancelled`. Signals `changed`, `finished(result)`,

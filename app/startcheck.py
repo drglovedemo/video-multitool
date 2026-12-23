@@ -21,6 +21,7 @@ from . import launch
 PACKAGES = ('app', 'core', 'tools')
 # Imported only when needed (never at start-up), so a packaging mistake would only show when that part is used.
 LATER = ('PySide6.QtMultimedia',)
+PICTURE_KINDS = {'png', 'jpg', 'webp', 'gif', 'bmp', 'svg'}
 
 
 def requested() -> str:
@@ -51,6 +52,16 @@ def media_backend() -> int:
     if not loader.load():
         raise ImportError(loader.errorString())
     return len(files)
+
+
+def picture_kinds() -> int:
+    """The kinds of pictures the pages open. Each is a plugin of Qt's, and a missing one makes no error, only an empty picture."""
+    from PySide6.QtGui import QImageReader
+    known = {bytes(kind).decode() for kind in QImageReader.supportedImageFormats()}
+    missing = PICTURE_KINDS - known
+    if missing:
+        raise ImportError('Qt cannot open: ' + ', '.join(sorted(missing)))
+    return len(known)
 
 
 def fonts() -> int:
@@ -97,7 +108,7 @@ def report(window) -> dict:
         return rows
 
     work = {}
-    for part in (media_backend, fonts, icons, https_certificates, setup_rows):
+    for part in (media_backend, picture_kinds, fonts, icons, https_certificates, setup_rows):
         try:
             work[part.__name__] = part()
         except Exception:

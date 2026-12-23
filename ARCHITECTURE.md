@@ -7,8 +7,8 @@ the same commit as what it describes.
 ## 1. What it is
 
 A desktop app (Windows and macOS) that works on video files on this computer. Python 3.15, Qt 6 (PySide6), ffmpeg and ffprobe as
-separate programs. It never downloads videos. So far there are two pages, Convert and Trim; the folders in `tools/` that hold only a
-`contract.md` are pages that are planned.
+separate programs. It never downloads videos. The pages so far: Convert, Trim, Song to video, GIFs & frames and, in the menu Extras,
+QR codes. Folders in `tools/` that hold only a `contract.md` are pages that are planned.
 
 ## 2. Ground rules
 
@@ -46,7 +46,7 @@ behind by a crash. If the start fails, `app/startfail.py` writes a log and says 
 4. `guard.finalize` gives it its name, with " (2)" and so on if that is taken.
 
 `encode/cut.py` makes lossless cuts: starts at a key frame, copies the stored pictures, and compares every one with the source before
-the file gets its name. Size limits of other services are in one place: `encode/limits.py`.
+the file gets its name. Size and length limits of other services are in one place: `encode/limits.py`.
 
 ## 5. Frames and playback
 
@@ -70,11 +70,11 @@ and marks are right to the frame.
 | `media.py` | finding videos, reading them (`Clip`), key frames and packets |
 | `encode/` | making videos (section 4): `engine` what this ffmpeg can do, `presets`, `settings`, `limits`, `plan`, `fit`, `picture`, `codecs`, `tracks`, `make`, `cut`, `checks`, `damage`, `run`, `progress`, `problems` |
 | `frames.py`, `strip.py` | pictures out of a video; the strip of frames |
-| `playback/` | `Player`, `Picture` |
+| `playback/` | `Player`, `Picture`; `errands` small background jobs of which only the newest counts |
 | `jobs.py`, `parallel.py` | background jobs with progress and Cancel; one step for many files |
 | `hidden.py`, `proc.py`, `winjob.py`, `programs.py` | starting programs without a window; running and ending ffmpeg; finding it |
 | `theme.py`, `style.py`, `fonts.py`, `icons.py`, `motion.py` | the look: the tokens and the style sheet, fonts, icons, animation |
-| `widgets.py`, `stepper.py`, `flow.py`, `columns.py`, `details.py` | shared controls |
+| `widgets.py`, `shortlabel.py`, `stepper.py`, `flow.py`, `columns.py`, `details.py` | shared controls |
 | `toolkit.py`, `bus.py`, `sendto.py`, `intake.py` | what a page declares and gets; news and files between pages; words for adding files |
 | `words.py` | sizes, times and time left, written the same everywhere |
 | `language.py` | English or Spanish; `Plural` |
@@ -99,6 +99,12 @@ and marks are right to the frame.
 - `convert/`: `options.py` the command line (presets, "Fit under", More options), `rows.py` a video's row, `logic.py` the presets' settings and
   `Queue`, which converts one after the other and accepts more while it works.
 - `trim/`: `cutstrip.py` the strip with the parts, `logic.py` `Parts` (never overlapping), the real start of a lossless cut, saving.
+- `song_video/`: `sound.py` listens through a song (length, loudness, cover), `pictures.py` puts a picture into the video's shape (page and video
+  use the same one), `logic.py` the ffmpeg command, `maker.py` the jobs, `drawer.py`, `preview.py`, `songstrip.py`, `rows.py` what is seen.
+- `gifs/`: `animate.py` GIF and WebP under a wanted size, `readback.py` checks them, `stills.py` and `paint.py` still pictures and the sheet,
+  `partstrip.py` the strip with the part, `options.py` the choices.
+- `qr/`: `content.py` what a code holds, `draw.py` makes it (segno, Pillow), `readback.py` reads it back (zxing-cpp), `logic.py` preview and saving,
+  `forms.py` and `look.py` the two halves of the page. What is typed goes into no log and no settings.
 
 **`design/`:** `shots_qt.py` hidden pictures of every screen, `scenes.py` the window's scenes, `clips.py` sample videos, `contact_sheet.py`.
 **`packager/`:** the packaged app and its release. **`tests/`:** tests of `core/` and `app/`. **`assets/`:** fonts, icons, the app icon.
@@ -106,7 +112,8 @@ and marks are right to the frame.
 ## 7. Where data is kept
 
 - Settings, logs, the installed ffmpeg: `%APPDATA%\Video Multitool` (Windows), `~/Library/Application Support/Video Multitool` (Mac).
-- Results: `Videos/Video Multitool` (Mac: `Movies`) by default, one folder per page: `Converted`, `Trimmed`.
+- Results: `Videos/Video Multitool` (Mac: `Movies`) by default, one folder per page: `Converted`, `Trimmed`, `Song videos`,
+  `GIFs and frames`, `QR codes`.
 - The environment variable `VIDEO_MULTITOOL_CONFIG` puts the settings somewhere else (tests do this).
 
 ## 8. Running, testing, pictures

@@ -151,7 +151,7 @@ def test_buttons_take_focus_from_the_tab_key_only(qtbot, window):
     assert widgets.button('x').focusPolicy() == Qt.FocusPolicy.TabFocus
     switch = widgets.Segmented([('a', 'A'), ('b', 'B')])
     assert switch.buttons['a'].focusPolicy() == Qt.FocusPolicy.TabFocus
-    assert all(shown.button.focusPolicy() == Qt.FocusPolicy.TabFocus for shown in window.tabs.pages)
+    assert all(shown.button.focusPolicy() == Qt.FocusPolicy.TabFocus for shown in window.tabs.pages if shown.button)
     # a text box still takes the focus from a click: typing needs that
     assert window.tool_widgets['convert'].command.fit.focusPolicy() == Qt.FocusPolicy.StrongFocus
 
@@ -205,7 +205,7 @@ def test_a_text_box_keeps_its_own_keys_and_a_window_shortcut_never_takes_ctrl_ke
     combo = QKeySequence('Ctrl+2')[0]
     qtbot.keyClick(window.tool_widgets['convert'].command.fit, combo.key(), combo.keyboardModifiers())
     qtbot.keyRelease(window, Qt.Key.Key_Control)
-    assert window.tabs.current() == 1
+    assert window.tabs.current() == [number for number, shown in enumerate(window.tabs.pages) if shown.button][1]
 
 
 # ---------- the Activity drawer and the keyboard ----------

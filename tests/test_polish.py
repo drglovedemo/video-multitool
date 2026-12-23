@@ -71,7 +71,11 @@ def test_a_pages_keys_work_while_it_is_shown_and_only_then(qtbot, window, name):
     for keys in every:
         press(qtbot, window, keys)
     assert fired == []
-    qtbot.mouseClick(window.tabs.pages[PAGES.index(name)].button, Qt.MouseButton.LeftButton)
+    button = window.tabs.pages[PAGES.index(name)].button
+    if button is None:                      # a page in the Extras menu
+        window.show_tool(name)
+    else:
+        qtbot.mouseClick(button, Qt.MouseButton.LeftButton)
     assert window.stack.currentWidget() is page
     for keys in every:
         press(qtbot, window, keys)

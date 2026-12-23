@@ -3,7 +3,7 @@
 ## `core/frames.py` (no Qt): pictures out of a video
 
 Times are seconds from the clip's start. `clip` is a `core.media.Clip`. `Picture`: `width`, `height`, `rgb` (bytes); turned the
-right way, square pixels, HDR toned down.
+right way, square pixels, HDR toned down, and HD video without colour tags read as BT.709, the same as `encode` does.
 
 - `still(clip, seconds, *, max_width, max_height, cancel=None) -> Picture`: exactly the frame shown at that moment, never larger
   than the video; after the last frame, the last one. Raises `MediaError`.
