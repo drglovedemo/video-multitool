@@ -91,12 +91,15 @@ def test_a_copy_delayed_before_handover_still_joins_its_selection(qtbot, name, t
     incoming.ready.connect(lambda paths, more: batches.append((paths, more)))
     marker = tmp_path / 'ready'
     code = ('import sys; from pathlib import Path; from PySide6.QtCore import QCoreApplication; '
-            'app = QCoreApplication([]); from app import single; Path(sys.argv[1]).touch(); '
+            'app = QCoreApplication([]); from app import single; from core import system; '
+            'part = Path(sys.argv[1] + ".part"); part.write_text(repr(system.process_started())); part.rename(sys.argv[1]); '
             'input(); sys.exit(0 if single.claim(["late.mp4"])[0] else 1)')
     clicked = time.time()                       # both files were opened now, however long this copy takes to load
     with hidden.popen([sys.executable, '-c', code, str(marker)], cwd=ROOT, stdin=subprocess.PIPE) as copy:
         try:
             qtbot.waitUntil(marker.exists, timeout=15000)
+            if not system.IS_WINDOWS:           # only Windows tells when a program really started (core.system)
+                clicked = float(marker.read_text())
             incoming.add(['first.mp4'], started=clicked)
             qtbot.waitUntil(lambda: len(batches) == 1)
             copy.stdin.write(b'go\n')
