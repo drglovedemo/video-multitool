@@ -25,6 +25,7 @@ import os
 import re
 import shutil
 import stat
+import tempfile
 import threading
 import time
 from contextlib import contextmanager
@@ -46,6 +47,7 @@ SWAP_LOCK = PREFIX + 'swap.lock'         # held by the copy of the app that is p
 SET_ASIDE = PREFIX + 'manifest.waiting-'      # + a number + .json: entries that could not be added to the list yet
 BROKEN_MANIFEST = PREFIX + 'manifest.broken-{stamp}.json'
 WORKSPACE_PREFIX = PREFIX
+LOCAL_PREFIX = PREFIX + 'local-'     # folders of ``local_workspace``, and of nothing else
 STALE_AFTER = 24 * 3600        # s; a temp folder untouched this long is left over from a crash or force-quit
 LIST_TROUBLE = 10             # s; after such a wait was in vain, the next files wait only LIST_WAIT / 10 for this long
 LIST_WAIT = 1.5                # s; how long to try again while another program has the app's own list open
@@ -1258,6 +1260,32 @@ class OutputGuard:
 
 _busy_workspaces: set[str] = set()      # temp folders in use by this app right now (normcased paths)
 _busy_lock = threading.Lock()
+
+
+@contextmanager
+def local_workspace():
+    """A temporary folder on this computer, for what must not leave it: the output folder can be on a network or be copied to a cloud.
+    Deleted afterwards, also on failure; ``sweep_local`` removes what a crash leaves."""
+    with tempfile.TemporaryDirectory(prefix=LOCAL_PREFIX, ignore_cleanup_errors=True) as folder:
+        yield Path(folder)
+
+
+def sweep_local(*, max_age: float = STALE_AFTER, now: float | None = None) -> list[Path]:
+    """Delete the folders of ``local_workspace`` that nothing has changed for ``max_age`` seconds. Returns those deleted."""
+    now, removed = time.time() if now is None else now, []
+    with os.scandir(tempfile.gettempdir()) as entries:
+        old = [Path(entry.path) for entry in entries if entry.name.startswith(LOCAL_PREFIX) and entry.is_dir(follow_symlinks=False)
+               and not entry.is_junction()]
+    for path in old:
+        try:
+            if now - _newest_change(path) < max_age:
+                continue
+        except OSError:                 # gone or unreadable meanwhile
+            continue
+        shutil.rmtree(path, ignore_errors=True)
+        if not path.exists():
+            removed.append(path)
+    return removed
 
 
 def _newest_change(folder: Path) -> float:

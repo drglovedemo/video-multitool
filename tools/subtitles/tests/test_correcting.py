@@ -1,14 +1,15 @@
 """The line editor and "Write from speech" on the page. Whisper itself is a stand-in here."""
+import tempfile
 import threading
+from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QItemSelectionModel, Qt
 from PySide6.QtWidgets import QLabel
 
 from conftest import make_clip
-from core import proc
+from core import proc, safety
 from core.errors import MediaError
-from core.identity import PREFIX
 from tools.subtitles import cues, engine, speech, texts
 from tools.subtitles import speech_window as window_module
 from tools.subtitles import ui as page_module
@@ -173,7 +174,7 @@ def test_speech_becomes_a_corrected_and_saved_file(film, qtbot, whisper, ctx):
     assert ask(film).note.text() == texts.HERE_NOTE
 
 
-def test_stop_and_failure(film, qtbot, whisper, monkeypatch, ctx):
+def test_stop_and_failure(film, qtbot, whisper, monkeypatch):
     begun, asked, places = threading.Event(), [], []
     monkeypatch.setattr(page_module, 'confirm', lambda *args, **kwargs: asked.append(args) or False)
 
@@ -188,7 +189,7 @@ def test_stop_and_failure(film, qtbot, whisper, monkeypatch, ctx):
     qtbot.waitUntil(begun.is_set, timeout=10000)
     assert film.working() and film.main.text() == texts.STOP and not film.speech.isEnabled()
     assert film.can_close() and not asked           # nothing written yet; the window asks about the job
-    assert places[0].is_relative_to(ctx.guard().root) and places[0].name.startswith(PREFIX)     # cleared up after a crash
+    assert places[0].parent == Path(tempfile.gettempdir()) and places[0].name.startswith(safety.LOCAL_PREFIX)    # not in the output folder
     press(film, qtbot)
     assert film.note.text() == texts.STOPPED and film.entries == [] and not places[0].exists()
 

@@ -8,7 +8,7 @@ from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QScrollArea, QStackedWidget,
                                QTableView, QVBoxLayout, QWidget)
 
-from core import frames, media, theme, words
+from core import frames, media, safety, theme, words
 from core.bus import busy_note
 from core.encode.progress import Meter
 from core.errors import Cancelled, MediaError, MultitoolError, any_file_problem
@@ -523,7 +523,7 @@ class SubtitlesPage(QWidget):
 
     def _write_speech(self, model: str, language: str, only: bool):
         """Fetches what is missing (the person has just agreed to it), then listens."""
-        clip, needs, guard = self.clip, bool(engine.missing(model)), self.ctx.guard()
+        clip, needs = self.clip, bool(engine.missing(model))
         if clip is None or self.working():
             return
 
@@ -536,7 +536,7 @@ class SubtitlesPage(QWidget):
                 return report
             if needs:
                 engine.fetch(model, progress=Meter(tell(texts.FETCHING)).step(0), cancel=job.token, log=job.log)
-            with guard.workspace('Subtitles') as folder:            # the video's sound: a crash leaves it where the app clears up
+            with safety.local_workspace() as folder:                # the sound never leaves this computer
                 return speech.write(clip, model, folder, language=language, detector=only, progress=tell(texts.LISTENING),
                                     cancel=job.token, log=job.log)
         self._run(texts.SPEECH_JOB, texts.FETCHING if needs else texts.LISTENING, work, self._heard)

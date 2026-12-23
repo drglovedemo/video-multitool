@@ -1,4 +1,5 @@
 """The page with a real small video: open, mark, save. The sound stays off: nothing is played aloud."""
+import threading
 import time
 
 import pytest
@@ -227,6 +228,25 @@ def test_the_page_fits_the_smallest_window(in_language, app_look, opened):
         opened._refresh()
         hint = opened.minimumSizeHint()
         assert hint.width() <= 960 and hint.height() <= 524, how     # 600 without the two bars
+
+
+def test_a_part_cannot_be_moved_while_it_is_saved(opened, qtbot, monkeypatch):
+    go_on, real = threading.Event(), encode.make
+
+    def waits(*args, **more):
+        go_on.wait(30)
+        return real(*args, **more)
+    monkeypatch.setattr(encode, 'make', waits)
+    opened.parts.all = [logic.Part(0.0, 1.0)]
+    opened._changed()
+    opened.press()
+    opened.strip.moved.emit(0, 'end', 2.0, False)
+    assert opened.saving() and opened.parts.all == [logic.Part(0.0, 1.0)]
+    go_on.set()
+    over(opened, qtbot)
+    assert not opened.unsaved()
+    opened.strip.moved.emit(0, 'end', 2.0, False)
+    assert opened.parts[0].end == pytest.approx(2.0, abs=0.05) and opened.unsaved()
 
 
 def test_what_was_saved_before_a_stop_is_shown(opened, qtbot, monkeypatch):

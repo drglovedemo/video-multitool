@@ -332,7 +332,9 @@ class TrimPage(QWidget):
             self.remove(number)
 
     def _edge_moved(self, number: int, side: str, seconds: float, dragging: bool):
-        if self.parts.move(number, **{side: logic.nearest_frame(self.clip, seconds)}):
+        if self.saving():
+            self._refresh()             # what is being saved stays as it is; the edge goes back
+        elif self.parts.move(number, **{side: logic.nearest_frame(self.clip, seconds)}):
             part = self.parts[number]
             self._go(part.start if side == 'start' else part.end, exact=not dragging)
             self._changed()
@@ -361,7 +363,7 @@ class TrimPage(QWidget):
         self.job = self.ctx.jobs.submit(
             texts.JOB.format(count=len(parts)), texts.TITLE,
             lambda job: logic.save(job, clip, parts, how, keyframes, self.ctx.guard(root), 'Trimmed', told.moved.emit, made),
-            on_done=lambda outcome: self._saved(outcome or (logic.Outcome(tuple(made)) if made else None), len(parts)))
+            on_done=lambda outcome: self._saved(outcome or (logic.Outcome(tuple(made)) if made else None), parts))
         self._refresh()
 
     def _saving(self, number: int, percent: float, left):
@@ -369,12 +371,12 @@ class TrimPage(QWidget):
             self.strip.show_working((number, percent))
             self.ctx.bus.status.emit('trim', logic.line(number, len(self.parts), left))
 
-    def _saved(self, outcome, wanted: int):
+    def _saved(self, outcome, wanted: list):
         """``outcome``: also after a Stop, when some parts were saved before it."""
         self.ctx.bus.status.emit('trim', '')
         self.outcome = outcome
-        if outcome is not None and len(outcome.saved) == wanted:
-            self._saved_parts = list(self.parts)
+        if outcome is not None and len(outcome.saved) == len(wanted):
+            self._saved_parts = wanted
         self._refresh()
 
     def _show_saved(self):

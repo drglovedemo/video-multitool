@@ -759,7 +759,7 @@ class MainWindow(QMainWindow):
         return True
 
     def sweep_temp_folders(self):
-        """Delete temp folders a crash or force-quit left in the output folder, then look for a file it left without its
+        """Delete temp folders a crash or force-quit left in the output folder and in the system's, then look for a file it left without its
         name (``lostfiles``), in the background (the event loop runs this only once the window is up, so
         start-up stays fast)."""
         root, sink = safety.output_folder(), self.sink
@@ -773,7 +773,7 @@ class MainWindow(QMainWindow):
         def work():
             try:
                 guard = safety.current_guard(root)
-                removed = guard.sweep_workspaces()
+                removed = guard.sweep_workspaces() + safety.sweep_local()
             except Exception:
                 write('Clean-up of old temporary folders failed:\n' + applog.without_paths(traceback.format_exc()))
                 return

@@ -6,6 +6,7 @@ the test's own temporary folder is touched.
 import errno
 import json
 import os
+import tempfile
 import time
 
 import pytest
@@ -263,3 +264,20 @@ def test_unchanged_since_recorded(tmp_path):
     assert guard.unchanged_since_recorded(made)
     made.write_bytes(b'changed by another program')
     assert guard.is_own(made) and not guard.unchanged_since_recorded(made)
+
+
+def test_a_local_workspace_left_by_a_crash_goes_a_day_later(tmp_path, monkeypatch):
+    monkeypatch.setattr(tempfile, 'tempdir', str(tmp_path))
+    with safety.local_workspace() as folder:
+        assert folder.parent == tmp_path
+        (folder / 'sound.wav').write_bytes(b'x')
+        assert safety.sweep_local() == []
+    assert not folder.exists()
+    left, other, file = tmp_path / f'{safety.LOCAL_PREFIX}abc', tmp_path / f'{safety.PREFIX}abc', tmp_path / f'{safety.LOCAL_PREFIX}file'
+    for place in (left, other):
+        place.mkdir()
+        (place / 'sound.wav').write_bytes(b'x')
+    file.write_bytes(b'x')
+    assert safety.sweep_local() == [] and left.exists()
+    assert safety.sweep_local(now=time.time() + 2 * safety.STALE_AFTER) == [left]
+    assert not left.exists() and other.exists() and file.exists()

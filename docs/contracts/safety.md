@@ -6,6 +6,7 @@
 - `output_folder() -> Path`: the chosen folder without touching the drive; the window uses only this. It is never inside the app's
   own folder, which an update replaces whole (and an update refuses a folder with files that are not the app's).
 - `guard.workspace(output)`: a hidden temporary folder; work happens there. Gone afterwards, also after a crash (swept later).
+- `safety.local_workspace()`: the same in the system's temporary folder, for what must never leave this computer. Swept later too.
 - `guard.finalize(temp, guard.folder(output), name, source=..., kind=...)`: gives a finished file its name. A taken name gets
   " (1)": nothing is ever replaced. A long name is shortened where Windows' limit for whole paths asks for it.
 - `guard.check_room(bytes, place=None)`: raises `FileProblem` when the drive (of the output folder, or of `place`) has too little
