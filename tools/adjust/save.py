@@ -171,7 +171,7 @@ class _Job:
         opus = self.container == 'webm'
         count = min(2, max(1, track.channels or 2))
         chain = ['aresample=async=1:first_pts=0']
-        args = ['-map', f'1:{track.index}', *tracks.encoder('opus' if opus else 'aac', 0), '-b:a:0',
+        args = ['-map', f'1:{track.index}', *tracks.encoder('opus' if opus else 'aac', count, 0), '-b:a:0',
                 f'{tracks.kbps(count, SOUND_KBPS)}k', '-ar:a:0', _SAMPLE_RATE, '-ac:a:0', count]
         if length is None:
             args += ['-shortest']
