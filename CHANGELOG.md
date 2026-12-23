@@ -3,6 +3,10 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.4.2 — 2026-12-23
+
+- **Player**, **Trim** and other pages with a preview: 4K videos play much more smoothly there. **Adjust** is as before.
+
 ## v.0.4.1 — 2026-12-23
 
 - **Player** and **Library:** with Activity open, the page's scroll bar no longer comes and goes without an end at a few widths of the window.
