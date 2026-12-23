@@ -1,6 +1,7 @@
 """The subtitles one can choose from: the tracks in the video and the files that were added. One line each."""
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
@@ -15,6 +16,7 @@ from . import languages, texts
 
 READING, READY, FAILED = STATES = ('reading', 'ready', 'failed')
 HEIGHT = 34
+KEPT = 100                      # corrections that can be taken back
 KINDS = {'subrip': 'SRT', 'srt': 'SRT', 'mov_text': 'MP4', 'webvtt': 'VTT', 'vtt': 'VTT', 'ass': 'ASS', 'ssa': 'ASS'}
 
 
@@ -23,15 +25,18 @@ class Entry(QWidget):
     opened = Signal(object)
     off = Signal(object)
 
-    def __init__(self, number: int, track=None, path: Path | None = None, parent=None):
+    def __init__(self, number: int, track=None, path: Path | None = None, heard: str | None = None, parent=None):
+        """A track, a file, or what the computer wrote down (``heard``: the language)."""
         super().__init__(parent)
-        self.track, self.path = track, path
-        self.language = languages.short(track.language) if track else languages.of_name(path.stem)
+        self.track, self.path, self.heard = track, path, heard is not None
+        self.language = languages.short(track.language) if track else languages.of_name(path.stem) if path else languages.short(heard)
         self.state, self.taken, self.problem, self.open = READING, None, '', False
+        self.before: list = []                      # what was there before each correction, for "Undo"
+        self.unsaved = False                        # corrected, or written by the computer, and in no file yet
         self.encoding: str | None = None            # the one the user chose
         self.setFixedHeight(HEIGHT)
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self.where = label(texts.IN_VIDEO if track else texts.FROM_FILE, 'dim')
+        self.where = label(texts.IN_VIDEO if track else texts.FROM_FILE if path else texts.FROM_SPEECH, 'dim')
         self.where.setFixedWidth(96)
         self.sign = QLabel()
         self.name = ShortLabel()
@@ -62,6 +67,8 @@ class Entry(QWidget):
     def _name(self, number: int) -> str:
         if self.path is not None:
             return self.path.name
+        if self.heard:
+            return texts.BY_COMPUTER
         said = [texts.LANGUAGES.get(self.language, self.track.language), self.track.title]
         return ', '.join(part for part in said if part) or texts.TRACK.format(number=number)
 
@@ -78,6 +85,19 @@ class Entry(QWidget):
         self.state, self.taken, self.problem = READY, taken, ''
         self.show_state()
 
+    def correct(self, words):
+        """Other lines take the place of these. Nothing happens when they are the same."""
+        if words is self.taken.words:
+            return
+        self.before = [*self.before[-(KEPT - 1):], (self.taken, self.unsaved)]
+        self.taken, self.unsaved = replace(self.taken, words=words), True
+        self.show_state()
+
+    def undo(self):
+        self.taken, unsaved = self.before.pop()
+        self.unsaved = unsaved or self.unsaved and self.heard
+        self.show_state()
+
     def set_problem(self, problem: str):
         self.state, self.taken, self.problem = FAILED, None, problem
         self.show_state()
@@ -92,7 +112,8 @@ class Entry(QWidget):
         if failed:
             self.sign.setPixmap(icons.line_icon('warning', theme.PALETTE['warning'], 15))
             self.sign.setContentsMargins(0, 0, 6, 0)
-        kind = KINDS.get(self.track.codec, self.track.codec.upper()) if self.track else self.path.suffix[1:].upper()
+        kind = (KINDS.get(self.track.codec, self.track.codec.upper()) if self.track else self.path.suffix[1:].upper() if self.path else
+                texts.LANGUAGES.get(self.language, self.language.upper()))
         if self.taken is not None:
             kind = f'{kind}  {texts.LINES.format(count=len(self.taken.words.cues))}'
         elif self.lasting:

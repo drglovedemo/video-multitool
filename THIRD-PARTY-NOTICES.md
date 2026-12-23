@@ -19,6 +19,7 @@ The packaged app (the zip on GitHub's Releases page) contains these programs and
 | zxing-cpp | reads every QR code back before it is saved | Apache-2.0; the parts compiled into it are listed below |
 | Pillow | pictures: the QR code logo, the colour palette, the image converter | MIT-CMU; the libraries inside it are listed below |
 | pillow-heif | reading and writing HEIC photos | BSD-3-Clause; its ready-built package is GPL-2.0-or-later as a whole, see below |
+| whisper.cpp v1.9.6 (`whisper-cli`, `whisper-vad-speech-segments`; Mac app only) | "Write from speech" on the Subtitles page | MIT (Copyright (c) 2023-2026 The ggml authors); text in `licenses/whisper.cpp/WHISPER-CPP-LICENSE.txt` |
 
 Exact versions: `requirements-lock.txt`. Each library's own licence text is in its `*.dist-info` folder inside the
 app (Windows: `_internal`; Mac: `Contents/Resources`): `PySide6_Essentials`, `PySide6_Addons`, `shiboken6`,
@@ -38,6 +39,13 @@ FFmpeg's libraries are separate files in the app's `PySide6` folder, so they can
 **Not part of the app.** The programs `ffmpeg` and `ffprobe` are not in the zip. On first start the app downloads them from
 their publishers into its own folder (`docs/packaging.md`); they stay under their own licence (GPL-3.0-or-later for those
 builds).
+
+"Write from speech" fetches these after the person agrees, from their publishers, into the app's own folder, where the app can remove them again:
+
+- on Windows, the programs of whisper.cpp v1.9.6, its official build b5907 (MIT, Copyright (c) 2023-2026 The ggml authors), with copies of the
+  Microsoft Visual C++ runtime files that Qt for Python already brings;
+- the Whisper models Small and Large v3 Turbo in whisper.cpp's format (MIT, Copyright (c) 2022 OpenAI);
+- the silence detector Silero VAD v6.2.0 in the same format (MIT, Copyright (c) 2020-present Silero Team).
 
 ## Inside the QR code libraries
 

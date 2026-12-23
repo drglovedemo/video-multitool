@@ -1,0 +1,63 @@
+# The real thing behind "Write from speech" (Subtitles): on a Mac it first builds whisper.cpp from its pinned source, then on both
+# systems the test fetches the real speech model (190 MB) and turns computer-spoken sentences into lines.
+# Started by hand: Actions -> Speech -> Run workflow, and by itself when the parts it checks change. Separate from tests.yml, so the
+# normal tests never download a model.
+name: Speech
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/speech.yml'
+      - 'packager/whisper_mac.py'
+      - 'tools/subtitles/engine.py'
+      - 'tools/subtitles/speech.py'
+      - 'tools/subtitles/tests/test_real_speech.py'
+
+# Least access: this only reads the code (uploads of a run's files use their own runtime token, not this one).
+permissions:
+  contents: read
+
+jobs:
+  speech:
+    name: Speech (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    env:
+      QT_QPA_PLATFORM: offscreen          # no screen on the test machines
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: '.python-version'
+
+      - name: Install Python packages (the exact tested versions)
+        run: python -m pip install -r requirements-lock.txt
+
+      - name: Build whisper.cpp for the Mac
+        if: runner.os == 'macOS'
+        run: python packager/whisper_mac.py
+
+      - name: Offer the Mac programs for download
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v7
+        with:
+          name: whisper-mac
+          path: tools/subtitles/mac/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Install ffmpeg as the app does
+        shell: pwsh
+        run: |
+          python -c "from app.setup import install; print(install.install('ffmpeg', folder='ffmpeg-programs', log=print))"
+          if ($LASTEXITCODE) { exit 1 }
+          (Resolve-Path ffmpeg-programs).Path | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - name: Fetch the real model and turn spoken sentences into lines
+        run: python -m pytest -q --online -s tools/subtitles/tests/test_real_speech.py

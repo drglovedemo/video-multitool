@@ -27,6 +27,10 @@ licence text is there and starts the result with its start-up check (`app/startc
   result is in `dist/`.
 - **Check any copy:** `python packager/check.py` (the source version) or with the path of a built app.
 
+The Mac app brings the two programs of whisper.cpp for "Write from speech", since the project offers none ready for Macs:
+`python packager/whisper_mac.py` builds them from the pinned source before `packager/build.py`. On Windows the app fetches the project's own build when
+it is needed. Actions -> Speech -> Run workflow tries the real thing on both systems.
+
 The Mac app is for Apple silicon and macOS 14 or newer (what PySide6 6.12 needs). It is signed ad hoc, not with an Apple
 certificate, so macOS asks before the first start. The Windows app is not signed either (SmartScreen may ask).
 

@@ -16,7 +16,7 @@ from pathlib import Path
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from core import hidden  # noqa: E402
-from packager import check, recipe  # noqa: E402
+from packager import check, recipe, whisper_mac  # noqa: E402
 
 IS_MAC = sys.platform == 'darwin'
 
@@ -57,9 +57,9 @@ def main() -> int:
     else:
         built = recipe.DIST / recipe.NAME / f'{recipe.NAME}.exe'
     data = app / 'Contents' / 'Resources' if IS_MAC else recipe.DIST / recipe.NAME / '_internal'
-    missing = recipe.built_licence_problems(data)
+    missing = recipe.built_licence_problems(data) + (whisper_mac.built_problems(data) if IS_MAC else [])
     if missing:       # a download without the libraries' licence texts must not go out
-        print('The build is missing licence files:\n  ' + '\n  '.join(missing), flush=True)
+        print('The build is missing these files:\n  ' + '\n  '.join(missing), flush=True)
         return 1
     print('Licence files: all there.', flush=True)
     print('Checking that the build starts and has everything...', flush=True)

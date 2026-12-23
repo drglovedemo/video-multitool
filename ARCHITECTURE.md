@@ -73,7 +73,7 @@ and marks are right to the frame.
 | `encode/` | making videos (section 4): `engine` what this ffmpeg can do, `presets`, `settings`, `limits`, `plan`, `fit`, `picture`, `codecs`, `tracks`, `make`, `cut`, `checks`, `damage`, `run`, `progress`, `problems` |
 | `tags/`, `proof/` | the details inside video files: reading, writing, saving into a copy; proving that picture and sound stayed the same |
 | `frames.py`, `strip.py` | pictures out of a video; the strip of frames |
-| `playback/` | `Player`, `Picture`; `errands` small background jobs of which only the newest counts |
+| `playback/` | `Player`, `Picture`; `equalizer`, `sound`, `stretch` the Player's sound; `surface` its large pictures; `errands` small background jobs of which only the newest counts |
 | `jobs.py`, `parallel.py` | background jobs with progress and Cancel; one step for many files |
 | `hidden.py`, `proc.py`, `winjob.py`, `programs.py` | starting programs without a window; running and ending ffmpeg; finding it |
 | `theme.py`, `style.py`, `fonts.py`, `icons.py`, `motion.py` | the look: the tokens and the style sheet, fonts, icons, animation |
@@ -112,14 +112,17 @@ and marks are right to the frame.
   `plays.py` where a file may not play and why, `work.py` saving through `core.tags.save`.
 - `adjust/`: `logic.py` choices, sizes and filters, `save.py` the one encode, `preview.py` the exact frame with the same filters, `view.py` the picture
   with the crop frame, `timeline.py`, `options.py`.
+- `player/`: `session.py` is what plays, `ui.py` and `windows.py` (full screen, small window) only show it; `parts.py`, `keys.py`, `queue_list.py`,
+  `loader.py` reads the rows in sight, `equalizer_panel.py`, `awake.py` keeps the screen on.
 - `join/`: `plan.py` decides whether clips can be copied and says why, `work.py` makes the video and proves a copy, `rows.py` the list and dragging.
 - `subtitles/`: `cues.py` reads and writes SRT, VTT and ASS, `drawn.py` the words on the picture, `fonts.py` and `fonts/` which font has which letters,
-  `maker.py` the work; the rest is the page.
+  `maker.py` the work, `edit.py` corrections; `engine.py` fetches Whisper after a yes, `speech.py` and `heard.py` turn speech into lines; the rest is
+  the page.
 - `images/`: `convert.py` one picture (Pillow, pillow-heif). `private_info/`: `pictures.py`, `films.py`, `findings.py`, and `logic.py` with the proof
   that nothing private stayed. `palette/`: `colours.py`, `source.py`, `save.py`. `size_calc/`: `logic.py`, with the figures Convert uses.
 
 **`design/`:** `shots_qt.py` hidden pictures of every screen, `scenes.py` the window's scenes, `clips.py` sample videos, `contact_sheet.py`.
-**`packager/`:** the packaged app and its release. **`tests/`:** tests of `core/` and `app/`. **`assets/`:** fonts, icons, the app icon.
+**`packager/`:** the packaged app and its release; `whisper_mac.py` builds whisper.cpp for the Mac app. **`tests/`:** tests of `core/` and `app/`. **`assets/`:** fonts, icons, the app icon.
 
 ## 7. Where data is kept
 
@@ -127,6 +130,7 @@ and marks are right to the frame.
 - Results: `Videos/Video Multitool` (Mac: `Movies`) by default, one folder per page: `Converted`, `Trimmed`, `Song videos`,
   `GIFs and frames`, `QR codes`, `Library`, `Adjusted`, `Joined`, `Subtitles`, `Images`, `Palettes`, `Without private info`. Convert can save next to
   the originals instead.
+- `speech` beside the settings: Whisper's programs (Windows) and models, once somebody asked for them. The app removes them again there.
 - `library.json` beside the settings: what the Library read from each file, only to have the list at once.
 - The environment variable `VIDEO_MULTITOOL_CONFIG` puts the settings somewhere else (tests do this).
 

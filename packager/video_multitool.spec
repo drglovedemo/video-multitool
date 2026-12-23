@@ -6,13 +6,13 @@ from pathlib import Path
 
 ROOT = Path(SPECPATH).resolve().parent
 sys.path.insert(0, str(ROOT))
-from packager import recipe  # noqa: E402
+from packager import recipe, whisper_mac  # noqa: E402
 
 IS_MAC = sys.platform == 'darwin'
 
 a = Analysis([str(ROOT / 'run.pyw')], pathex=[str(ROOT)],
-             hiddenimports=recipe.app_modules() + [*recipe.MEDIA_MODULES], binaries=recipe.media_binaries(),
-             datas=recipe.licence_datas() + recipe.library_licence_datas(),   # + each library's licence text
+             hiddenimports=recipe.app_modules() + [*recipe.MEDIA_MODULES], binaries=recipe.media_binaries() + whisper_mac.binaries(),
+             datas=recipe.licence_datas() + recipe.library_licence_datas() + whisper_mac.licence(),   # + each library's licence text
              excludes=recipe.EXCLUDES, noarchive=False)
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name=recipe.NAME, console=False, upx=False,

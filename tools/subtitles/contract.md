@@ -6,13 +6,14 @@
 - **Burn in**: the words become part of the picture. The video is converted (MP4, H.264, normal colours).
 - **Take out**: a track of the video as an SRT, VTT or (when it is one) ASS file.
 
-Not here yet: an editor for times and words, and subtitles from speech.
+**Write from speech** turns what is said in the video into lines, with Whisper, on this computer. **Correcting**: every text in the
+list can be changed line by line: other words, earlier or later, divided, deleted, and each step taken back.
 
 **Needs** `core.encode` (`make` with `filters` for burning in; `run`, `check` for putting in), `core.media`, `core.frames`,
-`core.playback.errands` (the still picture, in the background).
+`core.playback.errands` (the still picture, in the background), `core.proc` (whisper.cpp's programs).
 
 **Announces** its line in the bottom bar while it works. **Owns** the settings section `subtitles`, the folder `Subtitles` in the
-output folder, and the fonts in `tools/subtitles/fonts`.
+output folder, the fonts in `tools/subtitles/fonts`, and the folder `speech` beside settings.json (Whisper, once it was fetched).
 
 | File | What it does |
 |---|---|
@@ -21,6 +22,10 @@ output folder, and the fonts in `tools/subtitles/fonts`.
 | `fonts.py`, `fonts/` | which font has which letters; copies for ffmpeg that all state the same height |
 | `drawn.py` | the ASS text and the filter for burning in: look, size, place, a font for every run of letters |
 | `maker.py` | the work: `take`, `save`, `put`, `burn`, and `still` for the page |
+| `edit.py` | correcting lines: other words, times, dividing, deleting. No Qt |
+| `engine.py` | which files Whisper needs, fetching them after a yes, checking, trying out, removing. No Qt |
+| `speech.py`, `heard.py` | from the video's sound to lines: the programs; and, without any program, which word was said when |
+| `speech_window.py`, `correcting.py` | the window that asks before anything is fetched; the controls under the lines |
 | `ui.py`, `entries.py`, `lines.py`, `controls.py` | the page, the list of subtitles, their lines and the picture, two small controls |
 
 **Rules**
@@ -40,3 +45,20 @@ output folder, and the fonts in `tools/subtitles/fonts`.
 - Fonts a video carries are written under names of the app's own, never under the name the video states.
 - In upright videos the words stand a fifth above the edge, where apps do not cover them.
 - The packager must ship `tools/subtitles/fonts`. Without it nothing can be burned in.
+
+**Rules for speech**
+
+- Nothing is fetched before the person presses the button that names the size. No video, sound or word ever leaves the computer: the
+  only requests are for the files `engine.py` lists, with fixed versions, sizes and SHA-256.
+- Fetched files go into a hidden folder, are checked and tried out there, and only then take their place. Stopped or broken: nothing stays.
+- whisper.cpp runs as its own hidden programs below normal priority, on the processor only, with at most six threads, so Stop really ends it.
+- Times come from the silence detector, words from Whisper. Whisper's own times drift by seconds around pauses; the detector's do not.
+  Whisper hears only the stretches where somebody speaks, packed into pieces of at most 28 s, so it has no silence to invent words for.
+- Whisper sometimes stops in the middle of a piece. A stretch of speech with next to no words shows it: that piece is heard again in two parts.
+- A row has at most 42 letters, a line two rows and six seconds. A line ends with a sentence or a pause of 0.7 s.
+- What the computer wrote is marked "Written by the computer, check it" until the video is closed.
+- Corrections change no file. They are in the page until the lines are put in, burned in or saved; closing asks. A corrected ASS file loses
+  its colours and places, and the page says so.
+- Mac: whisper.cpp offers no ready programs, so `packager/whisper_mac.py` builds them into `tools/subtitles/mac` (not in git) before the
+  app is packaged. Without them the window says that this copy cannot write from speech.
+- The real model is tested apart: `python -m pytest --online -s tools/subtitles/tests/test_real_speech.py` (190 MB).

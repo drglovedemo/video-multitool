@@ -3,6 +3,15 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.4.0 — 2026-12-23
+
+- **Player:** a new page that plays videos and music, with a queue, full screen, a small window that stays on top of the others, an equalizer, speed,
+  sound tracks and the subtitles in the file. F1 lists its keys.
+- Files opened with the app ("Open with", a double-click) now go to the Player. "Send to" brings them from there to another page.
+- **Subtitles:** *Write from speech* writes down what is said in a video. It works on your computer: no video and no sound leaves it. The first time it
+  fetches Whisper (200 MB or more) and asks before.
+- **Subtitles:** every line can be corrected: other words, earlier or later, split, deleted, and each step taken back.
+
 ## v.0.3.0 — 2026-12-23
 
 Eight new pages: four for videos, four in Extras.
