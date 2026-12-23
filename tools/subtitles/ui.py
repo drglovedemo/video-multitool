@@ -487,7 +487,7 @@ class SubtitlesPage(QWidget):
                 path, notes = made.path, made.notes
             job.report(100, texts.DONE.format(name=path.name))
             return path, notes
-        self.job = job = self.ctx.jobs.submit(texts.JOB[how].format(name=clip.path.name), texts.TITLE, work, start=False)
+        self.job = job = self.ctx.jobs.submit(texts.JOB[how], texts.TITLE, work, start=False)
         job.finished.connect(lambda result: self._finished(job, result))
         self.ctx.bus.status.emit('subtitles', texts.STATUS[how])
         job.start()                                 # only now: one that ends at once would end unheard

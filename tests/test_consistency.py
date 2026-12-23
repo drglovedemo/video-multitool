@@ -117,6 +117,14 @@ def test_the_spanish_texts_use_one_word_per_thing(name):
     assert wrong == {}
 
 
+@pytest.mark.parametrize('name', SPANISH + [name.removesuffix('_es_mx') for name in SPANISH])
+def test_no_job_is_named_after_a_file(name):
+    """A job's title stands before each of its lines in the log, and the log never names a file."""
+    wrong = {key: text for key, texts in _texts(name).items() if key.startswith('JOB') for text in texts
+             if re.search(r'{(name|file|path|folder|title)}', text)}
+    assert wrong == {}
+
+
 def test_a_stopped_job_says_so_once(window, qtbot):
     started = threading.Event()
 
