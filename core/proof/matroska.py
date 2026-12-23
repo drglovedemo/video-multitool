@@ -8,9 +8,10 @@ import zlib
 
 from ..tags.matroska import (ATTACHMENTS, CHAPTERS, CHECKSUM, CLUSTER, COVERS, CUES, FILE, FILE_NAME, FILE_TYPE, HEAD, INFO, LEVEL,
                              LEVEL_NAME, NAME, SEEK, SEEK_HEAD, SEEK_ID, SEEK_PLACE, SEGMENT, SIMPLE, STANDS_IN, TAG, TAGS, TARGETS,
-                             TITLE, TRACKS, VOID)
+                             TEXT, TITLE, TRACKS, VOID)
 from .common import Same, Unproven, need, take
 
+_ORDINARY = {NAME, TEXT, 0x447A, 0x447B, 0x4484, CHECKSUM, VOID}       # in a tag: name, text, language, "default"
 _ONCE = (INFO, TRACKS, CHAPTERS, ATTACHMENTS, TAGS)
 _WHAT = {TRACKS: 'about', CHAPTERS: 'chapters', ATTACHMENTS: 'attachments', TAGS: 'details', INFO: 'details'}
 
@@ -60,6 +61,7 @@ class _File:
         while at < size:
             kind, begin, length = self._at(at, size)
             need(begin + length <= size, 'build', 'a part does not fit')
+            need(kind != CHECKSUM, 'build', 'a checksum over everything')
             self.parts.append((kind, at, begin, begin + length))
             at = begin + length
         clusters = [part for part in self.parts if part[0] == CLUSTER]
@@ -125,7 +127,7 @@ def same(old, old_size: int, new, new_size: int, changed) -> list[Same]:
     if TAGS in free:
         need(_tags(a, changed) == _tags(b, changed), 'details', 'other tags')
     if ATTACHMENTS in free:
-        need(_files(a, True) == _files(b, False), 'attachments', 'other attached files')
+        need(_files(a) == _files(b), 'attachments', 'other attached files')
     return ranges
 
 
@@ -136,7 +138,7 @@ def _info(file: _File) -> list[bytes]:
 def _tags(file: _File, changed) -> list:
     """All tags but those of the edited details; one that holds nothing else is left out."""
     edited = set().union(*(STANDS_IN[name] for name in changed))
-    found = []
+    found, said = [], {}
     for kind, value, whole in _plain(file.body(TAGS)):
         if kind != TAG:
             found.append(whole)
@@ -151,6 +153,10 @@ def _tags(file: _File, changed) -> list:
                         level = 0
                         break
         kept = [part for part in parts if part[0] != SIMPLE or (level, _name(part[1])) not in edited]
+        for _kind, inside, _whole in (part for part in parts if part not in kept):      # nothing may go that nobody was shown
+            about = {what: data for what, data, _w in _inside(inside)}
+            need(set(about) <= _ORDINARY, 'details', 'something else inside an edited tag')
+            need(said.setdefault((level, _name(inside)), about.get(TEXT)) == about.get(TEXT), 'details', 'an edited tag with two values')
         if len(kept) == len(parts) or any(part[0] == SIMPLE for part in kept):
             found.append([part[2] for part in kept])
     return found
@@ -160,30 +166,27 @@ def _name(value: bytes) -> str:
     return next((data.decode('utf-8', 'replace').rstrip('\0').upper() for kind, data, _w in _inside(value) if kind == NAME), '')
 
 
-def _files(file: _File, first_is_cover: bool) -> list[bytes]:
-    """The attached files without the cover: those with a cover's name, or in the old file else the first picture."""
-    found, pictures, named = [], [], set()
-    for number, (kind, value, whole) in enumerate(_plain(file.body(ATTACHMENTS))):
-        found.append(whole)
+def _files(file: _File) -> list[bytes]:
+    """The attached files without the cover: the pictures with a cover's name."""
+    found = []
+    for kind, value, whole in _plain(file.body(ATTACHMENTS)):
         about = {what: data for what, data, _w in _inside(value)} if kind == FILE else {}
-        if about.get(FILE_TYPE, b'').lower().startswith(b'image/'):
-            pictures.append(number)
-            if os.path.splitext(about.get(FILE_NAME, b'').decode('utf-8', 'replace').rstrip('\0').lower())[0] in COVERS:
-                named.add(number)
-    away = named or (set(pictures[:1]) if first_is_cover else set())
-    return [whole for number, whole in enumerate(found) if number not in away]
+        name = os.path.splitext(about.get(FILE_NAME, b'').decode('utf-8', 'replace').rstrip('\0').lower())[0]
+        if not (about.get(FILE_TYPE, b'').lower().startswith(b'image/') and name in COVERS):
+            found.append(whole)
+    return found
 
 
 def _contents(old: _File, new: _File):
     """The new list of contents is right and complete."""
-    _listed, old_clusters = old.contents()
+    old_listed, old_clusters = old.contents()
     listed, clusters = new.contents()
     need(clusters == old_clusters, 'build', 'another list of clusters')
     there = {(part[0], part[1]) for part in new.around}
     need(all(entry in there for entry in listed), 'build', 'the list of contents is wrong')
     for part in new.around:
         if part[0] in (*_ONCE, CUES):
-            need((part[0], part[1]) in listed or not listed, 'build', 'the list of contents is not complete')
+            need((part[0], part[1]) in listed or not (listed or old_listed), 'build', 'the list of contents is not complete')
 
 
 __all__ = ['same', 'Unproven']

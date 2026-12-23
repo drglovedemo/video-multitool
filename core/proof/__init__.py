@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import struct
 from dataclasses import dataclass
 
 from .. import tags
@@ -33,7 +34,7 @@ class Proof:
 
 def prove(old, new, changed, *, cancel=None, moved=lambda share: None) -> Proof:
     """Compare the two files; ``changed``: the names of the edited details. ``Unproven`` when anything else differs or cannot be
-    told. ``moved``: how far it is, 0 to 1."""
+    told. ``moved``: how far it is, 0 to 1. That the edited details say what was asked is not looked at here: read them back."""
     changed = frozenset(changed)
     kind = tags.family(old)
     if kind not in _LOOKS or tags.family(new) != kind:
@@ -43,7 +44,7 @@ def prove(old, new, changed, *, cancel=None, moved=lambda share: None) -> Proof:
             old_size, new_size = os.fstat(a.fileno()).st_size, os.fstat(b.fileno()).st_size
             ranges = _LOOKS[kind](a, old_size, b, new_size, changed)
             sums = _read_both(a, old_size, b, new_size, ranges, cancel, lambda share: moved(share * 0.5))
-    except (IndexError, ValueError, StopIteration) as error:            # a damaged file led the reading astray
+    except (LookupError, ValueError, StopIteration, struct.error, RecursionError, OverflowError) as error:            # a damaged file led the reading astray
         raise Unproven('build', type(error).__name__) from error
     # Packets of about 20 KB are usual; the share is only for the progress shown.
     likely = max(1, (old_size + new_size) / 20_000)

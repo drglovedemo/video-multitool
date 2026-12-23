@@ -7,6 +7,8 @@ file can hold. Contract: docs/contracts/tags.md. Whether a new file may take an 
 from __future__ import annotations
 
 import os
+import struct
+from contextlib import contextmanager
 from pathlib import Path
 
 from ..errors import MultitoolError
@@ -41,6 +43,15 @@ def family(path) -> str:
     return ''
 
 
+@contextmanager
+def _well_built():
+    """A damaged file that leads the reading astray is ``Unusual``, like one that is only built in another way."""
+    try:
+        yield
+    except (struct.error, LookupError, ValueError, RecursionError, OverflowError) as error:
+        raise Unusual(f'damaged: {type(error).__name__}') from error
+
+
 def stores(family_or_path) -> frozenset[str]:
     """The details a file can hold (names from ``FIELDS``)."""
     return _HOLDS[family_or_path if family_or_path in _HOLDS else family(family_or_path)]
@@ -51,7 +62,7 @@ def read(path) -> Details:
     kind = family(path)
     if not kind:
         return Details()
-    with open(path, 'rb') as file:
+    with open(path, 'rb') as file, _well_built():
         return _EDITORS[kind].read(file, os.fstat(file.fileno()).st_size)
 
 
@@ -68,7 +79,7 @@ def from_clip(clip) -> Details:
     for field, names in ALSO.items():
         text = next((tags[name] for name in names if tags.get(name)), '')
         if field in NUMBERS:
-            found[field] = int(text) if text.isascii() and text.isdigit() else None
+            found[field] = int(text) if text.isascii() and text.isdigit() and len(text) < 10 else None
         else:
             found[field] = text
     return Details(**found)
@@ -90,11 +101,9 @@ def write(source, target, changes: dict, *, cancel=None, moved=lambda count: Non
     check_kind(source, changes)
     holds, target = stores(source), Path(target)
     changes = {name: value for name, value in changes.items() if name in holds}
-    try:
-        with open(source, 'rb') as file:
-            size = os.fstat(file.fileno()).st_size
-            assemble(file, target, _EDITORS[family(source)].plan(file, size, changes), cancel=cancel, moved=moved)
-    except BaseException:
-        target.unlink(missing_ok=True)
-        raise
+    with open(source, 'rb') as file, _well_built():
+        size = os.fstat(file.fileno()).st_size
+        pieces = _EDITORS[family(source)].plan(file, size, changes)
+    with open(source, 'rb') as file:
+        assemble(file, target, pieces, cancel=cancel, moved=moved)
     return target

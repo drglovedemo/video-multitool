@@ -46,8 +46,17 @@ def zeros(file, start: int, end: int) -> bool:
 
 def assemble(file, target, pieces, *, cancel=None, moved=lambda count: None):
     """Write the pieces into a new file. ``moved``: bytes written so far."""
+    out = open(target, 'xb')                    # refuses to touch a file that is there
+    try:
+        _fill(out, file, pieces, cancel, moved)
+    except BaseException:
+        os.unlink(target)
+        raise
+
+
+def _fill(out, file, pieces, cancel, moved):
     done = 0
-    with open(target, 'xb') as out:
+    with out:
         for piece in pieces:
             if isinstance(piece, bytes):
                 out.write(piece)

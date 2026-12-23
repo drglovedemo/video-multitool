@@ -102,7 +102,7 @@ def checked(changes: dict) -> dict:
         if not text:
             clean[name] = None
         elif name in NUMBERS:
-            if not (text.isascii() and text.isdigit() and int(text) <= 9999):
+            if not (text.isascii() and text.isdigit() and len(text) <= 9 and int(text) <= 9999):
                 raise BadDetail(texts.BAD_NUMBER, name)
             clean[name] = int(text)
         elif name == 'year':

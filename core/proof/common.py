@@ -41,6 +41,15 @@ def take(file, start: int, end: int) -> bytes:
     return data
 
 
+def only_words(data: bytes) -> bool:
+    """Readable text and nothing else (a program's name, XMP): it holds no places in the file, whatever moves."""
+    try:
+        text = data.rstrip(b'\0').decode('utf-8')
+    except UnicodeDecodeError:
+        return False
+    return all(sign.isprintable() or sign in '\t\r\n\ufeff' for sign in text)
+
+
 def empty(file, start: int, end: int) -> bool:
     file.seek(start)
     while start < end:

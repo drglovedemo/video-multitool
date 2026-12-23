@@ -92,6 +92,8 @@ class Layout:
         self.all, begin = [], self.start
         while begin < size:
             self.all.append(self._element(begin, size))
+            if self.all[-1][0] == CHECKSUM:
+                raise Unusual('a checksum over everything')
             begin = self.all[-1][3]
         clusters = [number for number, part in enumerate(self.all) if part[0] == CLUSTER]
         if not clusters:
@@ -165,11 +167,11 @@ def _files(data: bytes) -> list[tuple[int, int, str, str, bytes, bytes]]:
 
 
 def _covers(files) -> list:
-    """The attached files that are the cover: those named so, else the first picture."""
+    """The attached files that are the cover (small and wide ones of it too): the pictures with the names the format has for it."""
     pictures = [file for file in files if file[3].startswith('image/')]
     named = [file for file in pictures if os.path.splitext(file[2].lower())[0] in COVERS]
     named.sort(key=lambda file: COVERS.index(os.path.splitext(file[2].lower())[0]))
-    return named or pictures[:1]
+    return named
 
 
 def read(file, size: int) -> Details:
@@ -190,7 +192,7 @@ def read(file, size: int) -> Details:
         for place in sorted(places, key=lambda place: (place[1] not in ('SHOW', 'SEASON_NUMBER', 'EPISODE_SORT', 'DATE_RELEASED'))):
             text = listed.get(place, '').strip()
             if text and field in ('season', 'episode'):
-                text = int(text) if text.isascii() and text.isdigit() else ''
+                text = int(text) if text.isascii() and text.isdigit() and len(text) < 10 else ''
             if text != '' and field not in found:
                 found[field] = text
     covers = _covers(_files(layout.body(layout.one(ATTACHMENTS))))
@@ -229,11 +231,15 @@ def _tag(level: int, level_name: str, values) -> bytes:
         element(SIMPLE, element(NAME, name.encode()) + element(TEXT, str(value).encode('utf-8'))) for name, value in values))
 
 
+# What an ordinary tag consists of: name, text, language, "default". Anything else would be lost unseen.
+_ORDINARY = {NAME, TEXT, 0x447A, 0x447B, 0x4484, CHECKSUM, VOID}
+
+
 def _new_tags(data: bytes, changes: dict) -> bytes:
     """All tags, without the ones that held a changed detail, and with its new value. b'' when nothing is left."""
     away = set().union(*(STANDS_IN[name] for name in changes))
     had, found = _kept(data)
-    out, title_was_tag = [], False
+    out, title_was_tag, values = [], False, {}
     for kind, start, inside, end in found:
         level = _level(data, inside, end) if kind == TAG else 0
         if not level:
@@ -243,6 +249,9 @@ def _new_tags(data: bytes, changes: dict) -> bytes:
         for what, begin, first, last in parts(data, inside, end):
             if what == SIMPLE and (level, _simple(data, first, last)[0]) in away:
                 dropped = True
+                name, text = _simple(data, first, last)
+                if any(part[0] not in _ORDINARY for part in parts(data, first, last)) or values.setdefault((level, name), text) != text:
+                    raise Unusual('more in a tag than its text')
                 title_was_tag |= level == 50 and _simple(data, first, last)[0] == 'TITLE'
                 continue
             if what not in (CHECKSUM, VOID):

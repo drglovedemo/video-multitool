@@ -263,7 +263,8 @@ def test_the_order_of_everything_in_an_mkv_front_is_free_but_nothing_may_be_miss
         room = layout.first - layout.start - len(head)
         return old[:layout.at] + ebml(b'\x18\x53\x80\x67', head + (ebml(b'\xec', bytes(room - 9)) if room else b'') + middle + back)
     without_list = [part for kind, part in zip(kinds, front) if kind not in (mkv.SEEK_HEAD, mkv.VOID)]
-    assert look(old, whole(without_list), 'mkv', {'title'}) == ''
+    assert look(old, whole(without_list), 'mkv', {'title'}) == 'build'          # the list of contents is wiped
+    old = whole(without_list)                                                   # from here on: a file that never had one
     assert look(old, whole(without_list[::-1]), 'mkv', {'title'}) == ''
     for number, kind in enumerate(kind for kind in kinds if kind not in (mkv.SEEK_HEAD, mkv.VOID)):
         less = without_list[:number] + without_list[number + 1:]
@@ -354,3 +355,121 @@ def test_it_can_be_cancelled(files):
 
 def test_hdr_is_really_in_the_test_files(files):
     assert HDR and media.read(files[1]['mkv']).video.hdr == 'pq' and media.read(files[1]['fast']).video.rotation in (90, 270)
+
+
+# ----- what a deliberate attack found -----
+
+def test_places_kept_outside_the_index_stop_the_proof_when_the_data_moves(files):
+    """Boxes this app does not know may say where something stands in the file (still pictures of an AVIF, a dashcam's list)."""
+    from core.tags import mp4
+    head, index, *rest = boxes(files[1]['fast'].read_bytes())
+    assert (head[0], index[0]) == (b'ftyp', b'moov')
+    places = struct.pack('>IIII', 1, 0, 5000, 100) + b'\xff'
+
+    def both(front=(), inside=(), detail=b''):
+        found = [*((k, b + detail if k == b'udta' else b) for k, b in boxes(index[1])), *inside]
+        before = rebox([*front, (b'moov', rebox(found))])
+        return rebox([head]) + rebox([*front, (b'moov', mp4._moved_tables(rebox(found), 0, len(before) - len(index[1]) - 8))]) + rebox(rest)
+    for old in (both(front=[(b'meta', places)]), both(front=[(b'uuid', bytes(16) + places)]), both(front=[(b'free', places)]),
+                both(inside=[(b'free', places)]), both(detail=box(b'gps ', places))):
+        assert moved_by_a_title(old) == 'build'
+    for old in (both(), both(front=[(b'free', b'made by a program, version 1')]), both(front=[(b'uuid', bytes(16) + b'<xmp>text</xmp>')]),
+                both(inside=[(b'free', b'words')]), both(detail=box(b'name', b'x'))):
+        assert moved_by_a_title(old) == ''
+
+
+def moved_by_a_title(old: bytes) -> str:
+    """What the first look says when a long title pushes the stored data on."""
+    from core.tags import mp4
+    a = io.BytesIO(old)
+    pieces = mp4.plan(a, len(old), {'title': 'A title so long that it cannot fit where the old one stood' * 3})
+    new = b''.join(piece if isinstance(piece, bytes) else old[piece.start:piece.end] for piece in pieces)
+    assert len(new) > len(old)
+    return look(old, new, 'mp4', {'title'})
+
+
+def mkv_with(source, tag_bytes=b'', files_bytes=b''):
+    """This MKV with other tags and attached files, and without a list of contents."""
+    from core.tags import matroska as mkv
+    data = source.read_bytes()
+    with open(source, 'rb') as file:
+        layout = mkv.Layout(file, len(data))
+        body = b''.join(data[p[1]:p[3]] for p in layout.front if p[0] in (mkv.INFO, mkv.TRACKS))
+    body += ebml(b'\x12\x54\xc3\x67', tag_bytes) if tag_bytes else b''
+    body += ebml(b'\x19\x41\xa4\x69', files_bytes) if files_bytes else b''
+    room = layout.first - layout.start - len(body)
+    return data[:layout.at] + ebml(b'\x18\x53\x80\x67', body + ebml(b'\xec', bytes(room - 9)) + data[layout.first:layout.last])
+
+
+def simple(name: str, text: str, more: bytes = b'') -> bytes:
+    return ebml(b'\x67\xc8', ebml(b'\x45\xa3', name.encode()) + ebml(b'\x44\x87', text.encode()) + more)
+
+
+def tag(*inside: bytes, level: int = 50) -> bytes:
+    return ebml(b'\x73\x73', ebml(b'\x63\xc0', ebml(b'\x68\xca', bytes([level]))) + b''.join(inside))
+
+
+def test_what_hides_in_an_edited_mkv_tag_is_not_lost(files, tmp_path):
+    base = files[1]['webm']
+    hidden_part = ebml(b'\x67\xc8', ebml(b'\x45\xa3', b'PRIVATE') + ebml(b'\x44\x85', b'secret'))
+    cases = {'nested': tag(simple('DATE', '2001', hidden_part)), 'binary': tag(simple('DATE', '2001', ebml(b'\x44\x85', b'secret'))),
+             'two': tag(simple('DATE', '2001')) + tag(simple('DATE', '2002'))}
+    plain = mkv_with(base, tag(simple('ARTIST', 'me')))
+    for name, inside in cases.items():
+        old = mkv_with(base, inside + tag(simple('ARTIST', 'me')))
+        path = tmp_path / f'{name}.webm'
+        path.write_bytes(old)
+        with pytest.raises(tags.Unusual):
+            tags.write(path, tmp_path / 'no.webm', {'year': '2020'})
+        assert not (tmp_path / 'no.webm').exists() and look(old, plain, 'webm', {'year'}) == 'details'
+        new = tags.write(path, tmp_path / f'{name} title.webm', {'title': 'x'})     # another detail can still be edited
+        assert proof.prove(path, new, {'title'})
+    fine = tmp_path / 'language.webm'
+    fine.write_bytes(mkv_with(base, tag(simple('DATE_RELEASED', '2001', ebml(b'\x44\x7a', b'eng')))))
+    assert proof.prove(fine, tags.write(fine, tmp_path / 'fine.webm', {'year': '2020'}), {'year'})
+
+
+def test_pictures_attached_to_an_mkv_that_are_not_its_cover_stay(files, tmp_path):
+    folder, made = files
+    red, blue = picture(folder), picture(folder, 'other.png', 'blue')
+
+    def attached(name, cover, number):
+        return ebml(b'\x61\xa7', ebml(b'\x46\x6e', name.encode()) + ebml(b'\x46\x60', b'image/jpeg') + ebml(b'\x46\x5c', cover.data)
+                    + ebml(b'\x46\xae', bytes([number])))
+    photos = attached('holiday.jpg', red, 1) + attached('map.jpg', red, 2)
+    old = tmp_path / 'photos.mkv'
+    old.write_bytes(mkv_with(made['mkv'], files_bytes=photos))
+    assert tags.read(old).cover is None
+    new = tags.write(old, tmp_path / 'new.mkv', {'cover': blue})
+    assert proof.prove(old, new, {'cover'}) and tags.read(new).cover == blue
+    assert b'holiday.jpg' in new.read_bytes() and b'map.jpg' in new.read_bytes()
+    back = tags.write(new, tmp_path / 'back.mkv', {'cover': None})
+    assert proof.prove(new, back, {'cover'}) and tags.read(back).cover is None and b'holiday.jpg' in back.read_bytes()
+    assert look(old.read_bytes(), mkv_with(made['mkv'], files_bytes=attached('map.jpg', red, 2)), 'mkv', {'cover'}) == 'attachments'
+
+
+def test_a_checksum_over_a_whole_mkv_is_refused(files, tmp_path):
+    data = mkv_with(files[1]['webm'])
+    at = data.index(b'\x18\x53\x80\x67')
+    odd = tmp_path / 'odd.webm'
+    odd.write_bytes(data[:at] + ebml(b'\x18\x53\x80\x67', ebml(b'\xbf', b'abcd') + data[at + 12:]))
+    with pytest.raises(tags.Unusual):
+        tags.write(odd, tmp_path / 'no.webm', {'title': 'x'})
+    assert look(odd.read_bytes(), odd.read_bytes(), 'webm', {'title'}) == 'build'
+
+
+def test_an_avi_is_asked_only_for_what_it_can_hold(files, tmp_path):
+    source = files[1]['avi']
+    new = tags.write(source, tmp_path / 'new.avi', {'title': 'x', 'show': None})
+    assert proof.prove(source, new, {'title', 'show'})
+
+
+def test_a_file_that_leads_the_reading_astray_is_only_refused(tmp_path, files):
+    deep = b''
+    for _ in range(3000):
+        deep = box(b'mdia', deep)
+    odd = tmp_path / 'deep.mp4'
+    for index in (box(b'moov', box(b'trak', deep)), box(b'moov', box(b'trak', box(b'mdia', box(b'minf', box(b'stbl', box(b'stco'))))))):
+        odd.write_bytes(box(b'ftyp', b'isom' + bytes(4)) + index + box(b'mdat', bytes(50)))
+        with pytest.raises((tags.Unusual, Unproven)):
+            proof.prove(odd, tags.write(odd, tmp_path / 'no.mp4', {'title': 'x'}), {'title'})

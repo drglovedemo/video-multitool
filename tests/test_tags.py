@@ -193,3 +193,22 @@ def test_damaged_files_are_a_plain_refusal(files, tmp_path, kind):
 def test_boxes_help_is_right(files):
     data = files[1]['mov'].read_bytes()
     assert rebox(boxes(data)) == data
+
+
+def test_a_file_that_is_there_is_never_written_over_or_removed(files, tmp_path):
+    """Not even when somebody asks to write a file onto itself."""
+    source = tmp_path / 'only copy.mp4'
+    source.write_bytes(files[1]['mp4'].read_bytes())
+    before = source.read_bytes()
+    for target in (source, tmp_path / 'other.mp4'):
+        target.touch()
+        there = target.read_bytes()
+        with pytest.raises(FileExistsError):
+            tags.write(source, target, {'title': 'x'})
+        assert target.read_bytes() == there
+    assert source.read_bytes() == before
+
+
+def test_a_number_without_end_is_no_number():
+    with pytest.raises(tags.BadDetail):
+        tags.checked({'season': '9' * 5000})

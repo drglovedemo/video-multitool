@@ -2,7 +2,7 @@
 the list of details and empty room, and still does."""
 from __future__ import annotations
 
-from .common import Same, need, take
+from .common import Same, empty, need, take
 
 _CODES = {'title': b'INAM', 'year': b'ICRD'}
 
@@ -20,7 +20,7 @@ def _stretch(file, size: int) -> tuple[int, int, list]:
             break
         need(end <= size, 'build', 'a chunk does not fit')
         listed = head[:4] == b'LIST' and head[8:] == b'INFO'
-        room = head[:4] == b'JUNK' and not any(take(file, at + 8, end))
+        room = head[:4] == b'JUNK' and empty(file, at + 8, end)
         found.append((at, end, 'list' if listed else 'room' if room else ''))
         at = end
     runs, run = [], []
@@ -55,7 +55,7 @@ def same(old, old_size: int, new, new_size: int, changed) -> list[Same]:
     begin, end, before = _stretch(old, old_size)
     start, stop, after = _stretch(new, new_size)
     need((begin, end) == (start, stop), 'build', 'the details moved')
-    edited = {_CODES[name] for name in changed}
+    edited = {_CODES[name] for name in changed if name in _CODES}
     need([part for part in before if part[0] not in edited] == [part for part in after if part[0] not in edited],
          'details', 'other details')
     need(all(sum(part[0] == code for part in after) <= 1 for code in edited), 'details', 'a detail stands there twice')

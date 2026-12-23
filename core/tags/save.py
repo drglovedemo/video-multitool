@@ -109,10 +109,7 @@ def _read_back(path: Path, before: Details, changes: dict, cancel) -> Details:
     """What the new file says, if that is what was asked: by this app's own reading and by ffprobe's."""
     found, want = read(path), before.with_changes(changes)
     same = all(getattr(found, name) == getattr(want, name) for name in ('title', 'year', 'show', *NUMBERS))
-    if 'cover' in changes and changes['cover'] is None:         # another attached picture may now stand in for it
-        same &= found.cover is None or found.cover != before.cover
-    else:
-        same &= found.cover == want.cover
+    same &= found.cover == want.cover
     clip = media.read(path, cancel=cancel)
     also = from_clip(clip)
     for name in changes:

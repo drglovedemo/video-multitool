@@ -5,12 +5,13 @@ from __future__ import annotations
 import bisect
 import struct
 
-from .common import Same, Unproven, empty, need, take
+from .common import Same, Unproven, empty, need, only_words, take
 
 _CODES = {'title': {b'\xa9nam'}, 'year': {b'\xa9day'}, 'show': {b'tvsh', b'stik'}, 'season': {b'tvsn'}, 'episode': {b'tves'},
           'cover': {b'covr'}}
 _KEYS = {'title': {b'com.apple.quicktime.title', b'title'}, 'year': {b'com.apple.quicktime.year', b'year', b'date'}}
 _ROOM = (b'free', b'skip')
+_MOST_WORDS = 1 << 24
 _NEW_HEAD = bytes(8) + b'mdirappl' + bytes(9)
 # When the stored picture and sound move, every table with a place in it must be known. These boxes have none, or one that
 # is checked below; with any other box inside, nothing is proven (dashcams keep a list of places of their own, for example).
@@ -22,6 +23,11 @@ _KNOWN = {
     b'stbl': {b'stsd', b'stts', b'ctts', b'cslg', b'stsc', b'stsz', b'stz2', b'stco', b'co64', b'stss', b'stsh', b'padb', b'stdp',
               b'sdtp', b'sbgp', b'sgpd', b'subs'}}
 _MAY_MOVE = (b'mdat', b'wide')
+_NO_PLACES = (b'ftyp', b'styp', *_MAY_MOVE)             # of the file's own boxes; others may hold places (pictures' "iloc", GPS lists)
+# What programs put into "udta" that is known to hold no place; so do QuickTime's texts, whose names begin with (c).
+_KNOWN_DETAILS = {b'meta', b'name', b'cprt', b'titl', b'dscp', b'perf', b'auth', b'gnre', b'rtng', b'clsf', b'kywd', b'loci', b'albm',
+                  b'yrrc', b'hnti', b'hinf', b'chpl', b'ID32', b'Xtra', b'AllF', b'SDLN', b'LOOP', b'SelO', b'WLOC', b'ptv ', b'tsel',
+                  b'cdis', b'tagc', b'hinv', b'TAGS'}
 
 
 def _split(data: bytes, begin: int, end: int):
@@ -80,6 +86,9 @@ class _Index:
                 self.leaves.append((here, b'}'))
             elif box in _ROOM and not any(self.data[inside:stop]):
                 continue
+            elif box in _ROOM and self.place is not None:
+                need(only_words(self.data[inside:stop]), 'build', 'unknown data in an empty box while the data moves')
+                self.leaves.append((here, self.data[inside:stop]))
             elif kind == b'moov' and box == b'udta':
                 self._details(inside, stop)
             elif kind == b'moov' and box == b'meta':
@@ -89,6 +98,9 @@ class _Index:
             else:
                 if self.place is not None and box in (b'meta', b'dinf'):
                     self._no_places(box, inside, stop)
+                elif self.place is not None and box == b'udta':
+                    for part, _s, c, d in _split(self.data, inside, stop):
+                        self._known_detail(part, c, d)
                 self.leaves.append((here, self.data[inside:stop]))
 
     def _details(self, begin, end):
@@ -100,7 +112,14 @@ class _Index:
             elif box in self.codes and box[:1] == b'\xa9':
                 self.edited.append(box)
             else:
+                self._known_detail(box, inside, stop)
                 self.leaves.append(((b'udta', box), self.data[inside:stop]))
+
+    def _known_detail(self, box, inside, stop):
+        need(self.place is None or box in _KNOWN_DETAILS or box[:1] == b'\xa9' or only_words(self.data[inside:stop]), 'build',
+             f'unknown detail {box!r} while the data moves')
+        if box == b'meta' and self.place is not None:
+            self._no_places(box, inside, stop)
 
     def _meta(self, begin, end, path):
         data = self.data
@@ -170,8 +189,14 @@ def same(old, old_size: int, new, new_size: int, changed) -> list[Same]:
         need(a[3] - a[1] == b[3] - b[1] and a[2] - a[1] == b[2] - b[1], 'data', 'a box has another length')
         ranges.append(Same(b[1], a[1], a[3] - a[1]))
         shifts.add(b[1] - a[1])
-        need(a[1] == b[1] or a[0] in _MAY_MOVE, 'build', f'{a[0]!r} moved')
     moved = shifts - {0}
+    if moved:
+        for kind, _start, inside, end in before:        # what does not move itself may still say where the moved data is
+            if kind in _NO_PLACES or kind == b'moov':
+                continue
+            skip = 16 if kind == b'uuid' else 0
+            need(kind in (*_ROOM, b'uuid') and end - inside <= _MOST_WORDS and only_words(take(old, min(inside + skip, end), end)),
+                 'build', f'unknown box {kind!r} while the data moves')
     need(len(moved) <= 1, 'build', 'parts moved by different lengths')
     indexes = []
     for file, box, top in ((old, old_index, before), (new, new_index, after)):

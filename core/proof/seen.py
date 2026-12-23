@@ -4,16 +4,33 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 
 from .. import proc
 from ..tags import ALSO
+from ..tags.matroska import COVERS
 from .common import Unproven, need
 
 _ADDRESS = re.compile(r'0x[0-9a-fA-F]+|@ [0-9a-fA-F]+')
 # About the file as a whole and following from its size or its details, not from picture and sound.
 _FOLLOWS = ('filename', 'size', 'bit_rate', 'nb_streams')
 _MORE = {'show': ('media_type',)}
+
+
+_LANGUAGE = re.compile(r'-[a-z]{3}$')           # "title-eng": how ffprobe names a detail that states its language
+_KIND = re.compile(r'^(movie|episode|album|opera|concert)/')        # "MOVIE/DATE_RELEASED": what an MKV's tag says it speaks of
+
+
+def _plain_name(name: str) -> str:
+    return _KIND.sub('', _LANGUAGE.sub('', name.lower()))
+
+
+def _is_cover(stream: dict) -> bool:
+    """An MKV names its attached pictures: only those with a cover's name are the cover."""
+    name = next((value for key, value in (stream.get('tags') or {}).items() if key.lower() == 'filename'), '')
+    return bool((stream.get('disposition') or {}).get('attached_pic')) and (
+        not name or os.path.splitext(os.path.basename(name.lower()))[0] in COVERS)
 
 
 def _command(path, *args) -> list:
@@ -28,10 +45,10 @@ def _about(path, changed, cancel) -> tuple[dict, dict[int, int], list[str]]:
     found = json.loads(result.stdout)
     about = {name: value for name, value in found.get('format', {}).items() if name not in _FOLLOWS}
     away = {name for field in changed for name in (*ALSO.get(field, ()), *_MORE.get(field, ()))}
-    about['tags'] = {name: value for name, value in about.get('tags', {}).items() if name.lower() not in away}
+    about['tags'] = {name: value for name, value in about.get('tags', {}).items() if name.lower() not in away and _plain_name(name) not in away}
     tracks, places = [], {}
     for stream in found.get('streams', []):
-        if 'cover' in changed and (stream.get('disposition') or {}).get('attached_pic'):
+        if 'cover' in changed and _is_cover(stream):
             continue
         places[stream.pop('index')] = len(tracks)
         tracks.append(stream)
