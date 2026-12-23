@@ -1,7 +1,7 @@
 """The list of videos: one line per file, drawn from ``logic.Video``. Thousands of lines cost nothing until they are seen."""
 from __future__ import annotations
 
-from PySide6.QtCore import QAbstractTableModel, QItemSelectionModel, QModelIndex, QRectF, Qt, Signal
+from PySide6.QtCore import QAbstractTableModel, QItemSelection, QItemSelectionModel, QItemSelectionRange, QModelIndex, QRectF, Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QAbstractItemView, QTableView
 
@@ -110,8 +110,9 @@ class Model(QAbstractTableModel):
             self.dataChanged.emit(self.index(0, 0), self.index(len(self.shown) - 1, len(COLUMNS) - 1))
 
 
-class _Delegate(RowDelegate):
-    """The first column is a picture: a cover whole, a frame of the video filling its place under the veil."""
+class _PictureCell(RowDelegate):
+    """The first column is a picture: a cover whole, a frame of the video filling its place under the veil. Only that column has
+    this: the others are drawn by Qt alone, which is much faster."""
 
     def __init__(self, view, pictures: Pictures):
         super().__init__(view, ROW)
@@ -119,8 +120,6 @@ class _Delegate(RowDelegate):
 
     def paint(self, painter, option, index):
         super().paint(painter, option, index)
-        if COLUMNS[index.column()] != 'cover':
-            return
         video = index.data(VIDEO)
         wide, high = LIST_PICTURE
         place = QRectF(option.rect.x() + 8, option.rect.y() + (option.rect.height() - high) / 2, wide, high)
@@ -142,7 +141,8 @@ class List(QTableView):
         super().__init__()
         self.setModel(Model(self))
         style_table(self, ROW)
-        self.setItemDelegate(_Delegate(self, pictures))
+        self.setItemDelegateForColumn(COLUMNS.index('cover'), _PictureCell(self, pictures))
+        pictures.arrived.connect(self._picture_arrived)
         self.setAccessibleName(texts.LIST_NAME)
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -161,6 +161,9 @@ class List(QTableView):
             right=[at[name] for name in FIGURES],
             aside={at['show']: 640, at['season']: 760, at['episode']: 760, at['year']: 470, at['codec']: 540})
         header = self.horizontalHeader()
+        # The header would ask, line by line and at every drawing, whether whole columns are chosen (a second for thousands of
+        # chosen lines), for a look this app does not use. It gets a choice of its own in which nothing is ever chosen.
+        header.setSelectionModel(QItemSelectionModel(self.model(), header))
         header.sortIndicatorChanged.connect(lambda column, order: self._sort(column, order))
         model = self.model()
         section, order = header.sortIndicatorSection(), header.sortIndicatorOrder()
@@ -177,7 +180,8 @@ class List(QTableView):
 
     def videos(self) -> list[logic.Video]:
         """The chosen ones, in the list's order."""
-        return [self.model().shown[index.row()] for index in sorted(self.selectionModel().selectedRows(), key=lambda index: index.row())]
+        rows = {row for part in self.selectionModel().selection() for row in range(part.top(), part.bottom() + 1)}
+        return [self.model().shown[row] for row in sorted(rows)]        # (Qt's selectedRows takes a second for thousands)
 
     def arrange(self, choose: str | None = None):
         """Search and sort again; the same videos stay chosen (or ``choose``, a key) and the list stays where it is."""
@@ -188,12 +192,13 @@ class List(QTableView):
         spot, quiet = bar.value(), self.selectionModel().blockSignals(True)
         try:
             model.arrange()
-            chosen = self.selectionModel()
+            chosen, rows = self.selectionModel(), []
             for row, video in enumerate(model.shown):
                 if video.key == now:
                     chosen.setCurrentIndex(model.index(row, 1), QItemSelectionModel.SelectionFlag.NoUpdate)
                 if video.key in keys:
-                    chosen.select(model.index(row, 0), QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
+                    rows.append(row)
+            chosen.select(self._blocks(rows), QItemSelectionModel.SelectionFlag.Select)
         finally:
             self.selectionModel().blockSignals(quiet)
         bar.setValue(spot)
@@ -201,6 +206,15 @@ class List(QTableView):
             self.reveal(choose)
         self.viewport().update()
         self.chosen.emit()
+
+    def _blocks(self, rows: list[int]) -> QItemSelection:
+        """These rows, neighbours together: one by one, each costs more than the one before (all of 4,000 took 10 s)."""
+        found, model, first = QItemSelection(), self.model(), 0
+        for number, row in enumerate(rows, 1):
+            if number == len(rows) or rows[number] != row + 1:
+                found.append(QItemSelectionRange(model.index(rows[first], 0), model.index(row, len(COLUMNS) - 1)))
+                first = number
+        return found
 
     def choose(self, key: str):
         for row, video in enumerate(self.model().shown):
@@ -214,11 +228,19 @@ class List(QTableView):
             if video.key == key:
                 self.scrollTo(self.model().index(row, 1))
 
+    def _rows_seen(self) -> range:
+        first, last = self.rowAt(0), self.rowAt(self.viewport().height() - 1)
+        return range(max(0, first), (last if last >= 0 else len(self.model().shown) - 1) + 1)
+
     def seen(self) -> set[str]:
         """The videos on the screen now."""
-        shown = self.model().shown
-        first, last = self.rowAt(0), self.rowAt(self.viewport().height() - 1)
-        return {video.key for video in shown[max(0, first):(last if last >= 0 else len(shown) - 1) + 1]}
+        return {self.model().shown[row].key for row in self._rows_seen()}
+
+    def _picture_arrived(self, key: str):
+        """Only its own place is drawn again, not the whole list."""
+        for row in self._rows_seen():
+            if self.model().shown[row].key == key:
+                self.update(self.model().index(row, COLUMNS.index('cover')))
 
     def keyPressEvent(self, event):     # noqa: N802 (Qt's name)
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.currentIndex().isValid():

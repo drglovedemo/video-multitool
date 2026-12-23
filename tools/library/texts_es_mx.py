@@ -123,6 +123,7 @@ CONFIRM = ('¿Cambiar “{name}” directamente?\n\nPrimero la versión nueva se
            'Un archivo grande se lee varias veces, así que puede tardar unos minutos.')
 BINS = {'windows': 'Papelera de reciclaje', 'mac': 'Papelera'}
 CONFIRM_YES = 'Cambiar el archivo'
+OTHER_NAME = 'Este archivo tiene además otro nombre en la unidad (un enlace físico). Con ese nombre queda la versión anterior.'
 STOP = 'Detener'
 STOPPING = 'Deteniendo…'
 JOB_COPY = 'Guardar una copia con datos'
