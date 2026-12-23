@@ -51,7 +51,8 @@ class _Transform:
         if library.av_tx_init(ctypes.byref(self._context), ctypes.byref(function), _FLOAT_FFT, int(back), size,
                               ctypes.byref(scale), _UNALIGNED) < 0:
             raise OSError('av_tx_init')
-        self._run = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ssize_t)(function.value)
+        # PYFUNCTYPE keeps Python's lock: a transform has working memory of its own, which two threads must not use at once.
+        self._run = ctypes.PYFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ssize_t)(function.value)
 
     def __call__(self, numbers: array) -> array:
         made = array('f', bytes(8 * self._size))

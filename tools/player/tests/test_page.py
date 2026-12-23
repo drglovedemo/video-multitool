@@ -1,4 +1,6 @@
 """The page with real small files. Nothing is played aloud: hidden runs open no sound device."""
+from pathlib import Path
+
 import pytest
 from PySide6.QtCore import QPoint, Qt
 
@@ -419,6 +421,39 @@ def test_a_long_queue_reads_only_what_is_in_sight(page, qtbot, tmp_path):
     assert entries[-1].path == video.resolve()
     page.session.save()
     assert len(page.ctx.settings.section('player')['queue']) == logic.MOST_REMEMBERED
+
+
+def test_rows_scrolled_past_are_read_when_they_are_seen_again(page, monkeypatch):
+    from PySide6.QtGui import QImage
+    from tools.player import loader
+    from tools.player import session as session_module
+    from tools.player.logic import Entry
+    monkeypatch.setattr(loader.Loader, '_work', lambda self: None)         # it never gets to them
+    entries = [Entry(Path(f'{number}.mp4')) for number in range(loader.MOST_WAITING + 5)]
+    for entry in entries:
+        page.session.look_at(entry)
+    assert [entry.looked for entry in entries] == [False] * 5 + [True] * loader.MOST_WAITING
+    monkeypatch.setattr(session_module, 'MOST_PICTURES', 3)
+    page.session.queue.entries = entries
+    for entry in entries[-5:]:
+        page.session._pictured(entry, QImage())
+    assert list(page.session.pictures) == entries[-3:] and not entries[-4].looked
+
+
+def test_a_late_reading_does_not_take_the_reason_away(page, qtbot, videos):
+    add(page, qtbot, videos[:1])
+    page.session._failed('')
+    page.session.loader.looked.emit(page.session.current, page.session.clip, '', False)
+    assert page.session.current.problem == page.session.notice != ''
+
+
+def test_previous_goes_to_the_start_when_nothing_was_played_before(page, qtbot, videos):
+    add(page, qtbot, videos)
+    page.session.set_shuffle(True)
+    page.session.seek(1)
+    page.session.go(-1)
+    qtbot.waitUntil(lambda: page.player.position < 0.2, timeout=5000)
+    assert page.session.current.name == 'a.mp4'
 
 
 def test_seeking_on_the_strip(page, qtbot, videos):

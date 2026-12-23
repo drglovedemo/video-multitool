@@ -14,6 +14,7 @@ from core.proc import CancelToken
 from . import texts
 
 PICTURE_HEIGHT = 80             # pixels: a row's picture on a sharp screen
+MOST_WAITING = 40
 AT = 0.2                        # which part of a video stands for it
 
 
@@ -42,7 +43,10 @@ class Loader(QObject):
         with self._lock:
             if self._closed:
                 return
-            self._wanted = [entry, *(other for other in self._wanted if other is not entry)][:40]   # what is far away again can wait
+            wanted = [entry, *(other for other in self._wanted if other is not entry)]
+            self._wanted = wanted[:MOST_WAITING]
+            for far in wanted[MOST_WAITING:]:       # scrolled past: read when it is seen again
+                far.looked = False
             if self._thread is None:
                 self._thread = threading.Thread(target=self._work, name='frames-queue', daemon=True)
                 self._thread.start()

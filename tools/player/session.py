@@ -13,6 +13,7 @@ from .awake import Awake
 from .loader import Loader
 
 KINDS = ('video', 'audio')
+MOST_PICTURES = 300         # small pictures kept; the oldest are made again when their row is seen again
 _SAVED_AFTER = 600          # ms: a slider that is dragged writes the settings once
 _SHORT = {QLocale.Language.Spanish: 'Español', QLocale.Language.English: 'English'}      # Qt adds the country
 _HEARD_AFTER = 50           # ms between two changes of the equalizer while dragging
@@ -56,7 +57,7 @@ class Session(QObject):
         self.player.opened.connect(self.changed)
         self.loader = Loader(self)
         self.loader.opened.connect(self._opened)
-        self.loader.looked.connect(self._learned)
+        self.loader.looked.connect(self._looked)
         self.loader.pictured.connect(self._pictured)
         self._save_soon = QTimer(self, singleShot=True, interval=_SAVED_AFTER, timeout=self.save)
         self._equalize_soon = QTimer(self, singleShot=True, interval=_HEARD_AFTER, timeout=self._equalize)
@@ -116,6 +117,10 @@ class Session(QObject):
             if entry.gone:
                 entry.looked = False
 
+    def _looked(self, entry, clip, why, gone):
+        if entry is not self.current or not self.notice:        # opening it has found out more
+            self._learned(entry, clip, why, gone)
+
     def _learned(self, entry, clip, why, gone):
         """News about a file from the background."""
         entry.gone = gone
@@ -125,7 +130,13 @@ class Session(QObject):
         self.entry_changed.emit(entry)
 
     def _pictured(self, entry, picture):
+        if entry not in self.queue.entries:
+            return
         self.pictures[entry] = picture
+        while len(self.pictures) > MOST_PICTURES:
+            oldest = next(iter(self.pictures))
+            del self.pictures[oldest]
+            oldest.looked = False
         self.pictured.emit(entry)
 
     # ----- opening -----
@@ -222,6 +233,8 @@ class Session(QObject):
         entry = self.queue.following() if way > 0 else self.queue.before()
         if entry is not None:
             self.open(entry, play=self.playing)
+        elif way < 0:
+            self.seek(0.0)
 
     def seek(self, seconds: float, *, exact: bool = False):
         if self.clip is not None and self.seconds:
