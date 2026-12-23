@@ -119,16 +119,19 @@ class CommandLine(QWidget):
         self.sound = Pick(texts.SOUNDS, texts.SOUND)
         self.graphics_card = Switch(texts.GRAPHICS_CARD, choice['graphics_card'])
         self.graphics_card.toggled.connect(lambda on: self._set('graphics_card', on))
+        self.beside = Switch(texts.BESIDE, choice['beside'])
+        self.beside.setToolTip(texts.BESIDE_TIP)
+        self.beside.toggled.connect(lambda on: self._set('beside', on))
         self.options: dict[str, QWidget] = {}
         self.under = QWidget()
         under = FlowRow(self.under, spacing=18)
         for key, name in (('size', texts.SIZE), ('rate', texts.RATE), ('codec', texts.CODEC), ('sound', texts.SOUND),
-                          ('graphics_card', texts.GRAPHICS_CARD)):
+                          ('graphics_card', ''), ('beside', '')):
             pair = QWidget()
             row = QHBoxLayout(pair)
             row.setContentsMargins(0, 0, 0, 0)
             row.setSpacing(8)
-            if key != 'graphics_card':          # the switch says its own name
+            if name:                            # a switch says its own name
                 row.addWidget(label(name, 'dim'))
             row.addWidget(getattr(self, key))
             under.addWidget(pair)

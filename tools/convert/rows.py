@@ -131,7 +131,7 @@ class Row(QWidget):
         super().__init__(parent)
         self.key, self.path = key, Path(path)
         self.clip = self.made = self.error = None
-        self.made_with = None           # the settings it was last converted with
+        self.made_with = None           # the settings it was last converted with, and whether next to the original
         self.state, self.percent, self.left = READING, 0.0, None
         self.sign = QLabel()
         self.sign.setFixedWidth(21)

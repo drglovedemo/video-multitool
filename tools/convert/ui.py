@@ -70,8 +70,11 @@ class ConvertPage(QWidget):
         line.setContentsMargins(theme.SIDE, 0, theme.SIDE - 9, 4)
         line.setSpacing(0)
         self.count = label('', 'dim')
+        self.beside = label(texts.BESIDE_ON, 'dim')         # also seen while the options are folded in
         self.clear = button(texts.CLEAR, self.clear_list, tip=texts.CLEAR_TIP)
         line.addWidget(self.count)
+        line.addSpacing(18)
+        line.addWidget(self.beside)
         line.addStretch(1)
         line.addWidget(button(texts.ADD_FILES, self.choose_files))
         line.addWidget(button(texts.ADD_FOLDER, self.choose_folder))
@@ -175,7 +178,7 @@ class ConvertPage(QWidget):
                 else:
                     row.set_clip(outcome)
                     if self.working() and self.queue.add(row.key, row.clip):     # it joins the queue
-                        row.made_with = self.queue.settings
+                        row.made_with = self.queue.settings, self.queue.beside
                         row.set_state(rows.WAITING)
                 break
         self._refresh()
@@ -246,7 +249,7 @@ class ConvertPage(QWidget):
             self.job.cancel()
             self._refresh()
         elif self.command.ready():
-            made_so = logic.settings_of(self.command.choice)
+            made_so = logic.settings_of(self.command.choice), self.command.choice['beside']
             readable = [row for row in self.rows.values() if row.clip is not None]
             # what is done exactly like this stays; everything else, and all of it when nothing else is left, is made
             todo = [row for row in readable if not (row.state == rows.DONE and row.made_with == made_so)]
@@ -262,10 +265,10 @@ class ConvertPage(QWidget):
             return
         if not self.working():
             settings = logic.settings_of(self.command.choice)
-            self.queue = logic.Queue(settings, 'Converted', _Teller(self.told))
+            self.queue = logic.Queue(settings, 'Converted', _Teller(self.told), self.command.choice['beside'])
         waiting = [row for row in chosen if self.queue.add(row.key, row.clip)]
         for row in waiting:
-            row.made_with = self.queue.settings
+            row.made_with = self.queue.settings, self.queue.beside
             row.set_state(rows.WAITING)
         if not self.working():
             queue, root = self.queue, safety.output_folder()
@@ -318,6 +321,7 @@ class ConvertPage(QWidget):
     # ----- the page as a whole -----
     def _remember(self):
         self.ctx.settings.update_section('convert', **self.command.choice)
+        self._refresh()
 
     def _refresh(self):
         filled = bool(self.rows)
@@ -327,6 +331,8 @@ class ConvertPage(QWidget):
         clips = [row.clip for row in self.rows.values() if row.clip is not None]
         self.count.setText(texts.COUNT.format(count=len(self.rows), size=words.size(sum(clip.size for clip in clips))))
         working = self.working()
+        # while it works: where these go, not what was chosen since for the next ones
+        self.beside.setVisible(self.queue.beside if working and self.queue is not None else self.command.choice['beside'])
         self.command.show_working(working, working and self.job.token.cancelled, able=bool(clips))
 
     def shown(self):

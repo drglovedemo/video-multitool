@@ -1,11 +1,12 @@
 """The page with real small videos: from the drop to the finished file."""
+import threading
 import time
 
 import pytest
 
 from conftest import make_clip, snapshot
-from core import encode, media
-from core.errors import ConversionError
+from core import encode, media, safety
+from core.errors import ConversionError, FileProblem
 from tools.convert import logic, rows, texts
 from tools.convert.ui import ConvertPage
 
@@ -251,3 +252,121 @@ def test_the_sound_choices_follow_the_preset(page):
     assert line.sound.value() == 'small'
     line._set('preset', 'custom')
     assert line.sound.value() == 'copy'
+
+
+# ---------- next to the originals ----------
+
+def next_to(page, on=True):
+    page.command.beside.setChecked(on)
+
+
+def test_the_result_goes_next_to_its_original_and_replaces_nothing(page, qtbot, tmp_path, folder, ctx):
+    other = tmp_path / 'año nuevo & más 🎬'
+    other.mkdir()
+    first, second = make_clip(folder / 'one.mp4', seconds=1), make_clip(other / 'two.mkv', seconds=1)
+    (other / 'two.mp4').write_bytes(b'someone else made this')
+    before = snapshot(folder), snapshot(other)
+    one, two = add(page, qtbot, first, second)
+    assert not page.beside.isVisibleTo(page)
+    next_to(page)
+    assert page.beside.isVisibleTo(page)
+    page.press()
+    over(page, qtbot)
+    assert states(page) == ['done', 'done']
+    assert one.made.path == folder / 'one (1).mp4' and two.made.path == other / 'two (1).mp4'
+    assert media.read(one.made.path).video and texts.BESIDE_NOT not in ' '.join(one.made.notes + two.made.notes)
+    after = snapshot(folder), snapshot(other)
+    assert {k: v for k, v in after[0].items() if k != 'one (1).mp4'} == before[0]
+    assert {k: v for k, v in after[1].items() if k != 'two (1).mp4'} == before[1]
+    assert not list(ctx.guard().folder('Converted').glob('*.mp4'))
+    assert len(ctx.guard().changes()) == 2
+
+
+def test_where_it_goes_counts_as_another_choice_and_is_remembered(page, qtbot, folder, ctx):
+    row, = add(page, qtbot, make_clip(folder / 'one.mp4', seconds=1))
+    page.press()
+    over(page, qtbot)
+    first = row.made.path
+    assert first.parent != folder
+    next_to(page)
+    page.press()                            # done already, but not there
+    over(page, qtbot)
+    assert row.made.path.parent == folder and first.is_file()
+    other = ConvertPage(ctx)
+    qtbot.addWidget(other)
+    assert other.command.beside.isChecked()
+
+
+def test_switched_while_it_works_it_counts_for_the_next_ones(page, qtbot, folder, monkeypatch):
+    go = threading.Event()
+    real = encode.make
+
+    def make(*args, **kwargs):
+        go.wait(20)
+        return real(*args, **kwargs)
+    monkeypatch.setattr(logic.encode, 'make', make)
+    row, = add(page, qtbot, make_clip(folder / 'one.mp4', seconds=1))
+    page.press()
+    next_to(page)
+    assert not page.beside.isVisibleTo(page)            # these still go to the output folder
+    go.set()
+    over(page, qtbot)
+    assert row.made.path.parent != folder and page.beside.isVisibleTo(page)
+
+
+def test_a_folder_that_takes_nothing_is_said_before_the_work(page, qtbot, folder, monkeypatch):
+    started = []
+    monkeypatch.setattr(safety.OutputGuard, 'workspace', lambda *a: started.append(1))
+
+    def closed(_guard, original):
+        raise FileProblem('no')
+    monkeypatch.setattr(safety.OutputGuard, 'check_beside', closed)
+    row, = add(page, qtbot, make_clip(folder / 'one.mp4', seconds=1))
+    before = snapshot(folder)
+    next_to(page)
+    page.press()
+    over(page, qtbot)
+    assert row.state == rows.FAILED and str(row.error) == texts.BESIDE_CANNOT and not started
+    assert row.act.text() == texts.TRY_AGAIN and snapshot(folder) == before
+
+
+def test_no_room_on_the_drive_of_the_original(page, qtbot, folder, monkeypatch):
+    real = safety.OutputGuard.check_room
+
+    def room(guard, size, place=None):
+        if place is not None:
+            raise FileProblem('full')
+        return real(guard, size)
+    monkeypatch.setattr(safety.OutputGuard, 'check_room', room)
+    row, = add(page, qtbot, make_clip(folder / 'one.mp4', seconds=1))
+    next_to(page)
+    page.press()
+    over(page, qtbot)
+    assert row.state == rows.FAILED and str(row.error) == texts.BESIDE_NO_ROOM
+
+
+def test_a_folder_lost_at_the_end_does_not_throw_the_work_away(page, qtbot, folder, monkeypatch, ctx):
+    def gone(*_args, **_kwargs):
+        raise PermissionError(13, 'no', 'one.mp4')
+    monkeypatch.setattr(safety.OutputGuard, 'publish_beside', gone)
+    row, = add(page, qtbot, make_clip(folder / 'one.mp4', seconds=1))
+    before = snapshot(folder)
+    next_to(page)
+    page.press()
+    over(page, qtbot)
+    assert row.state == rows.DONE and row.made.path.parent == ctx.guard().folder('Converted') and row.made.path.is_file()
+    assert row.made.notes[-1].startswith(texts.BESIDE_NOT) and row.notes.isVisibleTo(page)
+    assert snapshot(folder) == before
+    assert page.job.message.endswith(texts.SUMMARY_ELSEWHERE.format(count=1))
+
+
+def test_a_stop_leaves_nothing_next_to_the_original(page, qtbot, folder):
+    make_clip(folder / 'long.mp4', seconds=30)
+    before = snapshot(folder)
+    row, = add(page, qtbot, folder / 'long.mp4')
+    next_to(page)
+    page.press()
+    qtbot.waitUntil(lambda: row.state == rows.WORKING and row.percent > 0, timeout=30000)
+    page.press()
+    over(page, qtbot)
+    assert row.state == rows.STOPPED and snapshot(folder) == before

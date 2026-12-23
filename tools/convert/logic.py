@@ -15,6 +15,7 @@ from core.errors import Cancelled, MultitoolError, any_file_problem
 from core.proc import CancelToken
 
 from . import texts
+from .beside import Beside
 
 SMALLER, PHONE, DISCORD_, TV, CUSTOM = PRESETS = ('smaller', 'phone', 'discord', 'tv', 'custom')
 FORMATS = ('mp4', 'mkv', 'webm', 'mov')
@@ -29,21 +30,21 @@ SOUNDS_OF = {SMALLER: ('small', 'high', 'none'), PHONE: ('small', 'none'), DISCO
              CUSTOM: SOUNDS}
 SOUND_KBPS = {'small': 128, 'high': 256}
 DEFAULTS = {'preset': SMALLER, 'megabytes': presets.SMALLER_MB, 'discord': 'free', 'format': 'mp4', 'codec': 'h264',
-            'quality': 'good', 'size': 'same', 'rate': 'same', 'sound': 'small', 'graphics_card': False}
+            'quality': 'good', 'size': 'same', 'rate': 'same', 'sound': 'small', 'graphics_card': False, 'beside': False}
 LEAST_MB, MOST_MB = 1, 100_000
 
 # What "More options" offers for each preset; the rest is fixed by the preset itself. No graphics card where a size has to be
 # met: the engine does those on the processor, in two passes.
-OPTIONS = {SMALLER: ('size', 'rate', 'codec', 'sound'), PHONE: ('sound',),
-           DISCORD_: ('size', 'rate', 'sound'), TV: ('sound', 'graphics_card'),
-           CUSTOM: ('size', 'rate', 'codec', 'sound', 'graphics_card')}
+OPTIONS = {SMALLER: ('size', 'rate', 'codec', 'sound', 'beside'), PHONE: ('sound', 'beside'),
+           DISCORD_: ('size', 'rate', 'sound', 'beside'), TV: ('sound', 'graphics_card', 'beside'),
+           CUSTOM: ('size', 'rate', 'codec', 'sound', 'graphics_card', 'beside')}
 
 
 def usable(saved: dict) -> dict:
     """The saved choices, each back to its standard when it is not one of ours (an old or edited settings file)."""
     allowed = {'preset': PRESETS, 'discord': tuple(DISCORD), 'format': FORMATS, 'codec': CODECS,
                'quality': QUALITIES, 'size': tuple(SIZES), 'rate': tuple(RATES), 'sound': SOUNDS,
-               'graphics_card': (True, False)}
+               'graphics_card': (True, False), 'beside': (True, False)}
     choice = {key: saved.get(key) if saved.get(key) in allowed.get(key, ()) else standard
               for key, standard in DEFAULTS.items()}
     number = saved.get('megabytes')
@@ -138,16 +139,18 @@ class Queue:
     """Videos waiting for their turn; more can be added, and any taken out, while it works.
 
     ``tell``: an object whose ``began(key)``, ``moved(key, percent, seconds_left)`` and ``ended(key, outcome)`` are called from
-    the working threads. ``outcome``: encode.Made, a MultitoolError, or Cancelled when that one video was taken out."""
+    the working threads. ``outcome``: encode.Made, a MultitoolError, or Cancelled when that one video was taken out.
+    ``beside``: each result goes into the folder of its original, not into ``folder``."""
 
-    def __init__(self, settings: encode.Settings, folder: str, tell):
-        self.settings, self.folder, self.tell = settings, folder, tell
+    def __init__(self, settings: encode.Settings, folder: str, tell, beside: bool = False):
+        self.settings, self.folder, self.tell, self.beside = settings, folder, tell, beside
         self._lock = threading.Lock()
         self._waiting: list[Task] = []
         self._working: dict[int, tuple[Task, FileToken]] = {}
         self._ended_seconds = 0.0           # length of the videos that are over
         self._closed = False                # the last worker went home: nothing can join any more
         self.done = self.failed = self.total = 0
+        self.elsewhere = 0                  # wanted next to the original, saved in the output folder
         self._began = None
 
     def add(self, key: int, clip) -> bool:
@@ -205,9 +208,13 @@ class Queue:
             task.percent = max(task.percent, percent)
             self.tell.moved(task.key, task.percent, left)
             job.report(self.percent())
+        place = Beside(guard, task.clip.path) if self.beside else guard
         try:
-            outcome = encode.make(task.clip, self.settings, guard, self.folder, Path(task.clip.path).stem, progress=progress,
+            outcome = encode.make(task.clip, self.settings, place, self.folder, Path(task.clip.path).stem, progress=progress,
                                   cancel=token, log=job.log)
+            if self.beside and place.note:
+                outcome = replace(outcome, notes=(*outcome.notes, place.note))
+                job.log(texts.BESIDE_NOT)
         except Cancelled:
             outcome = Cancelled()
         except MultitoolError as error:
@@ -219,6 +226,7 @@ class Queue:
             self._ended_seconds += task.clip.seconds or 0.0
             if isinstance(outcome, encode.Made):
                 self.done += 1
+                self.elsewhere += bool(self.beside and place.note)
             elif not isinstance(outcome, Cancelled):
                 self.failed += 1
         self.tell.ended(task.key, outcome)
@@ -252,6 +260,6 @@ class Queue:
         return f'{text} {words.about_left(self.seconds_left())}'.rstrip()
 
     def summary(self) -> str:
-        if self.failed:
-            return texts.SUMMARY_FAILED.format(done=self.done, failed=self.failed)
-        return texts.SUMMARY.format(count=self.done)
+        text = (texts.SUMMARY_FAILED.format(done=self.done, failed=self.failed) if self.failed
+                else texts.SUMMARY.format(count=self.done))
+        return f'{text} {texts.SUMMARY_ELSEWHERE.format(count=self.elsewhere)}' if self.elsewhere else text
