@@ -201,3 +201,16 @@ def test_nothing_is_left_in_the_temp_folder(page, qtbot, folder):
     assert place.is_dir()
     add(page, qtbot, folder / 'film.mp4')
     assert not place.exists() and page._temp is not None and page.entries == []
+
+
+def test_a_job_that_ends_at_once_is_heard(page, qtbot, folder, monkeypatch):
+    """The whole job is over before ``start`` comes back."""
+    from core.jobs import Job
+    add(page, qtbot, folder / 'film.mp4', folder / 'film.en.srt')
+    start = Job.start
+    monkeypatch.setattr(Job, 'start', lambda job: (start(job), job.thread.join()))
+    page.how.buttons['take'].click()
+    press(page, qtbot)
+    assert page.outcome.name == 'film.en.srt' and page.main.isEnabled()
+    add(page, qtbot, folder / 'film.mp4')
+    qtbot.waitUntil(lambda: page.entries == [], timeout=5000)

@@ -236,8 +236,9 @@ class SubtitlesPage(QWidget):
                 raise MediaError(texts.SOUND_ONLY.format(name=clip.path.name))
             return clip, len(found)
         self.empty_words.setText(texts.OPENING if self.clip is None else texts.DROP_HERE)
-        self.opening = job = self.ctx.jobs.submit(texts.OPENING.rstrip('…'), texts.TITLE, read, ask_before_close=False)
+        self.opening = job = self.ctx.jobs.submit(texts.OPENING.rstrip('…'), texts.TITLE, read, ask_before_close=False, start=False)
         job.finished.connect(lambda result: self._opened(job, result, own))
+        job.start()                                 # only now: one that ends at once would end unheard
         return None
 
     def _opened(self, job, result, own):
@@ -485,9 +486,10 @@ class SubtitlesPage(QWidget):
                 path, notes = made.path, made.notes
             job.report(100, texts.DONE.format(name=path.name))
             return path, notes
-        self.job = job = self.ctx.jobs.submit(texts.JOB[how].format(name=clip.path.name), texts.TITLE, work)
+        self.job = job = self.ctx.jobs.submit(texts.JOB[how].format(name=clip.path.name), texts.TITLE, work, start=False)
         job.finished.connect(lambda result: self._finished(job, result))
         self.ctx.bus.status.emit('subtitles', texts.STATUS[how])
+        job.start()                                 # only now: one that ends at once would end unheard
         self._refresh()
 
     def _moved(self, percent: float, left):
