@@ -4,7 +4,8 @@ from __future__ import annotations
 import json
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from fractions import Fraction
 from pathlib import Path
 
 from . import proc, texts
@@ -234,3 +235,275 @@ def stated_length(path, stream_index: int | None = None, cancel=None) -> float |
     except ValueError:
         return None
     return _stated(info, stream_index)
+
+
+# ----- what a video file holds -----
+
+# Subtitles made of words; all others (Blu-ray, DVD, TV) are pictures.
+TEXT_SUBTITLES = frozenset('subrip srt ass ssa webvtt mov_text text microdvd subviewer subviewer1 sami realtext mpl2 '
+                           'vplayer jacosub pjs stl'.split())
+_HDR = {'smpte2084': 'pq', 'arib-std-b67': 'hlg'}
+_SAME_RATE = 0.005          # two readings of the frame rate this close (as a share) are one steady rate
+_LIKELY_FPS = 1000          # above this the "rate" is only the clock the file counts in
+
+
+@dataclass(frozen=True)
+class VideoTrack:
+    """The moving picture. ``width`` and ``height`` are what a player shows: turned, and with square pixels."""
+    index: int
+    codec: str
+    width: int
+    height: int
+    coded_width: int
+    coded_height: int
+    rotation: int = 0               # degrees clockwise a player turns it
+    square: bool = True
+    fps: Fraction | None = None
+    variable: bool = False
+    pixels: str = ''
+    bits: int = 8
+    hdr: str = ''                   # 'pq', 'hlg'
+    dolby_vision: bool = False
+    interlaced: bool = False
+    start: float = 0.0              # seconds after the clip's start
+    seconds: float | None = None    # this track's own length, when the file states it
+
+    @property
+    def upright(self) -> bool:
+        return self.height > self.width
+
+
+@dataclass(frozen=True)
+class AudioTrack:
+    index: int
+    codec: str
+    channels: int
+    rate: int
+    language: str = ''
+    title: str = ''
+    default: bool = False
+    start: float = 0.0
+    seconds: float | None = None
+
+
+@dataclass(frozen=True)
+class SubtitleTrack:
+    index: int
+    codec: str
+    text: bool
+    language: str = ''
+    title: str = ''
+    default: bool = False
+
+
+@dataclass(frozen=True)
+class Clip:
+    """A file as ffprobe read it. ``current`` says whether it is still the same file on disk."""
+    path: Path
+    size: int
+    seconds: float | None
+    container: str
+    video: VideoTrack | None
+    audio: tuple[AudioTrack, ...] = ()
+    subtitles: tuple[SubtitleTrack, ...] = ()
+    covers: tuple[int, ...] = ()
+    chapters: int = 0
+    tags: dict = field(default_factory=dict)
+    info: dict = field(default_factory=dict, repr=False)
+    signature: tuple[int, ...] = field(default=(), repr=False)
+
+    def current(self) -> bool:
+        try:
+            return _signature(self.path) == self.signature
+        except OSError:
+            return False
+
+    @property
+    def sound(self) -> AudioTrack | None:
+        """The track a player starts with."""
+        return next((track for track in self.audio if track.default), self.audio[0] if self.audio else None)
+
+
+def read(path, *, cancel=None) -> Clip:
+    """What a file holds. A second ffprobe run measures the length only when the file does not state it (screen recordings
+    made in a browser, raw streams)."""
+    path = Path(path)
+    signature = _signature(path) if path.is_file() else ()
+    info, stderr = _probe(path, True, cancel, 'warning')
+    streams, about, zero = info.get('streams', []), info.get('format') or {}, clip_zero(info)
+    covers = tuple(stream['index'] for stream in cover_streams(info))
+    moving = [s for s in streams if s.get('codec_type') == 'video' and s['index'] not in covers and s.get('width')]
+    moving.sort(key=lambda stream: not _is_default(stream))         # the default one, else the first
+    video = _video_track(moving[0], zero) if moving else None
+    audio = tuple(_audio_track(stream, zero) for stream in audio_streams(info))
+    if video is None and not audio:
+        raise MediaError(texts.MEDIA_NOT_MEDIA.format(name=path.name))
+    seconds = None if _GUESSED in stderr.lower() else _number(about.get('duration'))
+    if not seconds or seconds <= 0:
+        seconds = _measure(path, video.index if video else audio[0].index, video.fps if video else None, cancel)
+    return Clip(path=path, size=signature[0], seconds=seconds, container=about.get('format_name', ''), video=video,
+                audio=audio, subtitles=tuple(_subtitle_track(s) for s in streams if s.get('codec_type') == 'subtitle'),
+                covers=covers, chapters=len(info.get('chapters', [])), tags=dict(about.get('tags') or {}), info=info,
+                signature=signature)
+
+
+def clip_zero(info: dict) -> float:
+    """The file's own time at the clip's start (recordings from TV rarely start counting at 0)."""
+    return _number((info.get('format') or {}).get('start_time')) or 0.0
+
+
+def _number(value) -> float | None:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _fraction(value) -> Fraction | None:
+    """'30000/1001' or '8:9' as a number; None for ffprobe's '0/0', '0:1' and 'N/A'."""
+    try:
+        found = Fraction(str(value).replace(':', '/'))
+    except (ValueError, ZeroDivisionError):
+        return None
+    return found if found > 0 else None
+
+
+def _is_default(stream: dict) -> bool:
+    return bool((stream.get('disposition') or {}).get('default'))
+
+
+def _track_seconds(stream: dict) -> float | None:
+    """MP4 states a track's length; Matroska keeps it as a tag ("00:01:02.500000000")."""
+    seconds = _number(stream.get('duration'))
+    if seconds is None:
+        tag = next((v for k, v in (stream.get('tags') or {}).items() if k.upper().split('-')[0] == 'DURATION'), '')
+        found = re.fullmatch(r'(\d+):(\d\d):(\d\d(?:\.\d+)?)', str(tag).strip())
+        if found:
+            seconds = int(found[1]) * 3600 + int(found[2]) * 60 + float(found[3])
+    return seconds if seconds and seconds > 0 else None
+
+
+def _starts(stream: dict, zero: float) -> float:
+    start = _number(stream.get('start_time'))
+    return 0.0 if start is None else round(start - zero, 6)
+
+
+def _frame_rate(stream: dict) -> tuple[Fraction | None, bool]:
+    """The frame rate, and whether it varies: then it is the average."""
+    average, steady = _fraction(stream.get('avg_frame_rate')), _fraction(stream.get('r_frame_rate'))
+    if steady is not None and steady > _LIKELY_FPS:
+        steady = None
+    if average is None or average > _LIKELY_FPS:
+        return steady, False
+    if steady is None:
+        return average, True
+    if abs(steady - average) <= average * Fraction(_SAME_RATE):
+        return steady, False
+    # Interlaced pictures are often counted in half pictures: twice the rate, and just as steady.
+    return average, abs(steady - 2 * average) > average * Fraction(_SAME_RATE)
+
+
+def _video_track(stream: dict, zero: float) -> VideoTrack:
+    coded_width, coded_height = int(stream['width']), int(stream['height'])
+    width, height, rotation, dolby_vision = coded_width, coded_height, 0, False
+    for side in stream.get('side_data_list') or ():
+        kind = side.get('side_data_type', '')
+        if 'rotation' in side:
+            rotation = round(-float(side['rotation']) / 90) * 90 % 360       # ffprobe counts the other way round
+        elif kind == 'DOVI configuration record':
+            dolby_vision = True
+        elif kind == 'Frame Cropping':
+            width -= int(side.get('crop_left', 0)) + int(side.get('crop_right', 0))
+            height -= int(side.get('crop_top', 0)) + int(side.get('crop_bottom', 0))
+    shape = _fraction(stream.get('sample_aspect_ratio')) or Fraction(1)
+    width = max(1, round(width * shape))
+    if rotation % 180:
+        width, height = height, width
+    fps, variable = _frame_rate(stream)
+    pixels = stream.get('pix_fmt') or ''
+    depth = re.search(r'(9|10|12|14|16)(?:le|be)$', pixels)
+    return VideoTrack(index=stream['index'], codec=stream.get('codec_name') or '', width=width, height=height,
+                      coded_width=coded_width, coded_height=coded_height, rotation=rotation, square=shape == 1, fps=fps,
+                      variable=variable, pixels=pixels, bits=int(depth[1]) if depth else 8,
+                      hdr=_HDR.get(stream.get('color_transfer'), ''), dolby_vision=dolby_vision,
+                      interlaced=stream.get('field_order') in ('tt', 'bb', 'tb', 'bt'), start=_starts(stream, zero),
+                      seconds=_track_seconds(stream))
+
+
+def _audio_track(stream: dict, zero: float) -> AudioTrack:
+    tags = stream.get('tags') or {}
+    return AudioTrack(index=stream['index'], codec=stream.get('codec_name') or '', channels=int(stream.get('channels') or 0),
+                      rate=int(stream.get('sample_rate') or 0), language=_language(tags), title=tags.get('title', ''),
+                      default=_is_default(stream), start=_starts(stream, zero), seconds=_track_seconds(stream))
+
+
+def _subtitle_track(stream: dict) -> SubtitleTrack:
+    tags, codec = stream.get('tags') or {}, stream.get('codec_name') or ''
+    return SubtitleTrack(index=stream['index'], codec=codec, text=codec in TEXT_SUBTITLES, language=_language(tags),
+                         title=tags.get('title', ''), default=_is_default(stream))
+
+
+def _language(tags: dict) -> str:
+    language = tags.get('language', '')
+    return '' if language == 'und' else language
+
+
+# ----- packets: the stored pieces of a track, nothing decoded -----
+
+@dataclass(frozen=True)
+class Packet:
+    time: float | None      # when it is shown, in seconds from the clip's start
+    seconds: float          # how long (0: not stated)
+    key: bool               # a decoder can start here
+    hidden: bool            # the file says not to show it
+    decoded: float | None = None        # when a player needs it: earlier than ``time`` where pictures are out of order
+
+
+def packets(path, index: int, *, around: tuple[float, float] | None = None, cancel=None) -> list[Packet]:
+    """A track's packets in the order they are stored. ``around``: only those from the key frame before the first moment
+    to about the second one (as the file counts: ``clip_zero`` added)."""
+    path = Path(path)
+    args = [proc.exe('ffprobe'), '-v', 'error', '-protocol_whitelist', 'file,pipe', '-fflags', '+genpts',
+            '-select_streams', str(index)]
+    if around is not None:
+        args += ['-read_intervals', f'{around[0]:.6f}%{around[1]:.6f}']
+    result = proc.run([*args, '-show_entries', 'packet=pts_time,dts_time,duration_time,flags:format=start_time', '-of',
+                       'compact=nk=0', str(path)], cancel=cancel, check=False)
+    rows = [dict(part.split('=', 1) for part in line.split('|')[1:] if '=' in part)
+            for line in result.stdout.splitlines()]
+    zero = next((_number(row['start_time']) for row in rows if 'start_time' in row), None) or 0.0
+    found = []
+    for row in rows:
+        if 'flags' in row:
+            time, decoded = (None if value is None else round(value - zero, 6)
+                             for value in (_number(row.get('pts_time')), _number(row.get('dts_time'))))
+            found.append(Packet(time, _number(row.get('duration_time')) or 0.0, 'K' in row['flags'], 'D' in row['flags'], decoded))
+    if result.returncode and not found:
+        raise MediaError(texts.MEDIA_NOT_MEDIA.format(name=path.name))
+    return found
+
+
+def keyframes(path, index: int, *, cancel=None) -> list[float]:
+    """Where a lossless cut can start: the shown key frames, in seconds from the clip's start as players show it."""
+    return sorted({packet.time for packet in packets(path, index, cancel=cancel)
+                   if packet.key and not packet.hidden and packet.time is not None and packet.time >= 0})
+
+
+def _measure(path, index: int, fps: Fraction | None, cancel) -> float | None:
+    found = packets(path, index, cancel=cancel)
+    ends = [packet.time + packet.seconds for packet in found if packet.time is not None]
+    if len(ends) < len(found) / 2:                  # a raw stream has no times: count the pictures
+        return float(len(found) / fps) if fps and found else None
+    return max(ends, default=0.0) or None
+
+
+def stream_hashes(path, *, cancel=None) -> dict[int, str]:
+    """SHA-256 of every track's stored data by the track's number. Two equal ones hold the same picture or sound."""
+    path = Path(path)
+    result = proc.run([proc.exe('ffmpeg'), '-v', 'error', '-nostdin', '-protocol_whitelist', 'file,pipe', '-i', str(path),
+                       '-map', '0', '-copy_unknown', '-c', 'copy', '-f', 'streamhash', '-hash', 'sha256', '-'],
+                      cancel=cancel, check=False)
+    if result.returncode:
+        raise MediaError(texts.MEDIA_NOT_MEDIA.format(name=path.name))
+    return {int(line.split(',', 1)[0]): line.rsplit('=', 1)[1].lower()
+            for line in result.stdout.splitlines() if '=' in line}

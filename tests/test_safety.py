@@ -8,15 +8,15 @@ from core.safety import OutputGuard, safe_filename
 
 
 def test_safe_filename_keeps_valid_names():
-    assert safe_filename('20_-_Patience_(feat._Playboi_Carti).flac') == '20_-_Patience_(feat._Playboi_Carti).flac'
-    assert safe_filename('00602478302534_010_USUM72504292.flac') == '00602478302534_010_USUM72504292.flac'
-    assert safe_filename('música 日本語.m4a') == 'música 日本語.m4a'
+    assert safe_filename('20_-_Patience_(feat._Playboi_Carti).mkv') == '20_-_Patience_(feat._Playboi_Carti).mkv'
+    assert safe_filename('00602478302534_010_USUM72504292.mkv') == '00602478302534_010_USUM72504292.mkv'
+    assert safe_filename('música 日本語.mov') == 'música 日本語.mov'
 
 
 def test_safe_filename_fixes_invalid_names():
-    assert safe_filename('a/b:c?.mp3') == 'a_b_c_.mp3'
+    assert safe_filename('a/b:c?.mp4') == 'a_b_c_.mp4'
     assert safe_filename('..') == 'file'
-    assert safe_filename('CON.mp3') == '_CON.mp3'
+    assert safe_filename('CON.mp4') == '_CON.mp4'
     assert safe_filename('trailing. ') == 'trailing'
 
 
@@ -25,9 +25,9 @@ def test_rejects_paths_outside_root(tmp_path):
     for bad in (tmp_path / 'elsewhere.txt', tmp_path / 'Out' / '..' / 'x.txt', tmp_path / 'Out'):
         with pytest.raises(UnsafePath):
             guard.check(bad)
-    assert guard.contains(tmp_path / 'Out' / 'Tagged' / 'x.mp3')
+    assert guard.contains(tmp_path / 'Out' / 'Convert' / 'x.mp4')
     with pytest.raises(UnsafePath):
-        guard.finalize(tmp_path / 'outside.tmp', guard.folder('Tagged'), 'x.mp3')
+        guard.finalize(tmp_path / 'outside.tmp', guard.folder('Convert'), 'x.mp4')
 
 
 def test_folder_names_cannot_escape(tmp_path):
@@ -39,14 +39,14 @@ def test_folder_names_cannot_escape(tmp_path):
 
 def test_finalize_never_overwrites_and_records(tmp_path):
     guard = OutputGuard(tmp_path / 'Out')
-    folder = guard.folder('Tagged')
+    folder = guard.folder('Convert')
     outputs = []
     for content in (b'one', b'two', b'three'):
-        with guard.workspace('Tagged') as work:
+        with guard.workspace('Convert') as work:
             temp = work / 'x'
             temp.write_bytes(content)
-            outputs.append(guard.finalize(temp, folder, 'song.mp3', source='C:/music/song.mp3', kind='test'))
-    assert [p.name for p in outputs] == ['song.mp3', 'song (1).mp3', 'song (2).mp3']
+            outputs.append(guard.finalize(temp, folder, 'video.mp4', source='C:/videos/video.mp4', kind='test'))
+    assert [p.name for p in outputs] == ['video.mp4', 'video (1).mp4', 'video (2).mp4']
     assert [p.read_bytes() for p in outputs] == [b'one', b'two', b'three']
     assert all(guard.is_own(p) for p in outputs)
     assert len(guard.entries()) == 3
@@ -56,20 +56,20 @@ def test_finalize_never_overwrites_and_records(tmp_path):
 
 def test_replace_own_only_for_own_files(tmp_path):
     guard = OutputGuard(tmp_path / 'Out')
-    folder = guard.folder('Tagged')
-    foreign = folder / 'foreign.mp3'
+    folder = guard.folder('Convert')
+    foreign = folder / 'foreign.mp4'
     foreign.write_bytes(b'not ours')
-    with guard.workspace('Tagged') as work:
+    with guard.workspace('Convert') as work:
         temp = work / 't'
         temp.write_bytes(b'new')
         with pytest.raises(UnsafePath):
             guard.replace_own(temp, foreign)
     assert foreign.read_bytes() == b'not ours'
-    with guard.workspace('Tagged') as work:
+    with guard.workspace('Convert') as work:
         temp = work / 't'
         temp.write_bytes(b'v1')
-        own = guard.finalize(temp, folder, 'own.mp3')
-    with guard.workspace('Tagged') as work:
+        own = guard.finalize(temp, folder, 'own.mp4')
+    with guard.workspace('Convert') as work:
         temp = work / 't'
         temp.write_bytes(b'v2')
         assert guard.replace_own(temp, own) == own
@@ -81,7 +81,7 @@ def test_copy_in_reads_source_only(tmp_path):
     source.write_bytes(b'data')
     before = os.stat(source).st_mtime_ns
     guard = OutputGuard(tmp_path / 'Out')
-    with guard.workspace('Tagged') as work:
+    with guard.workspace('Convert') as work:
         copy = guard.copy_in(source, work)
         assert copy.read_bytes() == b'data'
         with pytest.raises(UnsafePath):
@@ -111,17 +111,17 @@ def test_long_path_form_is_still_inside(tmp_path, monkeypatch):
     """resolve() can return the long-path form while a folder is busy; the guard must not refuse it."""
     from core import safety
     guard = OutputGuard(tmp_path / 'Out')
-    folder = guard.folder('Tagged')
+    folder = guard.folder('Convert')
     real = Path.resolve
 
     def long_form(self, strict=False):
         return Path(safety.LONG_PREFIX + str(real(self, strict)))
 
     monkeypatch.setattr(Path, 'resolve', long_form)
-    assert guard.check(folder / 'x.mp3') == folder / 'x.mp3'
-    assert guard.contains(folder / 'x.mp3')
+    assert guard.check(folder / 'x.mp4') == folder / 'x.mp4'
+    assert guard.contains(folder / 'x.mp4')
     with pytest.raises(UnsafePath):
-        guard.check(tmp_path / 'elsewhere.mp3')
+        guard.check(tmp_path / 'elsewhere.mp4')
     assert str(safety.resolve(r'C:\x')).startswith('C:')
 
 

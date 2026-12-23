@@ -1,0 +1,124 @@
+"""Making a video: plan, room, encode in a workspace, check, publish. Sources are only ever read."""
+from __future__ import annotations
+
+from contextlib import nullcontext
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+from .. import media
+from ..errors import FileProblem, ProcessFailed
+from . import texts
+from .checks import check
+from .damage import first_damage, is_serious, lost_seconds
+from .engine import engine
+from .plan import Plan, plan
+from .problems import Damaged, TooShort, clock, in_words
+from .progress import Meter, never_back
+from .run import Report, explain, run
+from .settings import Settings
+
+CHECK_WEIGHT = 0.12         # of the work: reading the result back, compared with the last pass
+
+
+@dataclass(frozen=True)
+class Made:
+    path: Path
+    size: int
+    seconds: float
+    notes: tuple[str, ...] = ()
+
+
+def with_ending(name: str, ending: str) -> str:
+    return name if name.lower().endswith('.' + ending) else f'{name}.{ending}'
+
+
+@in_words
+def make(clip: media.Clip, settings: Settings, guard, folder: str, name: str, *, progress=None, notice=None, cancel=None,
+         publish=nullcontext, log=None) -> Made:
+    """Make one video and put it in the output folder ``folder`` as ``name`` (without the file type).
+
+    ``progress(percent, seconds_left)``; ``notice(text)``: something the user should know (also in ``Made.notes``);
+    ``publish()``: a context manager entered while the file gets its name (``parallel.NameOrder.turn``). Damaged,
+    CannotFit, ConversionError or FileProblem when nothing was made."""
+    if not clip.current():
+        clip = media.read(clip.path, cancel=cancel)
+    tools, notes = engine(), []
+
+    def tell(text: str):
+        if text not in notes:
+            notes.append(text)
+            if notice is not None:
+                notice(text)
+
+    if settings.graphics_card and not settings.fit_bytes:
+        tools.find_graphics(settings.codec)
+        if cancel is not None:
+            cancel.check()
+    wanted = plan(clip, settings, tools)
+    guard.check_room(round(wanted.bytes * 1.1))
+    for text in wanted.notes:
+        tell(text)
+    with guard.workspace(folder) as workspace:
+        job = _Job(clip, settings, workspace, name, tell, progress, cancel, log)
+        try:
+            made, result = job.encode(wanted)
+        except _GraphicsFailed:
+            tell(texts.GRAPHICS_FAILED)
+            made, result = job.encode(plan(clip, replace(settings, graphics_card=False), tools))
+        with publish():
+            path = guard.finalize(result, guard.folder(folder), with_ending(name, settings.format), source=clip.path,
+                                  kind='video', cancel=cancel)
+    if progress:
+        progress(100.0, 0.0)
+    return Made(path, made.size, made.seconds, tuple(notes))
+
+
+class _GraphicsFailed(Exception):
+    pass
+
+
+class _Job:
+    def __init__(self, clip, settings, workspace: Path, name: str, tell, progress, cancel, log):
+        self.clip, self.settings, self.workspace, self.name = clip, settings, workspace, name
+        self.tell, self.progress, self.cancel, self.log = tell, never_back(progress), cancel, log
+
+    def encode(self, wanted: Plan) -> tuple[media.Clip, Path]:
+        limit = self.settings.fit_bytes
+        meter = Meter(self.progress, [*(step.weight for step in wanted.runs), CHECK_WEIGHT])
+        result = self.workspace / wanted.result
+        reports = [self._run(step, wanted, meter.step(number)) for number, step in enumerate(wanted.runs)]
+        if limit and wanted.rebuild and result.stat().st_size > limit:
+            wanted = wanted.again(result.stat().st_size, limit)
+            last = [*(step.weight for step in wanted.runs), CHECK_WEIGHT]
+            meter = Meter(self.progress, last)
+            self._run(wanted.runs[0], wanted, meter.step(0))
+        try:
+            made = check(result, seconds=wanted.seconds, picture_seconds=wanted.picture_seconds,
+                         sound_seconds=wanted.sound_seconds, size=wanted.size, sound=bool(wanted.sounds), most_bytes=limit,
+                         may_be_longer=wanted.start == 0 and self.settings.end is None, progress=meter.step(-1),
+                         cancel=self.cancel, log=self.log)
+        except TooShort as error:
+            raise Damaged(wanted.start + error.made) from error        # the source ended before it should
+        self._judge_damage(max(reports, key=lambda report: lost_seconds(self.clip, report)), wanted)
+        return made, result
+
+    def _run(self, step, wanted: Plan, advance) -> Report:
+        try:
+            return run(step.args, seconds=wanted.seconds, progress=advance, cancel=self.cancel, log=self.log,
+                       cwd=self.workspace)
+        except ProcessFailed as error:
+            problem = explain(error, self.clip.path, with_ending(self.name, wanted.format))
+            if wanted.graphics and not isinstance(problem, FileProblem):
+                raise _GraphicsFailed from error
+            raise problem from error
+
+    def _judge_damage(self, report: Report, wanted: Plan):
+        if report.lost_from is None:
+            return
+        at = first_damage(self.clip, wanted.start + report.lost_from, self.cancel)
+        if at <= wanted.start:              # a recording that begins in the middle of a scene, or what is before the part
+            if wanted.start:
+                return
+        elif is_serious(lost_seconds(self.clip, report), wanted.seconds):
+            raise Damaged(at)
+        self.tell(texts.SMALL_DAMAGE_AT.format(time=clock(at)))

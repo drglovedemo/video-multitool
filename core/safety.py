@@ -20,6 +20,7 @@ from __future__ import annotations
 import errno
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -148,12 +149,12 @@ def move_to_trash(path: Path) -> Path | None:
 
 def _restore_copy(backup: Path, target: Path):
     """Copy the backup back to the original's place, never replacing a file that appeared there. All of it or nothing:
-    a cut-off song in its place would look fine."""
+    a cut-off file in its place would look fine."""
     OutputGuard._exclusive_copy(backup, target, None)
     try:
         shutil.copystat(backup, target)
     except OSError:
-        pass                                # the song is back; only its date is new
+        pass                                # the file is back; only its date is new
 
 
 def _move_into_place(staged: Path, target: Path):
@@ -215,7 +216,7 @@ def _file_to_disk(path: Path):
     """The same for a finished file of the app's own, before it takes a name that counts: the drive may write the name
     first, and after a power cut the file would be there and empty."""
     mode = os.stat(path).st_mode
-    read_only = not mode & stat.S_IWRITE            # copied from a read-only song
+    read_only = not mode & stat.S_IWRITE            # copied from a read-only file
     if read_only:
         os.chmod(path, mode | stat.S_IWRITE)
     try:
@@ -297,6 +298,11 @@ def _holds(where, sha: str) -> bool:
         return where is not None and Path(where).is_file() and file_sha256(where) == sha
     except OSError:
         return False
+
+
+def _in_gigabytes(size: int, up: bool = False) -> str:
+    tenths = size / 1e8
+    return f'{(math.ceil(tenths) if up else math.floor(tenths)) / 10:.1f}'
 
 
 class OutputGuard:
@@ -420,6 +426,18 @@ class OutputGuard:
                 if not path.exists():
                     removed.append(path)
         return removed
+
+    def check_room(self, size: int):
+        """FileProblem when the output folder's drive has less than ``size`` bytes free: better now than after an hour."""
+        place = self.root
+        while not place.exists() and place != place.parent:       # the folder may not have been made yet
+            place = place.parent
+        try:
+            free = shutil.disk_usage(place).free
+        except OSError:                     # a drive that does not say: writing will tell
+            return
+        if free < size:
+            raise FileProblem(texts.MEDIA_NO_ROOM.format(needed=_in_gigabytes(size, up=True), free=_in_gigabytes(free)))
 
     # ----- publishing files -----
     def finalize(self, temp, folder, filename: str, *, source=None, kind: str = '', cancel=None) -> Path:
@@ -611,7 +629,7 @@ class OutputGuard:
         3. the original goes to the Recycle Bin / Trash. If the system refuses (file in use, no Recycle Bin), the
            hidden file and the backup are removed and the original stays as it was;
         4. the new version is renamed into the original's place: nothing else is done between 3 and 4, the only moment the
-           song has no file in its folder (a crash there: ``changes()`` shows it, with where both versions are). If that fails, the old version is put back,
+           video has no file in its folder (a crash there: ``changes()`` shows it, with where both versions are). If that fails, the old version is put back,
            and if even that fails, the new version stays too, so ``lost_originals`` tells the user at every start;
         5. only when the old version is found in the Recycle Bin, byte for byte, is the backup copy removed.
 
@@ -632,7 +650,7 @@ class OutputGuard:
                 if cancel is not None and cancel.cancelled:
                     raise Cancelled()
                 with self._swap_turn():
-                    if cancel is not None and cancel.cancelled:     # cancelled while another song had its turn
+                    if cancel is not None and cancel.cancelled:     # cancelled while another file had its turn
                         raise Cancelled()
                     self._log_change({'id': change_id, 'kind': kind, 'step': 'started', 'path': str(original),
                                       'backup': str(backup), 'new_version': str(staged),
@@ -1130,7 +1148,7 @@ class OutputGuard:
             del data[key]
 
     def record(self, path, *, source=None, kind: str = ''):
-        """Note that this app created ``path`` (also used for files yt-dlp wrote for us)."""
+        """Note that this app created ``path``."""
         path = self.check(path)
         self._remember(path, _patiently(lambda: file_sha256(path)), source=source, kind=kind)
 

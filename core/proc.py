@@ -18,9 +18,7 @@ from . import programs, settings, texts
 from .errors import Cancelled, ProcessFailed, TooSlow, ToolMissing, ToolNotFound
 
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
-# Start every program with no console window (Windows) or as the leader of its own process group
-# (Mac), so that cancelling can stop the program together with everything it started.
-_POPEN_EXTRA = {'creationflags': NO_WINDOW} if os.name == 'nt' else {'start_new_session': True}
+_BELOW_NORMAL = subprocess.BELOW_NORMAL_PRIORITY_CLASS if os.name == 'nt' else 10       # a Mac's "niceness"
 KILL_IS_SLOW = os.name == 'nt'      # taskkill (about 0.3 s), for programs without a job object; a Mac sends one signal
 
 
@@ -56,8 +54,8 @@ def _which(name: str) -> str | None:
 
 def exe(name: str) -> str:
     """Full path of an external program: the path set in Settings, else the app's own programs folder
-    (``core.programs``), else PATH. A path set in Settings that does not exist is an error, not skipped: the
-    owner chose that copy on purpose."""
+    (``core.programs``), else PATH. A path set in Settings that does not exist is an error, not skipped: that
+    copy was chosen on purpose."""
     configured = (settings.current().get('tool_paths') or {}).get(name) or ''
     if configured:
         if Path(configured).is_file():
@@ -163,7 +161,7 @@ def _env():
 def is_damaged_exe(path) -> bool:
     """Windows: an ``.exe`` file that is not a Windows program (no "MZ" and "PE" marks), e.g. a broken download.
     Starting two of those at the same moment can end the whole app without a message: Windows takes them for 16-bit
-    programs, and its own code for that is not safe on two threads (docs/lessons.md). What cannot be read here
+    programs, and its own code for that is not safe on two threads. What cannot be read here
     is left for Windows to judge."""
     if os.name != 'nt' or not str(path).lower().endswith('.exe'):
         return False
@@ -178,19 +176,28 @@ def is_damaged_exe(path) -> bool:
         return False
 
 
-def _start(args: list[str], **options) -> subprocess.Popen:
-    """Start a program with its output on pipes; ToolMissing when it cannot be started. ``_let_go`` when it is over."""
+def _start(args: list[str], *, gentle: bool = False, **options) -> subprocess.Popen:
+    """Start a program with its output on pipes; ToolMissing when it cannot be started. ``_let_go`` when it is over.
+    ``gentle``: other programs go first, so the computer stays usable during a long encode."""
     if is_damaged_exe(args[0]):
         raise ToolMissing(texts.CANNOT_START.format(program=args[0], reason=texts.NOT_A_PROGRAM))
     options = dict(stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=_env(), **options)
     try:
-        process = _start_in_job(args, options) if os.name == 'nt' else None
-        return process or subprocess.Popen(args, **options, **_POPEN_EXTRA)
+        if os.name == 'nt':
+            flags = NO_WINDOW | (_BELOW_NORMAL if gentle else 0)
+            return _start_in_job(args, options, flags) or subprocess.Popen(args, creationflags=flags, **options)
+        process = subprocess.Popen(args, start_new_session=True, **options)       # its own group: see kill_tree
     except OSError as error:
         raise ToolMissing(texts.CANNOT_START.format(program=args[0], reason=error)) from error
+    if gentle:
+        try:
+            os.setpriority(os.PRIO_PROCESS, process.pid, _BELOW_NORMAL)
+        except OSError:                     # it has ended already
+            pass
+    return process
 
 
-def _start_in_job(args: list[str], options: dict) -> subprocess.Popen | None:
+def _start_in_job(args: list[str], options: dict, flags: int) -> subprocess.Popen | None:
     """Windows: the program in a job object of its own, so that it and everything it starts can be ended at once and end
     with the app. It is started paused and only runs once it is in the job, so it cannot start anything outside it.
     None: Windows refused, start it the plain way."""
@@ -199,7 +206,7 @@ def _start_in_job(args: list[str], options: dict) -> subprocess.Popen | None:
     if job is None:
         return None
     try:
-        process = subprocess.Popen(args, creationflags=NO_WINDOW | winjob.CREATE_SUSPENDED, **options)
+        process = subprocess.Popen(args, creationflags=flags | winjob.CREATE_SUSPENDED, **options)
     except BaseException:
         job.release()
         raise
@@ -252,15 +259,16 @@ def run(args, *, cancel: CancelToken | None = None, timeout: float | None = None
     return result
 
 
-def stream(args, *, on_stdout=None, on_stderr=None, cancel: CancelToken | None = None, cwd=None) -> int:
+def stream(args, *, on_stdout=None, on_stderr=None, cancel: CancelToken | None = None, cwd=None,
+           gentle: bool = False) -> int:
     """Run a program, calling on_stdout/on_stderr with each output line as it arrives.
 
-    Returns the exit code. Raises Cancelled if the token was cancelled.
+    Returns the exit code. Raises Cancelled if the token was cancelled. ``gentle``: below-normal priority.
     """
     args = [str(a) for a in args]
     if cancel:
         cancel.check()
-    process = _start(args, cwd=cwd, text=True, encoding='utf-8', errors='replace', bufsize=1)
+    process = _start(args, gentle=gentle, cwd=cwd, text=True, encoding='utf-8', errors='replace', bufsize=1)
     if cancel:
         cancel.attach(process)
 

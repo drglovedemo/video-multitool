@@ -1,4 +1,4 @@
-"""core.proc.stream_bytes: reading a program's raw output (for the Player's audio)."""
+"""core.proc.stream_bytes: reading a program's raw output."""
 from __future__ import annotations
 
 import os

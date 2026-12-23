@@ -14,7 +14,7 @@ from core.errors import Cancelled, ProcessFailed
 PY = sys.executable
 ROOT = Path(__file__).resolve().parent.parent
 windows_only = pytest.mark.skipif(os.name != 'nt', reason='Windows only')
-# A program that starts another one (as yt-dlp starts ffmpeg), writes that one's number to a file and goes on.
+# A program that starts another one (as a program may start ffmpeg), writes that one's number to a file and goes on.
 PARENT = ('import subprocess, sys, time; from pathlib import Path; '
           'child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdin=subprocess.DEVNULL, '
           'stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000); '
@@ -76,7 +76,7 @@ def test_programs_end_when_the_app_is_ended_by_force(tmp_path):
 
 @windows_only
 def test_something_a_finished_program_leaves_running_is_left_alone(tmp_path):
-    """yt-dlp's own update ends and leaves a small command behind that deletes the old copy a few seconds later."""
+    """A program that updates itself ends and leaves a small command behind that deletes the old copy later."""
     marker = tmp_path / 'pid'
     assert proc.stream([PY, '-c', PARENT, marker, '0']) == 0
     pid = int(marker.read_text())

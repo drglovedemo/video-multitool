@@ -1,0 +1,44 @@
+"""Texts about making videos (``core/encode``). English; the Spanish (Mexico) texts are in ``texts_es_mx.py``."""
+from .. import language
+from ..language import Plural
+
+# ----- why nothing was made -----
+CANNOT_FIT = ('{length} of video does not fit in {wanted} and still look acceptable. At least {smallest} is needed, or a '
+              'shorter part.')
+DAMAGED_AT = 'Damaged at {time}. Nothing was saved.'
+TOO_SHORT = 'The result ended after {made} instead of {wanted}, so it was not saved.'
+NO_PICTURE = 'This file has sound but no video.'
+NOTHING_BETWEEN = 'There is nothing between the start and the end.'
+LENGTH_UNKNOWN = 'The length of this video cannot be read, so it cannot be made to fit under a size.'
+DOLBY_VISION_ONLY = ('This is a kind of Dolby Vision video (profile 5) whose colors cannot be converted. Nothing was made, '
+                     'because it would come out green and purple.')
+NO_HDR_FILTER = 'This ffmpeg cannot change HDR to normal colors. Install another one in Settings → Programs.'
+FFMPEG_FAILED = 'The video could not be made: {reason}'
+CHECK_UNREADABLE = 'The finished video could not be read back, so it was not saved.'
+CHECK_NO_PICTURE = 'The finished file had no picture, so it was not saved.'
+CHECK_TOO_BIG = 'The finished video was {made}, more than {wanted}, so it was not saved. Try a slightly bigger size.'
+CHECK_SHAPE = 'The finished video had the wrong picture size, so it was not saved.'
+CHECK_NO_SOUND = 'The finished video had no sound, so it was not saved.'
+CHECK_SOUND = 'The finished video had sound that should not be there, so it was not saved.'
+CHECK_TOO_LONG = 'The finished video was longer than it should be, so it was not saved.'
+CHECK_DAMAGED = 'The finished video could not be played to the end, so it was not saved.'
+
+# ----- good to know -----
+ALREADY_FITS = 'Already under {limit}: copied as it is, with no loss of quality.'
+FITS_ALREADY = 'It was already under {limit}; only its format was changed.'
+MADE_SMALLER = 'Made smaller to look good at this size: {width} × {height}, {fps} pictures per second.'
+HDR_TO_NORMAL = 'HDR was changed to normal colors, which play everywhere.'
+DOLBY_VISION_LEFT = 'Dolby Vision was left out; the normal HDR picture was kept.'
+GRAPHICS_FAILED = 'The graphics card could not make this video, so the processor did.'
+SMALL_DAMAGE_AT = 'The video has a small damaged spot at {time}. The picture or sound may jump there.'
+SMALL_DAMAGE = 'The video has a small damaged spot. The picture or sound may jump there.'
+SOUND_TRACKS_LEFT = Plural('{count} more sound track was left out.', '{count} more sound tracks were left out.')
+SUBTITLES_LEFT = Plural('{count} subtitle track made of pictures was left out. Only MKV can hold it.',
+                        '{count} subtitle tracks made of pictures were left out. Only MKV can hold them.')
+COVER_LEFT = 'The cover picture was left out.'
+
+# ----- lossless cuts -----
+NO_KEYFRAMES = 'This video has no place where a lossless cut can start. Use an exact cut instead.'
+CUT_DIFFERS = 'The lossless cut did not come out identical to the original, so it was not saved. Use an exact cut instead.'
+
+language.register(__name__)
