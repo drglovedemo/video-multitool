@@ -12,10 +12,11 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QLocale
+from PySide6.QtGui import QRawFont
 from PySide6.QtWidgets import QAbstractButton, QApplication, QFileDialog
 
 from app import registry
-from core import language, programs
+from core import fonts, language, programs
 from core.language import Plural
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -100,6 +101,15 @@ def test_no_spanish_text_is_empty_or_left_in_english(name):
     for where, english, spanish in pairs(name):
         assert spanish and spanish.strip(), f'{where} is empty'
         assert spanish != english or reads_the_same_in_both(english), f'{where} is still English'
+
+
+@pytest.mark.parametrize('name', TEXT_MODULES)
+def test_the_apps_font_has_every_character_of_the_texts(name, qapp):
+    """A character it lacks comes from another font, or shows as an empty box. ⌘ is in the Mac's own font, and only Macs show it."""
+    font = QRawFont(str(fonts.FOLDER / 'SplineSans-Regular.ttf'), 16)
+    lacking = {(where, sign) for where, *both in pairs(name) for text in both for sign in str(text or '')
+               if sign.isprintable() and sign != '⌘' and not all(font.glyphIndexesForString(sign))}
+    assert not lacking
 
 
 def test_the_spanish_modules_have_no_texts_english_does_not_have():

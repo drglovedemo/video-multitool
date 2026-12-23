@@ -95,7 +95,7 @@ START_WITH_WINDOWS_NOTE = ('Se abre oculta en la bandeja cuando inicias sesión,
 START_READ_FAILED = 'No se pudo leer la lista de inicio de Windows: {error}'
 START_MOVED = ('Iniciar con Windows se configuró para otra copia de la app o de Python. Apágalo y vuelve a encenderlo '
                'para usar esta.')
-START_SWITCHED_OFF = ('Está desactivado en el Administrador de tareas → Aplicaciones de arranque, así que Windows no '
+START_SWITCHED_OFF = ('Está desactivado en el Administrador de tareas › Aplicaciones de arranque, así que Windows no '
                       'lo inicia. Actívalo ahí para usarlo.')
 START_CHANGE_FAILED = 'No se pudo cambiar la lista de inicio de Windows: {error}'
 OPEN_WITH = 'Abrir archivos de video con Video Multitool'
@@ -107,8 +107,8 @@ SET_UP_TIP = 'Agrega Video Multitool a “Abrir con” para archivos de video.'
 SET_UP_NAME = 'Configurar que los archivos de video se abran con Video Multitool'
 OPEN_WITH_WINDOWS_ABOUT = ('Agrega Video Multitool a “Abrir con” para archivos de video. Luego Windows te deja '
                            'elegirlo; nada cambia hasta que lo hagas.')
-OPEN_WITH_WINDOWS_DONE = ('Listo. Para usarlo: haz clic derecho en un video → Abrir con → Elegir otra aplicación → '
-                          'Video Multitool → Siempre. Vuelve a configurarlo si mueves esta carpeta.')
+OPEN_WITH_WINDOWS_DONE = ('Listo. Para usarlo: haz clic derecho en un video › Abrir con › Elegir otra aplicación › '
+                          'Video Multitool › Siempre. Vuelve a configurarlo si mueves esta carpeta.')
 OPEN_WITH_MOVED = 'Está configurado para otra carpeta u otro Python. Presiona Configurar de nuevo.'
 OPEN_WITH_MAC_ABOUT = 'Agrega Video Multitool a “Abrir con” para archivos de video. Nada cambia hasta que lo elijas.'
 OPEN_WITH_MAC_DONE = ('Listo. Para usarlo: selecciona un video en Finder, presiona ⌘I, elige Video Multitool en '
@@ -148,7 +148,7 @@ TESTS_FAILED_COUNT = Plural('{count} falló', '{count} fallaron')
 TESTS_FINISHED_IN = 'terminó en {seconds} s'
 TESTS_NONE = 'No se encontraron pruebas.'
 TESTS_COULD_NOT_RUN = ('Las pruebas no pudieron ejecutarse (código de salida {code}). Los detalles están en Actividad '
-                       '→ Registro.')
+                       '› Registro.')
 LOG_TESTS_RUNNING = 'Ejecutando pruebas: {suite}'
 LOG_TESTS_FINISHED = 'Pruebas terminadas: {summary}'
 

@@ -1,5 +1,5 @@
 """Every text of the program setup: the setup window (with its language step), the Install buttons in
-Settings → Programs, the installer's messages and log lines. English; the Spanish (Mexico) texts are in
+Settings › Programs, the installer's messages and log lines. English; the Spanish (Mexico) texts are in
 ``texts_es_mx.py`` (``core.language``). Words in braces are filled in by the code.
 """
 from core import language
@@ -7,7 +7,7 @@ from core.language import Plural
 
 # ----- the setup window's first step: the language; the choices are written in their own language -----
 LANGUAGE_TITLE = 'Language'
-LANGUAGE_INTRO = 'Choose the language for Video Multitool. You can change it later in Settings → App.'
+LANGUAGE_INTRO = 'Choose the language for Video Multitool. You can change it later in Settings › App.'
 
 # ----- the setup window -----
 WINDOW_TITLE = 'Set up ffmpeg'
@@ -61,10 +61,10 @@ REINSTALL_TIP = ('Download {unit} from {publisher} again. The copy that does not
                  'checked.')
 UPDATE_TIP = ("Get the newest {unit} from {publisher}. The app's own copy is replaced once the new one is downloaded "
               "and checked.")
-BAR_MISSING = Plural('Missing: {names}. Install it in Settings → Programs.',
-                     'Missing: {names}. Install them in Settings → Programs.')   # count = how many are missing
-BAR_BROKEN = Plural('{names} does not start. Install it again in Settings → Programs.',
-                    '{names} do not start. Install them again in Settings → Programs.')   # count = how many
+BAR_MISSING = Plural('Missing: {names}. Install it in Settings › Programs.',
+                     'Missing: {names}. Install them in Settings › Programs.')   # count = how many are missing
+BAR_BROKEN = Plural('{names} does not start. Install it again in Settings › Programs.',
+                    '{names} do not start. Install them again in Settings › Programs.')   # count = how many
 
 # ----- why an install failed (nothing is left behind in any of these cases) -----
 NOT_HERE = 'Video Multitool cannot install {unit} on this computer. {manual}'

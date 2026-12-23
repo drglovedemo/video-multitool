@@ -12,7 +12,7 @@ NOTHING_BETWEEN = 'There is nothing between the start and the end.'
 LENGTH_UNKNOWN = 'The length of this video cannot be read, so it cannot be made to fit under a size.'
 DOLBY_VISION_ONLY = ('This is a kind of Dolby Vision video (profile 5) whose colors cannot be converted. Nothing was made, '
                      'because it would come out green and purple.')
-NO_HDR_FILTER = 'This ffmpeg cannot change HDR to normal colors. Install another one in Settings → Programs.'
+NO_HDR_FILTER = 'This ffmpeg cannot change HDR to normal colors. Install another one in Settings › Programs.'
 FFMPEG_FAILED = 'The video could not be made: {reason}'
 CHECK_UNREADABLE = 'The finished video could not be read back, so it was not saved.'
 CHECK_NO_PICTURE = 'The finished file had no picture, so it was not saved.'

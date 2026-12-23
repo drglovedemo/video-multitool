@@ -54,7 +54,7 @@ NOTE_AVAILABLE = 'Nueva versión {version}'
 NOTE_READY = 'La versión {version} está lista'
 NOTE_UPDATED = 'Actualizado a {version}'
 NOTE_NOT_FINISHED = 'Actualización a {version} sin terminar'
-NOTE_TIP = 'Abre Configuración → Actualizaciones.'
+NOTE_TIP = 'Abre Configuración › Actualizaciones.'
 
 # ----- why an update cannot start or stopped -----
 NOT_WRITABLE = ('Video Multitool no puede reemplazarse a sí mismo en {folder} ({reason}). Mejor descarga la versión '
@@ -94,7 +94,7 @@ RESULTS = {
     'rollback-failed': ('La versión nueva no arrancó y la anterior no se pudo regresar sola. La versión {old} está en '
                         '{kept}: muévela a mano de vuelta a {folder}.'),
     'error': ('El paso final tuvo un problema inesperado, así que se conservó la versión {old}. Los detalles están en '
-              'Actividad → Registro.'),
+              'Actividad › Registro.'),
 }
 RESULT_UNKNOWN = 'El paso final terminó de forma inesperada ({code}).'
 

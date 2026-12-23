@@ -100,7 +100,7 @@ START_WITH_WINDOWS_NOTE = 'Starts hidden in the tray when you sign in, so the fi
 START_READ_FAILED = 'Could not read the Windows start-up list: {error}'
 START_MOVED = ('Start with Windows was set up for another copy of the app or Python. Turn it off and on again to use '
                'this one.')
-START_SWITCHED_OFF = ('Switched off in Task Manager → Startup apps, so Windows does not start it. Switch it on there '
+START_SWITCHED_OFF = ('Switched off in Task Manager › Startup apps, so Windows does not start it. Switch it on there '
                       'to use this.')
 START_CHANGE_FAILED = 'Could not change the Windows start-up list: {error}'
 OPEN_WITH = 'Open video files with Video Multitool'
@@ -112,7 +112,7 @@ SET_UP_TIP = 'Add Video Multitool to “Open with” for video files.'
 SET_UP_NAME = 'Set up opening video files with Video Multitool'
 OPEN_WITH_WINDOWS_ABOUT = ('Adds Video Multitool to “Open with” for video files. Windows then lets you choose it; '
                            'nothing changes until you do.')
-OPEN_WITH_WINDOWS_DONE = ('Set up. To use it: right-click a video → Open with → Choose another app → Video Multitool → '
+OPEN_WITH_WINDOWS_DONE = ('Set up. To use it: right-click a video › Open with › Choose another app › Video Multitool › '
                           'Always. Set up again if you move this folder.')
 OPEN_WITH_MOVED = 'Set up for another folder or Python. Press Set up again.'
 OPEN_WITH_MAC_ABOUT = 'Adds Video Multitool to “Open with” for video files. Nothing changes until you choose it.'
@@ -150,7 +150,7 @@ TESTS_PASSED_COUNT = Plural('{count} passed', '{count} passed')
 TESTS_FAILED_COUNT = Plural('{count} failed', '{count} failed')
 TESTS_FINISHED_IN = 'finished in {seconds}s'
 TESTS_NONE = 'No tests were found.'
-TESTS_COULD_NOT_RUN = 'The tests could not run (exit code {code}). Details are under Activity → Log.'
+TESTS_COULD_NOT_RUN = 'The tests could not run (exit code {code}). Details are under Activity › Log.'
 LOG_TESTS_RUNNING = 'Running tests: {suite}'
 LOG_TESTS_FINISHED = 'Tests finished: {summary}'
 

@@ -1,4 +1,4 @@
-"""Every text of the app's self-update: Settings → Updates, the bottom-bar note, the restart question, the
+"""Every text of the app's self-update: Settings › Updates, the bottom-bar note, the restart question, the
 reasons an update stopped, and the log lines. English; the Spanish (Mexico) texts are in ``texts_es_mx.py``
 (``core.language``). Words in braces are filled in by the code.
 """
@@ -57,7 +57,7 @@ NOTE_AVAILABLE = 'New version {version}'              # short: the bottom bar sh
 NOTE_READY = 'Version {version} is ready'
 NOTE_UPDATED = 'Updated to {version}'
 NOTE_NOT_FINISHED = 'Update to {version} not finished'
-NOTE_TIP = 'Open Settings → Updates.'
+NOTE_TIP = 'Open Settings › Updates.'
 
 # ----- why an update cannot start or stopped (nothing is changed in any of these cases) -----
 NOT_WRITABLE = ('Video Multitool cannot replace itself in {folder} ({reason}). Download the new version from the '
@@ -97,7 +97,7 @@ RESULTS = {
     'rollback-failed': ('The new version did not start and the old one could not be put back automatically. Version '
                         '{old} is in {kept}: move it back to {folder} by hand.'),
     'error': ('The finishing step ran into an unexpected problem, so version {old} was kept. Details are in '
-              'Activity → Log.'),
+              'Activity › Log.'),
 }
 RESULT_UNKNOWN = 'The finishing step ended in an unexpected way ({code}).'
 

@@ -83,4 +83,4 @@ SETTINGS_NOT_SAVED = ('No se pudieron guardar tus ajustes: quizá otro programa 
 FILES_NOT_ADDED = 'No se pudieron agregar los archivos (el registro técnico en Actividad dice por qué).'
 CLOSE_QUESTION = Plural('Todavía hay {count} trabajo en curso. ¿Cancelarlo y cerrar?',
                         'Todavía hay {count} trabajos en curso. ¿Cancelarlos y cerrar?')
-UNEXPECTED_ERROR = 'Error inesperado: {error} (detalles en Actividad → Registro)'
+UNEXPECTED_ERROR = 'Error inesperado: {error} (detalles en Actividad › Registro)'

@@ -10,7 +10,7 @@ NOTHING_BETWEEN = 'No hay nada entre el inicio y el final.'
 LENGTH_UNKNOWN = 'No se puede leer la duración de este video, así que no se puede ajustar a un tamaño.'
 DOLBY_VISION_ONLY = ('Este es un tipo de video Dolby Vision (perfil 5) cuyos colores no se pueden convertir. No se hizo nada, '
                      'porque saldría verde y morado.')
-NO_HDR_FILTER = 'Este ffmpeg no puede cambiar el HDR a colores normales. Instala otro en Configuración → Programas.'
+NO_HDR_FILTER = 'Este ffmpeg no puede cambiar el HDR a colores normales. Instala otro en Configuración › Programas.'
 FFMPEG_FAILED = 'No se pudo hacer el video: {reason}'
 CHECK_UNREADABLE = 'No se pudo volver a leer el video terminado, así que no se guardó.'
 CHECK_NO_PICTURE = 'El archivo terminado no tenía imagen, así que no se guardó.'

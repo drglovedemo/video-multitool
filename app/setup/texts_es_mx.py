@@ -3,7 +3,7 @@ from core.language import Plural
 
 # ----- the language step -----
 LANGUAGE_TITLE = 'Idioma'
-LANGUAGE_INTRO = 'Elige el idioma de Video Multitool. Puedes cambiarlo después en Configuración → Aplicación.'
+LANGUAGE_INTRO = 'Elige el idioma de Video Multitool. Puedes cambiarlo después en Configuración › Aplicación.'
 
 # ----- the setup window -----
 WINDOW_TITLE = 'Configurar ffmpeg'
@@ -56,10 +56,10 @@ REINSTALL_TIP = ('Descarga {unit} de {publisher} otra vez. La copia que no funci
                  'está revisada.')
 UPDATE_TIP = ('Consigue la versión más nueva de {unit} de {publisher}. La copia propia de la app se reemplaza cuando '
               'la nueva ya está descargada y revisada.')
-BAR_MISSING = Plural('Falta: {names}. Instálalo en Configuración → Programas.',
-                     'Faltan: {names}. Instálalos en Configuración → Programas.')
-BAR_BROKEN = Plural('{names} no arranca. Instálalo de nuevo en Configuración → Programas.',
-                    '{names} no arrancan. Instálalos de nuevo en Configuración → Programas.')
+BAR_MISSING = Plural('Falta: {names}. Instálalo en Configuración › Programas.',
+                     'Faltan: {names}. Instálalos en Configuración › Programas.')
+BAR_BROKEN = Plural('{names} no arranca. Instálalo de nuevo en Configuración › Programas.',
+                    '{names} no arrancan. Instálalos de nuevo en Configuración › Programas.')
 
 # ----- why an install failed -----
 NOT_HERE = 'Video Multitool no puede instalar {unit} en esta computadora. {manual}'

@@ -533,7 +533,7 @@ def test_settings_set_up_on_windows_opens_default_apps_and_remove_undoes_it(qtbo
     settings_page.open_with_setup.click()
     qtbot.waitUntil(lambda: bool(opened), timeout=5000)
     assert opened == [QUrl(fileassoc.default_apps_link()).toString()]
-    assert 'Open with → Choose another app' in settings_page.open_with_note.text() and registry.keys
+    assert 'Open with › Choose another app' in settings_page.open_with_note.text() and registry.keys
     settings_page.open_with_remove.click()
     assert 'Removed' in settings_page.open_with_note.text()
     assert not any('VideoMultitool' in key for key in registry.keys)

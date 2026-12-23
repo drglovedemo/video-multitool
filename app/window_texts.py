@@ -87,6 +87,6 @@ SETTINGS_NOT_SAVED = ('Your settings could not be saved: another program may be 
 FILES_NOT_ADDED = 'The files could not be added (the technical log under Activity says why).'
 CLOSE_QUESTION = Plural('{count} job is still running. Cancel it and close?',
                         '{count} jobs are still running. Cancel them and close?')
-UNEXPECTED_ERROR = 'Unexpected error: {error} (details under Activity → Log)'
+UNEXPECTED_ERROR = 'Unexpected error: {error} (details under Activity › Log)'
 
 language.register(__name__)
