@@ -1,0 +1,86 @@
+"""Texts of Adjust. English; the Spanish (Mexico) texts are in ``texts_es_mx.py``. Words in braces are filled in by the code."""
+from core import language
+
+TITLE = 'Adjust'
+DESCRIPTION = 'Crop, turn or resize a video, change its speed or its sound'
+
+# ----- nothing open -----
+DROP_HERE = 'Drop a video here'
+CHOOSE_FILE = 'Choose file…'
+CHOOSE_TITLE = 'Choose a video'
+VIDEO_FILES = 'Videos'
+ALL_FILES = 'All files'
+OPENING = 'Opening…'
+SOUND_ONLY = 'There is no picture in {name}, only sound.'
+LENGTH_UNKNOWN = 'The length of {name} cannot be read, so it cannot be adjusted.'
+ONE_AT_A_TIME = 'Adjust works on one video at a time. The first one was opened.'
+OTHER_TITLE = 'Open another video?'
+OTHER_QUESTION = 'The changes you made are not saved yet and will be forgotten.'
+OTHER_YES = 'Open it'
+OTHER_KEPT = 'The video that was open stays open.'
+CLOSE_TITLE = 'Close without saving the changes?'
+CLOSE_YES = 'Close'
+CLOSE_NO = 'Keep working'
+
+# ----- left -----
+RATE = '{rate} fps'
+OPEN_ANOTHER = 'Open another…'
+NOW = 'Where the video is'
+TO_START = 'Go to the start'
+FRAME_BACK = 'One frame back'
+PLAY = 'Play'
+PAUSE = 'Pause'
+FRAME_ON = 'One frame on'
+TO_END = 'Go to the end'
+SECOND_BACK = 'One second back'
+SECOND_ON = 'One second on'
+
+# ----- the choices -----
+TURN = 'Turn'
+TURN_TIPS = {0: 'As it is', 90: 'A quarter turn to the right', 180: 'Upside down', 270: 'A quarter turn to the left'}
+CROP = 'Crop'
+CROP_OFF = 'Off'
+CROP_ANY = 'Any shape'
+CROP_PLACE = '{width}×{height}, {x} from the left, {y} from the top'
+CROP_HELP = 'Drag the frame or its corners on the picture. Arrow keys move it, Ctrl and arrows change its size.'
+SIZE = 'Size'
+SIZE_SAME = 'As it is'
+SPEED = 'Speed'
+SPEED_NORMAL = 'Normal'
+SOUND = 'Sound'
+SOUNDS = {'keep': 'As it is', 'volume': 'Louder or quieter', 'level': 'Even out the loudness', 'mute': 'No sound',
+          'replace': 'Another sound file'}
+VOLUME = 'Volume in percent'
+CHOOSE_SOUND = 'Choose sound…'
+CHOOSE_SOUND_TITLE = 'Choose the new sound'
+SOUND_FILES = 'Sound and video files'
+NO_SOUND_HERE = 'This video has no sound.'
+LEVEL_NOTE = 'Makes quiet and loud videos equally loud. You hear it in the saved file.'
+LOUDER_NOTE = 'The preview cannot play louder than the original.'
+NO_SOUND_IN = 'There is no sound in {name}.'
+NEW_SOUND_CUT = 'The new sound is longer than the video, so its end is left out.'
+NEW_SOUND_SHORT = 'The new sound is shorter than the video, so the rest is silent.'
+TOO_QUIET = 'A silent sound track cannot be evened out, so it was left as it is.'
+
+# ----- the result -----
+RESULT = 'Result: {width}×{height}, {length}'
+COPIED = 'Only the sound changes: the picture is copied without any loss.'
+NOTHING_YET = 'Nothing is changed yet.'
+CHOOSE_SOUND_FIRST = 'Choose the new sound first.'
+SAVE = 'Save video'
+STOP = 'Stop'
+STOPPING = 'Stopping…'
+SHOW_FILE = 'Show file'
+SAVED = 'Saved {name}.'
+
+# ----- the picture and the strip -----
+PICTURE = 'Picture of the result'
+CROP_FRAME = 'Crop frame'
+STRIP = 'The video from start to end'
+STRIP_HELP = 'Click or drag to go somewhere.'
+
+# ----- jobs and the bottom bar -----
+JOB = 'Adjust a video'
+STATUS = 'Adjusting the video.'
+
+language.register(__name__)
