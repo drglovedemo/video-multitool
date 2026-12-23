@@ -10,6 +10,7 @@ import hashlib
 import os
 import re
 import shutil
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -55,6 +56,40 @@ def _part(moved, begin: float, end: float):
 def _check_cancel(cancel):
     if cancel is not None and cancel.cancelled:
         raise Cancelled()
+
+
+_PATIENCE_S = 5.0
+
+
+def _held_open(path: Path) -> bool:
+    """Whether another program has this file open in a way that keeps it from being moved (Windows only). Nothing is changed: the
+    file is only opened with the right to move it, and closed."""
+    if os.name != 'nt':
+        return False
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD,
+                                   wintypes.HANDLE)
+    kernel.CreateFileW.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    may_move, all_others, existing = 0x00010000, 7, 3
+    words = str(path)
+    if len(words) > 240 and not words.startswith('\\\\'):
+        words = safety.LONG_PREFIX + words
+    handle = kernel.CreateFileW(words, may_move, all_others, None, existing, 0, None)
+    if handle == wintypes.HANDLE(-1).value:
+        return ctypes.get_last_error() == 32
+    kernel.CloseHandle(handle)
+    return False
+
+
+def _wait_until_free(path: Path, cancel):
+    """A virus scanner or a preview often looks at a file for a moment. If it stays open, replacing it is refused as always."""
+    end = time.monotonic() + _PATIENCE_S
+    while _held_open(path) and time.monotonic() < end:
+        _check_cancel(cancel)
+        time.sleep(0.05)
 
 
 # ----- a copy -----
@@ -218,6 +253,7 @@ def to_original(source, changes: dict, guard, output: str, *, cancel=None, moved
         if proven.before != stamp.sha256:
             raise FileProblem(texts.CHANGED_SINCE.format(name=source.name))
         _check_cancel(cancel)
+        _wait_until_free(source, cancel)
         counted = _Counted(cancel, 3 * size + 3 * os.stat(temp).st_size, _part(moved, 0.65, 0.99))
         replaced = guard.replace_original(temp, stamp, kind=KIND, cancel=counted, trash=trash, expected=proven.after)
     if ours:
@@ -258,6 +294,7 @@ def put_back(change: dict, guard, *, cancel=None, moved=lambda share: None, tras
             raise FileProblem(texts.CHANGED_SINCE.format(name=original.name))
         temp = guard.copy_in(old, workspace, _Counted(cancel, size, _part(moved, 0.15, 0.3)))
         _check_cancel(cancel)
+        _wait_until_free(original, cancel)
         try:
             replaced = guard.replace_original(temp, stamp, kind=BACK, trash=trash, expected=change['sha256_before'],
                                               cancel=_Counted(cancel, 6 * size, _part(moved, 0.3, 0.99)))

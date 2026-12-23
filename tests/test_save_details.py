@@ -397,3 +397,20 @@ def test_an_emptied_bin_or_a_changed_old_version_is_said(videos, guard, bin_):
     with pytest.raises(FileProblem, match='not there any more'):
         save.put_back(change, guard, trash=bin_)
     assert source.read_bytes() == now
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='only Windows keeps an open file from being moved')
+def test_a_file_that_is_open_for_a_moment_is_waited_for(videos, guard, bin_, monkeypatch):
+    """A virus scanner, or a picture of the file being made elsewhere in the app."""
+    source, looks = videos / 'rich.mp4', []
+    reader = open(source, 'rb')
+    real = save._held_open
+
+    def look(path):
+        looks.append(real(path))
+        if len(looks) == 3:
+            reader.close()
+        return looks[-1]
+    monkeypatch.setattr(save, '_held_open', look)
+    saved = save.to_original(source, NEW, guard, 'Library', trash=bin_)
+    assert looks[:3] == [True] * 3 and not looks[-1] and tags.read(saved.path).title == 'New title'
