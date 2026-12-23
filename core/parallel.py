@@ -16,7 +16,7 @@ import traceback
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import contextmanager
 
-from . import safety, settings
+from . import applog, safety, settings
 from .errors import MultitoolError, any_file_problem, file_problem
 
 NOT_RUN = object()      # outcome of an item that never started (the batch was cancelled first)
@@ -109,7 +109,7 @@ def run_all(fn, items, *, workers: int, cancel=None) -> list:
 def _problem(error: OSError) -> MultitoolError:
     """The FileProblem for an OSError. The log gets the details of one that is not among the expected ones."""
     if file_problem(error) is None:
-        safety.note(''.join(traceback.format_exception(error)))
+        safety.note(applog.without_paths(''.join(traceback.format_exception(error))))
     return any_file_problem(error)
 
 

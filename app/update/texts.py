@@ -62,6 +62,8 @@ NOTE_TIP = 'Open Settings › Updates.'
 # ----- why an update cannot start or stopped (nothing is changed in any of these cases) -----
 NOT_WRITABLE = ('Video Multitool cannot replace itself in {folder} ({reason}). Download the new version from the '
                 'releases page instead.')
+NOT_ALONE = ('There are other files in the app\'s folder {folder} ({names}), and an update replaces that whole folder. Move them '
+             'somewhere else, then update.')
 TRANSLOCATED = ('macOS runs this copy from a temporary read-only place because it was opened where it was downloaded. '
                 'Move Video Multitool to Applications, open it from there, then update.')
 NOT_A_LIST = 'GitHub\'s answer was not a list of releases'

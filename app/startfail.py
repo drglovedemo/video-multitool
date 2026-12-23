@@ -34,7 +34,7 @@ def report(error: Exception):
         title, text = APP_NAME, FALLBACK.format(app=APP_NAME, error=_reason(error), log=log or '')
     if sys.stderr is not None:
         print(text, file=sys.stderr)
-    if not _hidden():
+    if not _hidden() and not _update_waits():
         _box(title, text)
 
 
@@ -109,6 +109,22 @@ def _use_language():
 def _hidden() -> bool:
     """The start-up check of a build (app/startcheck.py) and the tests: nobody is there to press OK."""
     return bool(os.environ.get(ENV_CHECK)) or os.environ.get('QT_QPA_PLATFORM') == 'offscreen'
+
+
+def _update_waits() -> bool:
+    """This is the first start of a new version, and the update's finishing step watches it (``update/swap.py``): it puts the old
+    version back once this program has ended, so no message box may keep it open."""
+    try:
+        import json
+        import time
+
+        import core
+        file = _settings_file().with_name('update-running.json')
+        waiting = json.loads(file.read_bytes())
+        return (waiting['to'] == core.__version__ and time.time() - file.stat().st_mtime < 600
+                and not os.path.exists(waiting['marker']))
+    except Exception:
+        return False
 
 
 def _box(title: str, text: str):

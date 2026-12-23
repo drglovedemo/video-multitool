@@ -79,6 +79,9 @@ def main(argv=None) -> int:
         shown.grab().save(str(out / f'{name}-{args.mode}-{args.lang}-{width}.png'))
         if shown is not window:
             shown.close()
+        if window._drawer_open:
+            window.toggle_drawer()
+            settle(app)
     print('saved', len(wanted or found), 'pictures in', out)
     window.close()
     return 0

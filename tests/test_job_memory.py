@@ -62,3 +62,17 @@ def test_only_the_newest_finished_jobs_stay_in_activity(qtbot, monkeypatch):
     assert waiting.active                                       # a job that has not ended is never taken away
     drawer.panel.clear_finished()
     assert manager.jobs == [waiting] and list(drawer.panel.items) == [waiting]
+
+
+def test_the_log_names_no_file(qtbot, tmp_path):
+    from core import media
+    lines, name = [], tmp_path / 'private.mp4'
+    manager = JobManager(lines.append)
+
+    def unexpected(job):
+        raise ValueError(f'odd: {name}')
+    ended = [manager.submit('Reading', 'test', work) for work in (lambda job: media.read(name), unexpected)]
+    qtbot.waitUntil(lambda: all(job.state == jobs_module.FAILED for job in ended) and len(lines) >= 2)
+    log = '\n'.join(lines)
+    assert 'private' not in log and str(tmp_path) not in log
+    assert 'private.mp4' in ended[0].error and 'test_job_memory.py' in log          # said on the page; where it happened stays

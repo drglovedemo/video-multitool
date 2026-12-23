@@ -30,12 +30,13 @@ def _state(state: str) -> str:
 
 
 ACTIVITY_KEYS = 'Ctrl+J'        # opens and closes Activity anywhere in the window (Cmd+J on a Mac)
-STATE_ICONS = {jobs_module.DONE: ('check', 'text'), jobs_module.FAILED: ('error', 'warning')}   # a job's state: icon + words
+STATE_ICONS = {jobs_module.DONE: ('check', 'text'), jobs_module.FAILED: ('warning', 'warning')}   # a job's state: icon + words
 
 
 class ActivityPanel(QWidget):
     """Every job from every tool, newest first, with progress and Cancel. Double-click, Enter, ⌘I / Ctrl+I or
     right-click → Details… shows a job's whole message and its log lines (``show_details``)."""
+    changed = Signal()              # a job came, went on or ended
 
     def __init__(self, manager: jobs_module.JobManager, parent=None, open_settings=None):
         super().__init__(parent)
@@ -105,7 +106,7 @@ class ActivityPanel(QWidget):
         if item is None:
             return
         state = _state(job.state)
-        status = state if not job.message else window_texts.JOB_STATUS.format(state=state, message=job.message)
+        status = state if job.message in ('', state) else window_texts.JOB_STATUS.format(state=state, message=job.message)
         try:
             item.setText(0, job.title)          # (it may change while it runs)
             item.setText(1, status)
@@ -128,6 +129,7 @@ class ActivityPanel(QWidget):
         cancel = self.cancel_button(job)
         if cancel is not None:
             cancel.setVisible(job.active)
+        self.changed.emit()
 
     def cancel_button(self, job: jobs_module.Job) -> QPushButton | None:
         """The Cancel button on a job's row (inside its holder, see ``add``)."""
@@ -205,8 +207,10 @@ class ActivityDrawer(QFrame):
         corner = QWidget()
         corner_box = QHBoxLayout(corner)
         corner_box.setContentsMargins(0, 0, 0, 4)
-        cancel_all = button(window_texts.CANCEL_ALL, manager.cancel_all, 'ghost', icon='close')
+        cancel_all = self.cancel_all = button(window_texts.CANCEL_ALL, manager.cancel_all, 'ghost', icon='close')
         cancel_all.setAccessibleName(window_texts.CANCEL_ALL_NAME)
+        self.panel.changed.connect(lambda: cancel_all.setEnabled(bool(manager.active())))
+        cancel_all.setEnabled(bool(manager.active()))
         clear = button(window_texts.CLEAR_FINISHED, self.panel.clear_finished, 'ghost', icon='clear')
         clear.setAccessibleName(window_texts.CLEAR_FINISHED_NAME)
         # The log's own two, only while the log is shown

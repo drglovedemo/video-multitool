@@ -35,16 +35,24 @@ jobs:
         with:
           python-version-file: '.python-version'   # the one Python version for Windows, the Mac and here
 
-      - name: Install ffmpeg (Windows)
-        if: runner.os == 'Windows'
-        run: choco install ffmpeg -y --no-progress
-
-      - name: Install ffmpeg (macOS)
-        if: runner.os == 'macOS'
-        run: brew install ffmpeg
-
       - name: Install Python packages (the exact tested versions)
         run: python -m pip install -r requirements-lock.txt
+
+      # The same ffmpeg the app installs for its users, with the app's own installer. Kept between runs.
+      - name: Keep ffmpeg between runs
+        uses: actions/cache@v6
+        with:
+          path: ffmpeg-programs
+          key: ffmpeg-${{ runner.os }}-${{ hashFiles('app/setup/sources.py') }}
+
+      - name: Install ffmpeg as the app does
+        shell: pwsh
+        run: |
+          if (-not (Test-Path ffmpeg-programs)) {
+            python -c "from app.setup import install; print(install.install('ffmpeg', folder='ffmpeg-programs', log=print))"
+            if ($LASTEXITCODE) { exit 1 }
+          }
+          (Resolve-Path ffmpeg-programs).Path | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
 
       - name: Show the ffmpeg version
         run: ffmpeg -version

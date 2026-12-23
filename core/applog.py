@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import faulthandler
 import os
+import re
 import threading
 from collections import deque
 from datetime import datetime
@@ -23,6 +24,13 @@ MAX_BYTES = 1024 * 1024
 MAX_WAITING = 5000              # lines kept while the file cannot be written; the oldest go first
 GATHER_S = 0.2                  # lines that come close together are written in one go
 CRASH_NOTE = 'Python\'s crash reporter left this during an earlier run:'
+
+_ANY_PATH = re.compile(r'(?:\b[A-Za-z]\\*:[\\/]+|(?<![\w/])/(?:Users|home|Volumes|private|tmp|var)/)[^\'":\n]*')
+
+
+def without_paths(text: str) -> str:
+    """``text`` without the paths in it (logs hold no file names); of a program file (.py) its name stays."""
+    return _ANY_PATH.sub(lambda found: re.split(r'[\\/]', found[0])[-1] if found[0].endswith('.py') else '<file>', text)
 
 
 class AppLog:

@@ -4,6 +4,7 @@ from __future__ import annotations
 import inspect
 import sys
 import threading
+import time
 import traceback
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
@@ -35,6 +36,7 @@ DEFAULT_SIZE = (1440, 900)
 MINIMUM_SIZE = (960, 600)       # fits a 1366×768 screen with the taskbar and title bar
 SETUP_AFTER_SHOW_MS = 250       # after a hidden start, when the language step opens once the window is shown
 CLOSE_WAIT_S = 15               # closing waits this long at most for the cancelled jobs to end, and
+HELPER_PATIENCE_S = 20           # closing for an update took longer than this: its helper gets a new start
 SWAP_WAIT_S = 45                # this long while a file is being replaced (an update's helper waits 60 s for the app to close)
 SETTLED_MS = 700                # after the window is first shown: it has its real place on the screen (app/placement.py)
 
@@ -304,7 +306,7 @@ class MainWindow(QMainWindow):
             try:
                 call()
             except Exception:
-                self.sink.write(traceback.format_exc())
+                self.sink.write(applog.without_paths(traceback.format_exc()))
 
     def _page_says(self, tool_id: str, text: str):
         """A page's own line for the bottom bar (``bus.status``): shown while that page is open."""
@@ -313,7 +315,7 @@ class MainWindow(QMainWindow):
             self.bottom_bar.show_page_line(text)
 
     def show_output(self):
-        self.bottom_bar.show_output(str(safety.current_guard().root))
+        self.bottom_bar.show_output(str(safety.output_folder()))
 
     def _add_shortcuts(self):
         """Ctrl+1 to Ctrl+9: the pages in the menu's order; Ctrl+comma: Settings; Ctrl+J: Activity (Cmd on a Mac);
@@ -391,7 +393,7 @@ class MainWindow(QMainWindow):
         try:
             return handler(paths) or None
         except Exception:
-            self.sink.write(traceback.format_exc())
+            self.sink.write(applog.without_paths(traceback.format_exc()))
             return texts.FILES_NOT_ADDED
 
     def taker(self, paths: list) -> str | None:
@@ -662,7 +664,7 @@ class MainWindow(QMainWindow):
     def restart_for_update(self):
         """Restart now: start the finishing step (it waits for this copy to close), then close as Quit does (the usual
         questions, e.g. about running jobs, still come). If the window stays open after all, the step is stopped."""
-        updates = self.settings_page.updates
+        updates, begun = self.settings_page.updates, time.monotonic()
         try:
             helper = updates.finish()
         except MultitoolError as error:
@@ -672,6 +674,12 @@ class MainWindow(QMainWindow):
         if not self.quit_app(again=self.restart_for_update):
             updates.abort_finish(helper)
             return False
+        if time.monotonic() - begun > HELPER_PATIENCE_S:        # it waits a minute only, and the questions took long
+            updates.abort_finish(helper)
+            try:
+                updates.finish()
+            except MultitoolError as error:
+                self.sink.write(str(error))
         self._quit_application()
         return True
 
@@ -745,7 +753,7 @@ class MainWindow(QMainWindow):
         """Delete temp folders a crash or force-quit left in the output folder, then look for a file it left without its
         name (``lostfiles``), in the background (the event loop runs this only once the window is up, so
         start-up stays fast)."""
-        guard, sink = safety.current_guard(), self.sink
+        root, sink = safety.output_folder(), self.sink
 
         def write(text):
             try:
@@ -755,17 +763,18 @@ class MainWindow(QMainWindow):
 
         def work():
             try:
+                guard = safety.current_guard(root)
                 removed = guard.sweep_workspaces()
             except Exception:
-                write('Clean-up of old temporary folders failed:\n' + traceback.format_exc())
-                removed = []
+                write('Clean-up of old temporary folders failed:\n' + applog.without_paths(traceback.format_exc()))
+                return
             if removed:
                 write(f'Removed {len(removed)} temporary folder(s) left behind by an earlier crash or '
                       'force-quit')
             try:
                 lost = lostfiles.find(guard)
             except Exception:
-                write('Looking for files left without their name failed:\n' + traceback.format_exc())
+                write('Looking for files left without their name failed:\n' + applog.without_paths(traceback.format_exc()))
                 return
             if lost:
                 try:
@@ -807,7 +816,7 @@ class MainWindow(QMainWindow):
         try:
             return step()
         except Exception:
-            self.sink.write('A step of closing the app failed:\n' + traceback.format_exc())
+            self.sink.write('A step of closing the app failed:\n' + applog.without_paths(traceback.format_exc()))
             return otherwise
 
     def closeEvent(self, event):
@@ -845,7 +854,7 @@ def install_excepthook(window: MainWindow):
     """Unexpected errors in the window, and in plain background threads, are logged instead of closing the app
     or getting lost."""
     def hook(kind, value, tb):
-        window.sink.write(''.join(traceback.format_exception(kind, value, tb)))
+        window.sink.write(applog.without_paths(''.join(traceback.format_exception(kind, value, tb))))
         window.bottom_bar.show_message(texts.UNEXPECTED_ERROR.format(error=value), error=True)
     sys.excepthook = hook
 

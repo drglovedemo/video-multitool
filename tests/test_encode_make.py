@@ -347,7 +347,7 @@ def test_the_checks_find_what_is_wrong(sources, tmp_path):
         with pytest.raises(ConversionError):
             check(good, **wrong)
     data = bytearray(good.read_bytes())
-    at = data.index(b'mdat') + 200
+    at = (data.index(b'mdat') + len(data)) // 2         # (the first piece can be x264's own words, which nobody misses)
     data[at:at + 400] = bytes(400)
     broken = tmp_path / 'broken.mp4'
     broken.write_bytes(data)

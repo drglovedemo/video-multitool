@@ -3,6 +3,7 @@
 The test clips carry their frame number in the picture: eight black or white bars, the bits of the number."""
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 
@@ -329,4 +330,5 @@ sys.exit(app.exec())
 '''
     done = subprocess.run([sys.executable, '-X', 'faulthandler', '-c', code, str(clip.path)], cwd=ROOT, timeout=60,
                           capture_output=True, text=True, creationflags=NO_WINDOW)
-    assert (done.returncode, done.stderr) == (0, '')
+    assert done.returncode == 0, done.stderr
+    assert not re.search('Traceback|Error|Fatal|QThread|destroyed', done.stderr), done.stderr     # (Macs without a real screen say more)

@@ -2,6 +2,8 @@
 import importlib
 import inspect
 import re
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -113,6 +115,25 @@ def test_the_spanish_texts_use_one_word_per_thing(name):
     wrong = {key: text for key, texts in _texts(name).items() for text in texts
              if re.search(r'\bla aplicación\b|\besta aplicación\b|\bedici(?:ón|ones) sin guardar\b|[«»]', text)}
     assert wrong == {}
+
+
+def test_a_stopped_job_says_so_once(window, qtbot):
+    started = threading.Event()
+
+    def work(job):
+        started.set()
+        while True:
+            job.token.check()
+            time.sleep(0.005)
+    cancel_all = window.drawer.cancel_all
+    assert not cancel_all.isEnabled()                       # nothing runs
+    job = window.jobs.submit('Stopped', 'test', work, ask_before_close=False)
+    qtbot.waitUntil(started.is_set)
+    qtbot.waitUntil(cancel_all.isEnabled)
+    job.cancel()
+    qtbot.waitUntil(lambda: job.state == jobs.CANCELLED)
+    qtbot.waitUntil(lambda: window.drawer.panel.items[job].text(1) == 'Cancelled')
+    assert not cancel_all.isEnabled()
 
 
 def test_a_finished_job_on_top_does_not_cut_the_cancel_button_of_a_running_one(window, qtbot):

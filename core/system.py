@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import logging
 import os
+import secrets
+import shutil
+import stat
 import sys
 import time
 from pathlib import Path
@@ -117,3 +120,36 @@ def set_mac_app_name(name: str) -> None:
                 call(info, 'setObject:forKey:', string(name), string(key))
     except Exception as error:      # cosmetic only: the app runs fine under the name "Python", but say why
         logging.getLogger(__name__).warning('Could not set the Mac menu-bar name to %r: %s', name, error)
+
+
+def in_the_apps_folder(path) -> bool:
+    """Is ``path`` the packaged app's own folder (or ``.app``), or inside it? An update replaces all of that."""
+    if not getattr(sys, 'frozen', False):
+        return False
+    program = Path(sys.executable).resolve()
+    own = next((folder for folder in program.parents if folder.suffix == '.app'), program.parent)
+    path, own = (os.path.normcase(str(folder)) for folder in (path, own))
+    return path == own or path.startswith(own + os.sep)
+
+
+def temp_folder(prefix: str, parent) -> Path:
+    """A new folder in ``parent`` with the same rights as every folder there. ``tempfile`` locks its folders to one user, and on
+    Windows what is moved or linked out of them keeps that lock: other accounts could not open the result."""
+    while True:
+        path = Path(parent) / f'{prefix}{secrets.token_hex(4)}'
+        try:
+            os.mkdir(path)
+        except FileExistsError:
+            continue
+        return path
+
+
+def remove_folder(path):
+    """Take a temporary folder of the app's own away, read-only files in it too. What another program holds open stays."""
+    def once_more(action, name, _error):
+        try:
+            os.chmod(name, stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
+            action(name)
+        except OSError:
+            pass
+    shutil.rmtree(path, onexc=once_more)

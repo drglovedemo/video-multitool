@@ -35,3 +35,6 @@ design/footage/
 *.avi
 *.ts
 *.gif
+
+# GitHub test machines: ffmpeg as the app installs it
+ffmpeg-programs/

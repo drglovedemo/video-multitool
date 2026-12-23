@@ -163,7 +163,10 @@ class Settings:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             temp = self.path.with_suffix('.tmp')
-            temp.write_text(text, 'utf-8')
+            with open(temp, 'w', encoding='utf-8') as out:
+                out.write(text)
+                out.flush()
+                os.fsync(out.fileno())      # else a power cut can leave an empty file under the real name
             os.replace(temp, self.path)
         except OSError as error:
             self._save_error = error

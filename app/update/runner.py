@@ -288,6 +288,8 @@ class Updates(QObject):
         prepared = self.prepared
         if prepared is None or self.copy is None:
             raise prepare.UpdateFailed(texts.HELPER_FAILED.format(reason='no update is ready'))
+        if problem := prepare.cannot_write(prepared.copy):      # something may have been put there meanwhile
+            raise prepare.CannotReplace(problem)
         plan = swap.Plan(pid=os.getpid(), install=prepared.copy.folder, new=prepared.new, work=prepared.work,
                          old_version=__version__, new_version=prepared.release.version,
                          start=(str(where.program_in(prepared.copy.folder)),))

@@ -116,6 +116,7 @@ FOLDER_EMPTY = 'Type a folder, or use Choose….'
 FOLDER_NOT_WHOLE_WINDOWS = 'Type the whole path, starting with a drive letter (such as C:\\).'
 FOLDER_NOT_WHOLE_MAC = 'Type the whole path, starting with / (or ~ for your home folder).'
 FOLDER_IS_A_FILE = '“{name}” is a file, not a folder.'
+FOLDER_IN_THE_APP = 'That is inside the app itself, which an update replaces. Choose another folder.'
 FOLDER_NOT_ALLOWED = 'This app is not allowed to write in “{folder}”. Choose another folder.'
 
 language.register(__name__)

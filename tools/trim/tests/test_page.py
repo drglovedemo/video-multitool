@@ -46,7 +46,7 @@ def test_a_video_opens_with_its_facts(opened):
     assert opened.stack.currentIndex() == 1
     assert (opened.name.text(), opened.facts.text(), opened.rate.text()) == ('beach.mp4', '160×90  0:04', '10 fps')
     assert opened.keyframes == [0.0, 1.0, 2.0, 3.0]
-    assert not opened.save.isEnabled() and opened.save.toolTip() == texts.MARK_FIRST
+    assert not opened.save.isEnabled() and opened.result.text() == texts.MARK_FIRST and opened.result.isVisibleTo(opened)
 
 
 def test_exact_parts_are_saved_at_the_marks(opened, qtbot, video, ctx):
@@ -107,6 +107,19 @@ def test_dragging_on_the_strip(opened, qtbot):
     assert len(opened.parts) == 1
     strip._crosses[0].click()
     assert len(opened.parts) == 0 and not strip._crosses[0].isVisibleTo(strip)
+
+
+def test_parts_close_together_each_keep_their_cross(opened, qtbot):
+    opened.resize(1000, 560)
+    strip = opened.strip
+    short = 25 / strip._inside() * strip.length             # 25 px wide: no room for a cross beside its number
+    opened.parts.all = [logic.Part(start, start + short) for start in (0.5, 0.5 + 1.5 * short, 3.0)]
+    opened._changed()
+    crosses = [cross for cross in strip._crosses if cross.isVisibleTo(strip)]
+    assert len(crosses) == 3
+    assert all(not a.geometry().intersects(b.geometry()) for a, b in zip(crosses, crosses[1:]))
+    crosses[1].click()
+    assert [round(part.start, 1) for part in opened.parts] == [0.5, 3.0]
 
 
 def test_the_keys(opened, qtbot):

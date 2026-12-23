@@ -51,6 +51,7 @@ def program_report() -> dict[str, tuple[bool, str]]:
 
 class SettingsPage(QWidget):
     programs_checked = Signal(int, object)      # check number, program_report()
+    created_read = Signal(int, object, object)  # number of the reading, output folder, its entries
     restart_wanted = Signal()                   # Restart now (a new language): the window restarts the app
 
     shortcuts_wanted = Signal()                 # the list of keyboard shortcuts: the window shows it
@@ -116,8 +117,10 @@ class SettingsPage(QWidget):
         # Files created by the app (folded: the list fills when it is opened, and again only when it changed)
         self.created_count = label('', 'dim', True)
         self.created_row = files.add(FoldRow(texts.CREATED, self.created_count))
-        self.created_row.opening.connect(self.refresh)
-        self._listed = None                     # what the table shows: (output folder, its entries)
+        self.created_row.opening.connect(self._fill_created)
+        self._entries = self._listed = None     # what is known, and what the table shows: (output folder, its entries)
+        self._list_number = 0
+        self.created_read.connect(self.show_created)
         self.table = QTableWidget(0, 4)
         self.table.setAccessibleName(texts.CREATED)
         self.table.setHorizontalHeaderLabels(list(texts.CREATED_COLUMNS))
@@ -172,7 +175,7 @@ class SettingsPage(QWidget):
             self.program_rows[name] = SettingRow(name, status, edit, browse, self.install_buttons[name], buddy=edit,
                                                  sub=True)
             self.programs_row.body_layout.addWidget(self.program_rows[name])
-        setup = button(setup_texts.RUN_SETUP_AGAIN, self.open_setup, 'outlined', setup_texts.RUN_SETUP_AGAIN_TIP)
+        setup = button(setup_texts.RUN_SETUP_AGAIN, lambda: self.open_setup(), 'outlined', setup_texts.RUN_SETUP_AGAIN_TIP)
         self.programs_row.body_layout.addWidget(SettingRow(texts.SETUP, setup_texts.RUN_SETUP_AGAIN_TIP, setup,
                                                            sub=True))
         for install in self.install_buttons.values():
@@ -596,13 +599,31 @@ class SettingsPage(QWidget):
 
     # ----- manifest -----
     def refresh(self):
-        guard = self.ctx.guard()
-        entries = guard.entries()
+        """Read the list in the background (a network drive that is off keeps one waiting); ``show_created`` shows it."""
+        self._list_number += 1
+        number, root = self._list_number, safety.output_folder()
+
+        def work():
+            try:
+                guard = self.ctx.guard(root)
+                self.created_read.emit(number, guard.root, guard.entries())
+            except RuntimeError:        # the window was closed meanwhile
+                pass
+        threading.Thread(target=work, name='multitool-created-files', daemon=True).start()
+
+    def show_created(self, number: int, root, entries: list):
+        if number != self._list_number:
+            return
+        self._entries = (root, entries)
         count = len(entries)
         self.created_count.setText(texts.CREATED_COUNT.format(count=count) if count else texts.CREATED_NONE)
-        if not self.created_row.is_open() or self._listed == (guard.root, entries):
-            return                              # ~120 ms at 5,000 files, on every visit to this page
-        self._listed = (guard.root, entries)
+        self._fill_created()
+
+    def _fill_created(self):
+        """The table, once the row is open: ~120 ms at 5,000 files, so only when something changed."""
+        if not self.created_row.is_open() or self._entries is None or self._listed == self._entries:
+            return
+        root, entries = self._listed = self._entries
         self.table.setRowCount(len(entries))
         for row, entry in enumerate(entries):
             values = [entry.get('time', '').replace('T', ' '), entry.get('kind', ''), entry.get('path', ''),
@@ -611,7 +632,7 @@ class SettingsPage(QWidget):
                 item = QTableWidgetItem(value)
                 item.setToolTip(value)
                 if column == 2:
-                    item.setData(Qt.ItemDataRole.UserRole, str(guard.root / entry.get('path', '')))
+                    item.setData(Qt.ItemDataRole.UserRole, str(root / entry.get('path', '')))
                 self.table.setItem(row, column, item)
 
     def reveal(self, index):

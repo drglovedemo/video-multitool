@@ -14,7 +14,7 @@ PRESET_TIPS = {
     'tv': 'For a USB stick in a TV: very good quality, up to Full HD',
     'custom': 'Choose the quality and everything else yourself'}
 FIT_UNDER = 'Fit under'
-FIT_NAME = 'Largest size, such as 100 MB or 1.5 GB'
+FIT_NAME = 'Largest size of each video, such as 100 MB or 1.5 GB'
 FIT_WRONG = 'Give a size such as 100 MB or 1.5 GB.'
 AS = 'as'
 PHONE_WORDS = 'Full HD, 30 frames per second, MP4'

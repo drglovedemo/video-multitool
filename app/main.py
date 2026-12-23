@@ -61,7 +61,7 @@ def leave(code: int, window) -> int:
 
 def main(argv=None) -> int:
     args = argv if argv is not None else sys.argv
-    files = [a for a in args[1:] if Path(a).exists()]
+    files = [os.path.abspath(a) for a in args[1:] if Path(a).exists()]     # the running copy has another folder
     hidden = '--background' in args[1:]         # started at sign-in (app.autostart): only the tray icon, no window
     # A copy started to open a video while the app runs (Explorer starts one per file) hands it over and quits before
     # Qt is loaded. If that does not work, single.claim below tries again the Qt way and may start listening.

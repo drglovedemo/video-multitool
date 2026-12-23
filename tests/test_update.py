@@ -343,14 +343,24 @@ def test_an_app_folder_that_cannot_be_replaced_is_reported(installed, monkeypatc
     assert prepare.cannot_write(installed) is None
     assert leftovers(installed.folder.parent) == []
 
-    def refuse(**_):
+    def refuse(*_):
         raise PermissionError(13, 'Access is denied')
-    monkeypatch.setattr(prepare.tempfile, 'mkdtemp', refuse)
+    monkeypatch.setattr(system, 'temp_folder', refuse)
     problem = prepare.cannot_write(installed)
     assert str(installed.folder) in problem and 'Access is denied' in problem
     monkeypatch.setattr(system, 'IS_MAC', True)
     moved = prepare.Copy(Path('/private/var/folders/x/AppTranslocation/ABC/d/Video Multitool.app'), Path('x'))
     assert prepare.cannot_write(moved) == texts.TRANSLOCATED
+
+
+@pytest.mark.skipif(not system.IS_WINDOWS, reason='on a Mac the app is one .app')
+def test_an_app_folder_with_files_of_the_users_is_never_replaced(installed):
+    """An update deletes the old folder whole."""
+    (installed.folder / 'taxes.txt').write_bytes(b'mine')
+    problem = prepare.cannot_write(installed)
+    assert 'taxes.txt' in problem and str(installed.folder) in problem
+    (installed.folder / 'taxes.txt').unlink()
+    assert prepare.cannot_write(installed) is None
 
 
 def test_leftovers_next_to_the_app_are_swept_but_never_a_running_update(installed, monkeypatch):
@@ -847,6 +857,23 @@ def test_a_finishing_step_that_cannot_start_leaves_the_app_open(qtbot, isolated_
     monkeypatch.setattr(updates, 'finish', refuse)
     assert window.restart_for_update() is False
     assert window.isVisible() and 'could not be started' in window.settings_page.updates_box.status.text()
+
+
+@pytest.mark.gui
+def test_a_long_look_at_the_closing_question_gives_the_finishing_step_a_new_start(qtbot, isolated_settings, installed, github,
+                                                                                 no_start_check, window, monkeypatch):
+    from app import window as window_module
+    updates = ready_window(qtbot, window)
+    window.update_question.close()
+    steps = []
+    monkeypatch.setattr(updates, 'finish', lambda: steps.append('start'))
+    monkeypatch.setattr(updates, 'abort_finish', lambda helper: steps.append('stop'))
+    monkeypatch.setattr(window, 'quit_app', lambda again: True)
+    monkeypatch.setattr(window, '_quit_application', lambda: steps.append('quit'))
+    assert window.restart_for_update() and steps == ['start', 'quit']
+    steps.clear()
+    monkeypatch.setattr(window_module, 'HELPER_PATIENCE_S', -1)
+    assert window.restart_for_update() and steps == ['start', 'stop', 'start', 'quit']
 
 
 @pytest.mark.gui

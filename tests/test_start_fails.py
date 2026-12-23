@@ -6,6 +6,7 @@ import sys
 
 import pytest
 
+import core
 from app import launch, startfail, window_texts
 from app import main as app_main
 from core import language, settings
@@ -68,6 +69,18 @@ def test_no_box_in_the_start_up_check_or_off_screen(monkeypatch):
     monkeypatch.delenv('QT_QPA_PLATFORM')
     monkeypatch.setenv('VIDEO_MULTITOOL_CHECK', 'report.json')
     startfail.run(raising(ValueError('x')))
+
+
+def test_no_box_holds_up_the_finishing_step_of_an_update(boxes, tmp_path):
+    """It puts the old version back as soon as the new one that cannot start has ended."""
+    waiting = startfail._settings_file().with_name('update-running.json')
+    waiting.parent.mkdir(parents=True, exist_ok=True)
+    waiting.write_text(json.dumps({'to': core.__version__, 'marker': str(tmp_path / 'started')}), 'utf-8')
+    startfail.report(ValueError('x'))
+    assert not boxes
+    waiting.write_text(json.dumps({'to': '0.0.1', 'marker': str(tmp_path / 'started')}), 'utf-8')
+    startfail.report(ValueError('x'))
+    assert len(boxes) == 1
 
 
 def test_a_copy_that_failed_takes_no_videos_from_the_next_start(monkeypatch, qapp):

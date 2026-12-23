@@ -17,7 +17,7 @@ from . import texts
 
 READING, READY, WAITING, WORKING, DONE, FAILED, STOPPED = STATES = (
     'reading', 'ready', 'waiting', 'working', 'done', 'failed', 'stopped')
-STATE_WIDTH = 92        # px: "En espera", "Terminado" with its check mark
+STATE_WIDTH = 100       # px: "En espera", "Terminado" with its check mark
 CAPTION = 26
 BELOW = 16              # px between two videos
 SIGNS = {DONE: 'check', FAILED: 'warning'}

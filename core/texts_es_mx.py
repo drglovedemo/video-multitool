@@ -103,7 +103,7 @@ MEDIA_NO_ROOM = ('No hay suficiente espacio libre: se necesitan unos {needed} GB
                  'otra carpeta de salida en Configuración.')
 
 # ----- jobs (core/jobs.py, shown in Activity and Details) and the Play / Add to queue note (core/bus.py) -----
-JOB_STATES = {'Queued': 'En cola', 'Running': 'En curso', 'Done': 'Listo', 'Failed': 'Falló',
+JOB_STATES = {'Queued': 'En cola', 'Running': 'En curso', 'Done': 'Terminado', 'Failed': 'Falló',
               'Cancelled': 'Cancelado'}
 JOB_CANCELLING = 'Cancelando…'
 JOB_FAILED = 'Falló'
@@ -113,4 +113,5 @@ FOLDER_EMPTY = 'Escribe una carpeta o usa Elegir….'
 FOLDER_NOT_WHOLE_WINDOWS = 'Escribe la ruta completa, empezando con la letra de la unidad (por ejemplo, C:\\).'
 FOLDER_NOT_WHOLE_MAC = 'Escribe la ruta completa, empezando con / (o ~ para tu carpeta personal).'
 FOLDER_IS_A_FILE = '“{name}” es un archivo, no una carpeta.'
+FOLDER_IN_THE_APP = 'Eso está dentro de la app, y una actualización la reemplaza. Elige otra carpeta.'
 FOLDER_NOT_ALLOWED = 'Esta app no tiene permiso para escribir en “{folder}”. Elige otra carpeta.'

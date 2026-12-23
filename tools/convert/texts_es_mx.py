@@ -13,7 +13,7 @@ PRESET_TIPS = {
     'tv': 'Para una memoria USB en la TV: muy buena calidad, hasta Full HD',
     'custom': 'Elige tú la calidad y todo lo demás'}
 FIT_UNDER = 'Que quepa en'
-FIT_NAME = 'Tamaño máximo, por ejemplo 100 MB o 1.5 GB'
+FIT_NAME = 'Tamaño máximo de cada video, por ejemplo 100 MB o 1.5 GB'
 FIT_WRONG = 'Escribe un tamaño como 100 MB o 1.5 GB.'
 AS = 'como'
 PHONE_WORDS = 'Full HD, 30 cuadros por segundo, MP4'

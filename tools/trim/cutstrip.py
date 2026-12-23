@@ -62,7 +62,7 @@ class CutStrip(QWidget):
         self.parts, self.starts = list(parts), list(starts)
         while len(self._crosses) < len(self.parts):
             number = len(self._crosses)
-            cross = button('', lambda number=number: self.removed.emit(number), 'icon', texts.REMOVE_PART.format(number=number + 1))
+            cross = button('', lambda _=False, number=number: self.removed.emit(number), 'icon', texts.REMOVE_PART.format(number=number + 1))
             cross.setAccessibleName(cross.toolTip())
             set_icon(cross, 'close', 13)
             cross.setProperty('low', True)
@@ -115,9 +115,12 @@ class CutStrip(QWidget):
             shown = number < len(places)
             if shown:
                 x, whole = places[number]
-                end = max(self.x_of(self.parts[number].end) - 18, x + 104) if whole else x + 14
-                cross.move(round(min(end, self.width() - theme.SIDE - 18)), LABELS - 2)
-                shown = whole or self.x_of(self.parts[number].end) - x > 34
+                wide, y = self.x_of(self.parts[number].end) - x, LABELS - 2
+                if not whole and wide <= 34:            # no room beside the number: below it
+                    x, y = x - 18, LABELS + 16
+                end = max(x + wide - 18, x + 104) if whole else x + 14
+                cross.move(round(min(end, self.width() - theme.SIDE - 18)), y)
+                shown = whole or wide > 12              # (a narrower one goes with the Delete key)
             cross.setVisible(shown)
 
     def resizeEvent(self, event):           # noqa: N802 (Qt's name)

@@ -101,20 +101,24 @@ def make(guard, name='clip.mp4'):
         return guard.finalize(work / name, guard.folder('Convert'), name, source='test', kind='convert')
 
 
-def test_created_files_row_counts_them(window, guard):
+def test_created_files_row_counts_them(qtbot, window, guard):
     page = window.settings_page
-    page.refresh()
+
+    def visit():
+        with qtbot.waitSignal(page.created_read):
+            page.refresh()
+    visit()
     assert page.created_count.text() == 'None yet'
     make(guard)
-    page.refresh()
+    visit()
     assert page.created_count.text() == '1 file made by the app, newest first' and page.table.rowCount() == 0
     page.created_row.set_open(True)                 # (folded, the list is not filled: slow with thousands of files)
     assert page.table.rowCount() == 1
     shown = page.table.item(0, 2)
-    page.refresh()                                  # every visit: nothing new, so nothing is filled again
+    visit()                                         # every visit: nothing new, so nothing is filled again
     assert page.table.item(0, 2) is shown
     make(guard)
-    page.refresh()
+    visit()
     assert page.table.rowCount() == 2 and page.created_count.text().startswith('2 files made by the app')
 
 

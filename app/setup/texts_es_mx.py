@@ -7,8 +7,8 @@ LANGUAGE_INTRO = 'Elige el idioma de Video Multitool. Puedes cambiarlo después 
 
 # ----- the setup window -----
 WINDOW_TITLE = 'Configurar ffmpeg'
-INTRO = ('Video Multitool trabaja con ffmpeg, un programa gratuito. Instalar lo descarga de quien lo publica a la '
-         'carpeta propia de la app; nada más cambia en esta computadora.')
+INTRO = ('Video Multitool trabaja con ffmpeg, un programa gratuito. Al instalarlo, se descarga del sitio de quien lo publica a la '
+         'carpeta de la app; nada más cambia en esta computadora.')
 UNIT_NAMES = {'ffmpeg': 'ffmpeg y ffprobe'}
 PURPOSE = {'ffmpeg': 'Lee y crea videos'}
 FROM = '{purpose} · de {publisher}'

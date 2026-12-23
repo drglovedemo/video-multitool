@@ -10,7 +10,9 @@ from .identity import PREFIX
 
 
 class MultitoolError(Exception):
-    """Base class: anything the app can explain to the user."""
+    """Base class: anything the app can explain to the user. ``names_files``: its sentence may name a file of the user's, so
+    the log gets only the kind of problem."""
+    names_files = False
 
 
 class Cancelled(MultitoolError):
@@ -39,22 +41,27 @@ class TooSlow(ProcessFailed):
 
 class UnsafePath(MultitoolError):
     """A write was attempted outside the output folder, or on a file the tool does not own."""
+    names_files = True
 
 
 class MediaError(MultitoolError):
-    """A file could not be read as audio."""
+    """A file could not be read as a video, a picture or sound."""
+    names_files = True
 
 
 class TagError(MultitoolError):
     """Tags could not be read or written."""
+    names_files = True
 
 
 class ConversionError(MultitoolError):
     """FFmpeg could not produce the requested output."""
+    names_files = True
 
 
 class FileProblem(MultitoolError):
     """An expected problem with a file or drive (disk full, access denied, file in use…)."""
+    names_files = True
 
 
 # Which text (in ``core.texts``, so it follows the language in use) per kind of problem; {name} is the file it

@@ -4,7 +4,7 @@ from __future__ import annotations
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QMenu, QScrollArea, QVBoxLayout, QWidget
 
-from core import encode, media, parallel, sendto, theme, words
+from core import encode, media, parallel, safety, sendto, theme, words
 from core.errors import Cancelled, MediaError, MultitoolError
 from core.jobs import FAILED
 from core.widgets import button, label, page, show_file
@@ -258,9 +258,9 @@ class ConvertPage(QWidget):
             row.made_with = self.queue.settings
             row.set_state(rows.WAITING)
         if not self.working():
-            queue, guard = self.queue, self.ctx.guard()
+            queue, root = self.queue, safety.output_folder()
             self.job = self.ctx.jobs.submit(texts.JOB_CONVERT.format(count=len(waiting)), texts.TITLE,
-                                            lambda job: queue.run(job, guard), on_done=lambda _result: self._over())
+                                            lambda job: queue.run(job, self.ctx.guard(root)), on_done=lambda _result: self._over())
             self.line_timer.start()
             self._tell_line()
         self._refresh()

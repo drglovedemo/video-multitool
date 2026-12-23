@@ -59,6 +59,8 @@ NOTE_TIP = 'Abre Configuración › Actualizaciones.'
 # ----- why an update cannot start or stopped -----
 NOT_WRITABLE = ('Video Multitool no puede reemplazarse a sí mismo en {folder} ({reason}). Mejor descarga la versión '
                 'nueva desde la página de versiones.')
+NOT_ALONE = ('En la carpeta de la app, {folder}, hay otros archivos ({names}), y una actualización reemplaza toda la carpeta. '
+             'Muévelos a otro lugar y luego actualiza.')
 TRANSLOCATED = ('macOS ejecuta esta copia desde un lugar temporal de solo lectura porque se abrió donde se descargó. '
                 'Mueve Video Multitool a Aplicaciones, ábrelo desde ahí y luego actualiza.')
 NOT_A_LIST = 'La respuesta de GitHub no era una lista de versiones'

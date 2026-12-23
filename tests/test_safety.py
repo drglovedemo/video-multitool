@@ -1,8 +1,12 @@
 import os
+import subprocess
+import sys
+import threading
 from pathlib import Path
 
 import pytest
 
+from core import safety, texts
 from core.errors import UnsafePath
 from core.safety import OutputGuard, safe_filename
 
@@ -130,3 +134,75 @@ def test_unc_long_path_form(monkeypatch):
     from core import safety
     monkeypatch.setattr(Path, 'resolve', lambda self, strict=False: Path(safety.LONG_PREFIX + 'UNC\\server\\share\\a'))
     assert str(safety.resolve('x')) == '\\\\server\\share\\a'
+
+
+def no_links(monkeypatch):
+    """A drive without hard links, as exFAT and some network drives are."""
+    monkeypatch.setattr(safety.os, 'link', lambda *a: (_ for _ in ()).throw(OSError(1, 'no hard links')))
+
+
+def test_on_a_drive_without_hard_links_nobody_sees_half_a_file(tmp_path, monkeypatch):
+    no_links(monkeypatch)
+    monkeypatch.setattr(OutputGuard, '_exclusive_copy', lambda *a: pytest.fail('written slowly under its real name'))
+    guard = OutputGuard(tmp_path / 'Out')
+    folder, made = guard.folder('Convert'), []
+    for content in (b'one', b'two'):
+        with guard.workspace('Convert') as work:
+            (work / 'x').write_bytes(content)
+            made.append(guard.finalize(work / 'x', folder, 'video.mp4'))
+    assert [path.name for path in made] == ['video.mp4', 'video (1).mp4']
+    assert [path.read_bytes() for path in made] == [b'one', b'two']
+    renamed = guard.rename_own(made[0], 'other.mp4')
+    assert renamed.read_bytes() == b'one' and not made[0].exists() and guard.is_own(renamed) and not guard.is_own(made[0])
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows only: rights that come with the folder')
+def test_a_result_has_the_rights_of_its_folder(tmp_path):
+    guard = OutputGuard(tmp_path / 'Out')
+    beside = guard.folder('Convert') / 'normal.txt'
+    beside.write_bytes(b'x')
+    with guard.workspace('Convert') as work:
+        (work / 'x').write_bytes(b'x')
+        made = guard.finalize(work / 'x', guard.folder('Convert'), 'video.mp4')
+
+    def rights(path):
+        shown = subprocess.run(['icacls', str(path)], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        return shown.stdout.replace(str(path), '').split()
+    assert rights(made) == rights(beside)
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows only: whole paths have 259 characters at most')
+def test_a_long_name_gives_way_to_a_deep_folder(tmp_path):
+    guard = OutputGuard(tmp_path / ('deep ' * 8).strip())
+    with guard.workspace('Convert') as work:
+        (work / 'x').write_bytes(b'x')
+        made = guard.finalize(work / 'x', guard.folder('Convert'), 'n' * 190 + '.mp4')
+    assert len(str(made)) <= 253 and made.suffix == '.mp4' and made.exists()
+
+
+def test_the_output_folder_is_never_inside_the_app(tmp_path, monkeypatch):
+    app = tmp_path / 'Video Multitool'
+    app.mkdir()
+    monkeypatch.setattr(sys, 'frozen', True, raising=False)
+    monkeypatch.setattr(sys, 'executable', str(app / 'Video Multitool.exe'))
+    for inside in (app, app / 'Converted'):
+        assert safety.check_output_folder(str(inside)) == (None, texts.FOLDER_IN_THE_APP)
+    assert safety.check_output_folder(str(tmp_path / 'Video Multitool results'))[0] is not None
+
+
+def test_the_window_learns_the_output_folder_without_asking_the_drive(isolated_settings, monkeypatch):
+    monkeypatch.setattr(safety, 'resolve', lambda path: pytest.fail('a network drive that is off takes 20 seconds here'))
+    isolated_settings.set('output_root', '//nas/videos')
+    assert safety.output_folder().parts[0].rstrip('\\/').endswith('videos')
+
+
+def test_the_window_opens_while_the_output_folders_drive_is_away(qtbot, isolated_settings, monkeypatch):
+    from app.window import MainWindow
+    asked = []
+    real = safety.resolve
+    monkeypatch.setattr(safety, 'resolve', lambda path: asked.append(threading.current_thread()) or real(path))
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show()
+    window.show_tool('settings')
+    assert threading.main_thread() not in asked

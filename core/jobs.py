@@ -107,7 +107,7 @@ class Job(QObject):
                 self.state = FAILED
                 self.error = f'{type(error).__name__}: {error}'
                 self.message = self.error
-                self.log(traceback.format_exc())
+                self.log(applog.without_paths(traceback.format_exc()))
         self.changed.emit()
         if self.state == FAILED:
             self.failed.emit(self.error)
@@ -119,7 +119,7 @@ class Job(QObject):
         self.problem = error
         self.error = str(error)
         self.message = str(error).splitlines()[0] if str(error) else texts.JOB_FAILED
-        self.log(str(error))
+        self.log(type(error).__name__ if error.names_files else str(error))
 
 
 class JobManager(QObject):

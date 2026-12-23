@@ -25,7 +25,6 @@ import os
 import re
 import shutil
 import stat
-import tempfile
 import threading
 import time
 from contextlib import contextmanager
@@ -33,7 +32,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from . import texts
+from . import system, texts
 from .errors import Cancelled, FileProblem, MultitoolError, UnsafePath, file_problem
 from .identity import PREFIX
 
@@ -57,16 +56,16 @@ _STAGED_NAME = re.compile(re.escape(WORKSPACE_PREFIX) + '[0-9a-f]{8}')
 _RESERVED = {'CON', 'PRN', 'AUX', 'NUL', *(f'COM{i}' for i in range(1, 10)), *(f'LPT{i}' for i in range(1, 10))}
 
 
-def safe_filename(name: str, fallback: str = 'file') -> str:
-    """Make a single valid Windows file name. Valid names are returned unchanged."""
+def safe_filename(name: str, fallback: str = 'file', longest: int = 200) -> str:
+    """Make a single valid Windows file name of ``longest`` characters at most. Valid names are returned unchanged."""
     name = _INVALID.sub('_', str(name)).strip().rstrip('. ')
     if not name or set(name) <= {'.'}:
         name = fallback
     if name.split('.')[0].upper() in _RESERVED:
         name = '_' + name
-    if len(name) > 200:
+    if len(name) > longest:
         suffix = Path(name).suffix if len(Path(name).suffix) <= 16 else ''
-        name = name[:200 - len(suffix)].rstrip('. ') + suffix
+        name = name[:longest - len(suffix)].rstrip('. ') + suffix
     return name
 
 
@@ -94,6 +93,11 @@ def set_log(write) -> None:
     """Send this module's notes (e.g. a damaged manifest was backed up) to ``write(text)``."""
     global _log
     _log = write
+
+
+def _reason(error) -> str:
+    """Why, without the file's name (an OSError's own words have it)."""
+    return getattr(error, 'strerror', None) or type(error).__name__
 
 
 def note(text: str) -> None:
@@ -182,7 +186,7 @@ def _move_into_place(staged: Path, target: Path):
     try:
         staged.unlink()
     except OSError:                         # the new version is in place; only a hidden leftover stays beside it
-        note(f'{target.name} was saved, but a hidden temporary copy could not be removed: {staged}')
+        note('A file was saved, but a hidden temporary copy beside it could not be removed.')
 
 
 def _patiently(action, seconds: float | None = None):
@@ -277,7 +281,7 @@ def _remove_staged(staged: Path):
     try:
         staged.unlink(missing_ok=True)
     except OSError as error:
-        note(f'A hidden temporary copy could not be removed ({error}): {staged}')
+        note(f'A hidden temporary copy could not be removed ({_reason(error)}).')
 
 
 def _is_another(where, stamp: OriginalStamp) -> bool:
@@ -374,15 +378,16 @@ class OutputGuard:
         program (antivirus, say) still has open is no reason to call the work failed: ``sweep_workspaces`` removes what
         is left of the folder later."""
         folder = self.folder(*parts)
-        with tempfile.TemporaryDirectory(prefix=WORKSPACE_PREFIX, dir=folder, ignore_cleanup_errors=True) as temp:
-            key = os.path.normcase(str(resolve(temp)))
+        temp = system.temp_folder(WORKSPACE_PREFIX, folder)
+        key = os.path.normcase(str(resolve(temp)))
+        with _busy_lock:
+            _busy_workspaces.add(key)            # the clean-up sweep never touches it
+        try:
+            yield temp
+        finally:
+            system.remove_folder(temp)
             with _busy_lock:
-                _busy_workspaces.add(key)        # the clean-up sweep never touches it
-            try:
-                yield Path(temp)
-            finally:
-                with _busy_lock:
-                    _busy_workspaces.discard(key)
+                _busy_workspaces.discard(key)
 
     def sweep_workspaces(self, *, max_age: float = STALE_AFTER, now: float | None = None) -> list[Path]:
         """Delete temporary folders left behind by a crash or force-quit. Returns the folders deleted.
@@ -451,13 +456,16 @@ class OutputGuard:
         return target
 
     def _publish_unique(self, temp: Path, folder: Path, filename: str, cancel) -> Path:
-        """Put a copy (or hard link) of ``temp`` in ``folder`` as ``filename``, or "name (1).ext"… if taken."""
+        """Put ``temp`` in ``folder`` as ``filename``, or "name (1).ext"… if taken: whole from its first moment, so nobody
+        ever sees half a file under its real name. ``temp`` may be gone afterwards."""
         try:
             _file_to_disk(temp)
         except OSError as error:            # another program reads it: no reason not to save it
             if error.errno == errno.ENOSPC:
                 raise
         filename = safe_filename(filename)
+        if os.name == 'nt':                 # a whole path has 259 characters at most; six for " (123)"
+            filename = safe_filename(filename, longest=min(200, max(24, 259 - 6 - len(str(folder)) - 1)))
         stem, suffix = Path(filename).stem, Path(filename).suffix
         number = 0
         while True:
@@ -467,13 +475,18 @@ class OutputGuard:
                 break
             except FileExistsError:
                 number += 1
-            except OSError:
-                # Volumes without hard links: exclusive create still never clobbers.
+            except OSError:                 # drives without hard links (exFAT, FAT32, some network drives): renamed
                 try:
-                    self._exclusive_copy(temp, target, cancel)
+                    _move_into_place(temp, target)
                     break
                 except FileExistsError:
                     number += 1
+                except OSError:             # last resort; exclusive create never clobbers either
+                    try:
+                        self._exclusive_copy(temp, target, cancel)
+                        break
+                    except FileExistsError:
+                        number += 1
         return target
 
     @staticmethod
@@ -533,18 +546,21 @@ class OutputGuard:
             try:                            # only the capitals differ: the name is "taken" by the file itself
                 os.rename(path, renamed)
             except OSError as error:
-                note(f'{path.name} could not be renamed to {name} ({error}).')
+                note(f'A file could not be renamed ({_reason(error)}).')
                 return path
             self.record(renamed, source=source, kind=kind)
             return renamed
         target = self.finalize(path, path.parent, filename, source=source, kind=kind)
         try:
+            if not os.path.lexists(path):       # it was renamed (a drive without hard links)
+                self._change_list({self._key(path): None})
+                return target
             if not os.path.samefile(path, target) and file_sha256(path) != file_sha256(target):
-                note(f'{path.name} was changed while it was renamed: both {target.name} and {path.name} stay.')
+                note('A file was changed while it was renamed: it is there under both names.')
                 return target
             path.unlink()
         except OSError as error:
-            note(f'{target.name} was made, but its old name {path.name} could not be removed ({error}).')
+            note(f'A file was renamed, but its old name could not be removed ({_reason(error)}).')
             return target
         self._change_list({self._key(path): None})
         return target
@@ -729,7 +745,7 @@ class OutputGuard:
         try:
             self._forget_own(backup)
         except (OSError, MultitoolError) as error:
-            note(f'The backup copy {backup} is no longer needed but could not be removed ({error}).')
+            note(f'A backup copy is no longer needed but could not be removed ({_reason(error)}).')
 
     def _stage_beside(self, temp: Path, original: Path, sha: str, cancel, change_id: str) -> Path:
         """The new version, written next to the original under a hidden name and checked byte for byte."""
@@ -852,7 +868,7 @@ class OutputGuard:
         try:
             self._log_change(entry)
         except OSError as error:
-            note(f'{Path(entry["path"]).name} is in its place, but the list of changes could not be written: {error}')
+            note(f'A file is in its place, but the list of changes could not be written ({_reason(error)}).')
 
     def _change_lines(self) -> list[dict]:
         """Every line of the change log, oldest first (lines that cannot be read are skipped)."""
@@ -1219,6 +1235,8 @@ def _newest_change(folder: Path) -> float:
 
 
 _guards: dict[str, OutputGuard] = {}
+_guards_as_written: dict[str, OutputGuard] = {}       # by the text in the settings
+_guards_lock = threading.Lock()
 
 
 def swap_running() -> bool:
@@ -1238,6 +1256,8 @@ def check_output_folder(text: str) -> tuple[Path | None, str]:
     if not path.is_absolute():
         return None, texts.FOLDER_NOT_WHOLE_WINDOWS if os.name == 'nt' else texts.FOLDER_NOT_WHOLE_MAC
     path = Path(os.path.normpath(str(path)))
+    if system.in_the_apps_folder(path):
+        return None, texts.FOLDER_IN_THE_APP
     if path.exists() and not path.is_dir():
         return None, texts.FOLDER_IS_A_FILE.format(name=path.name)
     existing = path
@@ -1248,11 +1268,21 @@ def check_output_folder(text: str) -> tuple[Path | None, str]:
     return path, ''
 
 
-def current_guard() -> OutputGuard:
-    """The guard for the output folder chosen in Settings."""
+def output_folder() -> Path:
+    """The output folder chosen in Settings, as it is written there. Asks no drive: for the window."""
     from . import settings
-    root = settings.current().get('output_root')
+    return Path(settings.current().get('output_root')).expanduser()
+
+
+def current_guard(root=None) -> OutputGuard:
+    """The guard for the output folder chosen in Settings (or for ``root``, what that was when a job was started). On a
+    network drive that is off this takes many seconds: call it in a job, never while the window waits."""
+    root = str(root or output_folder())
+    if (known := _guards_as_written.get(root)) is not None:
+        return known
     key = os.path.normcase(str(resolve(Path(root).expanduser())))
-    if key not in _guards:
-        _guards[key] = OutputGuard(root)
-    return _guards[key]
+    with _guards_lock:                      # two jobs may ask at once: one folder has one guard
+        if key not in _guards:
+            _guards[key] = OutputGuard(root)
+        _guards_as_written[root] = _guards[key]
+        return _guards[key]

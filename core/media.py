@@ -505,5 +505,6 @@ def stream_hashes(path, *, cancel=None) -> dict[int, str]:
                       cancel=cancel, check=False)
     if result.returncode:
         raise MediaError(texts.MEDIA_NOT_MEDIA.format(name=path.name))
-    return {int(line.split(',', 1)[0]): line.rsplit('=', 1)[1].lower()
-            for line in result.stdout.splitlines() if '=' in line}
+    found = re.findall(r'^\s*(\d+)\s*,.*?([0-9a-fA-F]{64})\s*$', result.stdout, re.MULTILINE)
+    # "0,v,SHA256=1302aa..." up to ffmpeg 8, "0,      307200, 1302aa..." from 9 on
+    return {int(number): value.lower() for number, value in found}

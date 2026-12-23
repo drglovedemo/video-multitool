@@ -24,7 +24,6 @@ import json
 import os
 import shutil
 import subprocess
-import tempfile
 import time
 import uuid
 import zipfile
@@ -56,13 +55,24 @@ class CannotReplace(UpdateFailed):
     """The app's folder cannot be replaced by this user: the releases page is offered instead."""
 
 
+def _not_the_apps(folder: Path) -> list[str]:
+    """What else lies in the app's folder on Windows: an update replaces that folder whole, so nothing of the user's may be
+    in it (the program may have been unpacked among other files)."""
+    if folder.suffix == '.app':
+        return []
+    own = {name.casefold() for name in (f'{identity.APP_NAME}.exe', '_internal', 'desktop.ini', 'thumbs.db')}
+    return sorted(entry.name for entry in os.scandir(folder) if entry.name.casefold() not in own)
+
+
 def cannot_write(copy: Copy) -> str | None:
     """Why ``copy.folder`` cannot be replaced by this user (plain words), or None when it can."""
     if system.IS_MAC and '/AppTranslocation/' in copy.folder.as_posix():
         return texts.TRANSLOCATED
     probe_folder = None
     try:
-        probe_folder = Path(tempfile.mkdtemp(prefix=WORK_PREFIX, dir=copy.folder.parent))
+        if others := _not_the_apps(copy.folder):
+            return texts.NOT_ALONE.format(folder=copy.folder, names=', '.join(others[:3]) + ('…' if others[3:] else ''))
+        probe_folder = system.temp_folder(WORK_PREFIX, copy.folder.parent)
         inside = copy.folder / f'.update-probe-{uuid.uuid4().hex[:8]}'
         inside.write_bytes(b'')
         inside.unlink()
@@ -333,7 +343,7 @@ def prepare(release: releases.Release, copy: Copy, *, web, cancel, report=lambda
     temporary folder is gone again."""
     if not release.sha256:
         raise UpdateFailed(texts.NO_CHECKSUM.format(file=release.file))
-    work = Path(tempfile.mkdtemp(prefix=WORK_PREFIX, dir=copy.folder.parent))
+    work = system.temp_folder(WORK_PREFIX, copy.folder.parent)
     try:
         archive = work / 'download.zip'                 # the app's own name, never one from the internet
         log(texts.LOG_SOURCE.format(file=release.file, url=release.url))

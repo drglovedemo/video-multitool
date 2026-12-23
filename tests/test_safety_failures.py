@@ -494,7 +494,7 @@ def test_a_new_file_beside_the_video_is_not_a_failure_when_the_change_log_is_loc
     with guard.workspace('Convert') as work:
         (work / 'x').write_bytes(b'converted')
         assert guard.publish_beside(work / 'x', video, 'video.mp4').read_bytes() == b'converted'
-    assert any('video.mp4' in note for note in notes)
+    assert notes and not any('video.mp4' in note for note in notes)          # said, without the file's name
 
 
 def disk_error(code):
@@ -545,6 +545,6 @@ def test_a_file_in_use_keeps_its_old_name_too_and_is_not_a_failure(tmp_path, mon
     renamed = guard.rename_own(made, 'fresh.jpg')
     assert renamed.name == 'fresh.jpg' and renamed.exists()
     assert guard.is_own(renamed) and guard.is_own(made)             # both are there, both are the app's
-    assert any('old.jpg' in note for note in notes)
+    assert notes and not any('old.jpg' in note for note in notes)
     monkeypatch.setattr(safety.os, 'rename', lambda *a: (_ for _ in ()).throw(PermissionError(errno.EACCES, 'in use')))
     assert guard.rename_own(renamed, 'Fresh.jpg') == renamed and renamed.exists()

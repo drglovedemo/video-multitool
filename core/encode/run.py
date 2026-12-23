@@ -7,6 +7,7 @@ import re
 from dataclasses import dataclass, field
 
 from .. import proc
+from ..applog import without_paths
 from ..errors import ConversionError, FileProblem, MultitoolError, ProcessFailed, file_problem
 from . import texts
 from .progress import Meter
@@ -16,7 +17,6 @@ COMMON = ('-hide_banner', '-nostdin', '-y', '-v', 'level+warning', '-nostats', '
 _FAULT = re.compile(r'\[(?:error|fatal|panic)\]')
 # A stored piece of picture ("vist") or sound ("aist") of the source that ffmpeg could not read, or not all of it.
 _LOST = re.compile(r'\[([va])ist#.*(?:Error submitting packet to decoder|Decoding error|corrupt decoded frame)')
-_ANY_PATH = re.compile(r'(?:\b[A-Za-z]\\*:[\\/]+|(?<![\w/])/(?:Users|home|Volumes|private|tmp|var)/)[^\'":\n]*')
 _KEPT = 200             # lines remembered; a damaged file can write a hundred thousand
 
 
@@ -47,7 +47,7 @@ def _scrubber(args):
     def scrub(line: str) -> str:
         for name in ordered:
             line = line.replace(name, '<file>')
-        return _ANY_PATH.sub('<file>', line)
+        return without_paths(line)
     return scrub
 
 

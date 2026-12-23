@@ -7,7 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QSize, Qt, Signal
 from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
-from core import media, theme, words
+from core import media, safety, theme, words
 from core.bus import busy_note
 from core.errors import Cancelled, MediaError, MultitoolError
 from core.playback import Picture, Player
@@ -355,11 +355,11 @@ class TrimPage(QWidget):
     def _save(self):
         self.player.pause()
         clip, parts, how = self.clip, list(self.parts), self.how.value()
-        keyframes, guard, told = self.keyframes, self.ctx.guard(), self.told
+        keyframes, root, told = self.keyframes, safety.output_folder(), self.told
         self.outcome = None
         self.job = self.ctx.jobs.submit(
             texts.JOB.format(count=len(parts)), texts.TITLE,
-            lambda job: logic.save(job, clip, parts, how, keyframes, guard, 'Trimmed', told.moved.emit), on_done=self._saved)
+            lambda job: logic.save(job, clip, parts, how, keyframes, self.ctx.guard(root), 'Trimmed', told.moved.emit), on_done=self._saved)
         self._refresh()
 
     def _saving(self, number: int, percent: float, left):
@@ -410,9 +410,11 @@ class TrimPage(QWidget):
         saved = outcome.saved if outcome else []
         said = [texts.PROBLEM.format(number=number, reason=error) for number, error in problems[:2]]
         notes = list(dict.fromkeys(note for one in saved for note in one.notes))
-        set_role(self.result, 'warning' if problems else None)
-        self.result.setText('\n'.join([*([logic.summary(outcome)] if outcome else []), *said, *notes[:2]]))
-        self.result.setVisible(outcome is not None)
+        set_role(self.result, 'warning' if problems else None if outcome else 'dim')
+        nothing = outcome is None and self.clip is not None and not len(self.parts)
+        self.result.setText(texts.MARK_FIRST if nothing else
+                            '\n'.join([*([logic.summary(outcome)] if outcome else []), *said, *notes[:2]]))
+        self.result.setVisible(nothing or outcome is not None)
         self.show_files.setText(texts.SHOW_FILES.format(count=len(saved)))
         self.show_files.setVisible(bool(saved))
 
