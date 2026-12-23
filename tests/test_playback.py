@@ -224,7 +224,7 @@ def test_a_kind_qt_cannot_decode_is_noticed(player, qtbot, clip):
     """Qt gives no error then: it only runs through the file without one picture."""
     player.open(clip)
     player._sink.videoFrameChanged.disconnect(player._arrived)
-    with qtbot.waitSignal(player.failed, timeout=20000):
+    with qtbot.waitSignal(player.failed, timeout=60000):            # it takes 5 to 16 s on a busy computer
         pass
     settled(player, qtbot)
     assert player.still is not None and number(player.still) == 0
