@@ -44,7 +44,7 @@ _DEEPER = {parent: set(names.split()) for parent, names in _DEEPER.items()}
 _CODEC = {one.ljust(4) for one in
           b'avcC hvcC av1C vpcC esds colr pasp btrt fiel chan dac3 dec3 dac4 dOps dfLa alac mdcv clli dvcC dvvC dvwC '
           b'st3d sv3d SmDm CoLL gama glbl d263 damr pcmC srat chnl lhvC amve vexu hfov ccst auxi APRG ARES ACLR AORD '
-          b'clap enda frma mp4a sinf SA3D'.split()} | {b'ms\x00U', b'\x00\x00\x00\x00'}
+          b'clap enda frma mp4a sinf SA3D ADHR dmlp'.split()} | {b'ms\x00U', b'ms\x00\x02', b'ms\x00\x11', b'\x00\x00\x00\x00'}
 _COMMON_CODECS = ('lavc', 'h.264', 'h.265', 'hevc', 'avc coding', 'apple prores', 'photo - jpeg', 'mpeg-4 video')
 
 _WORDS = {b'\xa9nam': 'title', b'\xa9ART': 'artist', b'\xa9art': 'artist', b'\xa9aut': 'author', b'aART': 'album_artist',

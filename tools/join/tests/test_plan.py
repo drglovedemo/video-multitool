@@ -117,6 +117,13 @@ def test_sound_that_ends_too_early_is_not_copied():
     assert plan.decide([stored(look(seconds=2.0), 2.02)] * 5 + [stored(look(seconds=2.0), 1.5)]).how == plan.COPY     # the last one may
 
 
+def test_a_first_clip_whose_sound_starts_late_is_not_copied():
+    one = stored(look(seconds=2.0), 2.02)
+    late = replace(one, leads=(-0.475,))
+    assert plan.sound_ends([late, one])[1] >= 0.475 and plan.decide([late, one, one]).how == plan.SOUND
+    assert plan.decide([replace(one, leads=(-0.02,)), one, one]).how == plan.COPY        # nobody hears that
+
+
 def test_a_second_sound_track_that_ends_early_counts_too():
     one = stored(look(seconds=2.0), 2.02)
     two = replace(one, leads=one.leads * 2, tails=(one.tails[0], stored(one, 1.7).tails[0]))

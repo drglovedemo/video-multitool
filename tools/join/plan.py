@@ -243,9 +243,10 @@ def sound_ends(looks) -> tuple[list[float | None], float]:
 
     Stored pieces cannot be cut, and the next clip's first piece is from before its start, so each clip leaves out its last ones to
     make room. What is too much or too little (half a piece) is carried on to the next clip, so it does not add up. Sound that ends
-    before its picture cannot be made longer: that is what is missing, and it does add up."""
-    ends, missing = [], 0.0
-    over = [0.0] * len(looks[0].tails)
+    before its picture cannot be made longer: that is what is missing, and it does add up. So is sound of the first clip that begins
+    after its picture."""
+    over = [min(0.0, lead) for lead in looks[0].leads] if looks[0].tails else []
+    ends, missing = [], -min(over, default=0.0)
     for one, after, step in zip(looks, looks[1:], steps(looks)):
         if not one.tails or not all(one.tails):         # no times are stored: nothing to go by
             ends.append(None)

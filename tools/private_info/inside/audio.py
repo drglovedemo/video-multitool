@@ -113,12 +113,14 @@ def _flac(data, start: int, end: int, notes: Notes):
         notes.unread('')
 
 
-def comments(raw: bytes, notes: Notes, where: str) -> int:
-    """A list of comments as FLAC and Ogg write it; returns where it ends."""
+def comments(raw: bytes, notes: Notes, where: str, spans: list | None = None) -> int:
+    """A list of comments as FLAC and Ogg write it; returns where it ends. ``spans`` gets where private words stand."""
+    spans = [] if spans is None else spans
     place = 4 + int.from_bytes(raw[:4], 'little')
     maker = words(raw[4:place])
     if maker and not maker.lower().startswith(('lavf', 'lavc', 'ffmpeg', 'xiph', 'libopus', 'reference lib')):
         notes.tag('encoder', maker)
+        spans.append((4, place))
     count = int.from_bytes(raw[place:place + 4], 'little')
     place += 4
     for _ in range(min(count, 1000)):
@@ -128,10 +130,12 @@ def comments(raw: bytes, notes: Notes, where: str) -> int:
             return len(raw)
         key, _equals, value = raw[place + 4:place + 4 + min(size, 2000)].partition(b'=')
         key = words(key[:80])
-        if key.upper() in ('METADATA_BLOCK_PICTURE', 'COVERART'):
-            notes.add('picture', texts.COVER)
-        elif key.upper() != 'WAVEFORMATEXTENSIBLE_CHANNEL_MASK':
-            notes.tag(key, words(value))
+        if key.upper() != 'WAVEFORMATEXTENSIBLE_CHANNEL_MASK' and value.strip():
+            if key.upper() in ('METADATA_BLOCK_PICTURE', 'COVERART'):
+                notes.add('picture', texts.COVER)
+            else:
+                notes.tag(key, words(value))
+            spans.append((place + 4 + min(size, 2000) - len(value), place + 4 + size))
         place += 4 + size
     return place
 

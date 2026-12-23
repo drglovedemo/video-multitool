@@ -22,7 +22,8 @@ and the same pixels, or the same picture and sound tracks turned the same way. O
 nothing. The camera's turn and the colour profile stay. TIFF and other kinds that need encoding again are refused.
 "Nothing found" is said only of a file whose every part is known or listed: an unknown box, element or chunk is listed
 as data the app cannot read. Kinds that cannot be looked at this way (TS, MPG, FLV, WMV, fragmented MP4 and others) say
-so instead, and a copy can still be saved. Previews inside HEIC files are blanked. Not looked for: anything written into
+so instead, and a copy can still be saved. Previews inside HEIC files are blanked. The header of a track in an MKV (`inside/headers.py`:
+ASS, WebVTT, VobSub, Vorbis, FLAC) is copied by ffmpeg as it is, so what is private there is blanked in the copy. Not looked for: anything written into
 the picture or sound itself, or hidden inside a video track.
 
 How a page is built and what the window calls: `docs/contracts/pages.md`.

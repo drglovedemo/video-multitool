@@ -6,8 +6,8 @@ import re
 from .findings import add
 
 # tags that describe how the file is built, not anyone
-TECHNICAL = {'major_brand', 'minor_version', 'compatible_brands', 'language', 'vendor_id', 'duration', 'bps',
-             'number_of_frames', 'number_of_bytes', 'timecode', 'rotate', 'filename', 'mimetype', 'alpha_mode'}
+TECHNICAL = {'major_brand', 'minor_version', 'compatible_brands', 'vendor_id', 'timecode', 'rotate', 'mimetype', 'alpha_mode'}
+_NUMBERS = ('number_of', 'duration', 'bps')         # ... as long as they hold a number
 # what programs and Apple devices call every track, whoever made the file
 HANDLERS = {'videohandler', 'soundhandler', 'subtitlehandler', 'datahandler', 'core media video', 'core media audio',
             'core media metadata', 'core media data handler', 'apple video media handler', 'apple sound media handler',
@@ -33,7 +33,9 @@ def sort(key: str) -> str:
 
 def tag(findings: list, key: str, value):
     name, words = key.lower(), str(value).replace('\x00', ' ').strip()
-    if name.startswith(('_statistics', 'number_of', 'duration', 'bps')) or name in TECHNICAL:
+    if name.startswith('_statistics') or name in TECHNICAL or name.startswith(_NUMBERS) and not re.search(r'[^\W\d_]', words):
+        return
+    if name == 'language' and re.fullmatch(r'[A-Za-z]{2,3}([-_]\w{2,8})*', words):
         return
     if name == 'time_reference' and words == '0':
         return

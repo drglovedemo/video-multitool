@@ -17,7 +17,7 @@ _XMP = (
     ('date', r'(?:CreateDate|ModifyDate|DateTimeOriginal)\s*(?:=\s*"([^"]+)"|>\s*([^<]+?)\s*<)'),
 )
 _LISTS = (('name', r'dc:creator'), ('text', r'dc:title|dc:description|dc:subject'))
-_PATH = re.compile(r'(?:\b[A-Za-z]:\\|\\\\[^\\/<>"\s]+\\|/Users/|/home/)[^<>"\r\n\x00]{1,180}')
+PATH = re.compile(r'(?:\b[A-Za-z]:\\|\\\\[^\\/<>"\s]+\\|/Users/|/home/)[^<>"\r\n\x00]{1,180}')
 
 
 def name_of(kind) -> str:
@@ -79,5 +79,5 @@ class Notes:
             for block in re.finditer(rf'<(?:{names})\b.{{0,4000}}?</(?:{names})>', text, re.DOTALL):
                 for found in re.finditer(r'<rdf:li[^>]*>([^<]+)</rdf:li>', block[0]):
                     self.add(kind, found[1], found[1].strip())
-        for found in _PATH.finditer(text):
+        for found in PATH.finditer(text):
             self.add('path', found[0], found[0].strip())

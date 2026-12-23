@@ -5,14 +5,19 @@ byte says.
 """
 from __future__ import annotations
 
+import mmap
+import struct
+import zlib
 from datetime import datetime, timedelta
 
 from .. import texts
+from . import headers
 from .notes import Notes, words, zeros
 
 VOID, CRC = 0xEC, 0xBF
 CLUSTER = 0x1F43B675
 DEPTH = 12
+MOST_HEADER = 4 << 20            # bytes of a track's header that are read
 # the elements a segment holds: a cluster of unknown length ends where one of them begins
 TOP = {0x114D9B74, 0x1549A966, 0x1654AE6B, CLUSTER, 0x1C53BB6B, 0x1941A469, 0x1043A770, 0x1254C367}
 
@@ -92,6 +97,8 @@ class Segments:
     def __init__(self, data, notes: Notes):
         self.data, self.notes = data, notes
         self.tag: dict = {}
+        self.tracks: list = []          # (from, to) of each list of tracks
+        self.private: list = []         # (from, to) of what is private in the tracks' headers
 
     def walk(self, parent: int | None, start: int, end: int, where: str, open_ended: bool = False,
              depth: int = 0) -> int:
@@ -127,6 +134,14 @@ class Segments:
                     stopped = self.walk(number, content, stop, here, unknown and number == CLUSTER, depth + 1)
                     if number == 0x67C8:
                         self.tagged()
+                    elif number == 0xAE:
+                        self.header()
+                    elif number == 0x1654AE6B:
+                        self.tracks.append((content, stop))
+                    elif number == 0x6240:
+                        before['packed'] = before.get('packed') or self.tag.get('packed')
+                    elif number == 0x6D80:
+                        before['packed'] = self.tag.get('packed')
                     self.tag = before
                     if unknown and number == CLUSTER:
                         stop = stopped
@@ -142,7 +157,7 @@ class Segments:
     def plain(self, parent: int, number: int, content: int, stop: int, here: str):
         notes = self.notes
         raw = bytes(self.data[content:min(stop, content + 4096)]) if parent in (0x1549A966, 0x67C8, 0xAE, 0x61A7,
-                                                                                0xA6, 0x80) else b''
+                                                                                0xA6, 0x80, 0x4520, 0x6240) else b''
         if parent == 0x1549A966:
             if number in (0x7384, 0x3C83AB, 0x3E83BB):
                 notes.add('path', words(raw), words(raw))
@@ -163,10 +178,33 @@ class Segments:
                 self.tag['binary'] = here
         elif parent == 0xAE and number == 0x536E:
             notes.tag('title', words(raw))
+        elif parent == 0xAE and number == 0x86:
+            self.tag['codec'] = words(raw)
+        elif parent == 0xAE and number == 0x63A2:
+            self.tag['header'] = content, stop
+        elif parent == 0x6240 and number == 0x5032:
+            self.tag['packed'] = bool(int.from_bytes(raw, 'big') & 2)       # the header is packed too
+        elif (parent, number) in ((0x80, 0x85), (0x4520, 0x4521)) and words(raw):
+            notes.add('text', texts.CHAPTERS)
         elif parent == 0x61A7 and number in (0x466E, 0x467E):
             notes.add('file' if number == 0x466E else 'text', words(raw), words(raw))
         elif parent == 0xA6 and number == 0xEE and int.from_bytes(raw, 'big') not in (1, 4):
             notes.unread(here)              # data beside a frame that is neither see-through parts nor HDR
+
+    def header(self):
+        """What a track gives its decoder: subtitles and some sound keep words there."""
+        codec, (content, stop) = self.tag.get('codec', ''), self.tag.get('header', (0, 0))
+        if stop <= content:
+            return
+        if self.tag.get('packed') or stop - content > MOST_HEADER:
+            self.notes.full = False
+            return
+        try:
+            found = headers.private(codec, bytes(self.data[content:stop]), self.notes)
+        except IndexError:                      # not built like one
+            self.notes.full = False
+            return
+        self.private += [(content + start, content + end) for start, end in found]
 
     def tagged(self):
         name = self.tag.get('name', '')
@@ -178,3 +216,18 @@ class Segments:
 
 def walk(data, notes: Notes):
     Segments(data, notes).walk(None, 0, len(data), '')
+
+
+def blank(path):
+    """Write spaces over what is private in the tracks' headers of a file that this app has just made."""
+    with open(path, 'r+b') as handle, mmap.mmap(handle.fileno(), 0) as data:
+        if data[:4] != b'\x1aE\xdf\xa3':
+            return
+        found = Segments(data, Notes([]))
+        found.walk(None, 0, len(data), '')
+        for start, end in found.private:
+            data[start:end] = b' ' * (end - start)
+        for start, end in found.tracks if found.private else ():
+            if data[start] == CRC and data[start + 1] == 0x84:          # the list of tracks begins with a sum over the rest of it
+                data[start + 2:start + 6] = struct.pack('<I', zlib.crc32(data[start + 6:end]))
+        data.flush()

@@ -76,7 +76,7 @@ def copy(path: Path, target: Path, info: dict, kept: list, cancel=None):
     command = [proc.exe('ffmpeg'), '-v', 'error', '-nostdin', '-protocol_whitelist', 'file,pipe', '-i', str(path)]
     for stream in kept:
         command += ['-map', f'0:{stream["index"]}']
-    command += ['-map_metadata', '-1', '-map_chapters', '-1', '-c', 'copy', '-strict', 'unofficial',
+    command += ['-map_metadata', '-1', '-map_chapters', '-1', '-c', 'copy', '-strict', 'experimental',
                 '-fflags', '+bitexact', '-flags:v', '+bitexact', '-flags:a', '+bitexact']
     for number, stream in enumerate(kept):              # which language a track is in tells nothing about anyone
         language = (stream.get('tags') or {}).get('language')
@@ -85,6 +85,7 @@ def copy(path: Path, target: Path, info: dict, kept: list, cancel=None):
     result = proc.run([*command, str(target)], cancel=cancel, check=False)
     if result.returncode or not target.is_file() or not target.stat().st_size:
         raise PrivateError(texts.NOT_WRITTEN.format(name=path.name))
+    inside.matroska.blank(target)
 
 
 def _turn(stream: dict) -> list:
