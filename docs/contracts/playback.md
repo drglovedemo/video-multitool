@@ -8,9 +8,20 @@ One player engine for Trim, Player, Adjust, Join and Subtitles: `from core.playb
   `set_muted(bool)`, `set_rate(float)`.
   Signals: `opened()`, `moved(float)` (about 30 times a second while playing, once with each seek), `state_changed(bool)`,
   `ended()`, `failed(str)` (a sentence for the user).
-- `Picture(player, parent=None, *, backdrop='ground')`: shows a player's picture, fitted; `backdrop='stage'` for the full
-  screen. `show_still(QImage | None)` puts a picture on top until playback moves on. `place()`: where the picture lies in the
-  widget, for things drawn over it. `shown()`: the picture itself.
+- `Picture(player, parent=None, *, backdrop='ground', pauses=True, fast=False)`: shows a player's picture, fitted;
+  `backdrop='stage'` for the full screen. `show_still(QImage | None)` puts a picture on top until playback moves on. `place()`:
+  where the picture lies in the widget, for things drawn over it. `shown()`: the picture itself. `covered`: how many px at its lower end
+  something lies over (subtitles stay above that; `update()` after changing it). `pauses=False`: hiding it does
+  not pause the player (for a page with several pictures of one player, which then sees to that itself).
+
+For the Player, usable by all:
+
+- Sound tracks: `sound_track` (which of `clip.audio` is heard), `set_sound_track(number)`.
+- Subtitles in the file: `subtitle_track` (which of `clip.subtitles`, None: none), `set_subtitle_track(number | None)`; only
+  those with `text=True`. `Picture` writes them over the picture; `subtitle` holds the words shown now, signal
+  `subtitle_changed(str)`. Both choices end with the clip and may be made right after `open`.
+- Equalizer: `set_equalizer(gains | None)`: ten gains in dB, -12 to 12, for `core.playback.equalizer.BANDS`; stays for the
+  following clips. `equalizer.available()`: whether Qt's library with the Fourier transform is there.
 
 Rules:
 
@@ -19,19 +30,28 @@ Rules:
 - Seeks aim at the middle of a frame. Where Qt lands beside it (TV recordings, varying frame rates), and with `exact=True` (cut
   points), ffmpeg draws the frame and it is put on top.
 - Nothing plays while its page is hidden (`Picture` pauses its player).
+- When Qt leaves a paused seek unanswered for 1.2 s, ffmpeg draws the frame meanwhile; `busy` ends with whichever comes first.
 - If Qt cannot play a file, `failed` says so, `play` does nothing, and `seek` and `step` go on working with ffmpeg's pictures.
 - Turning a large picture into colours takes the window's own time, so while playing it rests as long after each one: 4K shows
   fewer pictures a second (about 15), and the app stays quick. A thread for it does not help: PySide keeps Python's lock during
   `QVideoFrame.toImage()`, so the window stood still just as long (4K, 4 s of playing: 67 holds of up to 74 ms with 16 pictures a
   second), and on Windows the program then hung at its end (measured with PySide6 6.12.1). The way to more is Qt's own video
-  widget, which draws on the graphics card.
+  widget, which draws on the graphics card: `Picture(..., fast=True)` lays it over itself while a video of more than about
+  2000 x 1100 plays, and paints by itself as soon as it pauses, steps or shows an exact frame. **It is off everywhere until it has
+  been seen and measured on a real screen.** It is a window inside the window: whatever should lie over it needs
+  `WA_NativeWindow`.
+- With the equalizer on and not flat, the sound takes a way of its own (`sound.py`): Qt hands it over piece by piece, a thread
+  filters it (`equalizer.py`) and, at another speed, keeps its pitch (`stretch.py`). It is then heard 0.16 s later than Qt thinks
+  (0.26 s at another speed), so pictures, `position` and `ended` are held back as long. Without the equalizer none of this runs.
+- After a seek while paused, a subtitle that began before that moment appears when playing goes on (Qt sends it only then).
 
 `core.playback.errands.Errands` is there for pages too: `send(kind, work, answer)` runs `work(cancel)` in the background and calls
 `answer(result)`, a method, on the window's thread (None: it failed). Of each kind only the newest counts: a newer one ends the older. Song to video
 draws its strip with it.
 
 Sound: goes to the system's default output, also when that changes; tests and hidden runs never open a sound device
-(`QT_QPA_PLATFORM=offscreen`).
+(`QT_QPA_PLATFORM=offscreen`). Tests set `player.make_speaker` to a stand-in that keeps the equalizer's samples.
 
 **Needs** `core.media`, `core.frames`, `core.strip` (`image`), QtMultimedia with its ffmpeg engine (imported when a page first
-opens a clip). **Owns** no files. Its background threads are named `frames-...`.
+opens a clip). **Owns** no files. Its background threads are named `frames-...`; the equalizer's is a
+`QThread` that ends with its player.

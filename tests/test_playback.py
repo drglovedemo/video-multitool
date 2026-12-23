@@ -3,16 +3,19 @@
 The test clips carry their frame number in the picture: eight black or white bars, the bits of the number."""
 from __future__ import annotations
 
+import math
 import re
 import sys
+import time
+from array import array
 
 import pytest
-from PySide6.QtCore import QRectF
+from PySide6.QtCore import QObject, QRectF
 from PySide6.QtGui import QColor, QImage
 
 from conftest import ROOT, ffmpeg, make_clip
 from core import hidden, media, theme
-from core.playback import Picture, Player, errands, texts
+from core.playback import Picture, Player, equalizer, errands, sound, stretch, surface, texts
 
 pytestmark = pytest.mark.gui
 BARS = r"geq=lum='if(mod(floor(N/pow(2,floor(X/20))),2),235,16)':cb=128:cr=128"
@@ -221,7 +224,7 @@ def test_a_kind_qt_cannot_decode_is_noticed(player, qtbot, clip):
     """Qt gives no error then: it only runs through the file without one picture."""
     player.open(clip)
     player._sink.videoFrameChanged.disconnect(player._arrived)
-    with qtbot.waitSignal(player.failed, timeout=20000):
+    with qtbot.waitSignal(player.failed, timeout=60000):            # it takes 5 to 16 s on a busy computer
         pass
     settled(player, qtbot)
     assert player.still is not None and number(player.still) == 0
@@ -331,3 +334,417 @@ sys.exit(app.exec())
                       capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     assert not re.search('Traceback|Error|Fatal|QThread|destroyed', done.stderr), done.stderr     # (Macs without a real screen say more)
+
+
+# ---------- the equalizer: measured in the samples it hands to the speaker, never played ----------
+
+RATE = sound.RATE
+
+
+def tone(hertz, seconds, loud=0.2):
+    return array('f', [value for n in range(round(RATE * seconds)) for value in (loud * math.sin(2 * math.pi * hertz * n / RATE),) * 2])
+
+
+def level(samples, hertz, begin=0.3) -> float:
+    """How loud this tone is on the left, in dB."""
+    left = samples[2 * round(begin * RATE)::2].tolist()
+    turn = 2 * math.pi * hertz / RATE
+    parts = [math.sumprod(left, [wave(turn * n) for n in range(len(left))]) for wave in (math.sin, math.cos)]
+    return 20 * math.log10(2 * math.hypot(*parts) / len(left) + 1e-9)
+
+
+class Recorder:
+    """Takes the place of the speaker: keeps the samples, and "plays" them by the clock."""
+
+    def __init__(self):
+        self.pieces, self.volume, self.closed, self.ends = [], None, False, 0.0
+
+    @property
+    def queued(self):
+        return max(0, round((self.ends - time.perf_counter()) * RATE))
+
+    def write(self, samples):
+        now = max(self.ends, time.perf_counter())
+        self.pieces.append((now, samples))
+        self.ends = now + len(samples) / 2 / RATE
+
+    def silence(self):
+        now, self.ends = time.perf_counter(), 0.0
+        self.pieces = [(at, samples[:max(0, round((now - at) * RATE)) * 2]) for at, samples in self.pieces if at < now]
+
+    def set_volume(self, volume):
+        self.volume = volume
+
+    def close(self):
+        self.closed = True
+
+    @property
+    def heard(self):
+        return sum((samples for _at, samples in self.pieces), array('f'))
+
+    def first_loud(self):
+        """The moment something was first heard."""
+        return next(at + next(n for n, value in enumerate(samples) if abs(value) > 0.02) / 2 / RATE
+                    for at, samples in self.pieces if samples and max(samples) > 0.02)
+
+
+@pytest.fixture
+def speakers(player):
+    made = []
+    player.make_speaker = lambda: made.append(Recorder()) or made[-1]
+    return made
+
+
+@pytest.mark.parametrize('band', [2, 5, 8])
+@pytest.mark.parametrize('gain', [-12, 9])
+def test_a_band_changes_its_own_part_of_the_sound(band, gain):
+    gains = [0] * 10
+    gains[band] = gain
+    changed = {}
+    for hertz in (60, 125, 1000, 8000):
+        sounding = equalizer.Equalizer(RATE, gains).process(tone(hertz, 1))
+        changed[hertz] = level(sounding, hertz) - level(tone(hertz, 1), hertz)
+    lowered = max(0, gain)                      # a louder band lowers all the others: nothing may get too loud
+    mine = equalizer.BANDS[band]
+    assert changed[mine] + lowered == pytest.approx(gain, abs=0.5)
+    far = 8000 if mine <= 1000 else 125
+    assert changed[far] + lowered == pytest.approx(0, abs=0.6)
+
+
+def test_a_flat_equalizer_leaves_the_sound_as_it_is_only_later():
+    before = tone(440, 0.5)
+    after = equalizer.Equalizer(RATE, [0] * 10).process(before)
+    assert len(after) > len(before) * 0.85
+    assert max(abs(a - b) for a, b in zip(after, before)) < 1e-4
+
+
+def test_the_size_of_the_pieces_makes_no_difference_and_left_and_right_stay_apart():
+    left = tone(300, 0.5)
+    for n in range(1, len(left), 2):
+        left[n] = 0.0
+    gains = [6, -3, 0, 5, 0, 0, 2, 0, 0, -6]
+    whole, pieces = equalizer.Equalizer(RATE, gains), equalizer.Equalizer(RATE, gains)
+    once = whole.process(left)
+    many = sum((pieces.process(left[n:n + 1234]) for n in range(0, len(left), 1234)), array('f'))
+    assert once == many and whole.inside == pieces.inside == len(left) // 2 - len(once) // 2
+    assert max(map(abs, once[1::2])) < 1e-4 < max(once[::2])
+
+
+def test_nothing_gets_too_loud_and_a_change_does_not_click():
+    loud = equalizer.Equalizer(RATE, [12] * 10)
+    assert max(map(abs, loud.process(tone(1000, 0.5, loud=1.0)))) < 1
+    changing = equalizer.Equalizer(RATE, [0] * 10)
+    first = changing.process(tone(200, 0.5))
+    changing.set_gains([12] * 10)
+    after = first + changing.process(tone(200, 0.5))
+    left = after[::2]
+    assert max(abs(a - b) for a, b in zip(left, left[1:])) < 0.02       # as steep as the tone itself gets
+    assert equalizer.clean([99, float('nan'), 'x', -99]) == (12, 0, 0, -12, 0, 0, 0, 0, 0, 0)
+
+
+@pytest.mark.parametrize('tempo', [0.5, 1.5, 2])
+def test_faster_sound_keeps_its_pitch(tempo):
+    made = stretch.Stretch(RATE, tempo).process(tone(440, 2))
+    left = made[::2]
+    seconds = len(left) / RATE
+    assert seconds == pytest.approx(2 / tempo, abs=0.12)
+    assert sum(a < 0 <= b for a, b in zip(left, left[1:])) / seconds == pytest.approx(440, abs=4)
+    assert max(abs(a - b) for a, b in zip(left, left[1:])) < 0.02
+
+
+@pytest.fixture(scope='module')
+def two_tones(tmp_path_factory):
+    path = tmp_path_factory.mktemp('tones') / 'a.mkv'
+    ffmpeg('-f', 'lavfi', '-i', 'color=gray:s=160x90:r=30:d=6', '-f', 'lavfi', '-i',
+           'aevalsrc=0.2*sin(2*PI*125*t)+0.2*sin(2*PI*4000*t):d=6:s=44100', '-c:v', 'libx264', '-preset', 'ultrafast',
+           '-c:a', 'flac', path)
+    return media.read(path)
+
+
+@pytest.mark.parametrize('rate', [1.0, 2.0])
+def test_the_player_sends_the_sound_through_the_equalizer(player, qtbot, two_tones, speakers, rate):
+    player.set_equalizer([0, 0, 12, 0, 0, 0, 0, -12, 0, 0])
+    player.set_rate(rate)
+    player.set_volume(0.5)
+    opened(player, qtbot, two_tones)
+    assert not speakers                         # nothing sounds before somebody presses play
+    player.play()
+    qtbot.waitUntil(lambda: player.position > 1.5 * rate, timeout=20000)
+    player.pause()
+    speaker, = speakers
+    qtbot.wait(50)
+    heard = speaker.heard
+    assert level(heard, 125, 0.5) - level(heard, 4000, 0.5) == pytest.approx(24, abs=2)
+    assert speaker.volume == 0.5
+    length = len(heard)
+    qtbot.wait(200)
+    assert len(speaker.heard) == length         # silent while paused
+    player.set_muted(True)
+    qtbot.waitUntil(lambda: speaker.volume == 0, timeout=5000)
+
+
+def test_without_a_change_qt_plays_the_sound_itself(player, qtbot, two_tones, speakers):
+    player.set_equalizer([0] * 10)
+    opened(player, qtbot, two_tones)
+    player.play()
+    qtbot.waitUntil(lambda: player.position > 0.3, timeout=20000)
+    assert not player._by_path and not speakers
+    player.set_equalizer([3] * 10)              # while it plays
+    qtbot.waitUntil(lambda: bool(speakers and speakers[0].pieces), timeout=20000)
+    at = player.position
+    player.set_equalizer(None)
+    assert not player._by_path
+    qtbot.waitUntil(lambda: player.position > at + 0.3, timeout=20000)
+    player.pause()
+
+
+def test_with_the_equalizer_picture_and_sound_stay_together(player, picture, qtbot, tmp_path, speakers):
+    """From second 1 on the picture is white and a tone sounds: both must be there at the same moment."""
+    ffmpeg('-f', 'lavfi', '-i', "color=black:s=160x90:r=30:d=3,geq=lum='if(gte(T,1),235,16)':cb=128:cr=128", '-f', 'lavfi',
+           '-i', "aevalsrc='if(gte(t,1),0.5*sin(2*PI*1000*t),0)':d=3:s=48000", '-c:v', 'libx264', '-preset', 'ultrafast',
+           '-c:a', 'flac', tmp_path / 'a.mkv')
+    player.set_equalizer([0, 0, 0, 0, 0, 3, 0, 0, 0, 0])
+    opened(player, qtbot, media.read(tmp_path / 'a.mkv'))
+    seen = []
+
+    def look():
+        if picture.shown() is not None and number(picture.shown()):
+            seen.append((time.perf_counter(), player.position))
+    player.picture_changed.connect(look)
+    with qtbot.waitSignal(player.ended, timeout=20000):
+        player.play()
+    assert abs(seen[0][0] - speakers[0].first_loud()) < 0.08
+    assert seen[0][1] == pytest.approx(1, abs=0.12)
+    assert player.position == player.seconds
+
+
+def test_pausing_with_the_equalizer_on_goes_on_where_it_was_seen(player, picture, qtbot, clip, speakers):
+    player.set_equalizer([5] * 10)
+    opened(player, qtbot, clip)
+    player.play()
+    qtbot.waitUntil(lambda: player.position > 1, timeout=20000)
+    player.pause()
+    settled(player, qtbot)
+    stopped = player.position
+    assert abs(number(picture.shown()) / 30 - stopped) < 0.04
+    player.play()
+    assert player.position == pytest.approx(stopped, abs=0.05)
+    player.seek(0.5)
+    qtbot.waitUntil(lambda: player.position > 0.7, timeout=20000)
+    assert player.position < 1.5
+    player.step(1)
+    settled(player, qtbot)
+    assert abs(number(picture.shown()) / 30 - player.position) < 0.04
+
+
+# ---------- sound tracks and subtitles ----------
+
+@pytest.fixture(scope='module')
+def film(tmp_path_factory):
+    """Two sound tracks (440 and 2000 Hz) and two subtitles."""
+    folder = tmp_path_factory.mktemp('film')
+    (folder / 'a.srt').write_text('1\n00:00:00,500 --> 00:00:01,500\n<i>Hello</i> there\nsecond line\n', 'utf-8')
+    (folder / 'b.srt').write_text('1\n00:00:00,200 --> 00:00:03,500\nHola señor\n', 'utf-8')
+    ffmpeg('-f', 'lavfi', '-i', 'color=gray:s=160x90:r=30:d=4', '-f', 'lavfi', '-i', 'sine=440:d=4', '-f', 'lavfi', '-i', 'sine=2000:d=4',
+           '-i', folder / 'a.srt', '-i', folder / 'b.srt', *(part for n in range(5) for part in ('-map', n)), '-c:v', 'libx264',
+           '-preset', 'ultrafast', '-c:a', 'flac', '-c:s:0', 'srt', '-c:s:1', 'ass', '-metadata:s:a:0', 'language=eng',
+           '-metadata:s:a:1', 'language=spa', folder / 'film.mkv')
+    return media.read(folder / 'film.mkv')
+
+
+def test_the_other_sound_track(player, qtbot, film, speakers):
+    player.set_equalizer([1] * 10)              # so that the test can hear it
+    opened(player, qtbot, film)
+    assert player.sound_track == 0
+    player.set_sound_track(1)
+    settled(player, qtbot)
+    assert player.sound_track == 1 and not player.playing
+    player.play()
+    qtbot.waitUntil(lambda: player.position > 1, timeout=20000)
+    player.pause()
+    heard = speakers[0].heard
+    assert level(heard, 2000) > level(heard, 440) + 40
+    player.set_sound_track(7)
+    assert player.sound_track == 1
+
+
+def test_subtitles_are_shown_at_their_time_without_their_markup(player, picture, qtbot, film):
+    said = []
+    player.subtitle_changed.connect(said.append)
+    with qtbot.waitSignal(player.opened, timeout=20000):
+        player.open(film)
+        player.set_subtitle_track(0)            # while it is still being opened
+    settled(player, qtbot)
+    plain = picture.grab().toImage()
+    player.play()
+    qtbot.waitUntil(lambda: bool(player.subtitle), timeout=20000)
+    assert player.subtitle == 'Hello there\nsecond line' and 0.4 < player.position < 0.9
+    shown = picture.grab().toImage()
+    assert any(shown.pixelColor(x, y).lightness() > 200 for x in range(100, 220) for y in range(120, 178))
+    assert not any(plain.pixelColor(x, y).lightness() > 200 for x in range(100, 220) for y in range(120, 178))
+    qtbot.waitUntil(lambda: not player.subtitle, timeout=20000)
+    player.set_subtitle_track(1)
+    qtbot.waitUntil(lambda: player.subtitle == 'Hola señor', timeout=20000)
+    player.set_subtitle_track(None)
+    assert player.subtitle == '' and player.subtitle_track is None
+    player.close()
+    assert said[-1] == ''
+
+
+def test_a_player_with_the_equalizer_on_ends_cleanly(qtbot, clip):
+    for _ in range(3):
+        player = Player()
+        speaker = Recorder()
+        player.make_speaker = lambda speaker=speaker: speaker
+        player.set_equalizer([4] * 10)
+        player.open(clip)
+        player.play()
+        qtbot.waitUntil(lambda: bool(speaker.pieces), timeout=20000)
+        player.deleteLater()
+        del player
+        qtbot.waitUntil(lambda: speaker.closed, timeout=5000)
+
+
+# ---------- several pictures, and the graphics card's one ----------
+
+def test_a_picture_that_does_not_pause(player, qtbot, clip):
+    small = Picture(player, pauses=False)
+    qtbot.addWidget(small)
+    small.show()
+    opened(player, qtbot, clip)
+    player.play()
+    small.hide()
+    assert player.playing
+
+
+def test_a_large_video_goes_to_the_graphics_card_only_while_it_plays(player, qtbot, clip, monkeypatch):
+    monkeypatch.setattr(surface, 'LARGE', 100)
+    fast = Picture(player, fast=True)
+    qtbot.addWidget(fast)
+    fast.resize(320, 180)
+    fast.show()
+    opened(player, qtbot, clip)
+    player.seek(1.01)
+    settled(player, qtbot)
+    assert fast._surface is None and number(fast.shown()) == 30
+    player.play()
+    qtbot.waitUntil(lambda: fast._surface is not None and fast._surface.frames > 5, timeout=20000)
+    assert fast._surface.shown and fast._surface._widget.geometry().size() == fast.size()
+    player.pause()
+    assert not fast._surface.shown
+    at = number(fast.shown())
+    player.step(1)
+    settled(player, qtbot)
+    assert not fast._surface.shown and number(fast.shown()) == at + 1
+
+
+@pytest.mark.parametrize('used', ('on', 'switched off'))
+def test_the_equalizers_way_ends_before_the_player_does(qtbot, clip, used):
+    """What takes the sound from Qt's player calls that player when it goes, even if it was let go long before: were the
+    player gone by then, the app would crash, now or at any later moment."""
+    owner = QObject()
+    player, gone = Player(owner), []
+    player.make_speaker = Recorder
+    player.open(clip)
+    qtbot.waitUntil(lambda: player._loaded, timeout=10000)
+    player.set_equalizer([4] * 10)
+    player._path.output.destroyed.connect(lambda: gone.append('way'))
+    player._media.destroyed.connect(lambda: gone.append('player'))
+    if used == 'switched off':
+        player.set_equalizer(None)
+    player.close()
+    owner.deleteLater()
+    qtbot.waitUntil(lambda: 'player' in gone, timeout=5000)
+    assert gone == ['way', 'player']
+
+
+def test_a_closed_way_can_be_closed_again(qtbot, clip):
+    player = Player()
+    player.make_speaker = Recorder
+    player.open(clip)
+    player.set_equalizer([4] * 10)
+    path = player._path
+    path.close()
+    path.close()
+    assert path not in sound._open
+    player.close()
+
+
+def test_a_seek_qt_does_not_answer_shows_its_picture_soon(player, qtbot, clip, monkeypatch):
+    """With some graphics cards Qt leaves a seek without an answer now and then."""
+    opened(player, qtbot, clip)
+    seen = player.frame
+    monkeypatch.setattr(player, '_media', Deaf(player._media))
+    player.seek(1.0)
+    qtbot.waitUntil(lambda: not player.busy, timeout=10000)
+    assert player._sent == pytest.approx(1.0, abs=0.05)                 # before Qt's time to answer was over
+    assert player.still is not None and player.frame is seen
+    first = player.still
+    qtbot.waitUntil(lambda: player._sent is None, timeout=5000)         # it is given up: the picture stays, and is not drawn again
+    qtbot.wait(300)
+    assert player.still is first and not player.busy
+    monkeypatch.undo()
+    player.seek(0.2)
+    assert player.busy
+    qtbot.waitUntil(lambda: not player.busy, timeout=10000)
+    assert player.still is None and player.frame is not seen            # Qt answers again
+
+
+def test_an_answer_that_comes_after_all_ends_the_drawing(player, qtbot, clip, monkeypatch):
+    opened(player, qtbot, clip)
+    ended = []
+
+    def takes_long(*_args, cancel, **_options):
+        while not cancel.cancelled:
+            time.sleep(0.01)
+        ended.append(True)
+        cancel.check()                          # stops here, as the real one does
+    monkeypatch.setattr('core.frames.still', takes_long)
+    media_of_qt = player._media
+    player._media = Deaf(media_of_qt)
+    player.seek(1.0)
+    qtbot.waitUntil(lambda: player._meanwhile, timeout=10000)
+    player._media = media_of_qt
+    media_of_qt.setPosition(player._to_qt(player._sent))
+    qtbot.waitUntil(lambda: player._sent is None, timeout=10000)
+    assert not player.busy and player.still is None and player._shows(1.0)
+    qtbot.waitUntil(lambda: bool(ended), timeout=5000)
+
+
+def test_the_first_picture_does_not_wait_for_qt_either(player, qtbot, clip, monkeypatch):
+    monkeypatch.setattr(player, '_arrived', lambda _frame: None)
+    failed = []
+    player.failed.connect(failed.append)
+    player.open(clip)
+    qtbot.waitUntil(lambda: player._sent is not None, timeout=10000)
+    qtbot.waitUntil(lambda: player.still is not None, timeout=10000)
+    assert player._sent is not None and not failed                      # Qt keeps its time to answer
+    qtbot.waitUntil(lambda: bool(failed), timeout=10000)                # it never did: ffmpeg can, Qt cannot
+
+
+def test_a_late_answer_beside_the_frame_does_not_replace_the_right_picture(player, qtbot, clip):
+    opened(player, qtbot, clip)
+    beside = player.frame                                               # the first one
+    player._media.blockSignals(True)
+    player.seek(1.0)
+    player._sink.blockSignals(True)
+    qtbot.waitUntil(lambda: player._drawn, timeout=10000)
+    player._sent = 1.0
+    right = player.still
+    player._arrived(beside)
+    assert player.still is right and not player.busy
+    player._sink.blockSignals(False)
+    player._media.blockSignals(False)
+
+
+class Deaf:
+    """Qt's player, but seeks do not reach it."""
+
+    def __init__(self, media):
+        self._media = media
+
+    def __getattr__(self, name):
+        return getattr(self._media, name)
+
+    def setPosition(self, _position):       # noqa: N802 (Qt's name)
+        pass
