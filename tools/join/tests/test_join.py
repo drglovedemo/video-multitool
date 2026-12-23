@@ -9,7 +9,7 @@ from core.errors import Cancelled, ConversionError
 from core.jobs import CancelToken
 from tools.join import plan, texts, work
 
-from .helpers import beeps, flashes, flashing, joined, pictures
+from .helpers import beeps, flashes, flashing, holes, joined, pictures
 
 HEVC = ('-c:v', 'libx265', '-preset', 'ultrafast', '-x265-params', 'log-level=error', '-tag:v', 'hvc1')
 KINDS = {'mp4': {}, 'mkv': {}, 'ts': {}, 'mov': {'heard': ('-c:a', 'pcm_s16le')}, 'hevc.mp4': {'picture': HEVC},
@@ -53,6 +53,49 @@ def test_many_copied_clips_do_not_drift(tmp_path, guard):
     clips = [flashing(tmp_path / f'{name}.mp4', seconds) for name, seconds in (('a', 2.5), ('b', 1.4))]
     _, made = joined(clips * 20, guard, how=plan.COPY)
     in_step(made.path, [2.5, 1.4] * 20)
+
+
+@pytest.mark.parametrize('kind, sound', (('mp4', 'aac'), ('mkv', 'aac'), ('ts', 'aac'), ('mts', 'ac3')))
+def test_copied_sound_is_whole_and_in_step_for_every_player(kind, sound, tmp_path, guard):
+    """By the stored times, and for a player that only plays piece after piece. At most one piece is missing where two clips meet."""
+    clip = flashing(tmp_path / f'beeps.{kind}', 2, heard=('-c:a', sound))
+    assert plan.look(clip).seconds == pytest.approx(2, abs=0.001)
+    _, made = joined([clip] * 6, guard, how=plan.COPY)
+    for by_time in (True, False):
+        assert beeps(made.path, by_time=by_time) == pytest.approx(range(12), abs=0.045), by_time
+    tone = flashing(tmp_path / f'tone.{kind}', 2, heard=('-c:a', sound), steady=True)
+    _, made = joined([tone] * 6, guard, how=plan.COPY)
+    assert max(holes(made.path), default=0) < 0.034                    # AC-3 stores 32 ms in a piece, AAC 21
+
+
+@pytest.mark.parametrize('kind, sound', (('webm', 'libopus'), ('mkv', 'aac'), ('mkv', 'libmp3lame')))
+def test_times_in_whole_milliseconds_do_not_add_up(kind, sound, tmp_path, guard):
+    """Matroska and WebM round every time, and Opus marks a part of its last piece as not to be played."""
+    options = {**KINDS[kind], 'heard': ('-c:a', sound)}
+    clip = flashing(tmp_path / f'a.{kind}', 1.4, heard_for=1.42, **options)
+    _, made = joined([clip] * 40, guard, how=plan.COPY)
+    seen = flashes(made.path)
+    for by_time in (True, False):
+        heard = beeps(made.path, by_time=by_time)
+        assert len(heard) == len(seen) == 80 and max(abs(a - b) for a, b in zip(heard, seen)) < 0.04
+
+
+def test_vorbis_sound_is_made_anew(tmp_path, guard):
+    clip = flashing(tmp_path / 'a.mkv', 1.4, heard_for=1.42, heard=('-c:a', 'libvorbis'))
+    decision, made = joined([clip] * 20, guard, how=plan.SOUND)
+    assert texts.WHY_VORBIS in decision.why
+    assert beeps(made.path, by_time=False) == pytest.approx(flashes(made.path), abs=0.04)
+
+
+@pytest.mark.parametrize('kind', ('mp4', 'ts'))
+@pytest.mark.parametrize('short', (0.04, 0.25))
+def test_sound_that_ends_before_the_picture_does_not_drift(kind, short, tmp_path, guard):
+    clip = flashing(tmp_path / f'short.{kind}', 2, heard_for=2 - short)
+    decision, made = joined([clip] * 6, guard, how=plan.SOUND)
+    assert decision.why == texts.SOUND_ANEW.format(why=texts.WHY_SHORT)
+    assert pictures(made.path) == pictures(clip) * 6
+    for by_time in (True, False):
+        assert beeps(made.path, by_time=by_time) == pytest.approx(range(12), abs=0.045), by_time
 
 
 def test_every_sound_track_is_copied(tmp_path, guard):

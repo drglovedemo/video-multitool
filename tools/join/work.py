@@ -8,7 +8,6 @@
 """
 from __future__ import annotations
 
-import math
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -174,7 +173,7 @@ class _Job:
         container = container_for(first)
         result = self.workspace / f'result.{container}'
         try:
-            self._run(self._copy_args(result, container, lengths, sound_too), meter.step(step), whole)
+            self._run(self._copy_args(result, container, sound_too), meter.step(step), whole)
         except FileProblem:
             raise
         except ConversionError as error:
@@ -201,16 +200,15 @@ class _Job:
                 return number
         return len(self.looks) - 1
 
-    def _copy_args(self, result: Path, container: str, lengths, sound_too: bool) -> list:
+    def _copy_args(self, result: Path, container: str, sound_too: bool) -> list:
         first = self.looks[0].clip
-        # Every clip's first picture comes right after the last one of the clip before: a file that begins a moment earlier than its
-        # picture is laid that moment over the end of the other.
-        early = [one.begins for one in self.looks[1:]] + [0.0]
-        steps = [one.begins + length - begins for one, length, begins in zip(self.looks, lengths, early)]
+        steps = plan.steps(self.looks)
         self._list('pictures.txt', [(one.clip.path, step, None) for one, step in zip(self.looks, steps)])
         args = ['-copyts', '-auto_convert', 0, *_listed('pictures.txt')]     # sound from before the start stays before it
         if sound_too and first.audio:
-            self._list('sounds.txt', _sound_steps(self.looks, steps))
+            ends, _ = plan.sound_ends(self.looks)
+            self._list('sounds.txt', [(one.clip.path, step, None if end is None else media.clip_zero(one.clip.info) + end)
+                                      for one, step, end in zip(self.looks, steps, ends)])
             args += ['-auto_convert', 0, *_listed('sounds.txt'), '-map', f'0:{first.video.index}']
             for track in first.audio:
                 args += ['-map', f'1:{track.index}']
@@ -347,24 +345,6 @@ class _Job:
     def _names(self) -> list:
         """Title, chapters and the place belong to one clip, not to the whole."""
         return ['-map_metadata', -1, '-map_chapters', -1]
-
-
-def _sound_steps(looks, steps) -> list[tuple]:
-    """(file, seconds until the next one begins, where its sound stops) for sound that is copied. Stored pieces cannot be cut, and the
-    next clip's first piece is from before its start, so each clip leaves out its last ones to make room. What is too much
-    or too little (half a piece at most) is carried on to the next clip: a player that just plays piece after piece stays in step too."""
-    entries, over = [], 0.0
-    for number, (one, step) in enumerate(zip(looks, steps)):
-        if number == len(looks) - 1 or not one.piece:
-            entries.append((one.clip.path, step, None))
-            continue
-        space = step + one.lead - looks[number + 1].lead
-        ends = min((track.start + track.seconds for track in one.clip.audio if track.seconds is not None), default=step)
-        fits, stored = round((space - over) / one.piece), math.ceil((ends + one.lead) / one.piece - 0.1)
-        count = max(1, min(fits, stored))
-        over = min(one.piece, max(-one.piece, over + count * one.piece - space))
-        entries.append((one.clip.path, step, media.clip_zero(one.clip.info) - one.lead + (count - 0.5) * one.piece))
-    return entries
 
 
 def _spoken(tracks) -> list:

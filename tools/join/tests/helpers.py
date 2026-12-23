@@ -13,10 +13,13 @@ _RATE = 8000
 
 
 def flashing(path: Path, seconds: float = 2, *, size='320x180', fps='30', rate=48000, channels=2, sound=True, tracks=1, ground='gray',
-             picture=('-c:v', 'libx264', '-preset', 'ultrafast', '-bf', '2'), heard=('-c:a', 'aac'), pixels='yuv420p', colours='', extra=()) -> Path:
+             picture=('-c:v', 'libx264', '-preset', 'ultrafast', '-bf', '2'), heard=('-c:a', 'aac'), pixels='yuv420p', colours='', extra=(),
+             heard_for: float | None = None, steady=False) -> Path:
+    """``heard_for``: the sound ends earlier (or later) than the picture; ``steady``: a tone all the time instead of beeps."""
     inputs = ['-f', 'lavfi', '-i', f"color={ground}:s={size}:r={fps}:d={seconds},drawbox=c=white:t=fill:enable='lt(mod(t+0.0005,1),{FLASH})'{colours}"]
     if sound:
-        inputs += ['-f', 'lavfi', '-i', f"aevalsrc='0.5*sin(2*PI*1000*t)*lt(mod(t,1),{FLASH})':s={rate}:d={seconds}"]
+        beeping = '' if steady else f'*lt(mod(t,1),{FLASH})'
+        inputs += ['-f', 'lavfi', '-i', f"aevalsrc='0.5*sin(2*PI*1000*t){beeping}':s={rate}:d={heard_for or seconds}"]
     maps = ['-map', '0:v', *(['-map', '1:a'] * tracks if sound else [])]
     ffmpeg(*inputs, *maps, '-pix_fmt', pixels, *picture, *([*heard, '-ac', channels] if sound else []), *extra, path)
     return path
@@ -39,10 +42,28 @@ def flashes(path, fps: int = 120) -> list[float]:
     return _starts(raw, 1 / fps, 200)
 
 
-def beeps(path, track: int = 0) -> list[float]:
-    raw = proc.run([proc.exe('ffmpeg'), '-v', 'error', '-i', path, '-map', f'0:a:{track}', '-af', 'aresample=async=1:first_pts=0', '-ac',
-                    1, '-ar', _RATE, '-f', 's16le', '-'], text=False).stdout
-    return _starts([abs(value) for value in array('h', raw)], 1 / _RATE, 3000)
+def _samples(path, track: int, by_time: bool) -> array:
+    filters = 'aresample=async=1:first_pts=0' if by_time else 'asetpts=N/SR/TB'
+    return array('h', proc.run([proc.exe('ffmpeg'), '-v', 'error', '-i', path, '-map', f'0:a:{track}', '-af', filters, '-ac', 1, '-ar', _RATE,
+                                '-f', 's16le', '-'], text=False).stdout)
+
+
+def beeps(path, track: int = 0, *, by_time=True) -> list[float]:
+    """``by_time=False``: as a player hears it that plays one stored piece after the other and does not look at the times."""
+    return _starts([abs(value) for value in _samples(path, track, by_time)], 1 / _RATE, 3000)
+
+
+def holes(path) -> list[float]:
+    """How long each silence in a steady tone lasts, in seconds, without those at the very beginning and end."""
+    found, quiet, began = [], 0, False
+    for value in _samples(path, 0, True):
+        if abs(value) < 300:
+            quiet += 1
+            continue
+        if began and quiet > _RATE * 0.004:
+            found.append(quiet / _RATE)
+        quiet, began = 0, True
+    return found
 
 
 def pictures(path, *filters) -> list[str]:

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -14,7 +15,9 @@ from . import texts
 COPY, SOUND, CONVERT = 'copy', 'sound', 'convert'       # all copied; only the sound is made anew; both are made anew
 MOST_FPS = 60
 STICKS_OUT = 0.05           # s; sound that goes on this much longer than the picture is only how sound is stored
-_BEGINNING = 1.0            # s looked at to see how a clip begins
+EARLY = 0.03                # s of missing sound that a copy may have in all, for players that do not look at the stored times
+_BEGINNING = 1.0            # s looked at to see how a clip begins, and how its sound ends
+_ROUNDED = 0.0021           # s two times may be off that are stored in whole milliseconds
 _NEARLY = 0.005             # frame rates this close (as a share) are one
 _SAME_TO_THE_EYE = Fraction(1, 40)       # a change of the frame rate this small (as a share) is not worth a word
 _ALSO_USUAL = (Fraction(24000, 1001), Fraction(30000, 1001), Fraction(60000, 1001))
@@ -42,8 +45,8 @@ class Look:
     pictures: tuple
     sounds: tuple
     clean: bool = True              # it begins with a picture a player can start with, and hides none
-    lead: float = 0.0               # s of sound stored before the clip's start (how AAC begins); never heard
-    piece: float = 0.0              # s in one stored piece of sound
+    leads: tuple[float, ...] = ()   # for each sound track: s stored before the clip's start (how AAC begins); never heard
+    tails: tuple[tuple, ...] = ()   # for each sound track: (start, end) of its last stored pieces, in s from the clip's start
 
     @property
     def begins(self) -> float:
@@ -60,8 +63,12 @@ class Look:
     @property
     def seconds(self) -> float:
         """How long it is in the joined video: its picture, or its sound where that really goes on longer."""
-        heard = max((track.start + track.seconds for track in self.clip.audio if track.seconds is not None), default=0.0)
-        return max(self.shown, heard - self.begins) if heard - self.begins > self.shown + STICKS_OUT else self.shown
+        # What a file states about its sound's length can be wrong (TS): what is stored counts.
+        ends = [tail[-1][1] for tail in self.tails if tail] or [track.start + track.seconds for track in self.clip.audio
+                                                                if track.seconds is not None]
+        piece = max((tail[-1][1] - tail[-1][0] for tail in self.tails if tail), default=0.0)
+        heard = max(ends, default=0.0) - self.begins
+        return heard if heard > self.shown + max(STICKS_OUT, piece) else self.shown
 
 
 def look(path, *, cancel=None) -> Look:
@@ -76,14 +83,45 @@ def look(path, *, cancel=None) -> Look:
     begins = media.packets(path, clip.video.index, around=(None, zero + _BEGINNING), cancel=cancel)
     shown = [packet.time for packet in begins if packet.time is not None]
     clean = bool(shown) and begins[0].key and begins[0].time == min(shown) and not any(packet.hidden for packet in begins)
-    lead = piece = 0.0
+    leads, tails, seconds = [], [], clip.seconds or 0.0
     for track in clip.audio:
-        heard = media.packets(path, track.index, around=(None, zero + _BEGINNING), cancel=cancel)
-        if heard and heard[0].time is not None:
-            lead, piece = max(lead, -heard[0].time), max(piece, heard[0].seconds)
+        first = media.packets(path, track.index, around=(None, zero + _BEGINNING), cancel=cancel)
+        last = first if seconds <= _BEGINNING else media.packets(
+            path, track.index, around=(zero + seconds - _BEGINNING, zero + seconds + 60), cancel=cancel)
+        leads.append(-first[0].time if first and first[0].time is not None else 0.0)
+        tail = _pieces(last, leads[-1], track.rate)
+        if tail and track.codec == 'opus' and track.rate:
+            unheard = _unheard(path, track.index, zero + max(0.0, seconds - _BEGINNING), cancel) / track.rate
+            tail = (*tail[:-1], (tail[-1][0], max(tail[-1][0], tail[-1][1] - unheard)))
+        tails.append(tail)
     return Look(clip, (clip.video.index, clip.video.rotation, *(streams[clip.video.index].get(name) for name in _STORED)),
                 tuple((track.index, track.language, *(streams[track.index].get(name) for name in _HEARD)) for track in clip.audio),
-                clean, lead, piece)
+                clean, tuple(leads), tuple(tails))
+
+
+def _unheard(path, index: int, begin: float, cancel) -> int:
+    """Samples at the end of the last piece that are marked not to be played (Opus). A copy keeps that mark."""
+    result = proc.run([proc.exe('ffprobe'), '-v', 'error', '-protocol_whitelist', 'file,pipe', '-select_streams', str(index),
+                       '-read_intervals', f'{begin:.6f}%', '-show_entries', 'packet=pts_time:packet_side_data', '-of', 'compact=nk=0',
+                       str(path)], cancel=cancel, check=False)
+    rows = result.stdout.splitlines()
+    found = re.search(r'discard_padding=(\d+)', rows[-1]) if rows else None
+    return int(found[1]) if found else 0
+
+
+def _pieces(last, lead: float, rate: int | None) -> tuple:
+    """(start, end) of the last stored pieces of sound. Matroska and WebM round every time to a millisecond, which would add up from
+    clip to clip: pieces of one length are counted in samples instead."""
+    found = [(packet.time, packet.time + packet.seconds) for packet in last if packet.time is not None and packet.seconds]
+    apart = [after[0] - one[0] for one, after in zip(found, found[1:])]
+    if not rate or not apart or max(apart) - min(apart) > _ROUNDED:
+        return tuple(found)
+    piece = sum(apart) / len(apart)
+    samples = round(piece * rate / 8) * 8
+    if abs(piece * rate - samples) <= max(0.1, 1.5 * _ROUNDED / 2 / len(apart) * rate):
+        piece = samples / rate
+    exact = [(round((start + lead) / piece) * piece - lead, end) for start, end in found]
+    return tuple((start, start + piece if abs(end - start - piece) <= _ROUNDED else end) for start, end in exact)
 
 
 @dataclass(frozen=True)
@@ -192,17 +230,51 @@ def _differs(looks) -> str:
     return texts.WHY_STORED
 
 
+def steps(looks) -> list[float]:
+    """Seconds from the beginning of each file to that of the next one in a joined copy. Every clip's first picture comes right after
+    the last one of the clip before: a file that begins a moment earlier than its picture is laid that moment over the end of the
+    other."""
+    return [one.begins + one.seconds - after for one, after in zip(looks, [*(one.begins for one in looks[1:]), 0.0])]
+
+
+def sound_ends(looks) -> tuple[list[float | None], float]:
+    """Where the copied sound of each file stops (inside its last piece used, in s from the clip's start; None: not cut), and how many
+    seconds of sound are missing in all at worst: so much too early it comes in a player that only plays piece after piece.
+
+    Stored pieces cannot be cut, and the next clip's first piece is from before its start, so each clip leaves out its last ones to
+    make room. What is too much or too little (half a piece) is carried on to the next clip, so it does not add up. Sound that ends
+    before its picture cannot be made longer: that is what is missing, and it does add up."""
+    ends, missing = [], 0.0
+    over = [0.0] * len(looks[0].tails)
+    for one, after, step in zip(looks, looks[1:], steps(looks)):
+        if not one.tails or not all(one.tails):         # no times are stored: nothing to go by
+            ends.append(None)
+            continue
+        # Where each track's sound would have to stop so that the next clip's sound follows at its time.
+        wanted = [step - lead - extra for lead, extra in zip(after.leads, over)]
+        last = min(one.tails[0], key=lambda piece: abs(piece[1] - wanted[0]))
+        ends.append((last[0] + last[1]) / 2)
+        for number, tail in enumerate(one.tails):
+            used = max((end for begin, end in tail if begin < ends[-1]), default=tail[0][0])
+            over[number] = used - wanted[number]
+            missing = max(missing, -over[number] - (last[1] - last[0]) / 2)
+    return [*ends, None], missing
+
+
 def decide(looks, size: tuple[int, int] | None = None, *, may_copy: bool = True) -> Decision:
-    """How these clips, in any order, become one video. ``size``: the picture's, when the user chose one.
+    """How these clips, in this order, become one video. ``size``: the picture's, when the user chose one.
     ``may_copy=False``: copying them was tried and did not come out right."""
     clips = [one.clip for one in looks]
     shape = _shape(clips, size)
     notes = [texts.SUBTITLES_LEFT] if any(clip.subtitles for clip in clips) else []
     same = len({one.pictures for one in looks}) == 1 and all(one.clean for one in looks) and _same_rate(clips)
     if same and may_copy and size in (None, usual_size(clips)):
-        if len({one.sounds for one in looks}) == 1:
+        alike = len({one.sounds for one in looks}) == 1
+        overlap = any(track.codec == 'vorbis' for clip in clips for track in clip.audio)     # no two files of it fit together exactly
+        if alike and not overlap and sound_ends(looks)[1] <= EARLY:
             return Decision(COPY, shape, texts.COPIED, ('',) * len(looks), tuple(notes))
-        return Decision(SOUND, shape, texts.SOUND_ANEW, tuple(_sound_change(clip, shape) for clip in clips),
+        why = texts.WHY_SOUND if not alike else texts.WHY_VORBIS if overlap else texts.WHY_SHORT
+        return Decision(SOUND, shape, texts.SOUND_ANEW.format(why=why), tuple(_sound_change(clip, shape) for clip in clips),
                         tuple(notes + _sounds_left(clips, shape)))
     why = texts.WHY_NOT_COPIED if not may_copy else texts.WHY_CHOSEN if same else _differs(looks)
     changes = tuple(', '.join(filter(None, (*_picture_changes(clip, shape), _sound_change(clip, shape)))) for clip in clips)
