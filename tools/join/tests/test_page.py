@@ -1,0 +1,186 @@
+"""The page: the list and its order, what it says, joining, stopping and failing."""
+from __future__ import annotations
+
+import pytest
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtGui import QMouseEvent
+from PySide6.QtWidgets import QApplication
+
+from core import media
+from tools.join import plan, texts, work
+from tools.join.ui import JoinPage
+
+from .helpers import flashing
+
+
+@pytest.fixture(scope='module')
+def clips(tmp_path_factory):
+    folder = tmp_path_factory.mktemp('clips')
+    return [flashing(folder / f'{name}.mp4', 1.2, size=size) for name, size in (('a', '320x180'), ('b', '320x180'), ('c', '320x180'),
+                                                                                ('big', '640x360'))]
+
+
+@pytest.fixture
+def the_page(ctx, qtbot):
+    made = JoinPage(ctx)
+    qtbot.addWidget(made)
+    made.resize(960, 640)
+    made.show()
+    yield made
+    made.shutdown()
+
+
+def add(page, qtbot, paths):
+    count = len(page.list.rows) + len(paths)
+    assert page.accept_files(paths) is None
+    qtbot.waitUntil(lambda: len(page.list.rows) == count and all(row.ready or row.error for row in page.list.rows)
+                    and not page._soon.isActive(), timeout=20000)
+
+
+def names(page) -> list[str]:
+    return [row.path.stem for row in page.list.rows]
+
+
+def over(page, qtbot):
+    qtbot.waitUntil(lambda: not page.working() and page.job is not None and any(page.said), timeout=60000)
+
+
+def test_empty_and_one_clip(the_page, qtbot, clips):
+    assert the_page.empty.isVisible() and not the_page.main.isEnabled() and the_page.main.toolTip() == texts.ADD_TWO
+    add(the_page, qtbot, clips[:1])
+    assert not the_page.main.isEnabled() and the_page.say.text() == texts.ADD_TWO
+
+
+def test_it_says_what_happens_before_the_start(the_page, qtbot, clips):
+    add(the_page, qtbot, clips[:2])
+    assert the_page.main.isEnabled() and the_page.say.text() == texts.COPIED and not the_page.pick.isVisible()
+    add(the_page, qtbot, clips[3:])
+    assert the_page.say.text() == texts.CONVERTED.format(why=texts.WHY_SIZE)
+    assert [row.changes.text() for row in the_page.list.rows] == [texts.ENLARGED, texts.ENLARGED, '']
+    the_page.choose_size((320, 180))
+    assert [row.changes.text() for row in the_page.list.rows] == ['', '', texts.REDUCED] and the_page.pick.text() == '320 × 180'
+    the_page.take_off(the_page.list.rows[2])
+    assert the_page.say.text() == texts.COPIED and the_page.size == (320, 180)
+
+
+def test_the_order_is_changed_with_the_arrows(the_page, qtbot, clips):
+    add(the_page, qtbot, clips[:3])
+    first = the_page.list.rows[0]
+    assert not first.up.isEnabled()
+    qtbot.mouseClick(first.down, Qt.MouseButton.LeftButton)
+    assert names(the_page) == ['b', 'a', 'c'] and [row.place.text() for row in the_page.list.rows] == ['1', '2', '3']
+    qtbot.mouseClick(first.down, Qt.MouseButton.LeftButton)
+    assert names(the_page) == ['b', 'c', 'a'] and not first.down.isEnabled()
+
+
+def drag(row, spots):
+    """The left button goes down on the first spot (in the window), over the others, and up on the last."""
+    for number, spot in enumerate(spots):
+        kinds = [QEvent.Type.MouseButtonPress if not number else QEvent.Type.MouseMove]
+        kinds += [QEvent.Type.MouseButtonRelease] if number == len(spots) - 1 else []
+        for kind in kinds:
+            place = QPointF(row.mapFromGlobal(spot))
+            QApplication.sendEvent(row, QMouseEvent(kind, place, QPointF(spot), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton,
+                                                    Qt.KeyboardModifier.NoModifier))
+
+
+def test_the_order_is_changed_by_dragging(the_page, qtbot, clips):
+    add(the_page, qtbot, clips[:3])
+    rows, moved = the_page.list.rows, []
+    the_page.list.order_changed.connect(lambda: moved.append(names(the_page)))
+    first, last = rows[0], rows[2]
+    begin, end = first.mapToGlobal(QPoint(200, 12)), last.mapToGlobal(QPoint(200, last.height() - 5))
+    drag(first, [begin, begin + QPoint(0, 3)])                          # hardly moved: no drag
+    assert names(the_page) == ['a', 'b', 'c'] and not moved
+    drag(first, [begin, (begin + end) / 2, end])
+    assert names(the_page) == ['b', 'c', 'a'] and moved == [['b', 'c', 'a']] and first.place.text() == '3'
+    drag(first, [first.mapToGlobal(QPoint(200, 12)), the_page.list.mapToGlobal(QPoint(200, 2))])
+    assert names(the_page) == ['a', 'b', 'c']
+
+
+def test_a_clip_can_be_in_the_list_twice(the_page, qtbot, clips):
+    add(the_page, qtbot, clips[:1])
+    add(the_page, qtbot, clips[:1])
+    the_page.add_again(the_page.list.rows[0])
+    assert names(the_page) == ['a', 'a', 'a'] and the_page.main.isEnabled()
+
+
+def test_files_that_cannot_be_used_say_why(the_page, qtbot, clips, tmp_path):
+    from conftest import ffmpeg
+    broken, sound = tmp_path / 'broken.mp4', tmp_path / 'sound.mp4'
+    broken.write_bytes(b'nothing' * 50)
+    ffmpeg('-f', 'lavfi', '-i', 'sine=d=1', sound)
+    add(the_page, qtbot, [clips[0], broken, sound])
+    assert not the_page.main.isEnabled() and the_page.main.toolTip() == texts.NOT_READABLE
+    assert the_page.list.rows[1].problem.isVisible() and the_page.list.rows[2].problem.text() == texts.SOUND_ONLY
+    for row in the_page.list.rows[1:]:
+        the_page.take_off(row)
+    assert names(the_page) == ['a']
+
+
+def test_joining(the_page, qtbot, clips):
+    add(the_page, qtbot, [clips[1], clips[0]])
+    the_page.press()
+    assert the_page.working() and the_page.main.text() == texts.STOP
+    assert the_page.accept_files(clips) == texts.BUSY and not the_page.list.rows[0].cross.isVisible()
+    the_page.take_off(the_page.list.rows[0])
+    assert names(the_page) == ['b', 'a']                                # nothing changes while it works
+    over(the_page, qtbot)
+    made = media.read(the_page.made.path)
+    assert the_page.made.path.name == 'b, joined.mp4' and the_page.made.path.parent.name == 'Joined'
+    assert made.seconds == pytest.approx(2.4, abs=0.05)
+    assert the_page.show_made.isVisible() and 'b, joined.mp4' in the_page.say.text() and the_page.main.text() == texts.JOIN
+    the_page.list.rows[0].down.click()
+    assert the_page.made is None and not the_page.show_made.isVisible()       # another order: another video
+
+
+def test_stopping(the_page, qtbot, clips):
+    add(the_page, qtbot, [clips[0], clips[3]])
+    for _ in range(8):
+        the_page.add_again(the_page.list.rows[0])
+    the_page.press()
+    qtbot.wait(300)
+    the_page.press()
+    over(the_page, qtbot)
+    assert the_page.say.text() == texts.STOPPED and the_page.main.isEnabled() and the_page.made is None
+
+
+def test_the_clip_that_stops_it_is_marked(the_page, qtbot, clips, monkeypatch):
+    add(the_page, qtbot, clips[:3])
+
+    def fails(*_args, **_options):
+        raise plan.ClipProblem(1, texts.DAMAGED.format(time='0:01'), 0.6)
+    monkeypatch.setattr(work, 'join', fails)
+    the_page.press()
+    over(the_page, qtbot)
+    row = the_page.list.rows[1]
+    assert row.problem.isVisible() and row.strip.state == 'failed' and row.strip.done == pytest.approx(0.5, abs=0.02)
+    assert the_page.say.text().startswith('Clip 2') and the_page.main.isEnabled()
+
+
+def test_a_copy_that_did_not_work_offers_to_convert(the_page, qtbot, clips, monkeypatch):
+    add(the_page, qtbot, clips[:2])
+
+    def fails(*_args, **_options):
+        raise work.NotTheSame(texts.NOT_THE_SAME)
+    with monkeypatch.context() as patched:
+        patched.setattr(work, 'join', fails)
+        the_page.press()
+        over(the_page, qtbot)
+    assert the_page.say.text() == texts.NOT_THE_SAME and the_page.decision.how == plan.CONVERT
+    the_page.press()
+    over(the_page, qtbot)
+    assert the_page.made is not None
+
+
+def test_a_long_list_stays_quick(the_page, qtbot, clips):
+    """200 clips: putting one elsewhere is not felt."""
+    import time
+    add(the_page, qtbot, clips[:1])
+    look, listed = the_page.list.rows[0].look, the_page.list
+    for _ in range(199):
+        listed.add(look.clip.path).look = look
+    the_page._changed()
+    began = time.perf_counter()
+    listed.rows[0].down.click()
+    assert time.perf_counter() - began < 0.5 and the_page.decision.how == plan.COPY

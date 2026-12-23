@@ -16,6 +16,8 @@ MOST_FPS = 60
 STICKS_OUT = 0.05           # s; sound that goes on this much longer than the picture is only how sound is stored
 _BEGINNING = 1.0            # s looked at to see how a clip begins
 _NEARLY = 0.005             # frame rates this close (as a share) are one
+_SAME_TO_THE_EYE = Fraction(1, 40)       # a change of the frame rate this small (as a share) is not worth a word
+_ALSO_USUAL = (Fraction(24000, 1001), Fraction(30000, 1001), Fraction(60000, 1001))
 _FILLS = 0.01               # a picture this close to the shape (as a share) fills it: no black lines of a few pixels
 _LAYOUTS = {1: 'mono', 2: 'stereo', 6: '5.1', 8: '7.1'}
 _STORED = ('codec_name', 'codec_tag_string', 'profile', 'level', 'width', 'height', 'sample_aspect_ratio', 'pix_fmt', 'field_order',
@@ -135,8 +137,14 @@ def fit(size: tuple[int, int], shape: tuple[int, int]) -> tuple[int, int]:
 
 
 def _rate(clips) -> Fraction:
-    """The highest, so that no movement is lost; at most 60."""
-    return max(picture.limited_rate(picture.steady_rate(clip.video), MOST_FPS) for clip in clips)
+    """The highest, so that no movement is lost; at most 60, and a usual one where it is close to one (59 becomes 60)."""
+    highest = max(picture.limited_rate(picture.steady_rate(clip.video), MOST_FPS) for clip in clips)
+    nearest = min((24, 25, 30, 50, 60), key=lambda rate: abs(rate - highest))
+    return Fraction(nearest) if highest not in _ALSO_USUAL and _close(nearest, highest) else highest
+
+
+def _close(rate: Fraction, other: Fraction) -> bool:
+    return abs(rate - other) <= other * _SAME_TO_THE_EYE
 
 
 def _stream(clip) -> dict:
@@ -213,7 +221,7 @@ def _picture_changes(clip, shape: Shape):
     elif height < shape.size[1]:
         yield texts.BLACK_ABOVE
     rate = picture.steady_rate(video)
-    if abs(rate - shape.fps) > shape.fps * Fraction(_NEARLY):
+    if not _close(rate, shape.fps):
         yield texts.NEW_RATE.format(before=plain(rate), after=plain(shape.fps))
     if video.hdr and not shape.hdr:
         yield texts.NORMAL_COLOURS
