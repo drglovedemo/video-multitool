@@ -22,7 +22,7 @@ from PySide6.QtGui import QGuiApplication, QImage
 from core import frames, media
 from core.strip import image
 
-from . import equalizer, sound, texts
+from . import card, equalizer, sound, texts
 from .errands import Errands
 
 _TICK = 33                      # ms between two ``moved`` while playing
@@ -113,6 +113,8 @@ class Player(QObject):
         self.close()
         self.clip = clip
         self._steady = clip.video is not None and frames.steady(clip)
+        if clip.video is not None:
+            card.keep_ready()
         if self._media is None:
             self._build()
         if clip.audio and self._audio is None and _may_sound():
@@ -196,7 +198,7 @@ class Player(QObject):
         self._media.pause()
         if self._target is None:
             self._target = self._middle(self._position)
-        self._send()
+        self._send(move=not self._first(self._target))
         if self._playing:
             self._start()
         self.opened.emit()
@@ -542,10 +544,11 @@ class Player(QObject):
             self._send()
         self.moved.emit(seconds)
 
-    def _send(self):
-        """Ask Qt for the newest position; the next one waits until this one is answered."""
+    def _send(self, move: bool = True):
+        """Ask Qt for the newest position; the next one waits until this one is answered. ``move=False``: it is there already."""
         self._sent, self._target = self._target, None
-        self._media.setPosition(self._to_qt(self._sent))
+        if move:
+            self._media.setPosition(self._to_qt(self._sent))
         if self._at_end:                        # it had stopped: paused again, it shows the picture there
             self._at_end = False
             self._media.play() if self._playing else self._media.pause()
@@ -555,6 +558,13 @@ class Player(QObject):
             self._late.start()
             if not self._slow.isActive():
                 self._slow.start()
+
+    def _first(self, moment: float) -> bool:
+        """Inside the first frame of a TV recording. Sent there, Qt has no picture before the next key frame, half a second or
+        more later; just opened, it begins with the first one."""
+        track = self.clip.video
+        return (track is not None and self.clip.container in ('mpegts', 'mpeg') and bool(track.fps)
+                and moment < track.start + 1 / float(track.fps))
 
     def _to_qt(self, seconds: float) -> int:
         return max(0, round((seconds + self._offset()) * 1000))
