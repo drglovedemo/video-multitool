@@ -4,6 +4,9 @@
 # App (the two parts of PySide6 that are used; the package "PySide6" would add a web browser and a PDF reader)
 PySide6_Essentials>=6.12
 PySide6_Addons>=6.12        # QtMultimedia: playback
+segno>=1.6.6                # QR codes: drawing them
+zxing-cpp>=3.2.2            # QR codes: reading each one back before it is saved
+Pillow>=13.0.0              # QR codes: the logo in the middle, and PNG files
 
 # Tests
 pytest>=9.2
