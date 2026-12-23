@@ -9,7 +9,7 @@ from pathlib import Path
 from PySide6.QtCore import QCoreApplication, QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QLineEdit, QMenu, QToolButton, QVBoxLayout, QWidget
 
-from core import icons, media, safety, sendto, theme, words
+from core import icons, media, safety, sendto, strip, theme, words
 from core.bus import intake_note
 from core.errors import Cancelled, MultitoolError
 from core.proof import Unproven
@@ -197,7 +197,8 @@ class LibraryPage(QWidget):
 
     def resizeEvent(self, event):       # noqa: N802 (Qt's name)
         super().resizeEvent(event)
-        self.panel.setFixedWidth(PANEL[0] if event.size().width() >= SMALL_WINDOW else PANEL[1])
+        wide = event.size().width() - strip.bar_room(self)          # else the bar would come and go with the panel's width
+        self.panel.setFixedWidth(PANEL[0] if wide >= SMALL_WINDOW else PANEL[1])
 
     # ----- folders -----
     def choose_folder(self):

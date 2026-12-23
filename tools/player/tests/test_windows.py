@@ -108,3 +108,14 @@ def test_nothing_opens_without_a_file(page):            # noqa: F811
     page.toggle_big()
     page.toggle_small()
     assert page.big is None and page.small is None
+
+
+def test_tab_brings_the_controls_back_in_full_screen(opened, qtbot, monkeypatch):
+    monkeypatch.setattr(windows, 'HIDES_AFTER', 200)
+    opened.session.toggle()
+    playing(opened, qtbot)
+    opened.toggle_big()
+    big = opened.big
+    qtbot.waitUntil(lambda: not big.bar.isVisible(), timeout=5000)
+    qtbot.keyClick(big, Qt.Key.Key_Tab)
+    assert big.bar.isVisible() and big.bar.isAncestorOf(big.focusWidget())

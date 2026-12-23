@@ -3,6 +3,11 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.4.1 — 2026-12-23
+
+- **Player** and **Library:** with Activity open, the page's scroll bar no longer comes and goes without an end at a few widths of the window.
+- **Player:** in full screen, Tab brings the controls back while they are hidden.
+
 ## v.0.4.0 — 2026-12-23
 
 - **Player:** a new page that plays videos and music, with a queue, full screen, a small window that stays on top of the others, an equalizer, speed,

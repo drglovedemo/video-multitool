@@ -74,6 +74,10 @@ class _View(QWidget):
         self.unsetCursor()
         self._hides.start()
 
+    def focusNextPrevChild(self, forward):      # noqa: N802
+        self.show_bar()                         # Tab goes to its controls, which cannot be reached while it is hidden
+        return super().focusNextPrevChild(forward)
+
     def _hide_bar(self):
         if not self.session.playing or self.bar.underMouse() or QApplication.activePopupWidget() is not None:
             self._hides.start()                 # not now: ask again later

@@ -109,7 +109,7 @@ class SeekStrip(QWidget):
         return round(self.x_of(self.session.position)), self.session.playing
 
     def _size(self):
-        high = strip.layout(max(300, self.width()) - 2 * self.margin, False)[2] if self.with_frames else LINE
+        high = strip.layout(max(300, self.width()) - 2 * self.margin, False, strip.bar_room(self))[2] if self.with_frames else LINE
         self.setFixedHeight(round(high) + (2 * theme.FRAME if self.with_frames else 0))
 
     def resizeEvent(self, event):       # noqa: N802
@@ -156,7 +156,7 @@ class SeekStrip(QWidget):
         x = self.x_of(self.session.position)
         if self.frames is not None:
             strip.paint(painter, place, self.frames, done=(x - place.x()) / max(1.0, place.width()),
-                        state='working' if playing else 'paused')
+                        state='working' if playing else 'paused', gives=strip.bar_room(self))
             painter.fillRect(QRectF(x - 1, place.y() - theme.FRAME, 2, place.height() + 2 * theme.FRAME),
                              QColor(theme.PALETTE['live' if playing else 'text']))
             return
