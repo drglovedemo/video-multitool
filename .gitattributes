@@ -10,4 +10,5 @@
 *.ico binary
 *.icns binary
 *.gif binary
+*.amr binary
 *.webp binary

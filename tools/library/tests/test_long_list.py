@@ -42,7 +42,7 @@ def listed(qtbot, app_look, monkeypatch, tmp_path):
     qtbot.addWidget(view)
     view.resize(1000, 600)
     # not read yet, so nothing looks for the files
-    videos = [logic.Video(tmp_path / f'Video {number:04}.mkv', size=number, title=f'Part {number * 7919 % LINES}', show='AB'[number % 2])
+    videos = [logic.Video(tmp_path / f'Video {number:04}.mkv', size=number, title=f'Part {number * 7919 % LINES}', show=('Coast', 'Quartz')[number % 2])
               for number in range(LINES)]
     view.model().videos = {video.key: video for video in videos}
     view.arrange()
@@ -70,7 +70,7 @@ def test_all_chosen_and_sorted_again_does_not_ask_line_by_line(listed):
 
 def test_scattered_ones_stay_chosen_in_another_order(listed):
     view, _asked = listed
-    view.model().wanted = 'b'
+    view.model().wanted = 'quartz'          # the folder counts too, and a temp folder can have any short word in its name
     view.arrange()
     view.selectAll()
     wanted = {video.key for video in view.videos()}

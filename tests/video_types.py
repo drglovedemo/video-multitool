@@ -51,6 +51,7 @@ AC3 = ('-c:a', 'ac3', '-b:a', '192k')
 MP2 = ('-c:a', 'mp2', '-b:a', '192k')
 PCM = ('-c:a', 'pcm_s16le')
 WMA = ('-c:a', 'wmav2', '-b:a', '128k')
+READY_AMR = ('-c:a', 'copy')             # from phone.amr, the same beeps: few builds of ffmpeg can make AMR, all of them read it
 INTERLACED = ('-flags', '+ildct+ilme', '-field_order', 'tt')
 
 
@@ -120,7 +121,7 @@ CASES = (
          size=(321, 241)),
     Case('f4v', '.f4v', 'H.264, AAC', H264, muxer='f4v'),
     Case('3gp', '.3gp', 'H.263, AMR (old phones), 176 x 144', ('-c:v', 'h263', '-q:v', '3', '-g', '12'),
-         ('-c:a', 'libopencore_amrnb', '-ar', '8000', '-ac', '1'), size=(176, 144)),
+         READY_AMR, size=(176, 144)),
     Case('3gp mpeg4', '.3gp', 'MPEG-4, AAC', MPEG4),
     Case('3g2', '.3g2', 'H.263, AAC, 352 x 288', ('-c:v', 'h263', '-q:v', '3', '-g', '12'), size=(352, 288)),
     Case('ts', '.ts', 'H.264, AAC', H264),
@@ -176,7 +177,9 @@ def make(one: Case, folder: Path, name: str = '') -> Path:
     width, height = one.shown
     data = b''.join(_picture(n, width, height) for n in range(int(SECONDS * one.rate)))
     args = ['-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{width}x{height}', '-r', str(one.rate), '-i', 'pipe:0']
-    if one.sound:
+    if one.sound is READY_AMR:
+        args += ['-i', Path(__file__).with_name('phone.amr')]
+    elif one.sound:
         args += ['-f', 'lavfi', '-i', f"aevalsrc='if(lt(mod(t,1),0.1),0.6*sin(2*PI*880*t),0)':s=48000:d={SECONDS}"]
     stored = one.size if not one.upright else (320, 240)
     filters = []

@@ -13,6 +13,8 @@ breaking change raises MINOR.
 - **Subtitles:** every line can be corrected: other words, earlier or later, split, deleted, and each step taken back.
 - **Subtitles:** an arrow among the words is no longer counted as a line that could not be read, and *Burn in* names one of its own fonts for every
   line of an ASS file, also when the file's styles are missing or broken.
+- **Subtitles:** *Burn in* shows curly brackets and backslashes among the words as they are, also next to Arabic and other scripts and before italics.
+- **Subtitles:** words that follow a drawing on the same line of an ASS file are no longer missing.
 - **Trim:** a part can no longer be moved while it is being saved. The app took the new marks for saved ones and did not ask before it closed.
 - **Convert**, **Join** and **Library:** at certain heights of the window the scroll bar of the list came and went without an end, with errors or worse.
   This is over.
