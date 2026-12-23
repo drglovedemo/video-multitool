@@ -5,7 +5,7 @@ TITLE = 'Códigos QR'
 DESCRIPTION = 'Haz un código QR para un enlace, un texto, una red Wi-Fi o un contacto'
 
 # ----- the command line -----
-KINDS = {'link': 'Enlace', 'text': 'Texto', 'wifi': 'Wi-Fi', 'contact': 'Contacto'}
+KINDS = {'link': 'Enlace', 'text': 'Texto', 'wifi': 'Red Wi-Fi', 'contact': 'Contacto'}
 KIND_TIPS = {'link': 'Una página web o una dirección', 'text': 'Palabras que el celular muestra al leer el código',
              'wifi': 'El celular entra a tu red con solo mirar el código',
              'contact': 'El celular ofrece guardar un contacto'}
@@ -13,7 +13,7 @@ FORMATS = {'png': 'PNG', 'svg': 'SVG'}
 FORMAT_TIPS = {'png': 'Una imagen, del tamaño que elijas',
                'svg': 'Un dibujo que se ve nítido a cualquier tamaño, para imprimir'}
 SIZE_NAME = 'Tamaño de la imagen'
-SIZE_CHOICE = '{size} px'
+SIZE_CHOICE = '{size} píxeles'
 ANY_SIZE = 'cualquier tamaño'
 SAVE = 'Guardar código'
 SAVING = 'Guardando…'
@@ -56,7 +56,7 @@ REMOVE_LOGO = 'Quitar el logo'
 LOGO_TITLE = 'Elige una imagen para el centro'
 PICTURES = 'Imágenes'
 ALL_FILES = 'Todos los archivos'
-LOGO_IS = 'Logo: {name}'
+LOGO_IS = 'Tu logo: {name}'
 LOGO_READING = 'Leyendo el logo…'
 
 # ----- the preview and what is said under it -----

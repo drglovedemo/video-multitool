@@ -300,6 +300,37 @@ def test_while_saving_the_button_waits(page, qtbot, monkeypatch):
     assert page.main.text() == texts.SAVE and page.main.isEnabled()
 
 
+def test_the_save_key_works_on_this_page_only(qtbot, ctx):
+    """The shared keyboard test opens a page with its button in the bar, which a page in Extras does not have."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+
+    from app.window import MainWindow
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show()
+    window.activateWindow()
+    qtbot.waitExposed(window)
+    qtbot.waitUntil(window.isActiveWindow)              # a window's keys work only then
+
+    def press_save():
+        qtbot.keyClick(QApplication.focusWidget() or window, Qt.Key.Key_S, Qt.KeyboardModifier.ControlModifier)
+        qtbot.keyRelease(window, Qt.Key.Key_Control)
+
+    window.show_tool('qr')
+    page = window.tool_widgets['qr']
+    page.forms['link'].link.setText('example.com/menu')
+    window.show_tool('settings')
+    press_save()
+    assert page.job is None
+    window.show_tool('qr')
+    press_save()
+    assert page.job is not None
+    qtbot.waitUntil(lambda: not page.saving(), timeout=20000)
+    assert page.saved is not None and page.saved.is_file()
+    page.shutdown()
+
+
 def test_typing_starts_at_once_when_the_page_is_shown(page, qtbot):
     page.shown()
     assert page.focusWidget() is page.forms['link'].link

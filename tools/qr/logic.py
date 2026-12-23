@@ -20,14 +20,22 @@ HOST_LONGEST = 40                       # of a link's site name, in a file's nam
 FORMATS = ('png', 'svg')
 
 
+def _colour(red: int, green: int, blue: int) -> str:
+    return f'#{red:02x}{green:02x}{blue:02x}'
+
+
+# The code's own colours until the person picks others: part of the picture that is made, not of the app's look (theme.py).
+BLACK, WHITE = _colour(0, 0, 0), _colour(255, 255, 255)
+
+
 @dataclass(frozen=True)
 class Request:
     """Everything a code is made from."""
     payload: str = field(repr=False)
     kind: str = content.TEXT
     host: str = field(default='', repr=False)
-    dark: str = '#000000'
-    light: str = '#ffffff'
+    dark: str = BLACK
+    light: str = WHITE
     logo: Image.Image | None = field(default=None, compare=False, repr=False)
     format: str = 'png'
     size: int = 1024

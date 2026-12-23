@@ -12,6 +12,7 @@ from core.icons import line_icon
 from core.widgets import button, label, set_icon, set_role
 
 from . import texts
+from .logic import BLACK, WHITE
 
 SWATCH = 14             # px: the colour in a colour's button
 SWATCH_GAP = 6          # px: between it and the words
@@ -124,7 +125,7 @@ class Colours(QWidget):
         row.setSpacing(8)
         self.dark_button = button(texts.CODE_COLOUR, lambda: self.choose('dark'), 'outlined')
         self.light_button = button(texts.BACKGROUND, lambda: self.choose('light'), 'outlined')
-        self.plain = button(texts.BLACK_WHITE, lambda: self.set_colours('#000000', '#ffffff'))
+        self.plain = button(texts.BLACK_WHITE, lambda: self.set_colours(BLACK, WHITE))
         for one in (self.dark_button, self.light_button):
             one.setIconSize(QSize(SWATCH + SWATCH_GAP, SWATCH))
             row.addWidget(one)
@@ -151,7 +152,7 @@ class Colours(QWidget):
             words = texts.COLOUR_NAME.format(what=what, colour=colour)
             one.setToolTip(words)
             one.setAccessibleName(words)
-        self.plain.setVisible((self.dark, self.light) != ('#000000', '#ffffff'))
+        self.plain.setVisible((self.dark, self.light) != (BLACK, WHITE))
 
 
 class ShortLabel(QLabel):

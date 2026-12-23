@@ -21,7 +21,7 @@ from .background import Latest
 from .forms import make_forms
 from .look import Colours, LogoRow, Preview, StateLine
 
-DEFAULTS = {'kind': content.LINK, 'format': 'png', 'size': 1024, 'dark': '#000000', 'light': '#ffffff'}
+DEFAULTS = {'kind': content.LINK, 'format': 'png', 'size': 1024, 'dark': logic.BLACK, 'light': logic.WHITE}
 TYPING_PAUSE = 120          # ms without a key before the preview is made again
 FORM_NARROW, FORM_WIDE = 420, 520
 LINES_ROOM = 64             # px kept under the preview for its lines, so the code does not jump as they come and go
