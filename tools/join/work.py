@@ -21,6 +21,7 @@ from core.encode.plan import counted_from_start
 from core.encode.problems import TooShort, clock, in_words
 from core.encode.progress import Meter
 from core.encode.run import explain, run, source
+from core.encode.tracks import encoder
 from core.errors import ConversionError, FileProblem, ProcessFailed
 
 from . import plan, texts
@@ -338,8 +339,7 @@ class _Job:
         spoken = next((plan.used_sounds(one.clip, self.shape.sounds) for one in self.looks if one.clip.audio), ())
         args, kbps = [], min(510, _KBPS * self.shape.channels // 2)
         for number, track in enumerate(spoken):
-            args += ['-map', f'{number + 1}:a', f'-c:a:{number}', 'libopus' if container == 'webm' else 'aac', f'-b:a:{number}',
-                     f'{kbps}k']
+            args += ['-map', f'{number + 1}:a', *encoder('opus' if container == 'webm' else 'aac', number), f'-b:a:{number}', f'{kbps}k']
         return args + _spoken(spoken)
 
     def _names(self) -> list:
