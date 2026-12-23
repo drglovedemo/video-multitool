@@ -3,12 +3,14 @@
 The clips and the checks are in ``video_types.py``, which also makes the whole table of types and actions."""
 from __future__ import annotations
 
+import re
 import shutil
 from fractions import Fraction
 
 import pytest
 
 from core import frames, media
+from core.encode import damage
 from core.safety import current_guard
 from tests import video_types as types
 from tools.adjust import logic, preview
@@ -50,6 +52,16 @@ def test_a_bare_stream_is_read_from_its_start(qapp, tmp_path, isolated_settings)
     index = 63
     drawn = preview.frame(trial.clip, logic.Choices(), trial.truth.middle(index), max_width=320, max_height=320)
     assert types.number_of(drawn.rgb[1::3], drawn.width, drawn.height) == trial.truth.numbers[index]
+
+
+def test_damage_late_in_a_bare_stream_is_placed(tmp_path):
+    """A jump into a bare stream lands beside the place, so it is read from its start, and far enough to get there."""
+    whole, broken = tmp_path / 'whole.m2v', tmp_path / 'broken.m2v'
+    types._ffmpeg(['-f', 'lavfi', '-i', 'testsrc2=s=64x48:r=30:d=140', '-c:v', 'mpeg2video', '-q:v', '4', '-g', '15', whole])
+    data = whole.read_bytes()
+    spot = [found.start() for found in re.finditer(rb'\x00\x00\x01\x00', data)][130 * 30]     # where each picture begins
+    broken.write_bytes(data[:spot + 20] + bytes(60) + data[spot + 80:])
+    assert 128.5 < damage.first_damage(media.read(broken), 60.0) < 130.1
 
 
 def test_a_lossless_cut_of_old_phones_h263(tmp_path, isolated_settings):
