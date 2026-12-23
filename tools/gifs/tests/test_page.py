@@ -2,7 +2,7 @@
 import pytest
 
 from conftest import ffmpeg, make_clip, snapshot
-from core import media
+from core import jobs, media
 from tools.gifs import logic, texts
 from tools.gifs import ui as page_module
 
@@ -214,3 +214,10 @@ def test_the_strip_is_dragged(opened, qtbot):
     opened._edge_moved('start', 1.0, False)
     assert opened.marked == logic.Part(1.0, 3.0) and strip.part == opened.marked
     assert strip.seconds_at(strip.x_of(2.0)) == pytest.approx(2.0)
+
+
+def test_a_job_that_ends_at_once_is_heard(page, qtbot, tmp_path, monkeypatch):
+    monkeypatch.setattr(jobs.Job, 'start', lambda job: job._run())      # over before start() returns
+    page.accept_files([tmp_path / 'nothing here'])
+    assert page.empty_words.text() == texts.DROP_HERE and page.empty_problem.text()
+
