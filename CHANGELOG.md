@@ -5,6 +5,8 @@ breaking change raises MINOR.
 
 ## v.0.4.1 — 2026-12-23
 
+- **Convert**, **Join** and **Library:** at certain heights of the window the scroll bar of the list came and went without an end, with errors or worse.
+  This is over.
 - **Library:** *Save a copy* takes long titles in MKV, WebM and AVI too. It failed there from about 250 letters, fewer with accents.
 - **Library:** sorting a list of thousands of videos no longer stops the window for many seconds while all of them are chosen.
 - **Keyboard:** you can now see where you are on the filled buttons (the main action, the open page, the chosen part of a switch, a dialog's button): a

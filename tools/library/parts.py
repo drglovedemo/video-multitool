@@ -98,7 +98,7 @@ class Strip(QWidget):
 
     def _fit(self):
         upright = bool(self.frames and self.frames.clip.video.upright)
-        self.setFixedHeight(round(strip.layout(self.width() or 340, upright)[2]) + 4)
+        self.setFixedHeight(round(strip.layout(self.width() or 340, upright, strip.bar_room(self))[2]) + 4)
 
     def resizeEvent(self, event):       # noqa: N802 (Qt's name)
         super().resizeEvent(event)
@@ -109,11 +109,11 @@ class Strip(QWidget):
         painter, place = QPainter(self), QRectF(self.rect()).adjusted(1, 2, -1, -2)
         shown = self._held or self.frames
         if shown is None:
-            count, wide, high = strip.layout(place.width(), False)
+            count, wide, high = strip.layout(place.width(), False, strip.bar_room(self))
             for number in range(count):
                 painter.fillRect(QRectF(place.x() + number * (wide + theme.GAP), place.y(), wide, high), QColor(theme.PALETTE['raised']))
         else:
-            strip.paint(painter, place, shown, done=self.done, state=self.state)
+            strip.paint(painter, place, shown, done=self.done, state=self.state, gives=strip.bar_room(self))
 
 
 class _Held:

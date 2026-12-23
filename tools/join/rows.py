@@ -49,7 +49,7 @@ class StripView(QWidget):
             self.update()
 
     def _size(self):
-        _, _, high = strip.layout(max(self.width(), 300) - 2 * theme.SIDE, self.upright)
+        _, _, high = strip.layout(max(self.width(), 300) - 2 * theme.SIDE, self.upright, strip.bar_room(self))
         self.setFixedHeight(round(high) + 2 * theme.FRAME)
 
     def resizeEvent(self, event):       # noqa: N802
@@ -60,9 +60,9 @@ class StripView(QWidget):
         place = QRectF(self.rect()).adjusted(theme.SIDE, theme.FRAME, -theme.SIDE, -theme.FRAME)
         painter = QPainter(self)
         if self.frames is not None:
-            strip.paint(painter, place, self.frames, done=self.done, state=self.state)
+            strip.paint(painter, place, self.frames, done=self.done, state=self.state, gives=strip.bar_room(self))
             return
-        count, wide, high = strip.layout(place.width(), False)          # not read yet, or it cannot be
+        count, wide, high = strip.layout(place.width(), False, strip.bar_room(self))      # not read yet, or it cannot be
         for number in range(count):
             painter.fillRect(QRectF(place.x() + number * (wide + theme.GAP), place.y(), wide, high), QColor(theme.PALETTE['raised']))
 

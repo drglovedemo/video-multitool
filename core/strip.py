@@ -12,6 +12,7 @@ import weakref
 
 from PySide6.QtCore import QObject, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPen
+from PySide6.QtWidgets import QScrollArea, QWidget
 
 from . import frames as pictures
 from . import theme
@@ -26,13 +27,26 @@ MOST_MEMORY = 256 * 1024 * 1024     # all pictures of all clips together
 _COARSE = 4                         # every fourth picture first, so that something shows quickly
 
 
-def layout(width: float, upright: bool) -> tuple[int, float, float]:
+def layout(width: float, upright: bool, gives: float = 0.0) -> tuple[int, float, float]:
     """How many separate frames fit side by side, and a frame's width and height: the last one ends at the margin. An
-    upright clip gets more and narrower ones of the same height."""
-    wide_count, wide = _fitted(width, WIDE)
-    if not upright:
-        return wide_count, wide, wide / WIDE
-    return *_fitted(width, UPRIGHT), wide / WIDE
+    upright clip gets more and narrower ones of the same height. ``gives``: what ``bar_room`` says."""
+    count, wide = _fitted(width - gives, WIDE)
+    high = wide / WIDE
+    if upright:
+        count, wide = _fitted(width - gives, UPRIGHT)
+    return count, wide + gives / count, high
+
+
+def bar_room(widget: QWidget) -> float:
+    """How much wider a widget in a scrolling list is now than it is beside the scroll bar. The height of its frames is counted
+    without that: rows that grow when the bar goes would bring it back, and so on without an end."""
+    area = widget.parentWidget()
+    while area is not None and not isinstance(area, QScrollArea):
+        area = area.parentWidget()
+    if area is None or area.widget() is None:
+        return 0.0
+    bar = area.verticalScrollBar().sizeHint().width()       # (the list's own width: the viewport's is still the old one while the bar comes)
+    return min(bar, max(0, area.widget().width() - (area.width() - 2 * area.frameWidth() - bar)))
 
 
 def _fitted(width: float, shape: float) -> tuple[int, float]:
@@ -277,11 +291,12 @@ def draw_frame(painter: QPainter, picture: QImage, target: QRectF):
     painter.restore()
 
 
-def paint(painter: QPainter, rect: QRectF, frames: Frames, *, done: float, state: str):
+def paint(painter: QPainter, rect: QRectF, frames: Frames, *, done: float, state: str, gives: float = 0.0):
     """The row of frames, and nothing beside it but the 2 px border just outside the frame that is worked on (red) or
-    where it failed (amber). ``state``: 'waiting', 'working', 'done', 'failed'. Loads the pictures it needs."""
+    where it failed (amber). ``state``: 'waiting', 'working', 'done', 'failed'. ``gives``: as in ``layout``.
+    Loads the pictures it needs."""
     rect, upright = QRectF(rect), bool(frames.clip.video and frames.clip.video.upright)
-    count, wide, high = layout(rect.width(), upright)
+    count, wide, high = layout(rect.width(), upright, gives)
     frames.want(count, upright)
     done = {'waiting': 0.0, 'done': 1.0}.get(state, min(1.0, max(0.0, done)))
     for number in range(count):
