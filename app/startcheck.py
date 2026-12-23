@@ -71,6 +71,14 @@ def equalizer() -> int:
     return 1
 
 
+def large_pictures() -> int:
+    """The preview makes 4K pictures small with another such library. Without it they would only be slow, and nothing would say why."""
+    from core.playback import shrink
+    if not shrink._context(3840, 2160, 1280, 720, b'nv12', b'nv12'):
+        raise OSError('libswscale does not take a 4K picture')
+    return 1
+
+
 def fonts() -> int:
     from PySide6.QtGui import QFontDatabase
     files = [file for folder in (launch.ROOT / 'assets' / 'fonts', *sorted((launch.ROOT / 'tools').glob('*/fonts')))
@@ -116,7 +124,7 @@ def report(window) -> dict:
         return rows
 
     work = {}
-    for part in (media_backend, picture_kinds, equalizer, fonts, icons, https_certificates, setup_rows):
+    for part in (media_backend, picture_kinds, equalizer, large_pictures, fonts, icons, https_certificates, setup_rows):
         try:
             work[part.__name__] = part()
         except Exception:

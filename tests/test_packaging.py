@@ -212,6 +212,17 @@ def test_run_tests_is_off_in_a_packaged_copy(qtbot, packaged, monkeypatch):
         selftest.run(None, selftest.ALL)
 
 
+def test_a_build_without_the_library_for_large_pictures_says_so(monkeypatch):
+    from core.playback import shrink
+    assert startcheck.large_pictures() == 1
+    monkeypatch.setattr(shrink, '_newest', (None, None))
+    monkeypatch.setattr(shrink, 'libraries', lambda name: [])
+    shrink._library.cache_clear()
+    with pytest.raises(OSError):
+        startcheck.large_pictures()
+    shrink._library.cache_clear()
+
+
 def test_the_start_check_misses_no_kind_of_picture(qapp, monkeypatch):
     assert startcheck.picture_kinds() >= 6
     monkeypatch.setattr(startcheck, 'PICTURE_KINDS', {'png', 'never'})          # a build without one of Qt's plugins
