@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QLineEdit, QMenu
 from core import icons, media, safety, sendto, theme, words
 from core.bus import intake_note
 from core.errors import Cancelled, MultitoolError
+from core.proof import Unproven
 from core.widgets import EmptyHint, MenuButton, add_shortcut, button, confirm, label, page, show_file
 
 from . import logic, table, texts, work
@@ -420,7 +421,8 @@ class LibraryPage(QWidget):
         if outcome is not None and outcome.stopped:
             self.panel.form.say(texts.STOPPED[outcome.kind], 'info', 'text')
         elif outcome is not None and outcome.problem is not None:
-            self.panel.form.say(f'{texts.FAILED[outcome.kind]}. {outcome.problem}')
+            told = isinstance(outcome.problem, Unproven)        # it says itself that the original was left alone
+            self.panel.form.say(str(outcome.problem) if told else f'{texts.FAILED[outcome.kind]}. {outcome.problem}')
 
     def _can_convert(self) -> bool:
         return any(spec.id == 'convert' for spec in self.ctx.bus.tools) and self.ctx.bus.offers('convert')

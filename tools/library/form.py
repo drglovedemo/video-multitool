@@ -50,7 +50,7 @@ class Form(QWidget):
         around.addWidget(scrolled(inside), 1)
         self.problem = Sign()                   # below the boxes, not among them: it must be seen in a small window too
         said = QHBoxLayout()
-        said.setContentsMargins(theme.SIDE, 0, theme.SIDE, 0)
+        said.setContentsMargins(theme.SIDE, 8, theme.SIDE, 0)
         said.addWidget(self.problem)
         around.addLayout(said)
         around.addLayout(self._keys())
