@@ -9,13 +9,13 @@ from __future__ import annotations
 
 import argparse
 import os
-import subprocess
 import sys
 import plistlib
 import shlex
 import shutil
 from pathlib import Path
 
+from core import hidden
 from core.identity import APP_ID, APP_NAME, BUNDLE_ID
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -51,9 +51,8 @@ def pythonw() -> Path:
 
 def desktop_folder() -> Path:
     """The real Desktop (it can be renamed, e.g. 'Escritorio', or moved by OneDrive)."""
-    result = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command',
-                             "[Environment]::GetFolderPath('Desktop')"], capture_output=True, text=True,
-                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    result = hidden.run(['powershell', '-NoProfile', '-NonInteractive', '-Command',
+                         "[Environment]::GetFolderPath('Desktop')"], capture_output=True, text=True)
     path = Path(result.stdout.strip()) if result.returncode == 0 and result.stdout.strip() else None
     return path if path and path.is_dir() else Path.home() / 'Desktop'
 
@@ -69,8 +68,8 @@ def create(folder: Path) -> Path:
     )
     env = dict(os.environ, MT_LINK=str(link), MT_TARGET=str(pythonw()), MT_ARGS=f'"{ROOT / "run.pyw"}"',
                MT_DIR=str(ROOT), MT_ICON=f'{icon},0')
-    subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', script], env=env, check=True,
-                   capture_output=True, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    hidden.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', script], env=env, check=True,
+               capture_output=True)
     return link
 
 

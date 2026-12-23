@@ -1,12 +1,11 @@
 """core.media: what a file holds, as a player shows it."""
 import shutil
-import subprocess
 from fractions import Fraction
 
 import pytest
 
-from conftest import NO_WINDOW, ffmpeg, make_clip
-from core import media
+from conftest import ffmpeg, make_clip
+from core import hidden, media
 from core.errors import MediaError
 
 X264 = ('-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p')
@@ -59,8 +58,8 @@ def test_a_file_that_does_not_state_its_length_is_measured(tmp_path):
     clip = make_clip(tmp_path / 'clip.webm', seconds=2)
     live = tmp_path / 'live.webm'                   # as a browser records: written without knowing the end
     with open(live, 'wb') as out:
-        subprocess.run([shutil.which('ffmpeg'), '-v', 'error', '-nostdin', '-i', clip, '-c', 'copy', '-live', '1', '-f', 'webm', '-'],
-                       stdout=out, creationflags=NO_WINDOW, check=True)
+        hidden.run([shutil.which('ffmpeg'), '-v', 'error', '-nostdin', '-i', clip, '-c', 'copy', '-live', '1', '-f', 'webm', '-'],
+                   stdout=out, check=True)
     assert 'duration' not in media.probe(live)['format']
     assert media.read(live).seconds == pytest.approx(2, abs=0.05)
     ffmpeg(*pattern(seconds=2), '-c:v', 'mpeg2video', tmp_path / 'raw.m2v')

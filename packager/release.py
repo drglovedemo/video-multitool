@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 import tempfile
 import time
@@ -22,12 +21,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+from core import hidden  # noqa: E402
 from core.identity import APP_NAME, FILE_NAME, REPOSITORY  # noqa: E402
 
 
 def run(*args, retries: int = 1) -> str:
     for attempt in range(retries):
-        done = subprocess.run(args, cwd=ROOT, capture_output=True, text=True, encoding='utf-8')
+        done = hidden.run(args, cwd=ROOT, capture_output=True, text=True, encoding='utf-8')
         if done.returncode == 0:
             return done.stdout.strip()
         if attempt + 1 < retries:

@@ -134,9 +134,9 @@ def _box(title: str, text: str):
             error_icon, to_front = 0x10, 0x10000
             ctypes.windll.user32.MessageBoxW(None, text, title, error_icon | to_front)
         elif sys.platform == 'darwin':
-            import subprocess
+            from core import hidden
             script = ['on run argv', 'display dialog (item 1 of argv) with title (item 2 of argv) buttons {"OK"} '
                       'default button 1 with icon stop', 'end run']
-            subprocess.run(['osascript', *(part for line in script for part in ('-e', line)), text, title], check=False)
+            hidden.run(['osascript', *(part for line in script for part in ('-e', line)), text, title], check=False)
     except Exception:               # the log file still says it
         pass

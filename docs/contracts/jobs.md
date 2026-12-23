@@ -12,3 +12,7 @@
 
 **The log never names a file.** Do not put a path or a file name into `job.log(...)`; paths in tracebacks are taken out. An error
 class whose sentence holds file names has `names_files = True` (`core/errors.py`): only its kind is logged, the page shows the rest.
+
+**Starting a program:** ffmpeg and ffprobe with `core.proc` (`run`, `stream`), anything else with `core.hidden` (`run`, `popen`, `on_its_own` for
+what goes on after the app ends). Never `subprocess`, `os.system` or `QProcess` directly: a black window could open on the user's screen, and
+`tests/test_hidden.py` fails.

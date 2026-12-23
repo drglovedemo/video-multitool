@@ -22,7 +22,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from core import settings, system
+from core import hidden, settings, system
 from core.identity import APP_NAME
 
 from . import texts
@@ -101,12 +101,13 @@ function Move-Folder([string]$Source, [string]$Target) {
     }
 }
 
+# -NoNewWindow: a console program would otherwise get a visible window of its own.
 function Start-App {
     try {
         if ($StartArgs.Count -gt 0) {
-            $process = Start-Process -FilePath $StartFile -ArgumentList $StartArgs -WorkingDirectory $Install -PassThru
+            $process = Start-Process -FilePath $StartFile -ArgumentList $StartArgs -WorkingDirectory $Install -NoNewWindow -PassThru
         } else {
-            $process = Start-Process -FilePath $StartFile -WorkingDirectory $Install -PassThru
+            $process = Start-Process -FilePath $StartFile -WorkingDirectory $Install -NoNewWindow -PassThru
         }
         $null = $process.Handle          # kept, so its exit code can be read later
         Note "started $StartFile (process $($process.Id))"
@@ -368,15 +369,7 @@ def command(plan: Plan) -> list[str]:
 
 def launch(plan: Plan, env: dict | None = None) -> subprocess.Popen:
     """Start the helper so that it outlives this program (no console window; on a Mac its own session)."""
-    options = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True,
-                   cwd=str(plan.work.parent), env=env)
-    if not plan.windows:
-        return subprocess.Popen(command(plan), start_new_session=True, **options)
-    flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
-    try:                    # leave a job the app may run in (some launchers end their job's programs when they close)
-        return subprocess.Popen(command(plan), creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **options)
-    except OSError:
-        return subprocess.Popen(command(plan), creationflags=flags, **options)
+    return hidden.on_its_own(command(plan), cwd=str(plan.work.parent), env=env)
 
 
 def start_helper(plan: Plan, env: dict | None = None, **timeouts) -> subprocess.Popen:

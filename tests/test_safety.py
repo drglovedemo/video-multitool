@@ -1,12 +1,11 @@
 import os
-import subprocess
 import sys
 import threading
 from pathlib import Path
 
 import pytest
 
-from core import safety, texts
+from core import hidden, safety, texts
 from core.errors import UnsafePath
 from core.safety import OutputGuard, safe_filename
 
@@ -166,7 +165,7 @@ def test_a_result_has_the_rights_of_its_folder(tmp_path):
         made = guard.finalize(work / 'x', guard.folder('Convert'), 'video.mp4')
 
     def rights(path):
-        shown = subprocess.run(['icacls', str(path)], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        shown = hidden.run(['icacls', str(path)], capture_output=True, text=True)
         return shown.stdout.replace(str(path), '').split()
     assert rights(made) == rights(beside)
 
@@ -193,7 +192,7 @@ def test_the_output_folder_is_never_inside_the_app(tmp_path, monkeypatch):
 def test_the_window_learns_the_output_folder_without_asking_the_drive(isolated_settings, monkeypatch):
     monkeypatch.setattr(safety, 'resolve', lambda path: pytest.fail('a network drive that is off takes 20 seconds here'))
     isolated_settings.set('output_root', '//nas/videos')
-    assert safety.output_folder().parts[0].rstrip('\\/').endswith('videos')
+    assert safety.output_folder() == Path('//nas/videos')
 
 
 def test_the_window_opens_while_the_output_folders_drive_is_away(qtbot, isolated_settings, monkeypatch):

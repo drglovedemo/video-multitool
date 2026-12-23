@@ -1,27 +1,29 @@
 """Every name the system or another program sees is this app's own: settings, registry, the single-copy socket, hidden
 files, downloads. An app built on the same base may run beside this one, and the two must never answer for each other.
 """
+import json
 import re
 import subprocess
+import uuid
 from pathlib import Path
 
 import pytest
 
-from core import identity
+from core import hidden, identity
 
 ROOT = Path(__file__).resolve().parent.parent
 # Written in pieces, so that this file does not hold the words it looks for.
 FORBIDDEN = re.compile('|'.join([r'audio[ _-]?' + 'multitool', r'(?<!VIDEO_)\b' + r'MULTITOOL_[A-Z]', 'yt-?' + 'dlp',
                                  r'\bde' + r'no\b', 'coo' + 'kies', r'download' + r's?[ _-]page']), re.IGNORECASE)
+OTHER = 'Audio'                     # the app this one's base comes from
 SKIPPED = {'tests/test_identity.py', 'THIRD-PARTY-NOTICES.md'}      # (the notices may name where a part comes from)
 
 
 def project_files() -> list[str]:
     """The files git keeps, and new ones it does not ignore (a mistake shows before it is committed)."""
     try:
-        done = subprocess.run(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=ROOT,
-                              capture_output=True, encoding='utf-8', stdin=subprocess.DEVNULL,
-                              creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        done = hidden.run(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=ROOT,
+                          capture_output=True, encoding='utf-8', stdin=subprocess.DEVNULL)
     except OSError:
         pytest.skip('git is not installed')
     if done.returncode:
@@ -88,3 +90,41 @@ def test_settings_live_in_this_apps_own_folder(monkeypatch):
     from core import settings
     monkeypatch.delenv(identity.ENV_CONFIG, raising=False)
     assert settings.config_path().parent.name == identity.APP_NAME      # only asked for: nothing is read or written
+
+
+def test_the_two_apps_never_hand_files_to_each_other(qtbot, monkeypatch):
+    """Both run at once for the same user: each one's files reach only itself, and neither takes the other for a second copy."""
+    import getpass
+    from app import handover, single
+    user = f'test-{uuid.uuid4().hex[:8]}'           # a real copy may be running here
+    monkeypatch.setattr(getpass, 'getuser', lambda: user)
+    monkeypatch.delenv(identity.ENV_INSTANCE, raising=False)
+    monkeypatch.setenv(identity.ENV_INSTANCE.removeprefix('VIDEO_'), 'shared')      # the other app's own setting: not read
+    ours, others = handover.server_name(), handover.server_name().replace('Video', OTHER)
+    assert ours == f'VideoMultitool-{user}' and others == f'{OTHER}Multitool-{user}'
+    handed, other_app = single.claim([], others)                                    # the other app runs, this one does not
+    assert not handed
+    try:
+        assert not handover.send(['/videos/a.mp4']) and not other_app.hasPendingConnections()
+        handed, this_app = single.claim(['/videos/a.mp4'])                          # so this one starts itself
+        assert not handed and this_app is not None
+        this_app.close()
+        assert not handover.send(['/music/a.wav'], ours)                            # and gone again: the other never answers
+    finally:
+        other_app.close()
+
+
+@pytest.mark.parametrize('system', ['windows', 'mac'])
+def test_the_two_apps_never_offer_each_others_updates(system, tmp_path):
+    from app.update import prepare, releases
+    theirs, ours = f'{OTHER}-Multitool-99.0.0-{system}.zip', f'Video-Multitool-99.0.0-{system}.zip'
+    other_downloads = releases.DOWNLOADS.replace('/video-', f'/{OTHER.lower()}-')
+    assert other_downloads != releases.DOWNLOADS
+
+    def offered(name):
+        asset = {'name': name, 'size': 1, 'digest': 'sha256:' + 'a' * 64, 'browser_download_url': f'{other_downloads}v.99.0.0/{name}'}
+        return releases.newest(json.dumps([{'tag_name': 'v.99.0.0', 'assets': [asset]}]), '0.1.0', system)
+    assert offered(theirs) is None and offered(ours) is not None        # (the name alone decides what is offered)
+    with pytest.raises(prepare.UpdateFailed):                           # and nothing is fetched from the other app's address
+        prepare.GitHub().save(offered(ours).url, tmp_path / 'update.zip', None, None)
+    assert not (tmp_path / 'update.zip').exists()

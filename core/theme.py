@@ -14,7 +14,7 @@ from PySide6.QtCore import QObject, QRectF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QGuiApplication, QIcon, QImage, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import QApplication
 
-from . import fonts, system
+from . import fonts, hidden, system
 
 
 # ---------- colours ----------
@@ -618,7 +618,6 @@ def save_ico(path) -> bool:
 
 def save_icns(path) -> bool:
     """Write the .icns used by the Mac app (needs the `iconutil` program that comes with macOS)."""
-    import subprocess
     import tempfile
     from pathlib import Path
     with tempfile.TemporaryDirectory() as temp:
@@ -629,5 +628,5 @@ def save_icns(path) -> bool:
                 name = f'icon_{size}x{size}{"@2x" if scale == 2 else ""}.png'
                 if not _draw_icon(size * scale, MAC_ICON_MARGIN, MAC_CORNER).save(str(iconset / name), 'PNG'):
                     return False
-        result = subprocess.run(['iconutil', '-c', 'icns', str(iconset), '-o', str(path)], capture_output=True)
+        result = hidden.run(['iconutil', '-c', 'icns', str(iconset), '-o', str(path)], capture_output=True)
         return result.returncode == 0

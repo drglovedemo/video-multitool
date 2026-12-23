@@ -1,17 +1,17 @@
 """Looking at finished videos: what colour each picture has, and when there is sound."""
 import shutil
 import struct
-import subprocess
 
-from conftest import NO_WINDOW, SECOND_COLOURS
+from conftest import SECOND_COLOURS
+from core import hidden
 
 _RGB = dict(red=(255, 0, 0), lime=(0, 255, 0), blue=(0, 0, 255), yellow=(255, 255, 0), magenta=(255, 0, 255), cyan=(0, 255, 255),
             white=(255, 255, 255), gray=(128, 128, 128))
 
 
 def raw(path, *args) -> bytes:
-    done = subprocess.run([shutil.which('ffmpeg'), '-v', 'error', '-nostdin', '-i', str(path), *map(str, args), '-'],
-                          capture_output=True, creationflags=NO_WINDOW)
+    done = hidden.run([shutil.which('ffmpeg'), '-v', 'error', '-nostdin', '-i', str(path), *map(str, args), '-'],
+                      capture_output=True)
     # An open group of pictures may name one from the group before it: no picture is harmed.
     trouble = [line for line in done.stderr.splitlines() if b'mmco: unref short failure' not in line]
     assert not done.returncode and not trouble, trouble

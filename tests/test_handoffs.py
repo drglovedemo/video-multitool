@@ -10,7 +10,7 @@ from PySide6.QtGui import QDragEnterEvent, QDropEvent
 from PySide6.QtWidgets import QMessageBox
 
 from app import registry, window_texts
-from app.window import MainWindow
+from app.window import OPENED_FILES_GO_TO, MainWindow
 from core.bus import Bus, busy_note, intake_note
 
 pytestmark = pytest.mark.gui
@@ -83,6 +83,20 @@ def test_a_drop_goes_to_the_open_page_that_takes_videos(window, taken, spec, tmp
     assert [(name, [QUrl.fromLocalFile(path) for path in paths]) for name, paths in taken] == \
         [(spec.id, [QUrl.fromLocalFile(str(clip))])]
     assert window.current_id() == spec.id
+
+
+@pytest.mark.parametrize('spec', TAKERS, ids=lambda spec: spec.id)
+def test_opened_files_go_to_one_page_whichever_is_open(window, taken, spec, tmp_path):
+    window.show_tool(spec.id)
+    window.open_paths([str(tmp_path / 'beach.mp4')])
+    assert [name for name, _paths in taken] == [OPENED_FILES_GO_TO] == [window.current_id()] == ['trim']
+
+
+def test_opened_files_go_to_the_open_page_when_that_page_is_not_there(window, taken, monkeypatch, tmp_path):
+    monkeypatch.setattr(window.bus, 'tools', [spec for spec in window.bus.tools if spec.id != OPENED_FILES_GO_TO])
+    window.show_tool('convert')
+    window.open_paths([str(tmp_path / 'beach.mp4')])
+    assert [name for name, _paths in taken] == ['convert']
 
 
 def test_a_drop_on_settings_opens_the_first_page_that_takes_it(window, taken, tmp_path):

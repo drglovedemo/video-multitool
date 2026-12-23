@@ -4,15 +4,14 @@ The test clips carry their frame number in the picture: eight black or white bar
 from __future__ import annotations
 
 import re
-import subprocess
 import sys
 
 import pytest
 from PySide6.QtCore import QRectF
 from PySide6.QtGui import QColor, QImage
 
-from conftest import NO_WINDOW, ROOT, ffmpeg, make_clip
-from core import media, theme
+from conftest import ROOT, ffmpeg, make_clip
+from core import hidden, media, theme
 from core.playback import Picture, Player, errands, texts
 
 pytestmark = pytest.mark.gui
@@ -67,7 +66,7 @@ def settled(player, qtbot):
 
 def test_qts_player_is_loaded_with_the_first_clip_only():
     code = 'import sys, core.playback; sys.exit("PySide6.QtMultimedia" in sys.modules)'
-    assert subprocess.run([sys.executable, '-c', code], cwd=ROOT, creationflags=NO_WINDOW).returncode == 0
+    assert hidden.run([sys.executable, '-c', code], cwd=ROOT).returncode == 0
 
 
 @pytest.mark.parametrize('name, rate', [('a.mp4', '30'), ('b.mkv', '30000/1001'), ('c.ts', '25')])
@@ -328,7 +327,7 @@ player.open(clip)
 QTimer.singleShot(20000, lambda: app.exit(5))
 sys.exit(app.exec())
 '''
-    done = subprocess.run([sys.executable, '-X', 'faulthandler', '-c', code, str(clip.path)], cwd=ROOT, timeout=60,
-                          capture_output=True, text=True, creationflags=NO_WINDOW)
+    done = hidden.run([sys.executable, '-X', 'faulthandler', '-c', code, str(clip.path)], cwd=ROOT, timeout=60,
+                      capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     assert not re.search('Traceback|Error|Fatal|QThread|destroyed', done.stderr), done.stderr     # (Macs without a real screen say more)

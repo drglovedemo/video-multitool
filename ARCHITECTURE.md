@@ -18,7 +18,8 @@ separate programs. It never downloads videos. Version 0.1.0 has two pages, Conve
    from `app/` or `tools/`. A page that fails to load shows its error in its own place; the rest keeps working.
 3. **Work code has no Qt** (`logic.py`, `core/encode/`, `core/media.py`, `core/frames.py`...). Qt code never waits for a program or a slow
    disk: that happens in a job (`core.jobs`) or a thread.
-4. **Every program is started through `core.proc`**: no shell, no console window, UTF-8, stops its whole process tree on Cancel.
+4. **Every program is started through `core.hidden`**, also by tests and tools: no shell, no console window (`tests/test_hidden.py` fails otherwise).
+   ffmpeg and ffprobe through `core.proc`: UTF-8, Cancel ends the whole process tree, and they end with the app however it ends.
 5. **Colours and sizes only from `core/theme.py`**, controls only from `core/widgets.py`, frame strips only from `core/strip.py`.
 6. **Texts** people read stand in a `texts.py` (English) with a twin `texts_es_mx.py` (Spanish, Mexico): same names, same `{fields}`. A test
    compares them. Counts use `Plural`.
@@ -71,7 +72,7 @@ and marks are right to the frame.
 | `frames.py`, `strip.py` | pictures out of a video; the strip of frames |
 | `playback/` | `Player`, `Picture` |
 | `jobs.py`, `parallel.py` | background jobs with progress and Cancel; one step for many files |
-| `proc.py`, `winjob.py`, `programs.py` | starting programs, ending them, finding ffmpeg |
+| `hidden.py`, `proc.py`, `winjob.py`, `programs.py` | starting programs without a window; running and ending ffmpeg; finding it |
 | `theme.py`, `style.py`, `fonts.py`, `icons.py`, `motion.py` | the look: the tokens and the style sheet, fonts, icons, animation |
 | `widgets.py`, `stepper.py`, `flow.py`, `columns.py`, `details.py` | shared controls |
 | `toolkit.py`, `bus.py`, `sendto.py`, `intake.py` | what a page declares and gets; news and files between pages; words for adding files |
@@ -119,7 +120,8 @@ python -m venv .venv
 ```
 
 Tests open no window and no sound device, use small videos made with ffmpeg on the spot, never touch the real settings, and use the
-internet only with `--online`. GitHub runs them on Windows and macOS for every push. In the app: Settings → Advanced → Run tests.
+internet only with `--online`. What they start ends with them. `TESTS_WITHOUT_GRAPHICS_CARD=1` leaves the graphics card alone.
+GitHub runs them on Windows and macOS for every push. In the app: Settings → Advanced → Run tests.
 
 ## 9. Adding a page
 

@@ -31,6 +31,7 @@ def started(monkeypatch):
         calls.append(args)
         raise OSError('started')
     monkeypatch.setattr(subprocess, 'Popen', fake)
+    monkeypatch.setattr(proc.winjob, 'popen', lambda args, **options: None)      # so every start goes through Popen
     return calls
 
 

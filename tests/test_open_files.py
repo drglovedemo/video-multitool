@@ -19,7 +19,7 @@ from PySide6.QtGui import QDesktopServices, QFileOpenEvent
 from PySide6.QtWidgets import QApplication
 
 from app import fileassoc, handover, single
-from core import media, system
+from core import hidden, media, system
 from core.errors import MultitoolError
 
 pytestmark = pytest.mark.gui
@@ -59,9 +59,8 @@ HAND_OVER = ('import sys\nfrom app import handover\nif handover.send(sys.argv[1:
 
 def start_copy(*files):
     """Another start of the app, as Explorer makes one per selected file (only the hand-over part)."""
-    return subprocess.Popen([sys.executable, '-c', HAND_OVER, *files], cwd=ROOT, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, text=True, env=dict(os.environ),
-                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    return hidden.popen([sys.executable, '-c', HAND_OVER, *files], cwd=ROOT, stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT, text=True, env=dict(os.environ))
 
 
 def test_copies_started_together_hand_their_files_to_the_running_one_in_order(qtbot, name):
@@ -95,8 +94,7 @@ def test_a_copy_delayed_before_handover_still_joins_its_selection(qtbot, name, t
             'app = QCoreApplication([]); from app import single; Path(sys.argv[1]).touch(); '
             'input(); sys.exit(0 if single.claim(["late.mp4"])[0] else 1)')
     clicked = time.time()                       # both files were opened now, however long this copy takes to load
-    with subprocess.Popen([sys.executable, '-c', code, str(marker)], cwd=ROOT, stdin=subprocess.PIPE,
-                          creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)) as copy:
+    with hidden.popen([sys.executable, '-c', code, str(marker)], cwd=ROOT, stdin=subprocess.PIPE) as copy:
         try:
             qtbot.waitUntil(marker.exists, timeout=15000)
             incoming.add(['first.mp4'], started=clicked)
@@ -198,8 +196,8 @@ print('done')
 
 
 def test_a_connection_closing_after_its_receiver_is_gone_does_not_crash(name):
-    done = subprocess.run([sys.executable, '-c', OUTLIVE, name], cwd=ROOT, capture_output=True, text=True, timeout=60,
-                          env=dict(os.environ, QT_QPA_PLATFORM='offscreen'))
+    done = hidden.run([sys.executable, '-c', OUTLIVE, name], cwd=ROOT, capture_output=True, text=True, timeout=60,
+                      env=dict(os.environ, QT_QPA_PLATFORM='offscreen'))
     assert done.returncode == 0 and done.stdout.strip() == 'done', (done.returncode, done.stderr[-2000:])
 
 
@@ -247,7 +245,7 @@ def window(qtbot, monkeypatch):
     win = MainWindow()
     qtbot.addWidget(win)
     win.taken = []
-    monkeypatch.setattr(win, 'take_files', win.taken.append)        # which page takes them: tests/test_handoffs.py
+    monkeypatch.setattr(win, 'take_files', lambda paths, first: win.taken.append(paths))        # which page takes them: tests/test_handoffs.py
     return win
 
 
@@ -363,7 +361,7 @@ def test_windows_reports_the_creation_time_even_when_python_starts_late():
     before = time.time()
     code = ('import time; observed = time.time(); time.sleep(0.05); from core import system; '
             'print(system.process_started(), observed)')
-    started, observed = map(float, subprocess.check_output([sys.executable, '-c', code], cwd=ROOT).split())
+    started, observed = map(float, hidden.run([sys.executable, '-c', code], cwd=ROOT, capture_output=True, check=True).stdout.split())
     assert before <= started <= observed
 
 

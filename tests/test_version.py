@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from app.update.releases import newer, version_key
-from core import __version__, shown_version
+from core import __version__, hidden, shown_version
 
 ROOT = Path(__file__).resolve().parent.parent
 ENTRY = re.compile(r'^## (v\.\d+\.\d+\.\d+) — (\d{4}-\d\d-\d\d)$', re.MULTILINE)
@@ -17,8 +17,7 @@ CODE = ['app', 'core', 'tools', 'assets', 'packager', 'run.pyw', 'requirements.t
 
 def git(*args) -> str:
     try:
-        done = subprocess.run(['git', *args], cwd=ROOT, capture_output=True, encoding='utf-8', stdin=subprocess.DEVNULL,
-                              creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        done = hidden.run(['git', *args], cwd=ROOT, capture_output=True, encoding='utf-8', stdin=subprocess.DEVNULL)
     except OSError:
         pytest.skip('git is not installed')
     if done.returncode:

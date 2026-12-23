@@ -37,7 +37,7 @@ gaps), `widget` ('tools.<id>.ui:Page'), `section` (`VIDEO` or `EXTRAS`), `output
 | Method | When |
 |---|---|
 | `__init__(self, ctx, parent=None)` | built when first shown; keep it fast, start no program here |
-| `accept_files(paths) -> str \| None` | files dropped, opened with the app or sent here; returns why not, or None |
+| `accept_files(paths) -> str \| None` | files dropped, opened with the app or sent here; returns why not, or None. Drops go to the open page; files opened with the app go to `OPENED_FILES_GO_TO` (`app/window.py`) |
 | `can_close() -> bool` | before closing: False keeps the window open (the page shows why) |
 | `has_unsaved() -> bool` | before quitting from the tray |
 | `shutdown()` | the app closes: stop playback, threads |

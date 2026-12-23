@@ -14,10 +14,9 @@ import subprocess
 import threading
 from pathlib import Path
 
-from . import programs, settings, texts
+from . import hidden, programs, settings, texts, winjob
 from .errors import Cancelled, ProcessFailed, TooSlow, ToolMissing, ToolNotFound
 
-NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
 _BELOW_NORMAL = subprocess.BELOW_NORMAL_PRIORITY_CLASS if os.name == 'nt' else 10       # a Mac's "niceness"
 KILL_IS_SLOW = os.name == 'nt'      # taskkill (about 0.3 s), for programs without a job object; a Mac sends one signal
 
@@ -83,8 +82,7 @@ def kill_tree(process: subprocess.Popen):
         return
     if os.name == 'nt':
         try:
-            subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'],
-                           capture_output=True, creationflags=NO_WINDOW, timeout=10)
+            hidden.run(['taskkill', '/PID', str(process.pid), '/T', '/F'], capture_output=True, timeout=10)
         except (OSError, subprocess.TimeoutExpired):
             pass                            # at least the program itself is ended below
     else:
@@ -184,9 +182,9 @@ def _start(args: list[str], *, gentle: bool = False, **options) -> subprocess.Po
     options = dict(stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=_env(), **options)
     try:
         if os.name == 'nt':
-            flags = NO_WINDOW | (_BELOW_NORMAL if gentle else 0)
-            return _start_in_job(args, options, flags) or subprocess.Popen(args, creationflags=flags, **options)
-        process = subprocess.Popen(args, start_new_session=True, **options)       # its own group: see kill_tree
+            flags = _BELOW_NORMAL if gentle else 0
+            return winjob.popen(args, flags=flags, **options) or hidden.popen(args, flags=flags, **options)
+        process = hidden.popen(args, start_new_session=True, **options)       # its own group: see kill_tree
     except OSError as error:
         raise ToolMissing(texts.CANNOT_START.format(program=args[0], reason=error)) from error
     if gentle:
@@ -195,31 +193,6 @@ def _start(args: list[str], *, gentle: bool = False, **options) -> subprocess.Po
         except OSError:                     # it has ended already
             pass
     return process
-
-
-def _start_in_job(args: list[str], options: dict, flags: int) -> subprocess.Popen | None:
-    """Windows: the program in a job object of its own, so that it and everything it starts can be ended at once and end
-    with the app. It is started paused and only runs once it is in the job, so it cannot start anything outside it.
-    None: Windows refused, start it the plain way."""
-    from . import winjob
-    job = winjob.Job.new()
-    if job is None:
-        return None
-    try:
-        process = subprocess.Popen(args, creationflags=flags | winjob.CREATE_SUSPENDED, **options)
-    except BaseException:
-        job.release()
-        raise
-    if job.add(process):
-        process.job = job
-    else:
-        job.release()                       # it runs without one; kill_tree then asks taskkill
-    if winjob.resume(process):
-        return process
-    process.kill()
-    process.communicate()
-    _let_go(process)
-    return None
 
 
 def _let_go(process: subprocess.Popen):

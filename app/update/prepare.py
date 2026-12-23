@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlparse
 
-from core import identity, system
+from core import hidden, identity, system
 from core.errors import MultitoolError
 
 from . import releases, texts
@@ -44,7 +44,7 @@ MAX_UNPACKED = 1500 * 1024 * 1024              # the Windows app unpacks to ~250
 CHECK_TIMEOUT_S = 180                          # a first start can be slow while a virus scanner looks at it
 SOURCE_ENV = identity.ENV_UPDATE_SOURCE        # testing only: a folder with releases.json and zips, instead of GitHub
 # A started copy gets no console window (Windows) and its own process group (Mac), as in ``core.proc``.
-_POPEN_EXTRA = {'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {'start_new_session': True}
+_OWN_GROUP = {} if os.name == 'nt' else {'start_new_session': True}         # see core.proc.kill_tree
 
 
 class UpdateFailed(MultitoolError):
@@ -297,8 +297,8 @@ def start_check(command: list, expected: str, work: Path, own_folder: Path | Non
     cancel.check()
     started = time.time()
     try:
-        process = subprocess.Popen([str(part) for part in command], env=env, cwd=str(work), stdin=subprocess.DEVNULL,
-                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, **_POPEN_EXTRA)
+        process = hidden.popen([str(part) for part in command], env=env, cwd=str(work), stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, **_OWN_GROUP)
     except OSError as error:
         raise UpdateFailed(texts.CHECK_FAILED.format(problem=error)) from error
     cancel.attach(process)

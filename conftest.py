@@ -11,7 +11,6 @@ import importlib
 import os
 import shutil
 import socket
-import subprocess
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -29,7 +28,14 @@ ROOT = Path(__file__).resolve().parent
 # back instead of opening a box on the screen and holding the test. Importing core.proc does it.
 sys.path.insert(0, str(ROOT))
 import core.proc  # noqa: E402,F401
-NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
+from core import hidden  # noqa: E402
+
+if os.name == 'nt':
+    # Everything the tests start ends with them, however they end (a time limit, Task Manager): nothing is left behind.
+    from core import winjob
+    _everything = winjob.Job.new()
+    if _everything is not None:
+        _everything.add_this_program()
 
 if os.name == 'nt' and os.environ.get('GITHUB_ACTIONS'):
     # GitHub's machines switch crash dumps off for the programs they start; tests.yml prints a dump's stack. No boxes (1).
@@ -39,6 +45,17 @@ if os.name == 'nt' and os.environ.get('GITHUB_ACTIONS'):
 
 def pytest_addoption(parser):
     parser.addoption('--online', action='store_true', help='also run tests that use the internet')
+
+
+@pytest.fixture(scope='session', autouse=True)
+def _graphics_card():
+    """``TESTS_WITHOUT_GRAPHICS_CARD=1``: the card is busy (a game is running), so no test may use it."""
+    if os.environ.get('TESTS_WITHOUT_GRAPHICS_CARD'):
+        os.environ['QT_FFMPEG_DECODING_HW_DEVICE_TYPES'] = ','          # playback on the processor
+        engine = importlib.import_module('core.encode.engine')
+        try_it = engine.Engine._try
+        engine.Engine._try = lambda self, encoder: encoder in engine.SOFTWARE.values() and try_it(self, encoder)
+    yield
 
 
 def pytest_collection_modifyitems(config, items):
@@ -176,8 +193,7 @@ def ffmpeg(*args):
     program = shutil.which('ffmpeg')
     if program is None:
         pytest.fail('These tests need ffmpeg and ffprobe on PATH (see README.md).')
-    done = subprocess.run([program, '-hide_banner', '-v', 'error', '-nostdin', '-y', *map(str, args)],
-                          capture_output=True, creationflags=NO_WINDOW)
+    done = hidden.run([program, '-hide_banner', '-v', 'error', '-nostdin', '-y', *map(str, args)], capture_output=True)
     if done.returncode:
         raise RuntimeError(f'ffmpeg {args}: {done.stderr.decode("utf-8", "replace")[-1500:]}')
 

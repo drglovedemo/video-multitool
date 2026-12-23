@@ -5,7 +5,7 @@ import sys
 import pytest
 
 from conftest import ffmpeg, make_clip
-from core import media
+from core import hidden, media
 
 
 def test_stated_length_from_the_first_probe_matches_its_own_run(sources, tmp_path):
@@ -57,7 +57,6 @@ def test_a_linked_file_is_resolved_to_its_target(tmp_path):
 @pytest.mark.skipif(sys.platform != 'win32', reason='junctions are a Windows thing')
 def test_a_junction_is_followed_to_its_real_folder(tmp_path):
     """Files reached through a junction get their real path, so adding both counts each file once."""
-    import subprocess
     real = tmp_path / 'Real'
     real.mkdir()
     (real / 'x.mp4').write_bytes(b'x')
@@ -65,8 +64,7 @@ def test_a_junction_is_followed_to_its_real_folder(tmp_path):
     (tmp_path / 'Top' / 'y.mp4').write_bytes(b'x')
 
     def junction(link, target):
-        return subprocess.run(['cmd', '/c', 'mklink', '/J', str(link), str(target)], capture_output=True,
-                              creationflags=subprocess.CREATE_NO_WINDOW).returncode == 0
+        return hidden.run(['cmd', '/c', 'mklink', '/J', str(link), str(target)], capture_output=True).returncode == 0
     if not junction(tmp_path / 'Top' / 'J', real):
         pytest.skip('could not make a junction here')
     assert junction(real / 'Back', tmp_path / 'Top')

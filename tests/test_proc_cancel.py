@@ -1,6 +1,5 @@
 """core.proc: Cancel is quick and certain, and nothing the app started outlives it."""
 import os
-import subprocess
 import sys
 import threading
 import time
@@ -8,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from core import proc
+from core import hidden, proc, winjob
 from core.errors import Cancelled, ProcessFailed
 
 PY = sys.executable
@@ -45,7 +44,7 @@ def running(pid: int) -> bool:
 
 
 def end(pid: int):
-    subprocess.run(['taskkill', '/PID', str(pid), '/F'], capture_output=True, creationflags=proc.NO_WINDOW)
+    hidden.run(['taskkill', '/PID', str(pid), '/F'], capture_output=True)
 
 
 @windows_only
@@ -61,9 +60,9 @@ def test_cancel_stops_the_program_and_what_it_started(tmp_path):
 @windows_only
 def test_programs_end_when_the_app_is_ended_by_force(tmp_path):
     marker = tmp_path / 'pid'
-    app = subprocess.Popen([getattr(sys, '_base_executable', PY), '-c',        # the real Python, not the .venv's starter
-                            'import sys; from core import proc; proc.stream(sys.argv[1:])', PY, '-c', PARENT, str(marker), '60'],
-                           cwd=ROOT, creationflags=proc.NO_WINDOW, env=dict(os.environ, PYTHONPATH=os.pathsep.join(sys.path)))
+    app = hidden.popen([getattr(sys, '_base_executable', PY), '-c',        # the real Python, not the .venv's starter
+                        'import sys; from core import proc; proc.stream(sys.argv[1:])', PY, '-c', PARENT, str(marker), '60'],
+                       cwd=ROOT, env=dict(os.environ, PYTHONPATH=os.pathsep.join(sys.path)))
     try:
         assert wait_for(marker.exists)
         pid = int(marker.read_text())
@@ -72,6 +71,39 @@ def test_programs_end_when_the_app_is_ended_by_force(tmp_path):
         app.kill()                      # what Task Manager's "End task" does: no code of the app runs any more
         app.wait()
     assert wait_for(lambda: not running(pid), 5)
+
+
+# The app is ended by force the moment Windows has started the program, before the app could do anything with it.
+ENDED_AT_THE_START = '''
+import os, sys
+from pathlib import Path
+from core import proc, winjob
+create = winjob._create
+def ended(*args):
+    info = create(*args)
+    Path(sys.argv[1]).write_text(str(info.dwProcessId))
+    os._exit(1)
+winjob._create = ended
+proc.stream([sys.executable, '-c', 'import time; time.sleep(60)'])
+'''
+
+
+@windows_only
+def test_nothing_stays_behind_when_the_app_is_ended_while_it_starts_a_program(tmp_path):
+    marker = tmp_path / 'pid'
+    assert hidden.run([sys.executable, '-c', ENDED_AT_THE_START, str(marker)], cwd=ROOT, timeout=60).returncode == 1
+    assert wait_for(lambda: not running(int(marker.read_text())), 5)
+
+
+@windows_only
+def test_a_started_program_has_no_window_and_gets_its_folder_and_settings(tmp_path):
+    code = ('import ctypes, os, sys; print(ctypes.windll.kernel32.GetConsoleWindow(), ctypes.windll.kernel32.GetConsoleCP() > 0, '
+            'os.getcwd(), sys.argv[1], os.environ["PYTHONUTF8"], sys.stdin.read() == "", sep="|")')
+    lines = []
+    folder = tmp_path / 'a folder ñ'
+    folder.mkdir()
+    assert proc.stream([PY, '-c', code, 'two words "é"'], on_stdout=lines.append, cwd=folder) == 0
+    assert lines == [f'0|True|{folder}|two words "é"|1|True']
 
 
 @windows_only
@@ -88,15 +120,14 @@ def test_something_a_finished_program_leaves_running_is_left_alone(tmp_path):
 
 
 @windows_only
-@pytest.mark.parametrize('refused', ['new', 'add', 'resume'])
+@pytest.mark.parametrize('refused', ['the job', 'starting in it'])
 def test_without_a_job_object_programs_still_run_and_cancel(monkeypatch, refused):
-    from core import winjob
-    if refused == 'new':
+    if refused == 'the job':
         monkeypatch.setattr(winjob.Job, 'new', classmethod(lambda cls: None))
-    elif refused == 'add':
-        monkeypatch.setattr(winjob.Job, 'add', lambda self, process: False)
     else:
-        monkeypatch.setattr(winjob, 'resume', lambda process: False)
+        def refuse(*args):
+            raise OSError('refused')
+        monkeypatch.setattr(winjob, '_create', refuse)
     assert proc.run([PY, '-c', 'print("hello")']).stdout.strip() == 'hello'
     token = proc.CancelToken()
     threading.Timer(0.5, token.cancel).start()

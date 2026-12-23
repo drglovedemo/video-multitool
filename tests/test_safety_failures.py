@@ -13,12 +13,11 @@ from pathlib import Path
 
 import pytest
 
-from core import safety
+from core import hidden, safety
 from core.errors import Cancelled, FileProblem
 from core.safety import MANIFEST, OutputGuard
 
 ROOT = Path(__file__).resolve().parent.parent
-NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
 
 
 @pytest.fixture(autouse=True)
@@ -198,8 +197,8 @@ for number in range(int(sys.argv[3])):
 
 
 def test_two_copies_of_the_app_keep_every_entry(tmp_path):
-    copies = [subprocess.Popen([sys.executable, '-c', SECOND_COPY, str(tmp_path / 'Out'), name, '40'], cwd=ROOT,
-                               stderr=subprocess.PIPE, creationflags=NO_WINDOW) for name in ('a', 'b')]
+    copies = [hidden.popen([sys.executable, '-c', SECOND_COPY, str(tmp_path / 'Out'), name, '40'], cwd=ROOT,
+                           stderr=subprocess.PIPE) for name in ('a', 'b')]
     for copy in copies:
         _, problem = copy.communicate(timeout=60)
         assert copy.returncode == 0, problem.decode('utf-8', 'replace')
@@ -374,8 +373,8 @@ with guard.workspace('Convert') as work:
     ('started', b'old version'), ('in the bin', None), ('in its place', b'new version'), ('two names', b'new version'),
     ('backup removed', b'new version')])
 def test_a_crash_between_any_two_steps_never_loses_a_video(tmp_path, video, point, place):
-    ended = subprocess.run([sys.executable, '-c', STOPS, str(tmp_path / 'Out'), str(video), point], cwd=ROOT,
-                           capture_output=True, timeout=60, creationflags=NO_WINDOW)
+    ended = hidden.run([sys.executable, '-c', STOPS, str(tmp_path / 'Out'), str(video), point], cwd=ROOT,
+                       capture_output=True, timeout=60)
     assert ended.returncode == 9, ended.stderr.decode('utf-8', 'replace')
     guard = OutputGuard(tmp_path / 'Out')
     # whole, never half: the video in its place is the old or the new version
@@ -385,21 +384,21 @@ def test_a_crash_between_any_two_steps_never_loses_a_video(tmp_path, video, poin
     in_bin = tmp_path / 'bin-video.mkv'
     assert b'old version' in [p.read_bytes() for p in (video, in_bin, *backups) if p.exists()]
     unfinished = [entry for entry in guard.changes() if entry['step'] == 'started']
-    hidden = [p for p in video.parent.iterdir() if p.name.startswith('.videomultitool-')]
+    unseen = [p for p in video.parent.iterdir() if p.name.startswith('.videomultitool-')]
     if place is None:                                   # the one moment the video has no file: all is written down
         [entry] = unfinished
-        assert entry['path'] == str(video) and hidden == [Path(entry['new_version'])]
+        assert entry['path'] == str(video) and unseen == [Path(entry['new_version'])]
         assert safety.file_sha256(entry['new_version']) == entry['sha256_after']
         assert safety.file_sha256(entry['backup']) == entry['sha256_before']
 
     # the next start: nothing at first (another copy may be at work), and a day later the hidden files go, but only
     # where the video is in its place
     guard.sweep_workspaces()
-    assert sorted(hidden) == sorted(p for p in video.parent.iterdir() if p.name.startswith('.videomultitool-'))
+    assert sorted(unseen) == sorted(p for p in video.parent.iterdir() if p.name.startswith('.videomultitool-'))
     guard.sweep_workspaces(now=time.time() + 2 * safety.STALE_AFTER)
     assert (video.read_bytes() if video.exists() else None) == place
     left = [p for p in video.parent.iterdir() if p.name.startswith('.videomultitool-')]
-    assert left == (hidden if place is None else [])
+    assert left == (unseen if place is None else [])
     assert [e['step'] for e in guard.changes()] == ({None: ['started'], b'new version': ['done']}.get(place, []))
     if backups:
         assert any(b.exists() for b in backups)         # the backups are never tidied away

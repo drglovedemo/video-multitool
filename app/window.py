@@ -32,6 +32,7 @@ from .setup import sources as setup_sources, texts as setup_texts
 from .update import texts as update_texts
 
 
+OPENED_FILES_GO_TO = 'trim'     # the page for files opened with the app ("Open with", a double-click, the Dock)
 DEFAULT_SIZE = (1440, 900)
 MINIMUM_SIZE = (960, 600)       # fits a 1366×768 screen with the taskbar and title bar
 SETUP_AFTER_SHOW_MS = 250       # after a hidden start, when the language step opens once the window is shown
@@ -396,17 +397,16 @@ class MainWindow(QMainWindow):
             self.sink.write(applog.without_paths(traceback.format_exc()))
             return texts.FILES_NOT_ADDED
 
-    def taker(self, paths: list) -> str | None:
-        """The page that gets files dropped on the window or opened with the app: the open one if it takes this kind of file,
-        else the first in the menu that does."""
+    def taker(self, paths: list, first: str | None = None) -> str | None:
+        """The page that gets files: ``first``, else the open one, if it takes this kind of file; else the first in the menu
+        that does."""
         kinds = {media.kind_of(path) or 'video' for path in paths}      # a folder, or a type nobody knows: tried as video
         able = [spec.id for spec in self.bus.tools if kinds & set(spec.accepts) and self.takes_files(spec.id)]
-        here = self.current_id()
-        return here if here in able else able[0] if able else None
+        return next((page for page in (first, self.current_id(), *able) if page in able), None)
 
-    def take_files(self, paths: list):
-        """Hand files to the page they belong to, and say so if it does not take them."""
-        target = self.taker(paths)
+    def take_files(self, paths: list, first: str | None = None):
+        """Hand files to the page they belong to (``taker``), and say so if it does not take them."""
+        target = self.taker(paths, first)
         refusal = texts.NO_PAGE_TAKES if target is None else self.bus.send(target, paths)
         if refusal:
             self.bottom_bar.show_message(refusal, error=True)
@@ -415,7 +415,7 @@ class MainWindow(QMainWindow):
         """Files the computer asked the app to open ("Open with", a double-click once the app is the default, or
         ``run.pyw file ...``), already in order. ``more``: the rest of the same selection, arriving late."""
         self.sink.write(f'Asked to open {len(paths)} item(s)')
-        self.take_files(paths)
+        self.take_files(paths, first=OPENED_FILES_GO_TO)
         if focus.enabled(self.ctx.settings) and not more:
             self.bring_forward()
 

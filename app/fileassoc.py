@@ -24,12 +24,11 @@ packaged Mac app declares the same types in its own Info.plist (``packager/recip
 """
 from __future__ import annotations
 
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
 
-from core import identity, media, system
+from core import hidden, identity, media, system
 
 from . import launch
 
@@ -221,7 +220,7 @@ def lsregister_command(bundle: Path) -> list[str]:
     return [system.LSREGISTER, '-f', str(bundle)]
 
 
-def set_up_mac(bundle: Path | None = None, run=subprocess.run) -> Path:
+def set_up_mac(bundle: Path | None = None, run=hidden.run) -> Path:
     """Make the ``.app`` again (with the video types) in the project folder and register it with Launch Services. A
     packaged app registers itself (it already declares the types) and makes nothing."""
     bundle = bundle or launch.mac_bundle()

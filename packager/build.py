@@ -10,12 +10,12 @@ project's build/ and dist/ folders (not in git); your settings and files are not
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 from pathlib import Path
 
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from core import hidden  # noqa: E402
 from packager import check, recipe  # noqa: E402
 
 IS_MAC = sys.platform == 'darwin'
@@ -36,7 +36,7 @@ def make_icons() -> Path:
 
 def run(args: list[str]) -> None:
     print('>', ' '.join(args), flush=True)
-    subprocess.run(args, check=True, cwd=recipe.ROOT)
+    hidden.run(args, check=True, cwd=recipe.ROOT)
 
 
 def main() -> int:

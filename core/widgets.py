@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import os
-import subprocess
 import time
 from pathlib import Path
 
@@ -12,7 +11,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSlid
                                QMessageBox, QPushButton, QSizePolicy, QStyledItemDelegate, QTabBar,
                                QTreeView, QWidget)
 
-from . import system, texts
+from . import hidden, system, texts
 
 
 def label(text: str = '', role: str | None = None, wrap: bool = False) -> QLabel:
@@ -320,7 +319,7 @@ def set_role(widget: QWidget, role: str | None):
 # output's standard folders opened even before it holds anything asks the guard for it (``guard.folder``).
 
 def _launch(args: list[str]):
-    subprocess.Popen(args)
+    hidden.popen(args)
 
 
 def _file_manager(path: Path, select: bool):

@@ -14,7 +14,6 @@ import argparse
 import json
 import os
 import statistics
-import subprocess
 import sys
 import tempfile
 import time
@@ -23,7 +22,7 @@ from pathlib import Path
 
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from core import identity  # noqa: E402
+from core import hidden, identity  # noqa: E402
 from packager import recipe  # noqa: E402
 
 TIMEOUT_S = 180
@@ -48,7 +47,7 @@ def run_once(args: list[str], timeout: float = TIMEOUT_S) -> tuple[dict, float]:
                identity.ENV_INSTANCE: f'{identity.APP_ID}Check-{uuid.uuid4().hex[:8]}', identity.ENV_MOTION: 'off'}
         env.setdefault('QT_QPA_PLATFORM', 'offscreen')
         started = time.time()
-        done = subprocess.run(args, env=env, capture_output=True, text=True, timeout=timeout)
+        done = hidden.run(args, env=env, capture_output=True, text=True, timeout=timeout)
         if not report.is_file():
             raise RuntimeError(f'The app ended (code {done.returncode}) without writing its report.\n'
                                f'{(done.stderr or done.stdout)[-3000:]}')

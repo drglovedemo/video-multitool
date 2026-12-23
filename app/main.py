@@ -133,7 +133,7 @@ def open_window(app, incoming, files: list[str], *, hidden: bool) -> int:
     QTimer.singleShot(0, lambda: startlog.finish('window shown'))
     incoming.ready.connect(window.open_paths)
     incoming.wake.connect(window.bring_forward)
-    incoming.add(files)                         # they go to the open page, or the first that takes them
+    incoming.add(files)                         # they go to window.OPENED_FILES_GO_TO
     incoming.release()
     check = os.environ.get('VIDEO_MULTITOOL_CHECK')     # packager/check.py only (app/startcheck.py); never set otherwise
     if check:

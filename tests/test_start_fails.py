@@ -1,7 +1,6 @@
 """The app cannot start: the user gets a message and a file with the details, instead of nothing."""
 import json
 import os
-import subprocess
 import sys
 
 import pytest
@@ -9,7 +8,7 @@ import pytest
 import core
 from app import launch, startfail, window_texts
 from app import main as app_main
-from core import language, settings
+from core import hidden, language, settings
 from core.settings import DEFAULTS, Settings
 
 
@@ -108,9 +107,8 @@ def test_run_pyw_itself_reports_a_failed_start(tmp_path):
         target = root / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((launch.ROOT / name).read_bytes())
-    done = subprocess.run([sys.executable, str(root / 'run.pyw')], capture_output=True, text=True, timeout=60,
-                          env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen'},
-                          creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+    done = hidden.run([sys.executable, str(root / 'run.pyw')], capture_output=True, text=True, timeout=60,
+                      env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen'})
     assert done.returncode == 1 and 'Video Multitool could not start' in done.stderr and 'app.main' in done.stderr
 
 
