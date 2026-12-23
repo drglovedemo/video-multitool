@@ -122,6 +122,7 @@ class MainWindow(QMainWindow):
         self._lazy, self._first = lazy, placement.last_page(self.settings) if lazy else None
         self._last_tool: str | None = None
         self._page_lines: dict[str, str] = {}           # tool id → its own line for the bottom bar (bus.status)
+        self._page_places: dict[str, str] = {}          # tool id → where it saves, when not in the output folder (bus.saves)
         self.listener = None                # app.main's single.Incoming: it stops listening before Restart now
         self._language_when_shown = False   # a hidden start: ask for the language once the window shows
         self._lost_when_shown: list | None = None       # the same for files that are not in their place
@@ -177,6 +178,7 @@ class MainWindow(QMainWindow):
         self.bus.receiver = self.route_files
         self.bus.offers = self.takes_files
         self.bus.status.connect(self._page_says)
+        self.bus.saves.connect(self._page_saves)
         self.bus.message.connect(self.bottom_bar.show_message)
         # The programs are looked for on a thread: on the window's thread the search can freeze it for a moment. The settings note follows "Ready".
         self._programs_said = ''                # what the bottom bar was last told about missing programs
@@ -300,6 +302,7 @@ class MainWindow(QMainWindow):
             self._tell(widget, 'shown' if widget is shown else 'hidden')
         self._last_tool = shown.property('tool_id') or self._last_tool
         self.bottom_bar.show_page_line(self._page_lines.get(shown.property('tool_id'), ''))
+        self.bottom_bar.show_elsewhere(self._page_places.get(shown.property('tool_id'), ''))
 
     def _tell(self, widget, what: str):
         call = getattr(widget, what, None)
@@ -314,6 +317,12 @@ class MainWindow(QMainWindow):
         self._page_lines[tool_id] = text
         if tool_id == self.current_id():
             self.bottom_bar.show_page_line(text)
+
+    def _page_saves(self, tool_id: str, words: str):
+        """A page saves somewhere else than in the output folder (``bus.saves``): shown while that page is open."""
+        self._page_places[tool_id] = words
+        if tool_id == self.current_id():
+            self.bottom_bar.show_elsewhere(words)
 
     def show_output(self):
         self.bottom_bar.show_output(str(safety.output_folder()))

@@ -298,7 +298,8 @@ def test_where_it_goes_counts_as_another_choice_and_is_remembered(page, qtbot, f
 
 
 def test_switched_while_it_works_it_counts_for_the_next_ones(page, qtbot, folder, monkeypatch):
-    go = threading.Event()
+    go, bar = threading.Event(), []
+    page.ctx.bus.saves.connect(lambda _page, words: bar.append(words))
     real = encode.make
 
     def make(*args, **kwargs):
@@ -309,9 +310,11 @@ def test_switched_while_it_works_it_counts_for_the_next_ones(page, qtbot, folder
     page.press()
     next_to(page)
     assert not page.beside.isVisibleTo(page)            # these still go to the output folder
+    assert bar[-1] == ''
     go.set()
     over(page, qtbot)
     assert row.made.path.parent != folder and page.beside.isVisibleTo(page)
+    assert bar[-1] == texts.BESIDE                      # what the bottom bar says, in place of the output folder
 
 
 def test_a_folder_that_takes_nothing_is_said_before_the_work(page, qtbot, folder, monkeypatch):

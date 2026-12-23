@@ -31,8 +31,8 @@ GROUP_ADVANCED = 'Advanced'
 
 # ----- Files -----
 OUTPUT_FOLDER = 'Output folder'
-OUTPUT_FOLDER_NOTE = ('Everything the app makes goes into this folder. Your originals stay as they are, unless you '
-                      'ask otherwise.')
+OUTPUT_FOLDER_NOTE = ('Everything the app makes goes into this folder, and your originals stay as they are, unless you '
+                      'choose otherwise on a page.')
 BUTTON_OPEN = 'Open'
 OPEN_NAME = 'Open the output folder'
 BUTTON_CHOOSE = 'Choose…'

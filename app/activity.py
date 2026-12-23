@@ -329,6 +329,7 @@ class BottomBar(QFrame):
         self._announced = None
         self._page_line = ''                # the open page's own line while it works ("2 of 5, about 3 min left")
         self._note, self._output, self._opened = '', '', False
+        self._folder, self._elsewhere = '', ''      # the output folder; where the open page saves when it is not there
         layout = QHBoxLayout(self)
         layout.setContentsMargins(theme.SIDE, 0, theme.SIDE - 9, 0)
         layout.setSpacing(theme.GAP)
@@ -361,8 +362,15 @@ class BottomBar(QFrame):
     # ----- the parts at the right -----
     def show_output(self, folder: str):
         """"Save to Videos/Video Multitool": the last two parts of the output folder; its tooltip has all of it."""
-        self._output = window_texts.SAVE_TO.format(folder='/'.join(Path(folder).parts[-2:]).replace('\\', ''))
-        self.output.setToolTip(folder)
+        self._folder = folder
+        self.show_elsewhere(self._elsewhere)
+
+    def show_elsewhere(self, words: str):
+        """Where the open page saves when it is not the output folder (``bus.saves``); '' shows the output folder again."""
+        self._elsewhere = words
+        self._output = words or window_texts.SAVE_TO.format(folder='/'.join(Path(self._folder).parts[-2:]).replace('\\', ''))
+        self.output.setToolTip('' if words else self._folder)
+        self.change.setVisible(not words)               # it changes the output folder, which this page does not use now
         self._make_room()
 
     def show_note(self, text: str, tip: str = ''):
@@ -378,7 +386,8 @@ class BottomBar(QFrame):
         self.output.setText(self._output)
         self.change.setText(window_texts.CHANGE)
         set_words(self.note, self._note)
-        taken = (self.button.sizeHint().width() + self.change.sizeHint().width() + WORDS_ROOM + 2 * theme.SIDE
+        change = 0 if self._elsewhere else self.change.sizeHint().width()
+        taken = (self.button.sizeHint().width() + change + WORDS_ROOM + 2 * theme.SIDE
                  + 8 * self.layout().spacing())
         room = self.width() - taken - (self.note.sizeHint().width() if self._note else 0)
         if self.output.sizeHint().width() > room:

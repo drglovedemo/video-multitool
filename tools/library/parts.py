@@ -3,12 +3,13 @@ from __future__ import annotations
 
 from collections import OrderedDict
 
-from PySide6.QtCore import QEvent, QObject, QRectF, Qt, Signal
+from PySide6.QtCore import QObject, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QToolTip, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QWidget
 
 from core import frames, icons, media, strip, tags, theme
 from core.errors import MultitoolError
+from core.shortlabel import ShortLabel
 from core.widgets import label
 
 from .background import Background
@@ -18,40 +19,13 @@ SHARPNESS = 2                   # pictures are made for screens up to this scale
 KEPT_PICTURES = 600
 
 
-class ShortLabel(QLabel):
-    """One line of words that is shortened when the room ends, whole in the tooltip. Only what is painted is shortened."""
-
-    def __init__(self, role: str | None = None, kind: str = '', where=Qt.TextElideMode.ElideMiddle):
-        super().__init__()
-        self.where = where
-        if role:
-            self.setProperty('role', role)
-        if kind:
-            self.setProperty('kind', kind)
-        self.setTextFormat(Qt.TextFormat.PlainText)
-        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.setMinimumWidth(40)
-
-    def set_words(self, text: str):
-        self.setText(' '.join(text.split()))
-        self.setAccessibleName(self.text())
-
-    def shown_text(self) -> str:
-        return self.fontMetrics().elidedText(self.text(), self.where, self.contentsRect().width())
-
-    def is_cut(self) -> bool:
-        return self.shown_text() != self.text()
-
-    def paintEvent(self, _event):       # noqa: N802 (Qt's name)
-        painter = QPainter(self)
-        painter.setPen(self.palette().color(self.foregroundRole()))
-        painter.drawText(self.contentsRect(), int(self.alignment() | Qt.AlignmentFlag.AlignVCenter), self.shown_text())
-
-    def event(self, event):
-        if event.type() == QEvent.Type.ToolTip:
-            QToolTip.showText(event.globalPos(), self.text() if self.is_cut() else '', self)
-            return True
-        return super().event(event)
+def short_label(kind: str = '') -> ShortLabel:
+    """One line of words that takes only the room there is, whatever their length."""
+    line = ShortLabel()
+    if kind:
+        line.setProperty('kind', kind)
+    line.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+    return line
 
 
 class Sign(QWidget):

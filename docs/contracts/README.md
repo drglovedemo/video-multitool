@@ -11,6 +11,7 @@ changing a contract means checking everyone who uses it (`grep` the names) in th
 | Frames and frame strips | [frames.md](frames.md) |
 | Playback | [playback.md](playback.md) |
 | File safety and output | [safety.md](safety.md) |
+| Details inside video files | [tags.md](tags.md) |
 | Background jobs | [jobs.md](jobs.md) |
 
 Each page has its own contract in its folder: `tools/<id>/contract.md`. Folders that hold only a contract are pages that are

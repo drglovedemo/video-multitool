@@ -32,6 +32,8 @@ ORIGINAL_READ_ONLY = ('“{name}” o su carpeta es de solo lectura (o está blo
 NOT_TRASHED = ('La versión anterior de “{name}” no se pudo mover a la Papelera de reciclaje, así que el archivo no se '
                'cambió. Puede que esté abierto en otro programa.')
 SWAP_FAILED = 'No se pudo reemplazar “{name}”, así que se volvió a poner la versión anterior ({reason}).'
+NOT_THE_CHECKED_ONE = 'la versión nueva no es la que se comprobó'
+COPY_DIFFERS = 'la copia no coincidió'
 OLD_VERSION_AT = ('No se pudo volver a poner “{name}”. Su versión anterior está a salvo en {where}.')
 TAKEN_MEANWHILE = ('Otro programa puso un archivo nuevo en “{name}” mientras se reemplazaba, así que ese archivo no se tocó '
                    'y tu cambio no se guardó ahí. La versión anterior está a salvo en {where}.')

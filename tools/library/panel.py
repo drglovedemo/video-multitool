@@ -12,7 +12,7 @@ from core.widgets import button, divider, label
 
 from . import plays, texts, work
 from .form import Form, scrolled
-from .parts import CoverView, ShortLabel, Sign, Strip
+from .parts import CoverView, Sign, Strip, short_label
 from .table import year_of
 
 COVER_SIDE = 84                 # px
@@ -225,7 +225,7 @@ class Look(QWidget):
             more = len(values) - MOST_TRACKS
             shown = values[:MOST_TRACKS] + ([texts.MORE_TRACKS.format(count=more)] if more > 0 else [])
             if name == texts.FOLDER:                    # one line: its end tells more than its middle
-                value = ShortLabel()
+                value = short_label()
                 value.set_words(shown[0])
             else:
                 value = label('\n'.join(shown), None, wrap=True)
@@ -271,7 +271,7 @@ class Panel(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.strip, self.name, self.figures = Strip(), ShortLabel(kind='row'), label('', 'data')
+        self.strip, self.name, self.figures = Strip(), short_label('row'), label('', 'data')
         self.cancel = button(texts.CANCEL, None, 'outlined')
         self.look, self.form, self.working = Look(), Form(), Working()
         head = QVBoxLayout()

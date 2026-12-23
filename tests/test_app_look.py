@@ -69,6 +69,23 @@ def test_the_bottom_bar_shows_problems_with_a_sign_and_progress_with_its_number(
     job.changed.emit()
 
 
+def test_the_bottom_bar_says_where_the_open_page_saves(window):
+    bar = window.bottom_bar
+    window.resize(1280, 800)
+    folder = bar.output.text()
+    window.show_tool('convert')
+    window.bus.saves.emit('convert', 'Next to the originals')
+    assert bar.output.text() == 'Next to the originals' and not bar.change.isVisibleTo(bar) and not bar.output.toolTip()
+    window.show_output()                                        # a new output folder does not hide it
+    assert bar.output.text() == 'Next to the originals'
+    window.show_tool('trim')
+    assert bar.output.text() == folder and bar.change.isVisibleTo(bar) and bar.output.toolTip()
+    window.show_tool('convert')
+    assert bar.output.text() == 'Next to the originals'
+    window.bus.saves.emit('convert', '')
+    assert bar.output.text() == folder and bar.change.isVisibleTo(bar)
+
+
 @pytest.mark.skipif(not titlebar.IS_WINDOWS, reason='Windows draws its own window buttons')
 def test_window_buttons_fill_the_bar_and_have_a_sign_in_the_colour_of_the_words(qtbot, window, app_look):
     bar = window.title_bar

@@ -332,7 +332,9 @@ class ConvertPage(QWidget):
         self.count.setText(texts.COUNT.format(count=len(self.rows), size=words.size(sum(clip.size for clip in clips))))
         working = self.working()
         # while it works: where these go, not what was chosen since for the next ones
-        self.beside.setVisible(self.queue.beside if working and self.queue is not None else self.command.choice['beside'])
+        beside = self.queue.beside if working and self.queue is not None else self.command.choice['beside']
+        self.beside.setVisible(beside)
+        self.ctx.bus.saves.emit('convert', texts.BESIDE if beside else '')
         self.command.show_working(working, working and self.job.token.cancelled, able=bool(clips))
 
     def shown(self):

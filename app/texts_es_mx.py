@@ -25,8 +25,8 @@ GROUP_ADVANCED = 'Avanzado'
 
 # ----- Files -----
 OUTPUT_FOLDER = 'Carpeta de salida'
-OUTPUT_FOLDER_NOTE = ('Todo lo que crea la app va a esta carpeta. Tus originales se quedan como están, a menos que '
-                      'pidas otra cosa.')
+OUTPUT_FOLDER_NOTE = ('Todo lo que crea la app va a esta carpeta y tus originales se quedan como están, a menos que '
+                      'elijas otra cosa en una página.')
 BUTTON_OPEN = 'Abrir'
 OPEN_NAME = 'Abrir la carpeta de salida'
 BUTTON_CHOOSE = 'Elegir…'

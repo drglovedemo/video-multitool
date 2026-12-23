@@ -665,7 +665,7 @@ class OutputGuard:
                 raise FileProblem(texts.ORIGINAL_READ_ONLY.format(name=original.name))
             new_sha = file_sha256(temp, cancel)
             if expected is not None and new_sha != expected:
-                raise FileProblem(texts.SWAP_FAILED.format(name=original.name, reason='the new version is not the one that was checked'))
+                raise FileProblem(texts.SWAP_FAILED.format(name=original.name, reason=texts.NOT_THE_CHECKED_ONE))
             backup = self._publish_backup(original, stamp, cancel)
             staged, started, touched, change_id = None, False, False, os.urandom(6).hex()
             put_back = False
@@ -786,7 +786,7 @@ class OutputGuard:
             except OSError:
                 pass                        # the permissions stay the folder's default
             if file_sha256(staged, cancel) != sha:
-                raise FileProblem(texts.SWAP_FAILED.format(name=original.name, reason='the copy did not match'))
+                raise FileProblem(texts.SWAP_FAILED.format(name=original.name, reason=texts.COPY_DIFFERS))
         except BaseException:
             _remove_staged(staged)
             raise

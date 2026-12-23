@@ -48,6 +48,8 @@ gaps), `widget` ('tools.<id>.ui:Page'), `section` (`VIDEO` or `EXTRAS`), `output
 - Its own settings: `ctx.settings.section('<id>', DEFAULTS)` and `update_section('<id>', ...)`. Never another page's section.
 - To hand files on: `core.sendto.add_send_menu(menu, ctx.bus, '<id>', send, kind='video')` and `send_files(...)`.
 - Its line in the bottom bar: `ctx.bus.status.emit('<id>', text)`; an empty text means "Ready". Shown while the page is open.
+- Saving somewhere else than in the output folder: `ctx.bus.saves.emit('<id>', words)`, and `''` when that is over. While the page
+  is open the bottom bar shows these words in place of the output folder.
 
 **Look:** `DESIGN.md`. Colours and sizes only from `core.theme`; controls only from `core.widgets`; frame strips from
 `core.strip`.

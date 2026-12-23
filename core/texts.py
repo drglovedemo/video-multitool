@@ -35,6 +35,8 @@ ORIGINAL_READ_ONLY = ('“{name}” or its folder is read-only (or locked), so i
 NOT_TRASHED = ('The old version of “{name}” could not be moved to the Recycle Bin (Trash on a Mac), so the file was not '
                'changed. It may be open in another program.')
 SWAP_FAILED = '“{name}” could not be replaced, so the old version was put back ({reason}).'
+NOT_THE_CHECKED_ONE = 'the new version is not the one that was checked'
+COPY_DIFFERS = 'the copy did not match'
 OLD_VERSION_AT = ('“{name}” could not be put back. Its old version is safe at {where}.')
 TAKEN_MEANWHILE = ('Another program put a new file at “{name}” while it was being replaced, so that file was left alone and '
                    'your edit was not saved there. The old version is safe at {where}.')
