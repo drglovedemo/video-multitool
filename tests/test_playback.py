@@ -10,7 +10,7 @@ import time
 from array import array
 
 import pytest
-from PySide6.QtCore import QRectF
+from PySide6.QtCore import QObject, QRectF
 from PySide6.QtGui import QColor, QImage
 
 from conftest import ROOT, ffmpeg, make_clip
@@ -636,3 +636,35 @@ def test_a_large_video_goes_to_the_graphics_card_only_while_it_plays(player, qtb
     player.step(1)
     settled(player, qtbot)
     assert not fast._surface.shown and number(fast.shown()) == at + 1
+
+
+@pytest.mark.parametrize('used', ('on', 'switched off'))
+def test_the_equalizers_way_ends_before_the_player_does(qtbot, clip, used):
+    """What takes the sound from Qt's player calls that player when it goes, even if it was let go long before: were the
+    player gone by then, the app would crash, now or at any later moment."""
+    owner = QObject()
+    player, gone = Player(owner), []
+    player.make_speaker = Recorder
+    player.open(clip)
+    qtbot.waitUntil(lambda: player._loaded, timeout=10000)
+    player.set_equalizer([4] * 10)
+    player._path.output.destroyed.connect(lambda: gone.append('way'))
+    player._media.destroyed.connect(lambda: gone.append('player'))
+    if used == 'switched off':
+        player.set_equalizer(None)
+    player.close()
+    owner.deleteLater()
+    qtbot.waitUntil(lambda: 'player' in gone, timeout=5000)
+    assert gone == ['way', 'player']
+
+
+def test_a_closed_way_can_be_closed_again(qtbot, clip):
+    player = Player()
+    player.make_speaker = Recorder
+    player.open(clip)
+    player.set_equalizer([4] * 10)
+    path = player._path
+    path.close()
+    path.close()
+    assert path not in sound._open
+    player.close()

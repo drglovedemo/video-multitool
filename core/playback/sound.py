@@ -10,6 +10,7 @@ import atexit
 import sys
 from array import array
 
+import shiboken6
 from PySide6.QtCore import QCoreApplication, QObject, Qt, QThread, Signal, Slot
 
 from .equalizer import BLOCK, Equalizer, blend
@@ -218,10 +219,13 @@ class SoundPath(QObject):
 
     @Slot()
     def close(self):
-        """For good: the player is gone or the app closes."""
+        """For good: the player goes, or the app closes. Qt's player must still be there: ``output`` calls it when it is
+        destroyed, also long after it was let go (Qt 6.12), and a player that is gone by then crashes the app."""
         _open.discard(self)
         self._thread.quit()
         self._thread.wait(3000)
+        if shiboken6.isValid(self.output):
+            shiboken6.delete(self.output)
 
 
 _open: set[SoundPath] = set()
