@@ -9,9 +9,10 @@ from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from core import theme
 
-from . import surface
+from . import shrink, surface
 from .player import Player
 
+_NOTHING = None, 0.0, 0.0, None         # (a large frame, the size it was painted at, the picture for that)
 _LETTERS = 0.055                # how high a subtitle's letters are, as a part of the picture
 
 
@@ -40,6 +41,7 @@ class Picture(QWidget):
         self._still: QImage | None = None
         self._under = None                  # the player's picture when the still was put over it
         self._rest_until = 0.0
+        self._fitted = _NOTHING
         self.covered = 0                    # px at the lower end that something lies over: subtitles stay above it
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
@@ -60,6 +62,8 @@ class Picture(QWidget):
     def _changed(self):
         if self._still is not None and any(a is not b for a, b in zip(self._under, self._now())):
             self._still = None
+        if self._fitted[0] is not self.player.frame:
+            self._fitted = _NOTHING             # a picture that is kept holds the memory of its whole video
         if self._by_surface():
             if self._surface is None:
                 self._surface = surface.Surface(self)
@@ -68,8 +72,8 @@ class Picture(QWidget):
         if self._surface is not None and self._surface.shown:
             self.repaint()                      # first what lies under it, so that nothing flashes
             self._surface.hide()
-        # Turning a 4K picture into colours takes the window's own time. After each one it rests for as long, so the
-        # app stays quick and only the picture gets fewer frames.
+        # Turning a large picture into colours takes the window's own time. After each one it rests for as long (half
+        # as long after a quick one), so the app stays quick and only the picture gets fewer frames.
         if not self.player.playing or time.perf_counter() >= self._rest_until:
             self.update()
 
@@ -80,14 +84,27 @@ class Picture(QWidget):
                 and self._still is None and self.player.still is None)
 
     def shown(self) -> QImage | None:
-        """The picture on the screen now."""
+        """The picture on the screen now, with all its pixels."""
+        return self._picture(lambda frame: None)
+
+    def _picture(self, fitted) -> QImage | None:
+        """``fitted(frame)``: a quicker way to a picture that is large enough, or None."""
         picture = self._still or self.player.still
         if picture is None and self.player.frame is not None:
             begun = time.perf_counter()
-            picture = self.player.frame.toImage()
+            quick = fitted(self.player.frame)
+            picture = quick or self.player.frame.toImage()
             now = time.perf_counter()
-            self._rest_until = now + (now - begun)
+            self._rest_until = now + (now - begun) / (2 if quick else 1)
         return None if picture is None or picture.isNull() else picture
+
+    def _fit(self, frame) -> QImage | None:
+        """A large frame as large as it is painted."""
+        ratio, place = self.devicePixelRatioF(), self.place()
+        wide, high = place.width() * ratio, place.height() * ratio
+        if self._fitted[0] is not frame or self._fitted[1:3] != (wide, high):
+            self._fitted = frame, wide, high, shrink.small(frame, wide, high)
+        return self._fitted[3]
 
     def place(self) -> QRectF:
         """Where the picture lies in the widget."""
@@ -102,7 +119,7 @@ class Picture(QWidget):
     def paintEvent(self, _event):
         painter = QPainter(self)
         painter.fillRect(self.rect(), QColor(theme.PALETTE[self.backdrop]))
-        picture = self.shown()
+        picture = self._picture(self._fit)
         if picture is not None and not self.place().isEmpty():
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
             painter.drawImage(self.place(), picture)
