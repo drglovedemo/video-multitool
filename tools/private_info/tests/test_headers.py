@@ -42,6 +42,34 @@ def test_what_a_subtitle_program_keeps_for_itself(tmp_path, guard):  # noqa: F81
     assert media.probe(made)['streams'][-1]['codec_name'] == 'ass'
 
 
+@pytest.mark.parametrize('title', ['Default', 'Hello', 'Arial'])
+def test_words_that_the_subtitles_have_too(tmp_path, guard, title):  # noqa: F811
+    words = PLAIN_INFO + f'Title: {title}\nOriginal Script: {title}\n\n[Aegisub Project Garbage]\nVideo File: {FOLDER}\n\n' + STYLES
+    path = with_track(tmp_path, 'words.mkv', words, 'ass')
+    assert {('text', title), ('name', title), ('path', FOLDER)} <= {(one.kind, one.says) for one in told(path)[0].findings}
+    clean_copy_of(guard, path)
+
+
+@pytest.mark.parametrize('name, codec', [('film.mkv', 'srt'), ('film.mp4', 'mov_text'), ('film.mov', 'mov_text')])
+def test_a_film_whose_title_is_said_in_its_subtitles(tmp_path, guard, name, codec):  # noqa: F811
+    said = f'1\n00:00:00,000 --> 00:00:00,500\nThis is {PERSON}\n\n2\n00:00:00,500 --> 00:00:00,900\n{PERSON}, {PERSON}!\n'
+    path = with_track(tmp_path, name, said, 'srt', '-c:s', codec, '-metadata', f'title={PERSON}')
+    made = logic.save(guard, path)
+    assert made.read_bytes().count(PERSON.encode()) == 3 and not logic.read(made).findings
+
+
+def test_one_more_than_the_subtitles_say_is_too_many(tmp_path):
+    from tools.private_info.findings import Finding
+    (tmp_path / 'x').write_bytes(b'..Ana Maria..Ana Maria..')
+    name = [Finding('name', 'n', 'Ana Maria')]
+    assert logic.left_in(tmp_path / 'x', name, b'Ana Maria') == ['n'] and not logic.left_in(tmp_path / 'x', name, b'Ana Maria, Ana Maria')
+
+
+def test_a_film_called_video(tmp_path, guard):  # noqa: F811
+    path = plain(tmp_path, 'film.mp4', '-metadata', 'title=Video')
+    assert not logic.read(logic.save(guard, path)).findings
+
+
 def test_ordinary_ass_subtitles_tell_nothing(tmp_path, guard):  # noqa: F811
     path = with_track(tmp_path, 'words.mkv', PLAIN_INFO + '\n' + STYLES, 'ass')
     report, said = told(path)

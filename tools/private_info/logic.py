@@ -1,7 +1,7 @@
 """Reading what a file tells, and saving a copy that no longer does. No Qt.
 
-A copy is only saved after it has been read again: nothing private in it, none of the old words anywhere in its bytes,
-and the same picture and sound. A video or sound file that could be looked at fully must give a copy that can be too.
+A copy is only saved after it has been read again: nothing private in it, none of the old words anywhere in its bytes
+(but for what its subtitles say), and the same picture and sound. A video or sound file that could be looked at fully must give a copy that can be too.
 """
 from __future__ import annotations
 
@@ -50,18 +50,26 @@ def read(path: Path, cancel=None) -> Report:
     return Report(path, _is_picture(path), tuple(findings), not whole)
 
 
-def left_in(path: Path, findings) -> list[str]:
-    """Which of the old words are still somewhere in the file."""
+def _count(data, word: bytes) -> int:
+    found, place = 0, data.find(word)
+    while place >= 0:
+        found, place = found + 1, data.find(word, place + len(word))
+    return found
+
+
+def left_in(path: Path, findings, spoken: bytes = b'') -> list[str]:
+    """Which of the old words are still somewhere in the file. ``spoken``: the parts that stay and may have words, such as the
+    subtitles: a film's title may be said in them. The file may have a word as often as they do, and not once more."""
     if not path.stat().st_size:
         return []
     with path.open('rb') as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
         return [one.says for one in findings
-                if len(one.raw) >= TELLING and any(data.find(one.raw.encode(coding)) >= 0
-                                                   for coding in ('utf-8', 'utf-16-le', 'utf-16-be'))]
+                if len(one.raw) >= TELLING and any(_count(data, word) > _count(spoken, word) for word in
+                                                   map(one.raw.encode, ('utf-8', 'utf-16-le', 'utf-16-be')))]
 
 
-def _check(copy: Path, findings, again) -> None:
-    still = [f'{texts.KINDS[one.kind]}: {one.says}' for one in again] or left_in(copy, findings)
+def _check(copy: Path, findings, again, spoken: bytes = b'') -> None:
+    still = [f'{texts.KINDS[one.kind]}: {one.says}' for one in again] or left_in(copy, findings, spoken)
     if still:
         raise PrivateError(texts.STILL_THERE.format(what='; '.join(still[:4])))
 
@@ -87,8 +95,8 @@ def save(guard, path: Path, check=lambda: None, cancel=None) -> Path:
                 info, kept, findings, whole = films.scan(path, cancel)
                 guard.check_room(path.stat().st_size)
                 films.copy(path, made, info, kept, cancel)
-                _info, _kept, again, whole_copy = films.scan(made, cancel)
-                _check(made, findings, again)
+                new, _kept, again, whole_copy = films.scan(made, cancel)
+                _check(made, findings, again, films.spoken(made, new, temp, cancel) if findings else b'')
                 if whole and not whole_copy:            # it could not be proven
                     raise PrivateError(texts.NOT_WRITTEN.format(name=path.name))
                 unchanged = films.same(path, made, info, kept, cancel)

@@ -98,6 +98,7 @@ class Segments:
         self.data, self.notes = data, notes
         self.tag: dict = {}
         self.tracks: list = []          # (from, to) of each list of tracks
+        self.subtitles: list = []       # (from, to) of the headers of subtitle tracks
         self.private: list = []         # (from, to) of what is private in the tracks' headers
 
     def walk(self, parent: int | None, start: int, end: int, where: str, open_ended: bool = False,
@@ -204,6 +205,8 @@ class Segments:
         except IndexError:                      # not built like one
             self.notes.full = False
             return
+        if codec.startswith(('S_', 'D_')):
+            self.subtitles.append((content, stop))
         self.private += [(content + start, content + end) for start, end in found]
 
     def tagged(self):
@@ -216,6 +219,16 @@ class Segments:
 
 def walk(data, notes: Notes):
     Segments(data, notes).walk(None, 0, len(data), '')
+
+
+def subtitle_headers(path) -> list[bytes]:
+    """The headers of the subtitle tracks of an MKV or WebM file that has been looked at: how they are drawn, with names of looks."""
+    with open(path, 'rb') as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        if data[:4] != b'\x1aE\xdf\xa3':
+            return []
+        found = Segments(data, Notes([]))
+        found.walk(None, 0, len(data), '')
+        return [bytes(data[start:end]) for start, end in found.subtitles]
 
 
 def blank(path):

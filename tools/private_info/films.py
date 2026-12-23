@@ -13,6 +13,9 @@ from .tags import tag as _tag
 
 # what ffmpeg itself names a TV programme: nobody's words
 _PROGRAMME_OURS = {'service01', 'ffmpeg'}
+_TEXT = ('subrip', 'ass', 'ssa', 'webvtt', 'mov_text', 'text')
+_MP4 = ('.mp4', '.m4v', '.m4a', '.mov', '.3gp')
+_HANDLERS = [b'VideoHandler', b'SoundHandler', b'SubtitleHandler']         # what ffmpeg calls a track that has no name
 
 
 def _places_in_text(path: Path, index: int, cancel) -> bool:
@@ -86,6 +89,19 @@ def copy(path: Path, target: Path, info: dict, kept: list, cancel=None):
     if result.returncode or not target.is_file() or not target.stat().st_size:
         raise PrivateError(texts.NOT_WRITTEN.format(name=path.name))
     inside.matroska.blank(target)
+
+
+def spoken(made: Path, info: dict, folder: Path, cancel=None) -> bytes:
+    """What stays in a copy and may have words: its subtitles, the looks they name, and what ffmpeg calls every track of an MP4."""
+    tracks = [stream['index'] for stream in info.get('streams', []) if stream.get('codec_name') in _TEXT]
+    command = [proc.exe('ffmpeg'), '-v', 'error', '-nostdin', '-protocol_whitelist', 'file,pipe', '-i', str(made)]
+    for index in tracks:
+        command += ['-map', f'0:{index}', '-c', 'copy', '-f', 'data', str(folder / f'words-{index}')]
+    if tracks:
+        proc.run(command, cancel=cancel, check=False)           # what cannot be read here is not let through
+    said = [path.read_bytes() for index in tracks if (path := folder / f'words-{index}').is_file()]
+    names = _HANDLERS * len(info.get('streams', [])) if made.suffix.lower() in _MP4 else []
+    return b'\n'.join([*said, *inside.matroska.subtitle_headers(made), *names])
 
 
 def _turn(stream: dict) -> list:

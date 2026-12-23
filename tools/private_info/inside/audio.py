@@ -128,7 +128,10 @@ def comments(raw: bytes, notes: Notes, where: str, spans: list | None = None) ->
         if place + 4 + size > len(raw):
             notes.unread(where)
             return len(raw)
-        key, _equals, value = raw[place + 4:place + 4 + min(size, 2000)].partition(b'=')
+        key, equals, value = raw[place + 4:place + 4 + min(size, 2000)].partition(b'=')
+        if not equals and key.strip():                      # no name, just words
+            notes.tag('comment', words(key))
+            spans.append((place + 4, place + 4 + size))
         key = words(key[:80])
         if key.upper() != 'WAVEFORMATEXTENSIBLE_CHANNEL_MASK' and value.strip():
             if key.upper() in ('METADATA_BLOCK_PICTURE', 'COVERART'):

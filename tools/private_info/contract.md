@@ -17,7 +17,8 @@ with ffmpeg; `inside/` reads the file's own structure (MP4 and MOV boxes, Matros
 tags and frames of sound files, Ogg pages) for what ffprobe does not report; `tags.py` sorts a tag into its kind;
 `logic.py` reading, saving and the proof; `findings.py`; `ui.py`.
 
-**Rules** A copy is saved only after it has been read again: nothing private found, none of the old words in its bytes,
+**Rules** A copy is saved only after it has been read again: nothing private found, none of the old words in its bytes
+(a word may stand there as often as the subtitles say it, and not once more),
 and the same pixels, or the same picture and sound tracks turned the same way. Otherwise it says what stayed and saves
 nothing. The camera's turn and the colour profile stay. TIFF and other kinds that need encoding again are refused.
 "Nothing found" is said only of a file whose every part is known or listed: an unknown box, element or chunk is listed
