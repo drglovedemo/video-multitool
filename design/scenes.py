@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 PLANNED = [('convert', 'Convert', 'Convertir', 10, 'video'), ('trim', 'Trim', 'Recortar', 20, 'video'),
-           ('song_video', 'Song video', 'Video de canción', 30, 'video'), ('gifs', 'GIFs', 'GIF', 40, 'video'),
+           ('song_video', 'Song to video', 'Canción a video', 30, 'video'), ('gifs', 'GIFs & frames', 'GIF y cuadros', 40, 'video'),
            ('player', 'Player', 'Reproductor', 50, 'video'), ('library', 'Library', 'Biblioteca', 60, 'video'),
            ('adjust', 'Adjust', 'Ajustar', 70, 'video'), ('join', 'Join', 'Unir', 80, 'video'),
            ('subtitles', 'Subtitles', 'Subtítulos', 90, 'video'), ('qr', 'QR codes', 'Códigos QR', 10, 'extras'),
-           ('images', 'Images', 'Imágenes', 20, 'extras'), ('private_info', 'Private info', 'Datos privados', 30, 'extras'),
-           ('palette', 'Color palette', 'Paleta de colores', 40, 'extras'),
+           ('images', 'Image converter', 'Convertir imágenes', 20, 'extras'), ('private_info', 'Remove private info', 'Quitar datos privados', 30, 'extras'),
+           ('palette', 'Colour palette', 'Paleta de colores', 40, 'extras'),
            ('size_calc', 'Size calculator', 'Calculadora de tamaño', 50, 'extras')]
 
 

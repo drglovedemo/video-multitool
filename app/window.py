@@ -297,7 +297,7 @@ class MainWindow(QMainWindow):
         self.bottom_bar.show_page_line(self._page_lines.get(shown.property('tool_id'), ''))
 
     def _tell(self, widget, what: str):
-        call = getattr(widget, f'page_{what}', None)
+        call = getattr(widget, what, None)
         if call is not None:
             try:
                 call()
