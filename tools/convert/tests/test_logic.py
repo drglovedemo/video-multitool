@@ -9,7 +9,7 @@ from core.encode import limits
 from core.encode.settings import FORMATS
 from core.errors import Cancelled, ConversionError
 from core.proc import CancelToken
-from tools.convert import logic
+from tools.convert import logic, texts, texts_es_mx
 
 
 def choice(**changes):
@@ -22,6 +22,22 @@ def test_every_choice_makes_settings_the_engine_accepts():
             for codec in FORMATS[format_]:
                 for sound in logic.SOUNDS:
                     logic.settings_of(choice(preset=preset, format=format_, codec=codec, sound=sound, graphics_card=True))
+
+
+def test_every_sound_choice_changes_something():
+    """Also "As it is", which the engine cannot do where a size has to be met."""
+    for preset in logic.PRESETS:
+        offered = logic.SOUNDS_OF[preset]
+        made = [logic.settings_of(choice(preset=preset, sound=sound)) for sound in offered]
+        assert len(set(made)) == len(made), preset
+        assert not any(settings.sound == 'copy' and settings.fit_bytes for settings in made)
+        assert set(offered) == set(texts.SOUND_NAMES[preset]) == set(texts_es_mx.SOUND_NAMES[preset])
+
+
+def test_a_sound_choice_of_another_preset_counts_as_normal():
+    for preset in logic.PRESETS:
+        for sound in set(logic.SOUNDS) - set(logic.SOUNDS_OF[preset]):
+            assert logic.settings_of(choice(preset=preset, sound=sound)) == logic.settings_of(choice(preset=preset))
 
 
 def test_smaller_is_plain_megabytes():

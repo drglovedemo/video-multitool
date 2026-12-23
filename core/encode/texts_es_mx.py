@@ -22,7 +22,7 @@ CHECK_TOO_LONG = 'El video terminado duró más de lo debido, así que no se gua
 CHECK_DAMAGED = 'El video terminado no se pudo reproducir hasta el final, así que no se guardó.'
 
 ALREADY_FITS = 'Ya pesa menos de {limit}: se copió tal cual, sin perder calidad.'
-FITS_ALREADY = 'Ya pesaba menos de {limit}; solo se cambió el formato.'
+FITS_ALREADY = 'Ya pesaba menos de {limit}, pero no se podía dejar tal cual, así que se convirtió.'
 MADE_SMALLER = 'Se redujo para que se vea bien con este tamaño: {width} × {height}, {fps} imágenes por segundo.'
 HDR_TO_NORMAL = 'El HDR se cambió a colores normales, que se ven bien en todas partes.'
 DOLBY_VISION_LEFT = 'Se quitó Dolby Vision; se conservó la imagen HDR normal.'

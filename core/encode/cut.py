@@ -26,6 +26,7 @@ from .run import explain, run, source
 
 _NEAR = 0.0015              # s; a mark this close before a key frame means that key frame (times are rounded)
 _READ_EARLY = 5.0           # s; jumping in a file can land after the wanted place, so jump earlier and skip
+_HEARD = 0.2                # s; more sound than this in a part has to be in the result (a stored piece has 0.1 s at most)
 _REORDER = 2.0              # s; pictures are stored at most this much out of order
 _NUDGE = 0.001              # s; the skip ends just before the key frame is needed, so rounding cannot lose it
 _IN_MP4 = frozenset('h264 hevc av1 vp9 mpeg4'.split())
@@ -72,7 +73,7 @@ def cut_lossless(clip: media.Clip, start: float, end: float, guard, folder: str,
     begin, end = cut_plan(clip, start, end, keyframes)
     pieces = _pieces(clip, begin, end, cancel)
     container = container_for(clip)
-    chosen = tracks.choose(clip, container, begin=begin)
+    chosen = tracks.choose(clip, container, begin=begin, end=end)
     for text in chosen.notes:
         if notice is not None:
             notice(text)
@@ -91,7 +92,7 @@ def cut_lossless(clip: media.Clip, start: float, end: float, guard, folder: str,
         try:
             made = check(result, seconds=seconds, picture_seconds=seconds if video.seconds is None else
                          min(seconds, video.start + video.seconds - begin), size=(video.width, video.height),
-                         sound=bool(chosen.audio), read_through=False, cancel=cancel, log=log)
+                         sound=_has_sound(chosen, begin, end), read_through=False, part=True, cancel=cancel, log=log)
         except TooShort as error:
             raise Damaged(begin + error.made) from error
         _starts_with_key_frame(made, cancel)
@@ -108,6 +109,15 @@ def cut_lossless(clip: media.Clip, start: float, end: float, guard, folder: str,
     if progress:
         progress(100.0, 0.0)
     return Made(Path(path), made.size, made.seconds, tuple(notes))
+
+
+def _has_sound(chosen: tracks.Tracks, begin: float, end: float) -> bool | None:
+    """What the check asks for. None: the part has so little of it that no piece may have been copied."""
+    if not chosen.audio:
+        return False
+    longest = max(end - begin if track.seconds is None else min(end, track.start + track.seconds) - max(begin, track.start)
+                  for track in chosen.audio)
+    return True if longest > _HEARD else None
 
 
 @dataclass(frozen=True)
@@ -156,7 +166,7 @@ def _copy_args(clip, begin: float, end: float, pieces: _Pieces, chosen: tracks.T
             *source(clip.path), *window, *video, '-bsf:v:0', pick + ',setts=pts=PTS-STARTPTS:dts=DTS-STARTPTS']
     for number, track in enumerate(chosen.audio):
         args += ['-map', f'0:{track.index}', f'-bsf:a:{number}', other]
-    args += tracks.other_args(chosen, container, places=True, begin=early)
+    args += tracks.other_args(chosen, container, places=True, begin=early, seconds=end - begin)
     if container in ('mp4', 'mov'):
         args += ['-movflags', '+faststart', '-strict', 'unofficial']        # for Dolby Vision's description
         if 'mov' not in clip.container.split(','):

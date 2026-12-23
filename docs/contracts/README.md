@@ -20,6 +20,6 @@ Rules for all parts:
 
 - Pages never import each other. Everything shared is in `core/`. `core/` never imports from `tools/` or `app/`.
 - Work code has no Qt. Qt code never waits for a program or a slow disk: that happens in a job or a thread.
-- Every program is started through `core.proc`, with the job's `CancelToken`.
+- Every program is started through `core.hidden`; ffmpeg and ffprobe through `core.proc`, with the job's `CancelToken`.
 - Files are written only through `OutputGuard`. Source files are only ever read.
 - Every text people read stands in a `texts.py` with its Spanish twin `texts_es_mx.py`. Logs contain no file names.

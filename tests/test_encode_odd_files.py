@@ -1,12 +1,13 @@
 """Ordinary files with something odd: recordings whose tracks begin at different moments, subtitles over a cut, tracks no
 result can hold, a small fault in a file that would be copied. Each was once refused or cut in the wrong place."""
+import json
 import re
 from dataclasses import replace
 
 import pytest
 
 from conftest import ffmpeg, make_clip
-from core import encode, frames, media
+from core import encode, frames, hidden, media
 from core.encode import cut, fit, texts, tracks
 from core.errors import ConversionError
 from tests.encode_help import first_loud, pictures, raw, seconds_of
@@ -68,12 +69,13 @@ def test_a_cut_through_the_subtitles(suffix, tmp_path, guard):
     def said(made):
         return re.findall(r'(\d\d:\d\d,\d)\d\d --> \d\d:(\d\d:\d\d,\d)\d\d\r?\n(\w+)', raw(made.path, '-map', '0:s', '-f', 'srt').decode())
     made = exact(clip, 2.0, 4.0, guard)
-    assert said(made) == [('00:00,0', '00:00,5', 'up'), ('00:01,0', '00:07,0', 'longer')]
+    assert said(made) == [('00:00,0', '00:00,5', 'up'), ('00:01,0', '00:02,0', 'longer')]
     result = media.read(made.path)
     assert result.video.start == pytest.approx(0, abs=0.03)         # (some ffmpeg versions begin MKV with the sound's run-up)
     assert seconds_of(made.path) == [2] * 25 + [3] * 25
     copied = cut.cut_lossless(clip, 2.0, 4.0, guard, 'Out', 'part')
-    assert said(copied)[-1] == ('00:01,0', '00:07,0', 'longer') and seconds_of(copied.path) == [2] * 25 + [3] * 25
+    assert result.seconds == pytest.approx(2, abs=0.1) and media.read(copied.path).seconds == pytest.approx(2, abs=0.1)
+    assert said(copied)[-1] == ('00:01,0', '00:02,0', 'longer') and seconds_of(copied.path) == [2] * 25 + [3] * 25
 
 
 @pytest.mark.parametrize('suffix', ['.mkv', '.webm'])
@@ -189,6 +191,71 @@ def test_a_result_that_is_really_too_long_is_still_refused(tmp_path):
     from core.encode.checks import check
     with pytest.raises(ConversionError):
         check(make_clip(tmp_path / 'clip.mkv', seconds=4), seconds=2.0)
+
+
+def _subtitle_packets(path):
+    done = hidden.run(['ffprobe', '-v', 'error', '-select_streams', 's', '-show_entries', 'packet=pts_time,duration_time', '-of', 'json',
+                       str(path)], capture_output=True)
+    return json.loads(done.stdout)['packets']
+
+
+@pytest.mark.parametrize('suffix', ['.mkv', '.mp4', '.webm'])
+def test_a_part_from_the_start_ends_with_its_picture(suffix, tmp_path, guard):
+    """Nothing is cut away before it, only behind it: the subtitle on screen at the end goes with the picture."""
+    words, source = tmp_path / 'words.srt', tmp_path / f'clip{suffix}'
+    words.write_text('1\n00:00:00,000 --> 00:00:00,500\nfirst\n\n2\n00:00:01,000 --> 00:00:04,500\nlong\n', 'utf-8')
+    ffmpeg('-i', make_clip(tmp_path / f'flat{suffix}', seconds=5, fps=25), '-i', words, '-map', 0, '-map', 1, '-c', 'copy', '-c:s',
+           {'.mkv': 'subrip', '.mp4': 'mov_text', '.webm': 'webvtt'}[suffix], source)
+    clip = media.read(source)
+    settings = {'format': 'webm', 'codec': 'vp9'} if suffix == '.webm' else {}
+    copied = cut.cut_lossless(clip, 0.0, 2.0, guard, 'Out', 'part')
+    for made in (exact(clip, 0.0, 2.0, guard, **settings), copied):
+        assert media.read(made.path).seconds == pytest.approx(2, abs=0.1)
+        shown = [(float(packet['pts_time']), float(packet['duration_time'])) for packet in _subtitle_packets(made.path)]
+        if made is not copied:                  # (a lossless cut loses one that is up before the first picture)
+            assert shown[0] == pytest.approx((0, 0.5), abs=0.03)
+        assert shown[-1] == pytest.approx((1, 1), abs=0.03)
+
+
+def test_a_whole_video_keeps_a_last_subtitle_that_stays_longer(tmp_path, guard):
+    clip = subtitled(tmp_path / 'clip.mkv')
+    assert media.read(encode.make(clip, encode.Settings(format='mkv'), guard, 'Out', 'whole').path).seconds == pytest.approx(9, abs=0.1)
+
+
+def test_the_check_of_a_part_counts_its_subtitles(tmp_path):
+    from core.encode.checks import check
+    clip = subtitled(tmp_path / 'clip.mkv')                     # 5 s of picture, a subtitle until 9 s
+    assert check(clip.path, seconds=5.0)
+    with pytest.raises(ConversionError) as refused:
+        check(clip.path, seconds=5.0, part=True)
+    assert str(refused.value) == texts.CHECK_TOO_LONG
+
+
+@pytest.mark.parametrize('suffix', ['.mp4', '.mov', '.mkv'])
+def test_a_lossless_part_before_or_after_the_sound(suffix, tmp_path, guard):
+    source = tmp_path / f'late{suffix}'
+    flat = make_clip(tmp_path / f'flat{suffix}', seconds=8, fps=25)
+    sound = make_clip(tmp_path / f'sound{suffix}', seconds=3)
+    ffmpeg('-i', flat, '-itsoffset', 3, '-i', sound, '-map', '0:v', '-map', '1:a', '-c', 'copy', source)
+    clip = media.read(source)
+    assert clip.audio[0].start == pytest.approx(3, abs=0.1) and clip.audio[0].seconds == pytest.approx(3, abs=0.1)
+    for start, end, colours in ((0.0, 2.0, {0, 1}), (7.0, 8.0, {7})):
+        made = cut.cut_lossless(clip, start, end, guard, 'Out', 'silent')
+        assert set(seconds_of(made.path)) == colours and not media.read(made.path).audio
+    made = cut.cut_lossless(clip, 2.0, 5.0, guard, 'Out', 'heard')
+    assert first_loud(made.path) == pytest.approx(1, abs=0.1)
+
+
+def test_a_lossless_part_that_lost_its_sound_is_refused(tmp_path, guard, monkeypatch):
+    clip = media.read(make_clip(tmp_path / 'clip.mp4', seconds=3))
+    real = cut._copy_args
+
+    def without_sound(clip_, begin, end, pieces, chosen, container, result):
+        return real(clip_, begin, end, pieces, replace(chosen, audio=()), container, result)
+    monkeypatch.setattr(cut, '_copy_args', without_sound)
+    with pytest.raises(ConversionError) as refused:
+        cut.cut_lossless(clip, 0.0, 2.0, guard, 'Out', 'part')
+    assert str(refused.value) == texts.CHECK_NO_SOUND
 
 
 def test_chapters_stay_in_place_in_an_exact_cut(tmp_path, guard):

@@ -13,7 +13,8 @@ for users are in README.md.
 
 To raise a version: make a fresh environment with the pinned Python, install the wanted versions from `requirements.txt`
 plus `pyinstaller pyinstaller-hooks-contrib`, run `python -m pip freeze`, copy the versions into both files (keep the
-markers on the packages of one system), then run the tests on both systems and one build.
+markers on the packages of one system). With a new PySide6, also the source addresses in `THIRD-PARTY-NOTICES.md` (a test
+compares them, FFmpeg's version included). Then run the tests on both systems and one build.
 
 ## 2. Building
 
@@ -67,7 +68,7 @@ format) and the zips.
 
 ## 5. Publishing a release
 
-1. Raise `core.__version__`, write the CHANGELOG entry (`## v.0.1.0 - date`), merge into `main` with green tests.
+1. Raise `core.__version__`, write the CHANGELOG entry (`## v.0.1.0 — date`, with that long dash), merge into `main` with green tests.
 2. Actions -> Build apps -> Run workflow on `main`; note the run's number.
 3. `python packager/release.py <run number>` (needs `gh`, signed in). It checks that the build was made from the same
    files, zips, publishes `v.<version>` with the CHANGELOG entry as its text, and checks that the updater finds it.

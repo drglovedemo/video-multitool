@@ -25,7 +25,7 @@ CHECK_DAMAGED = 'The finished video could not be played to the end, so it was no
 
 # ----- good to know -----
 ALREADY_FITS = 'Already under {limit}: copied as it is, with no loss of quality.'
-FITS_ALREADY = 'It was already under {limit}; only its format was changed.'
+FITS_ALREADY = 'It was already under {limit}, but it could not be kept as it is, so it was converted.'
 MADE_SMALLER = 'Made smaller to look good at this size: {width} × {height}, {fps} pictures per second.'
 HDR_TO_NORMAL = 'HDR was changed to normal colors, which play everywhere.'
 DOLBY_VISION_LEFT = 'Dolby Vision was left out; the normal HDR picture was kept.'

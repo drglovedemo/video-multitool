@@ -1,5 +1,6 @@
 """Locked versions, the one Python version, and the packaged app: everything that can be checked without
 building it. A build checks itself (packager/build.py runs packager/check.py on it)."""
+import re
 import shutil
 import sys
 import zipfile
@@ -238,9 +239,25 @@ def test_the_licence_files_exist_and_go_into_the_packaged_app():
     text = (recipe.ROOT / 'LICENSE').read_text(encoding='utf-8')
     assert 'GNU GENERAL PUBLIC LICENSE' in text and 'Version 3, 29 June 2007' in text
     datas = recipe.licence_datas()
-    assert [Path(source).name for source, folder in datas if folder == '.'] == list(recipe.LICENCE_FILES)
+    shipped = {(Path(folder) / Path(source).name).as_posix() for source, folder in datas}
+    assert {'LICENSE', 'THIRD-PARTY-NOTICES.md', 'licenses/LGPL-2.1.txt'} == set(recipe.LICENCE_FILES) <= shipped
     assert 'GPL-3.0' in (recipe.ROOT / 'THIRD-PARTY-NOTICES.md').read_text(encoding='utf-8')
     assert 'datas=recipe.licence_datas()' in (recipe.ROOT / 'packager' / 'video_multitool.spec').read_text('utf-8')
+
+
+def test_the_notices_name_the_source_of_what_is_shipped():
+    """The GPL and the LGPL: who gets the app can get the source of exactly these versions. A new PySide6 can bring
+    another FFmpeg: the number is read from its library."""
+    lgpl = (ROOT / 'licenses' / 'LGPL-2.1.txt').read_text(encoding='utf-8')
+    assert 'GNU LESSER GENERAL PUBLIC LICENSE' in lgpl and 'Version 2.1, February 1999' in lgpl and 'END OF TERMS AND CONDITIONS' in lgpl
+    notices = (ROOT / 'THIRD-PARTY-NOTICES.md').read_text(encoding='utf-8')
+    assert 'licenses/LGPL-2.1.txt' in notices
+    pins = {canonicalize_name(r.name): r for r in map(Requirement, requirement_lines(ROOT / 'requirements-lock.txt'))}
+    (qt,) = pins['pyside6-essentials'].specifier
+    assert f'qt-everywhere-src-{qt.version}.tar.xz' in notices and f'pyside-setup-everywhere-src-{qt.version}.tar.xz' in notices
+    library = next(Path(source) for source, _ in recipe.media_binaries() if 'avutil' in Path(source).name)
+    (ffmpeg,) = set(re.findall(rb'FFmpeg version (\d+(?:\.\d+)+)', library.read_bytes()))
+    assert f'https://ffmpeg.org/releases/ffmpeg-{ffmpeg.decode()}.tar.xz' in notices
 
 
 def test_the_fonts_the_icons_and_their_licences_go_into_the_packaged_app():
@@ -307,7 +324,7 @@ def test_the_recipe_refuses_a_library_without_a_licence_text(monkeypatch):
 def test_a_finished_build_is_checked_for_its_licence_files(tmp_path):
     """What ``packager/build.py`` runs on the built folder: the app's licence files, Python's, one per library."""
     folder = tmp_path / 'data'
-    assert len(recipe.built_licence_problems(folder)) == 2 + 1 + len(recipe.LICENCE_LIBRARIES)
+    assert len(recipe.built_licence_problems(folder)) == len(recipe.LICENCE_FILES) + 1 + len(recipe.LICENCE_LIBRARIES)
     for name in recipe.LICENCE_FILES:
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / name).write_bytes(b'x')

@@ -124,13 +124,13 @@ def test_nothing_in_the_bar_is_cut_by_its_neighbour(qtbot, qapp, app_look, in_la
     bar.refresh()
 
 
-def test_the_output_folder_is_named_where_there_is_room_and_change_chooses_another(window, monkeypatch, tmp_path):
+def test_the_output_folder_is_named_where_there_is_room_and_change_chooses_another(window, qtbot, monkeypatch, tmp_path):
     bar, chosen = window.bottom_bar, tmp_path / 'Films' / 'Results'
     chosen.mkdir(parents=True)
     monkeypatch.setattr(QFileDialog, 'getExistingDirectory', lambda *a, **k: str(chosen))
     window.resize(1500, 700)
     bar.change.click()
-    assert window.settings.get('output_root') == str(chosen)
+    qtbot.waitUntil(lambda: window.settings.get('output_root') == str(chosen))         # (it is checked in the background)
     assert bar.output.text() == 'Save to Films/Results' and bar.output.toolTip() == str(chosen)
     assert bar.change.text() == window_texts.CHANGE
     bar.resize(500, bar.height())

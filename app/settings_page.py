@@ -52,6 +52,7 @@ def program_report() -> dict[str, tuple[bool, str]]:
 class SettingsPage(QWidget):
     programs_checked = Signal(int, object)      # check number, program_report()
     created_read = Signal(int, object, object)  # number of the reading, output folder, its entries
+    output_checked = Signal(int, object, str)   # number of the check, the folder or None, why not
     restart_wanted = Signal()                   # Restart now (a new language): the window restarts the app
 
     shortcuts_wanted = Signal()                 # the list of keyboard shortcuts: the window shows it
@@ -103,6 +104,8 @@ class SettingsPage(QWidget):
         self.output = QLineEdit(ctx.settings.get('output_root'))
         self.output.setAccessibleName(texts.OUTPUT_FOLDER)
         self.output.editingFinished.connect(self.save_output)
+        self._output_number, self._output_asked = 0, None       # the newest check, and the text it is about while it runs
+        self.output_checked.connect(self._use_output)
         open_button = button(texts.BUTTON_OPEN, lambda: open_folder(self.ctx.guard().folder(), self), 'outlined',
                              icon='folder_open')
         open_button.setAccessibleName(texts.OPEN_NAME)
@@ -301,11 +304,35 @@ class SettingsPage(QWidget):
 
     def save_output(self):
         """Use a typed or chosen folder for new jobs, once it is checked (a whole path, not a file, writable). Jobs
-        already running keep the folder they started with, and files already made are not moved: the note says so."""
+        already running keep the folder they started with, and files already made are not moved: the note says so.
+        The check is in the background: a network drive that is off takes about 20 s to answer."""
         text = self.output.text().strip()
-        if text == self.ctx.settings.get('output_root'):
+        if text == self._output_asked:
             return
-        folder, problem = safety.check_output_folder(text)
+        self._output_number += 1                # an answer still on its way is about a text that is gone
+        number = self._output_number
+        if text == self.ctx.settings.get('output_root'):
+            if self._output_asked is not None:
+                self._output_asked = None
+                self.output_note.setVisible(False)
+            return
+        self._output_asked = text
+        self.output_note.setText(texts.CHECKING)
+        set_role(self.output_note, 'dim')
+        self.output_note.setVisible(True)
+
+        def work():
+            folder, problem = safety.check_output_folder(text)
+            try:
+                self.output_checked.emit(number, folder, problem)
+            except RuntimeError:        # the window was closed meanwhile
+                pass
+        threading.Thread(target=work, name='multitool-output-folder', daemon=True).start()
+
+    def _use_output(self, number: int, folder, problem: str):
+        if number != self._output_number:
+            return
+        self._output_asked = None
         if folder is None:
             self.output_note.setText(texts.OUTPUT_PROBLEM.format(problem=problem,
                                                                  folder=self.ctx.settings.get('output_root')))
@@ -314,6 +341,7 @@ class SettingsPage(QWidget):
             return
         self.output.setText(str(folder))
         if str(folder) == self.ctx.settings.get('output_root'):
+            self.output_note.setVisible(False)
             return
         self.ctx.settings.set('output_root', str(folder))
         self.ctx.log(texts.LOG_OUTPUT_SET)

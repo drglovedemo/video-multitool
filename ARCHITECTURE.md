@@ -7,7 +7,7 @@ the same commit as what it describes.
 ## 1. What it is
 
 A desktop app (Windows and macOS) that works on video files on this computer. Python 3.15, Qt 6 (PySide6), ffmpeg and ffprobe as
-separate programs. It never downloads videos. Version 0.1.0 has two pages, Convert and Trim; the folders in `tools/` that hold only a
+separate programs. It never downloads videos. So far there are two pages, Convert and Trim; the folders in `tools/` that hold only a
 `contract.md` are pages that are planned.
 
 ## 2. Ground rules
@@ -58,7 +58,7 @@ and marks are right to the frame.
 ## 6. Files
 
 **Root:** `run.pyw` start · `conftest.py` shared test helpers · `pytest.ini` · `requirements.txt`, `requirements-lock.txt` (exact versions) ·
-`.python-version` · `LICENSE`, `THIRD-PARTY-NOTICES.md`.
+`.python-version` · `LICENSE`, `THIRD-PARTY-NOTICES.md`, `licenses/` (other licence texts the download needs).
 
 **`core/`: shared by everything**
 

@@ -211,9 +211,10 @@ def _encoded(clip: Clip, stream: dict, settings: Settings, engine: Engine, chose
     if video.dolby_vision and deep and not encoder:
         head += ['-dolbyvision', 0]         # its extra layer no longer matches a new picture
     until = [] if part.pictures is None else ['-t', f'{part.seconds:.6f}']
-    tail = [*tracks.sound_args(chosen, settings, sound_kbps, begin, part.seconds if part.pictures is not None else None),
-            *tracks.other_args(chosen, settings.format, source=int(apart), begin=0.0 if part.start else None), *until, '-max_muxing_queue_size', 4096,
-            *_container_args(settings.format), result]
+    lasts = None if part.pictures is None else part.seconds
+    tail = [*tracks.sound_args(chosen, settings, sound_kbps, begin, lasts),
+            *tracks.other_args(chosen, settings.format, source=int(apart), begin=0.0 if part.start else None, seconds=lasts),
+            *until, '-max_muxing_queue_size', 4096, *_container_args(settings.format), result]
 
     def sized(rate: int) -> tuple[Run, ...]:
         if codecs.passes(settings.codec) == 1:

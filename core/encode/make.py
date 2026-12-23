@@ -114,10 +114,11 @@ class _Job:
             last = [*(step.weight for step in wanted.runs), CHECK_WEIGHT]
             meter = Meter(self.progress, last)
             self._run(wanted.runs[0], wanted, meter.step(0))
+        whole = wanted.start == 0 and self.settings.end is None
         try:
             made = check(result, seconds=wanted.seconds, picture_seconds=wanted.picture_seconds,
                          sound_seconds=wanted.sound_seconds, size=wanted.size, sound=bool(wanted.sounds), most_bytes=limit,
-                         may_be_longer=wanted.start == 0 and self.settings.end is None, progress=meter.step(-1),
+                         may_be_longer=whole, part=not whole, progress=meter.step(-1),
                          cancel=self.cancel, log=self.log)
         except TooShort as error:
             raise Damaged(wanted.start + error.made) from error        # the source ended before it should

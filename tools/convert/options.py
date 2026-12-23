@@ -29,7 +29,8 @@ class Pick(MenuButton):
         self._value = ''
         self.set_names(names)
 
-    def set_names(self, names: dict):
+    def set_names(self, names: dict, tips: dict | None = None):
+        self._tips = self._tips if tips is None else tips
         self.menu.clear()
         self.actions_ = {}
         for key, text in names.items():
@@ -184,9 +185,9 @@ class CommandLine(QWidget):
         for key in ('discord', 'quality', 'format', 'size', 'rate', 'codec'):
             getattr(self, key).set_value(choice[key])
         fixed_kind = preset in (logic.PHONE, logic.TV)
-        names = texts.SOUND_PHONE if fixed_kind else texts.SOUNDS
+        names = texts.SOUND_NAMES[preset]
         if self.sound.names is not names:
-            self.sound.set_names(names)
+            self.sound.set_names(names, texts.SOUND_SMALLER_TIPS if preset == logic.SMALLER else {})
         self.sound.set_value(choice['sound'])
         own = preset in (logic.SMALLER, logic.CUSTOM)
         for widget, shown in ((self.words_fit, preset in (logic.SMALLER, logic.DISCORD_)), (self.fit, preset == logic.SMALLER),

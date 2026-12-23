@@ -237,3 +237,17 @@ def test_a_long_name_is_shortened_only_where_it_is_painted(qtbot):
     assert label.text() == label.accessibleName() == 'A very long name of a video that was filmed on a Sunday.mp4'
     label.resize(label.sizeHint())
     assert not label.is_cut()
+
+
+def test_the_sound_choices_follow_the_preset(page):
+    """What another preset does not have shows as its normal sound there, and is still chosen on the way back."""
+    line = page.command
+    for preset, names in texts.SOUND_NAMES.items():
+        line._set('preset', preset)
+        assert list(line.sound.actions_) == list(names) == list(logic.SOUNDS_OF[preset])
+    line._set('preset', 'custom')
+    line._set('sound', 'copy')
+    line._set('preset', 'smaller')
+    assert line.sound.value() == 'small'
+    line._set('preset', 'custom')
+    assert line.sound.value() == 'copy'

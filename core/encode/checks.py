@@ -17,10 +17,10 @@ def _end(track, clip) -> float:
 
 def check(path, *, seconds: float | None = None, picture_seconds: float | None = None,
           sound_seconds: float | None = None, size: tuple[int, int] | None = None, sound: bool | None = None,
-          most_bytes: int | None = None, may_be_longer: bool = False, tolerance: float = TOLERANCE,
-          read_through: bool = True, progress=None, cancel=None, log=None) -> media.Clip:
+          most_bytes: int | None = None, may_be_longer: bool = False, part: bool = False,
+          tolerance: float = TOLERANCE, read_through: bool = True, progress=None, cancel=None, log=None) -> media.Clip:
     """Read the result back and decode all of it (``read_through``). Only what is given is compared. ``size``: as a player
-    shows it.
+    shows it. ``part``: only a part of the source was wanted, so its subtitles have to end with it too.
 
     ConversionError with a sentence for the user; ``TooShort`` when it ends early."""
     try:
@@ -43,8 +43,8 @@ def check(path, *, seconds: float | None = None, picture_seconds: float | None =
     for found, wanted in lengths:
         if wanted is not None and found < wanted - tolerance:
             raise TooShort(found, wanted)
-    # (not the whole file's length: the last subtitle may be meant to stay longer than the picture)
-    longest = max(_end(track, made) for track in (made.video, *made.audio))
+    # The file's own length counts subtitles as well: in a whole video the last one may be meant to stay longer than the picture.
+    longest = max([_end(track, made) for track in (made.video, *made.audio)] + ([made.seconds or 0.0] if part else []))
     if seconds is not None and not may_be_longer and longest > seconds + tolerance:
         raise ConversionError(texts.CHECK_TOO_LONG)
     if read_through and decode(made, progress=progress, cancel=cancel, log=log).faults:

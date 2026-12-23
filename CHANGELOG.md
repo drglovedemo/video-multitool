@@ -3,6 +3,19 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.1.1 — 2026-12-22
+
+Fixes.
+
+- **Trim:** a part that ends while a subtitle is on screen is no longer longer than what you marked; the subtitle ends with the part.
+- **Trim:** a lossless part from before the sound starts can be saved.
+- **Convert:** the sound choices are only those that change something. Smaller has no "As it is" any more (the sound is always made anew to fit),
+  and Discord has "With sound" and "No sound".
+- **Convert:** the note about a video that was already under the size said that only its format was changed, which was not always true.
+- **Settings:** a new output folder is checked in the background, so a network drive that is off no longer freezes the window.
+- The download now holds the licence text of the FFmpeg libraries inside it and says where to get the source code of the libraries.
+- Known limit: in AVI files, the preview and an exact cut can be one or two pictures away from the mark. Other kinds of files are exact.
+
 ## v.0.1.0 — 2026-12-22
 
 The first version.

@@ -23,6 +23,10 @@ SIZES = {'same': None, '2160': (3840, 2160), '1440': (2560, 1440), '1080': (1920
          '480': (854, 480)}
 RATES = {'same': None, '60': 60, '30': 30, '24': 24}
 SOUNDS = ('small', 'high', 'copy', 'none')
+# What each preset offers. Where a size has to be met or a device has to play it, the sound is always made anew: no "As it is".
+# Discord's sizes hardly ever leave room for better sound.
+SOUNDS_OF = {SMALLER: ('small', 'high', 'none'), PHONE: ('small', 'none'), DISCORD_: ('small', 'none'), TV: ('small', 'none'),
+             CUSTOM: SOUNDS}
 SOUND_KBPS = {'small': 128, 'high': 256}
 DEFAULTS = {'preset': SMALLER, 'megabytes': presets.SMALLER_MB, 'discord': 'free', 'format': 'mp4', 'codec': 'h264',
             'quality': 'good', 'size': 'same', 'rate': 'same', 'sound': 'small', 'graphics_card': False}
@@ -71,11 +75,11 @@ def settings_of(choice: dict) -> encode.Settings:
         made = replace(made, box=SIZES[choice['size']])
     if 'rate' in offered and RATES[choice['rate']]:
         made = replace(made, fps=RATES[choice['rate']])
-    if choice['sound'] in ('copy', 'none'):
-        # a phone or a TV gets sound it can play, whatever the original has
-        made = replace(made, sound='none' if choice['sound'] == 'none' else made.sound if preset in (PHONE, TV) else 'copy')
+    sound = choice['sound'] if choice['sound'] in SOUNDS_OF[preset] else 'small'        # chosen for another preset
+    if sound in ('copy', 'none'):
+        made = replace(made, sound=sound)
     elif preset in (SMALLER, CUSTOM):
-        made = replace(made, sound_kbps=SOUND_KBPS[choice['sound']])
+        made = replace(made, sound_kbps=SOUND_KBPS[sound])
     if 'graphics_card' in offered and choice['graphics_card'] and made.codec in ('h264', 'hevc'):
         made = replace(made, graphics_card=True)
     return made

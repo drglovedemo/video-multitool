@@ -1,8 +1,11 @@
 """The output folder typed in Settings: what is accepted, and why something is not."""
 import os
+import threading
+import time
 
 import pytest
 
+from app import texts
 from app.window import MainWindow
 from core import safety
 
@@ -49,10 +52,56 @@ def test_a_typed_folder_is_checked_and_the_change_explained(qtbot, window, isola
     before = isolated_settings.get('output_root')
     page.output.setText('relative/folder')
     page.save_output()
+    qtbot.waitUntil(lambda: page.output_note.property('role') == 'error')
     assert isolated_settings.get('output_root') == before                       # not used
     assert page.output_note.property('role') == 'error' and 'whole path' in page.output_note.text()
     target = tmp_path / 'B'
     page.output.setText(str(target))
     page.save_output()
-    assert isolated_settings.get('output_root') == str(target)
+    qtbot.waitUntil(lambda: isolated_settings.get('output_root') == str(target))
     assert page.output_note.text().startswith('New jobs will use this folder. Files already made stay where they are')
+
+
+def test_a_drive_that_does_not_answer_does_not_hold_the_window(qtbot, window, isolated_settings, tmp_path, monkeypatch):
+    """A network drive that is off takes some 20 s to say so. What is typed meanwhile counts, not the late answer."""
+    page, answer, asked = window.settings_page, threading.Event(), []
+    window.show_tool('settings')
+    before, real = isolated_settings.get('output_root'), safety.check_output_folder
+
+    def slow(text):
+        asked.append((text, threading.current_thread() is threading.main_thread()))
+        if 'far' in text:
+            answer.wait(10)
+        return real(text)
+    monkeypatch.setattr(safety, 'check_output_folder', slow)
+    far, near = tmp_path / 'far', tmp_path / 'near'
+    try:
+        page.output.setText(str(far))
+        begun = time.monotonic()
+        page.save_output()
+        page.save_output()                              # Enter, then the box loses the focus: one question
+        assert time.monotonic() - begun < 1 and page.output_note.isVisible() and page.output_note.text() == texts.CHECKING
+        qtbot.waitUntil(lambda: len(asked) == 1)
+        assert isolated_settings.get('output_root') == before
+        page.output.setText(str(near))
+        page.save_output()
+        qtbot.waitUntil(lambda: isolated_settings.get('output_root') == str(near))
+    finally:
+        answer.set()
+    qtbot.wait(200)
+    assert isolated_settings.get('output_root') == str(near) and page.output.text() == str(near)
+    assert asked == [(str(far), False), (str(near), False)]
+
+
+def test_going_back_to_the_folder_in_use_ends_the_question(qtbot, window, isolated_settings, tmp_path, monkeypatch):
+    page, answer = window.settings_page, threading.Event()
+    window.show_tool('settings')
+    before = isolated_settings.get('output_root')
+    monkeypatch.setattr(safety, 'check_output_folder', lambda text: (answer.wait(10), (tmp_path / 'far', ''))[1])
+    page.output.setText(str(tmp_path / 'far'))
+    page.save_output()
+    page.output.setText(before)
+    page.save_output()
+    answer.set()
+    qtbot.wait(200)
+    assert isolated_settings.get('output_root') == before and not page.output_note.isVisible()

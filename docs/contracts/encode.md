@@ -23,8 +23,8 @@
   `name` is without the file type. `notes` are whole sentences in the language in use; `notice(text)` gets each as it comes up.
 - `run(args, *, seconds, progress, cancel, log, cwd) -> Report`: one ffmpeg run with progress, at below-normal priority. `args`
   without the program. `run.source(path)` gives the arguments that open a file safely.
-- `check(path, *, seconds, picture_seconds, sound_seconds, size, sound, most_bytes, ...) -> Clip`: the checks, for pages that build
-  their own command (Join, Song to video).
+- `check(path, *, seconds, picture_seconds, sound_seconds, size, sound, most_bytes, part, ...) -> Clip`: the checks, for pages that build
+  their own command (Join, Song to video). `part`: a part of a source, so subtitles must not outlast it either.
 - `cut.cut_plan(clip, start, end, keyframes) -> (real_start, end)`: pure. The key frame at or before `start`, else the first one.
 - `cut.cut_lossless(clip, start, end, guard, folder, name, *, keyframes, ...) -> Made`: copies picture and sound, starting visibly
   at that key frame; same kind of file where possible, else MP4 or MKV. The end can be up to a few pictures late (B-frames).
@@ -50,6 +50,7 @@ read (the second track of iPhone clips with spatial sound), teletext and caption
 **Times are the clip's** (`media.md`): recordings (TS, VOB) are counted from their earliest track also when that one is not used
 (`plan.counted_from_start`). Marks go on real pictures: `track.start + n / fps`, never `n / fps`. An exact cut starts reading a second early,
 because MP4 can store pictures behind the key frame they are shown before; subtitles and chapters then come from the file
-opened a second time. In a lossless cut a subtitle that was up before the start is lost: ffmpeg drops it.
+opened a second time. In a lossless cut a subtitle that was up before the start is lost: ffmpeg drops it. In both kinds of cut a
+subtitle still up at the end ends with the part.
 
 **Needs** `core.media`, `core.proc`, `core.safety`. **Announces** nothing (callers pass callbacks). **Owns** only its workspace.
