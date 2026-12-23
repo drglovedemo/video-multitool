@@ -10,38 +10,36 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractSlider, QApplication, Q
 
 from core import icons, motion, system, theme
 
-from . import texts
+from . import window_texts as texts
 
 IS_WINDOWS, IS_MAC = system.IS_WINDOWS, system.IS_MAC
 ACTIVE = IS_WINDOWS or IS_MAC       # the app draws its own top strip
-HEIGHT = 32                         # px: the strip, and the window buttons' height (the style tile's 46×32)
-BUTTON_WIDTH = 46                   # px: like Windows' own
-GLYPH = 16                          # px: the buttons' symbols (Lucide)
-SQUARE_GLYPH = 14                   # px: maximize and restore (their squares look bigger than a line)
-SIDEBAR_TOP = 44 if IS_MAC else 7 if IS_WINDOWS else 16     # px above the app's name (Mac: below the coloured buttons)
-HEADER_TOP = 12 if ACTIVE else 18   # px above the page title (with the 32 px strip it stays where it was)
+BUTTON_WIDTH = 38                   # px
+GLYPH = 12                          # px: the buttons' symbols
+MAC_BUTTONS = 78                    # px kept free at the left for the Mac's three coloured buttons
 RESIZE = 5                          # px at the top edge that resize the window (Windows)
 INTERACTIVE = (QAbstractButton, QAbstractSlider, QLineEdit, QComboBox)
 
 
 class TitleBar(QWidget):
-    """The strip at the top of the page: the window buttons (Windows) and room to drag the window by."""
+    """The bar at the top: the pages' names (``pages``, app/navigator.py), then the window buttons (Windows). Its free room
+    drags the window."""
 
-    def __init__(self, window: QMainWindow, close: Callable[[], None]):
+    def __init__(self, window: QMainWindow, pages: QWidget, close: Callable[[], None]):
         super().__init__(window)
         self.window_ = window
         self._windowed_placement = None
         self._was_maximized = False
         self.setObjectName('TitleBar')
         self.setProperty('drag_area', True)
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)      # a skin may draw on it (Playlist 98)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         # The custom buttons occupy the area Qt normally reserves for its own caption.
         self.setAttribute(Qt.WidgetAttribute.WA_ContentsMarginsRespectsSafeArea, False)
-        self.setFixedHeight(HEIGHT)
+        self.setFixedHeight(theme.BAR)
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(MAC_BUTTONS if IS_MAC else 0, 0, 0, 0)
         layout.setSpacing(0)
-        layout.addStretch()
+        layout.addWidget(pages, 1)
         self.buttons: dict[str, QPushButton] = {}
         if IS_WINDOWS:
             for key, text, slot in (('minimize', texts.MINIMIZE, self.minimize),
@@ -49,20 +47,21 @@ class TitleBar(QWidget):
                                     ('close', texts.CLOSE, close)):
                 widget = QPushButton()
                 widget.setProperty('role', 'caption_close' if key == 'close' else 'caption')
-                widget.setFixedSize(BUTTON_WIDTH, HEIGHT)
+                widget.setFixedSize(BUTTON_WIDTH, theme.BAR)
                 widget.setIconSize(QSize(GLYPH, GLYPH))
                 widget.setFocusPolicy(Qt.FocusPolicy.NoFocus)     # the keyboard has Alt+Space and Alt+F4
                 widget.clicked.connect(slot)
-                if key == 'close':
-                    widget.installEventFilter(self)       # its sign turns light on the red under the mouse
                 layout.addWidget(widget)
                 self.buttons[key] = widget
                 self._label(key, text)
         self.refresh()
 
     def refresh(self):
-        """Hide the strip in fullscreen and update the maximize button in windowed mode."""
-        self.setHidden(not ACTIVE or self.window_.isFullScreen())
+        """The maximize button's sign; in fullscreen the bar keeps the pages but not the window buttons."""
+        for button in self.buttons.values():
+            button.setVisible(not self.window_.isFullScreen())
+        if IS_MAC:
+            self.layout().setContentsMargins(0 if self.window_.isFullScreen() else MAC_BUTTONS, 0, 0, 0)
         if 'maximize' in self.buttons:
             maximized = self.window_.isMaximized()
             self._label('restore' if maximized else 'maximize', texts.RESTORE if maximized else texts.MAXIMIZE)
@@ -108,27 +107,16 @@ class TitleBar(QWidget):
     def _label(self, key: str, text: str):
         """Symbol, tooltip and spoken name; ``restore`` is the maximize button while the window is maximized."""
         widget = self.buttons.get(key) or self.buttons['maximize']
-        size = GLYPH if key in ('minimize', 'close') else SQUARE_GLYPH
-        theme.bind(widget, lambda: widget.setIcon(icons.line_icon(key, theme.TEXT, size)))
-        widget.setIconSize(QSize(size, size))
+        theme.bind(widget, lambda: widget.setIcon(icons.line_icon(key, theme.PALETTE['text'], GLYPH)))
+        widget.setIconSize(QSize(GLYPH, GLYPH))
         widget.setToolTip(text)
         widget.setAccessibleName(text)
 
-    def eventFilter(self, button, event):     # noqa: N802 (Qt's name)
-        """The close button's sign: dark at rest, light on the red under the mouse (like Windows' own)."""
-        kind = event.type()
-        if kind in (QEvent.Type.Enter, QEvent.Type.Leave):
-            colour = theme.PALETTE['on_primary'] if kind == QEvent.Type.Enter else theme.TEXT
-            button.setIcon(icons.line_icon('close', colour, GLYPH))
-        return False
 
-
-def install(window: QMainWindow, bar: TitleBar, drag_areas=()):
-    """Extend the main window into the title area and mark extra places to drag it by."""
+def install(window: QMainWindow, bar: TitleBar):
+    """Extend the main window into the title area."""
     if not ACTIVE:
         return
-    for area in drag_areas:
-        area.setProperty('drag_area', True)
     window.setAttribute(Qt.WidgetAttribute.WA_ContentsMarginsRespectsSafeArea, False)
     hint = Qt.WindowType
     if IS_WINDOWS:
@@ -137,8 +125,7 @@ def install(window: QMainWindow, bar: TitleBar, drag_areas=()):
     else:
         window.setWindowFlags(window.windowFlags() | hint.ExpandedClientAreaHint | hint.NoTitleBarBackgroundHint)
         mover = _Mover(window)
-        for area in (bar, *drag_areas):
-            area.installEventFilter(mover)
+        bar.installEventFilter(mover)
     window.installEventFilter(_Watch(window, bar))
 
 
@@ -170,7 +157,7 @@ class _Watch(QObject):
 
 
 class _Mover(QObject):
-    """Mac: drag the strip or the app name to move the window. Double-click to zoom."""
+    """Mac: drag the bar to move the window. Double-click to zoom."""
 
     def __init__(self, window):
         super().__init__(window)
@@ -206,7 +193,6 @@ class _Mover(QObject):
 WM_NCHITTEST = 0x0084
 WM_NCRBUTTONDOWN, WM_NCRBUTTONUP = 0x00A4, 0x00A5
 WM_SYSCOMMAND, SC_MOUSEMENU = 0x0112, 0xF090
-WM_HOTKEY = 0x0312
 SC_MINIMIZE, SC_MAXIMIZE, SC_RESTORE = 0xF020, 0xF030, 0xF120
 HT = {'caption': 2, 'top': 12, 'topleft': 13, 'topright': 14}
 GWL_STYLE = -16
@@ -340,8 +326,6 @@ def native_event(window: QMainWindow, kind, message) -> tuple[bool, int]:
         return False, 0
     from ctypes import c_short, wintypes
     msg = wintypes.MSG.from_address(int(message))
-    if msg.message == WM_HOTKEY:            # a media key the Player asked for (tools/player/mediakeys.py)
-        return window.hot_key(int(msg.wParam)), 0
     if msg.wParam == HT['caption']:
         if msg.message == WM_NCRBUTTONDOWN:
             return True, 0

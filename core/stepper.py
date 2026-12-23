@@ -1,10 +1,10 @@
-"""The app's one number box: a round "−" button, the number, a round "+" button.
+"""The app's one number box: a "−" button, the number, a "+" button.
 
 Replaces Qt's tiny up/down arrows everywhere. ``Stepper`` works like a ``QSpinBox`` for the rest of the app
 (``setRange``, ``setValue``, ``value``, ``valueChanged``, ``setSpecialValueText``, ``setSuffix``, ``setAccessibleName``,
 ``setToolTip``). The number itself is a plain spin box without arrows, so typing, the arrow keys, Page Up / Down and
 the mouse wheel work as before. Holding a button repeats. A button is greyed out at its limit. Looks come from
-``core/theme.py`` (role "stepper"); nothing is coloured here.
+``core/theme.py`` (role "step"); nothing is coloured here.
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QAbstractSpinBox, QHBoxLayout, QPushButton, QSpinB
 
 from . import texts, theme
 
-BUTTON = theme.STEPPER_BUTTON          # 28 px: a comfortable click target
+BUTTON = theme.SMALL_KEY
 
 
 class Stepper(QWidget):
@@ -25,7 +25,7 @@ class Stepper(QWidget):
         self.box.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
         self.box.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.box.setMinimumWidth(52)
-        self.less = self._button('remove', texts.STEP_LESS, -1)
+        self.less = self._button('less', texts.STEP_LESS, -1)
         self.more = self._button('plus', texts.STEP_MORE, 1)
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
@@ -40,7 +40,7 @@ class Stepper(QWidget):
     def _button(self, icon_key: str, name: str, direction: int) -> QPushButton:
         from .widgets import set_icon
         widget = QPushButton()
-        widget.setProperty('role', 'stepper')
+        widget.setProperty('role', 'step')
         set_icon(widget, icon_key, 16)
         widget.setFixedSize(QSize(BUTTON, BUTTON))
         widget.setToolTip(name)

@@ -1,40 +1,37 @@
-"""Every icon of the app: Lucide line icons (``core/lucide.py``), drawn in one colour at one stroke width.
+"""Every icon of the app: Phosphor icons, weight regular (MIT; ``assets/icons/regular``), drawn in one colour.
 
-One icon set on Windows and macOS ("Hi-fi silver"): before, the sidebar used the Windows icon font and other
-icons were drawn here by hand. ``line_icon(key, colour, size)`` is the only call the rest of the app needs; ``icon``
-adds the dim look for disabled buttons.
+``line_icon(key, colour, size)`` and ``icon`` (which adds the look of a switched-off button) are the only calls the rest of
+the app needs. A key is a word of ours from ``NAMES`` or an icon's own name. To add one, put its file in the folder.
 """
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 
-from .lucide import LUCIDE
+FOLDER = Path(__file__).resolve().parent.parent / 'assets' / 'icons' / 'regular'
+# what it means here -> the file: a meaning keeps one icon everywhere
+NAMES = {'close': 'x', 'remove': 'x', 'less': 'minus', 'clear': 'trash', 'error': 'warning-circle',
+         'folder_open': 'folder-open', 'open_window': 'arrow-square-out', 'external': 'arrow-square-out',
+         'refresh': 'arrows-clockwise', 'install': 'download-simple', 'undo': 'arrow-counter-clockwise',
+         'chevron_down': 'caret-down', 'chevron_right': 'caret-right', 'minimize': 'minus', 'maximize': 'square',
+         'restore': 'copy', 'settings': 'gear', 'video': 'film-strip', 'search': 'magnifying-glass'}
 
-# Icons made of open lines: filling them would draw odd shapes (Tag desk fills its coloured icons, core/skins/tagger.py)
-OPEN_SHAPES = {'converter', 'send', 'clear', 'sort', 'reorder', 'number', 'undo', 'redo', 'revert', 'refresh', 'activity',
-               'close', 'remove',
-               'plus', 'shuffle', 'repeat', 'repeat_one', 'chevron_down', 'chevron_right', 'chevron_up', 'list_view',
-               'big_view', 'equalizer', 'sliders', 'check', 'more', 'analyzer', 'install', 'downloader', 'external'}
-STROKE = 1.75           # one stroke width for every icon (Lucide draws 2 on a 24 grid; 1.75 suits 16-18 px)
 
-
-def svg(key: str, colour: str, stroke: float = STROKE, fill: float = 0.0) -> bytes | None:
-    """The whole SVG of an icon in one colour (None if there is no such icon)."""
-    inside = LUCIDE.get(key)
-    if inside is None:
+@lru_cache(maxsize=None)
+def _source(key: str) -> bytes | None:
+    try:
+        return (FOLDER / f'{NAMES.get(key, key)}.svg').read_bytes()
+    except OSError:
         return None
-    paint = f'fill="{QColor(colour).name()}" fill-opacity="{fill}"' if fill and key not in OPEN_SHAPES else 'fill="none"'
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" {paint} stroke="{QColor(colour).name()}" '
-            f'stroke-width="{stroke}" stroke-linecap="round" stroke-linejoin="round">{inside}</svg>').encode()
 
 
 @lru_cache(maxsize=512)
-def _render(key: str, colour: str, size: int, ratio: int, stroke: float, fill: float, gap: int) -> QPixmap | None:
-    data = svg(key, colour, stroke, fill)
-    if data is None:
+def _render(key: str, colour: str, size: int, ratio: int, gap: int) -> QPixmap | None:
+    source = _source(key)
+    if source is None:
         return None
     from PySide6.QtSvg import QSvgRenderer          # only when the first icon is drawn
     pixmap = QPixmap((size + gap) * ratio, size * ratio)
@@ -42,7 +39,7 @@ def _render(key: str, colour: str, size: int, ratio: int, stroke: float, fill: f
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    QSvgRenderer(QByteArray(data)).render(painter, QRectF(0, 0, size, size))
+    QSvgRenderer(QByteArray(source.replace(b'currentColor', colour.encode()))).render(painter, QRectF(0, 0, size, size))
     painter.end()
     return pixmap
 
@@ -50,23 +47,20 @@ def _render(key: str, colour: str, size: int, ratio: int, stroke: float, fill: f
 def line_icon(key: str, colour: str, size: int = 18, gap: int = 0) -> QPixmap | None:
     """The icon for ``key`` in one colour, sharp on high-resolution screens (None if there is no such icon). ``gap``:
     empty px added on its right."""
-    from . import theme
-    skin, colour = theme.skin(), QColor(colour).name()
-    fill = skin.icon_fill if colour == theme.icon_colour(key, '') else 0.0      # only icons with a colour of their own
-    return _render(key, colour, size, 2, skin.stroke, fill, gap)
+    return _render(key, QColor(colour).name(), size, 2, gap)
 
 
 def icon(key: str, colour: str, size: int = 16, disabled: str | None = None, checked: str | None = None,
          gap: int = 0) -> QIcon:
-    """A QIcon for a button: ``colour`` normally, ``disabled`` (default: the palette's disabled text) when the button
-    is disabled, ``checked`` when a checkable button is on. ``gap``: empty px between the icon and the button's words (Qt
-    itself leaves only 2); the button's icon size is then ``size + gap`` by ``size``."""
+    """A QIcon for a button: ``colour`` normally, ``disabled`` (default: the muted colour) when the button is switched off,
+    ``checked`` when a checkable button is on. ``gap``: empty px between the icon and the button's words (Qt itself
+    leaves only 2); the button's icon size is then ``size + gap`` by ``size``."""
     from . import theme
     result = QIcon()
     normal = line_icon(key, colour, size, gap)
     if normal is None:
         return result
     result.addPixmap(normal, QIcon.Mode.Normal, QIcon.State.Off)
-    result.addPixmap(line_icon(key, disabled or theme.PALETTE['faint'], size, gap), QIcon.Mode.Disabled)
+    result.addPixmap(line_icon(key, disabled or theme.PALETTE['muted'], size, gap), QIcon.Mode.Disabled)
     result.addPixmap(line_icon(key, checked or colour, size, gap), QIcon.Mode.Normal, QIcon.State.On)
     return result

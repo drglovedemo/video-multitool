@@ -6,13 +6,14 @@ keeps (``what``, or the name of the button that shows them). A new shortcut is i
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont, QShortcut
+from PySide6.QtGui import QShortcut
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QHeaderView, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
 
 from core import texts as core_texts
+from core import theme
 from core.widgets import button, keep_until_closed, label, shortcut_text, style_table
 
-from . import texts
+from . import window_texts as texts
 
 KEY = 'F1'
 Rows = list[tuple[str, str]]            # (keys as written on this computer, what they do)
@@ -29,7 +30,7 @@ def rows(shortcuts) -> Rows:
 
 
 def groups(window) -> list[tuple[str, Rows]]:
-    """(name, rows): what works everywhere, then each page, Activity, and windows of a tool's own (the mini player)."""
+    """(name, rows): what works everywhere, then each page, Activity."""
     window.build_all()
     everywhere, activity = [], []
     pages: dict[QWidget, list] = {window.stack.widget(i): [] for i in range(window.stack.count())}
@@ -39,14 +40,8 @@ def groups(window) -> list[tuple[str, Rows]]:
             place = place.parent()
         (everywhere if place is None else activity if place is window.drawer else pages[place]).append(shortcut)
     found = [(texts.SHORTCUTS_EVERYWHERE, rows(everywhere))]
-    found += [(window.tabs.tabText(i), rows(shortcuts)) for i, shortcuts in enumerate(pages.values())]
+    found += [(window.tabs.title(i), rows(shortcuts)) for i, shortcuts in enumerate(pages.values())]
     found.append((texts.ACTIVITY, rows(activity)))
-    for page in list(window.tool_widgets.values()):
-        offered = getattr(page, 'shortcut_windows', None)
-        try:
-            found += [(name, rows(own.findChildren(QShortcut))) for name, own in (offered() if offered else ())]
-        except Exception as problem:            # a tool that fails must not take the whole list with it
-            window.sink.write(f'The shortcuts of a tool\'s own window could not be listed: {problem}')
     return [(name, lines) for name, lines in found if lines]
 
 
@@ -67,8 +62,7 @@ class ShortcutsDialog(QDialog):
         self.tree.setItemsExpandable(False)
         self.tree.setIndentation(0)
         style_table(self.tree)
-        bold = QFont()
-        bold.setBold(True)
+        bold = theme.font(weight=500)
         for name, lines in found:
             group = QTreeWidgetItem(self.tree, [name])
             group.setFirstColumnSpanned(True)
@@ -83,7 +77,7 @@ class ShortcutsDialog(QDialog):
         layout.addWidget(self.tree, 1)
         foot = QHBoxLayout()
         foot.addStretch()
-        close = button(core_texts.CLOSE, self.reject)
+        close = button(core_texts.CLOSE, self.reject, 'outlined')
         close.setDefault(True)
         foot.addWidget(close)
         layout.addLayout(foot)

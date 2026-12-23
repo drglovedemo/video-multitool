@@ -10,31 +10,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 
-WARM_UP_MS = 1000               # after start-up, when the Player gets its sound engine ready (see MainWindow.warm_up)
-STARTLOG_GIVE_UP_MS = 60_000    # a start with songs that has not played after this long still gets its line in the log
 TRY_PROGRAMS_MS = 3000         # after start-up, when programs whose file changed are tried (MainWindow.try_programs)
 SETUP_MS = 250                  # after start-up, when the setup window opens if a program is missing
-
-
-def wake_ffmpeg():
-    """Run ``ffmpeg -version`` once in the background, started before Qt loads when the app opens songs.
-    On a cold computer the first start of ffmpeg (often a ~190 MB program) waits for the disk and the virus scanner;
-    this way that happens while the window is being built instead of after it, when the Player needs ffmpeg for the
-    first sound. A missing ffmpeg is only skipped here: the Player says so itself."""
-    import threading
-    from core import proc, startlog
-    try:
-        ffmpeg = proc.exe('ffmpeg')
-    except Exception:
-        return
-
-    def run():
-        try:
-            proc.run([ffmpeg, '-hide_banner', '-version'], timeout=60, check=False)
-        except Exception:
-            return
-        startlog.note('FFmpeg ready')
-    threading.Thread(target=run, name='wake-ffmpeg', daemon=True).start()
 
 
 def use_language(app):
@@ -85,12 +62,11 @@ def leave(code: int, window) -> int:
 def main(argv=None) -> int:
     args = argv if argv is not None else sys.argv
     files = [a for a in args[1:] if Path(a).exists()]
-    hidden = '--background' in args[1:]
-    queue = '--queue' in args[1:]              # right-click → Add to Video Multitool queue (app.rightclick)        # started at sign-in (app.autostart): only the tray icon, no window
-    # A copy started to open a song while the app runs (Explorer starts one per song) hands it over and quits before
+    hidden = '--background' in args[1:]         # started at sign-in (app.autostart): only the tray icon, no window
+    # A copy started to open a video while the app runs (Explorer starts one per file) hands it over and quits before
     # Qt is loaded. If that does not work, single.claim below tries again the Qt way and may start listening.
     from . import handover
-    if handover.send(files, queue=queue):
+    if handover.send(files):
         return 0
     if os.name == 'nt':
         # Own taskbar icon instead of Python's.
@@ -101,7 +77,6 @@ def main(argv=None) -> int:
     system.set_mac_app_name('Video Multitool')
     if files:
         startlog.begin()
-        wake_ffmpeg()
     from PySide6.QtWidgets import QApplication
 
     app = QApplication.instance() or QApplication(args)
@@ -109,18 +84,18 @@ def main(argv=None) -> int:
     # One running copy: under a lock, hand over (if a copy started listening meanwhile) or start listening.
     # Done before the window is built.
     from . import single
-    handed_over, server = single.claim(files, queue=queue)
+    handed_over, server = single.claim(files)
     if handed_over:
         return 0
     incoming = single.Incoming(server, held=True)    # nothing is handed on before the window exists
     try:
-        return open_window(app, incoming, files, queue=queue, hidden=hidden)
-    except Exception:           # app.startfail says so and waits; a new start must not hand its songs to this copy
+        return open_window(app, incoming, files, hidden=hidden)
+    except Exception:           # app.startfail says so and waits; a new start must not hand its files to this copy
         incoming.stop_listening()
         raise
 
 
-def open_window(app, incoming, files: list[str], *, queue: bool, hidden: bool) -> int:
+def open_window(app, incoming, files: list[str], *, hidden: bool) -> int:
     """Build and show the window and run it until the app closes."""
     from . import single
     from core import startlog
@@ -140,38 +115,25 @@ def open_window(app, incoming, files: list[str], *, queue: bool, hidden: bool) -
     app.setApplicationName('Video Multitool')
     app.setWindowIcon(app_icon())
     fonts.load()                     # the app's own fonts (core/fonts.py), before the style sheet names them
-    app.setStyle(AppStyle())         # Fusion with painted check boxes and rounded drop-down lists (core/style.py)
-    # the skin, in light, dark or the computer's own
-    theme.apply(settings.current().get('appearance') or 'system', skin=settings.current().get('skin') or '')
+    app.setStyle(AppStyle())         # Fusion with painted check boxes and drop-down lists (core/style.py)
+    # light, dark or the computer's own
+    theme.apply(settings.current().get('appearance') or 'system')
     theme.follow_system(lambda: settings.current().get('appearance') or 'system')
     startlog.note('style set')
-    from core import media, playlist
-    songs = any(Path(f).suffix.lower() in media.AUDIO_EXTENSIONS | playlist.SUFFIXES for f in files)
-    # Only the page shown first is built before the window appears: the Player when songs were opened
-    window = MainWindow(lazy=True, first='player' if songs or (queue and files) else None)
+    window = MainWindow(lazy=True)      # only the page shown first is built before the window appears
     window.listener = incoming                  # Restart now stops it listening first
     startlog.note('window built')
     install_excepthook(window)
-    # The Player's sound engine gets ready in the background: at once when songs were opened with the app (it
-    # then gets ready while the window appears), when the first song arrives (a Mac's Finder sends them as events), or a
-    # moment after the window appears, so it never slows that down. Only the first of these does anything.
-    if files:
-        window.warm_up()
-    QTimer.singleShot(WARM_UP_MS, window.warm_up)
     shown = not (hidden and window.start_hidden())     # no tray on this desktop: show the window after all
     if shown:
         window.show()
     else:
         window.ask_language_when_shown()        # no language chosen yet: asked once the window is first shown
-    QTimer.singleShot(0, lambda: startlog.note('window shown'))
-    # the other pages, one per turn of the event loop; after the first sound when songs were opened
-    QTimer.singleShot(0, lambda: window.build_rest(after_sound=songs))
-    QTimer.singleShot(STARTLOG_GIVE_UP_MS, lambda: startlog.finish('no sound yet'))
-    incoming.ready.connect(lambda paths, more: window.warm_up())     # before open_paths: connected first, runs first
+    QTimer.singleShot(0, window.build_rest)         # the other pages, one per turn of the event loop
+    QTimer.singleShot(0, lambda: startlog.finish('window shown'))
     incoming.ready.connect(window.open_paths)
-    incoming.queued.connect(window.queue_paths)
     incoming.wake.connect(window.bring_forward)
-    incoming.add(files, queue=queue)                         # audio files go to the Player, anything else to Library & Tags
+    incoming.add(files)                         # they go to the open page, or the first that takes them
     incoming.release()
     check = os.environ.get('VIDEO_MULTITOOL_CHECK')     # packager/check.py only (app/startcheck.py); never set otherwise
     if check:

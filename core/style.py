@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, 
 from . import icons, motion, theme
 from .widgets import BOX_ICON, BOX_SIGNS, CELL_PAD
 
-BOX = 16            # px: the check box, as in the style tile (its size is set in the style sheet: a Python pixelMetric
+BOX = 16            # px: the check box (its size is set in the style sheet: a Python pixelMetric
                     # here would be asked thousands of times while the window is built, costing start-up time)
 CHECK_MS = 100      # the box fills and the mark draws in
 _BOX_SIGNS = {QStyle.StandardPixmap[f'SP_MessageBox{kind.title()}']: sign for kind, sign in BOX_SIGNS.items()}
@@ -61,17 +61,17 @@ def paint_check(painter: QPainter, rect: QRectF, amount: float, *, hover=False, 
     p = theme.PALETTE
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    box = QRectF(rect).adjusted(0.75, 0.75, -0.75, -0.75)
+    box = QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5)
     if not enabled:
-        fill = theme.mix(p['background'], p['border'], amount)
-        border, mark = p['border'], p['faint']
+        fill = theme.mix(p['ground'], p['line'], amount)
+        border, mark = p['line'], p['muted']
     else:
-        fill = theme.mix(p['field'], p['primary'], amount)
-        border = theme.mix(p['text'] if hover else p['control_border'], p['primary'], amount)
-        mark = p['on_primary']
-    painter.setPen(QPen(QColor(border), 1.25))
+        fill = theme.mix(p['field'], p['inverse'], amount)
+        border = theme.mix(p['text'] if hover else p['edge'], p['inverse'], amount)
+        mark = p['on_inverse']
+    painter.setPen(QPen(QColor(border), 1))
     painter.setBrush(QColor(fill))
-    painter.drawRoundedRect(box, theme.RADIUS_SMALL, theme.RADIUS_SMALL)
+    painter.drawRect(box)
     inner = box.adjusted(box.width() * 0.08, box.height() * 0.08, -box.width() * 0.08, -box.height() * 0.08)
     if partial:            # "some of them": a short line
         painter.setPen(QPen(QColor(mark), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
@@ -97,7 +97,7 @@ class ComboItems(QStyledItemDelegate):
             box = QRectF(rect.left() + 10, rect.center().y() - 5.5, 12, 12)
             painter.save()
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            draw_mark(painter, box, theme.PALETTE['primary'], 1.0, 2.0)
+            draw_mark(painter, box, theme.PALETTE['text'], 1.0, 2.0)
             painter.restore()
 
 
@@ -198,7 +198,7 @@ TOOL_BUTTON_KINDS = ('navmenu', 'fieldbutton')     # the app's own tool buttons 
 
 def _fades(widget) -> bool:
     """Does this widget fade its hover look? Every push button and box; a tool button only when it is one of the app's
-    own kinds or a tab bar's arrows (every button, owner's rule)."""
+    own kinds or a tab bar's arrows ."""
     if isinstance(widget, QToolButton):
         return (any(widget.property(kind) for kind in TOOL_BUTTON_KINDS)
                 or isinstance(widget.parentWidget(), QTabBar))
@@ -211,7 +211,7 @@ def _embedded(widget) -> bool:
 
 
 def round_menu(menu: QMenu):
-    """Menus ("Export for ▾", right-click menus) get really round corners (owner's request with redesign step 6): a
+    """Menus ("Export for ▾", right-click menus) get really round corners: a
     frameless, see-through window, so only the style sheet's rounded frame shows, with no square corners around it."""
     if menu.property('round_menu'):
         return
@@ -222,8 +222,7 @@ def round_menu(menu: QMenu):
 
 
 def round_tip(tip):
-    """Tooltips (the boxes that appear when the mouse rests on something) get really round corners too (owner's request,
-    v.8.2.0): a see-through window without the system's square shadow, so only the style sheet's rounded frame shows.
+    """Tooltips (the boxes that appear when the mouse rests on something) get really round corners too: a see-through window without the system's square shadow, so only the style sheet's rounded frame shows.
     Done while Qt builds the tooltip, before its window exists."""
     if tip.property('round_tip') or tip.isVisible():
         return

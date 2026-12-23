@@ -1,5 +1,5 @@
-"""Look-only parts of the app's own screens ("Hi-fi silver"): a status line with its icon, the problem block,
-the problem look of a settings row, and the window's questions with Lucide icons. They change how things look, never
+"""Look-only parts of the app's own screens: a status line with its icon, the problem block,
+the problem look of a settings row, and the window's questions with Phosphor icons. They change how things look, never
 what they do; colours come from ``core.theme.PALETTE``, icons from ``core.icons``.
 """
 from __future__ import annotations
@@ -14,7 +14,7 @@ from core.widgets import box_icon
 ICON = 14                   # px: a status line's icon
 GAP = 6                     # px between the icon and the words
 # role → (icon, palette colour): a meaning is never colour alone, the icon goes with the coloured words
-ROLE_ICONS = {'ok': ('check', 'ok'), 'error': ('error', 'danger'), 'warning': ('warning', 'warning')}
+ROLE_ICONS = {'ok': ('check', 'text'), 'error': ('error', 'warning'), 'warning': ('warning', 'warning')}
 
 
 class StatusLabel(QLabel):
@@ -60,8 +60,7 @@ class StatusLabel(QLabel):
 
 
 class ProblemBlock(QFrame):
-    """The error block of the style tile: a tinted panel with a red outline, a warning sign, the problem in words and,
-    under them, what can be done about it (a fix button, details)."""
+    """A problem in words beside a warning sign and, under them, what can be done about it (a fix button, details)."""
 
     def __init__(self, text: str, *below: QWidget):
         super().__init__()
@@ -70,7 +69,7 @@ class ProblemBlock(QFrame):
         across.setContentsMargins(12, 12, 12, 12)
         across.setSpacing(8)
         sign = QLabel()
-        theme.bind(sign, lambda: sign.setPixmap(icons.line_icon('warning', theme.PALETTE['danger'], 16)))
+        theme.bind(sign, lambda: sign.setPixmap(icons.line_icon('warning', theme.PALETTE['warning'], 16)))
         sign.setFixedSize(16, 18)
         across.addWidget(sign, 0, Qt.AlignmentFlag.AlignTop)
         column = QVBoxLayout()
@@ -86,7 +85,7 @@ class ProblemBlock(QFrame):
 
 
 def set_problem(row: QWidget, problem: bool):
-    """Give a settings row (or a setup row) the problem look: the error block's tint behind it."""
+    """Give a settings row (or a setup row) the problem look: a raised ground behind it."""
     if bool(row.property('problem')) != problem:
         row.setProperty('problem', problem)
         row.style().unpolish(row)
@@ -103,7 +102,7 @@ def ask(parent, title: str, text: str, default_no: bool = True) -> bool:
 
 
 def tell_error(parent, title: str, text: str):
-    """A problem to read and close (as ``core.widgets.error``), with the error sign in the danger colour."""
+    """A problem to read and close (as ``core.widgets.error``), with the error sign in the warning colour."""
     box = QMessageBox(QMessageBox.Icon.NoIcon, title, text, QMessageBox.StandardButton.Ok, parent)
-    box_icon(box, 'error', 'danger')
+    box_icon(box, 'error', 'warning')
     box.exec()
