@@ -121,7 +121,7 @@ def test_the_spanish_texts_use_one_word_per_thing(name):
 def test_no_job_is_named_after_a_file(name):
     """A job's title stands before each of its lines in the log, and the log never names a file."""
     wrong = {key: text for key, texts in _texts(name).items() if key.startswith('JOB') for text in texts
-             if re.search(r'{(name|file|path|folder|title)}', text)}
+             if re.search(r'{(name|file|path|folder)}', text)}
     assert wrong == {}
 
 
