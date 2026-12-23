@@ -257,4 +257,6 @@ def test_a_job_that_is_over_at_once_is_heard(page, qtbot, tmp_path, monkeypatch)
     (tmp_path / 'empty folder').mkdir()
     page.accept_files([tmp_path / 'empty folder'])
     qtbot.waitUntil(lambda: page.empty_problem.text() != '', timeout=5000)
-    assert page.empty_words.text() == texts.DROP_HERE
+    assert page.empty_words.text() == texts.DROP_HERE and page.empty_problem.isVisible()
+    page.accept_files([tmp_path / 'empty folder'])
+    assert not page.empty_problem.isVisible()               # about the file before: gone while the next one opens
