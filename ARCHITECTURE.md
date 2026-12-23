@@ -92,6 +92,7 @@ and marks are right to the frame.
 | `registry.py` | finds the pages |
 | `settings_page.py`, `selftest.py`, `keys_window.py`, `parts.py` | Settings; Run tests; the list of shortcuts; small parts |
 | `single.py`, `handover.py`, `focus.py`, `launch.py` | one running copy; files handed to it; what starts it |
+| `taborder.py` | where Tab goes in the main window: as the window is read |
 | `tray.py`, `autostart.py`, `fileassoc.py`, `shortcut.py`, `placement.py` | tray, start with Windows, "Open with", shortcut, window place |
 | `lostfiles.py`, `startcheck.py`, `startfail.py` | originals left out of place; the packaged app's own check; a start that failed |
 | `setup/`, `update/` | installing ffmpeg; the app's own updates (`docs/packaging.md`) |

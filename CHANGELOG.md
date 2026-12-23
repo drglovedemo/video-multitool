@@ -3,6 +3,15 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.3.1 — 2026-12-23
+
+Using the app with the keyboard.
+
+- You can now see where you are on the filled buttons (the main action, the open page, the chosen part of a switch, a dialog's button): a
+  ring inside the button. It shows only while you use the keyboard; with the mouse everything looks as before.
+- Tab goes from the names at the top through the page to the bottom bar, instead of jumping between them.
+- **Subtitles** and **Settings:** Tab leaves a list instead of going through every cell in it.
+
 ## v.0.3.0 — 2026-12-23
 
 Eight new pages: four for videos, four in Extras.

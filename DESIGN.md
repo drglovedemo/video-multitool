@@ -76,7 +76,9 @@ Settings has a switch for all of it, and the computer's own "reduce motion" sett
 ## Access
 
 Words 4.5:1, outlines and the red border 3:1, in both modes (`tests/test_look.py`). Every control is reachable with Tab and shows a
-line in the text colour when it has the focus. State is never colour alone. Frame rows have an accessible text (name, state, percentage).
+line in the text colour when it has the focus. A filled button (the main action, the open page, the chosen part of a choice) shows a
+ring in the colour of its words, 2 px inside its edge, only while the keyboard is used (`tests/test_focus.py`). Tab goes as the window is
+read: the pages' names, the page, Activity, the bottom bar. State is never colour alone. Frame rows have an accessible text (name, state, percentage).
 
 ## Checking
 
