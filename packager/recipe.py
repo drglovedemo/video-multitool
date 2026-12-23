@@ -8,36 +8,39 @@ import os
 import re
 import sys
 from importlib import metadata
+from importlib.util import find_spec
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-NAME = 'Video Multitool'
-# Not the source version's 'local.video-multitool' (app/shortcut.py): macOS keeps permissions and "Open with" per bundle
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from core import identity  # noqa: E402
+
+NAME = identity.APP_NAME
+# Not the source version's own id (app/shortcut.py): macOS keeps permissions and "Open with" per bundle
 # id, so the two copies must not be taken for each other.
-BUNDLE_ID = 'local.video-multitool.packaged'
+BUNDLE_ID = f'{identity.BUNDLE_ID}.packaged'
+MAC_MINIMUM = '14.0'                      # what PySide6 6.12 needs
 BUILD = ROOT / 'build'                    # PyInstaller's work folder, icons, version file (not in git)
 DIST = ROOT / 'dist'                      # the finished app (not in git)
 ICONS = BUILD / 'icons'
 PACKAGES = ('app', 'core', 'tools')
 # Never needed by the app; left out even if a library mentions them.
-EXCLUDES = ['tkinter', '_tkinter', 'pytest', '_pytest', 'pytestqt', 'packager', 'perf', 'design', 'conftest']
-
+EXCLUDES = ['tkinter', '_tkinter', 'pytest', '_pytest', 'pytestqt', 'packager', 'design', 'conftest']
 
 # Licence texts shipped inside the app (GPL: the licence travels with every copy); checked by tests/test_packaging.py.
 LICENCE_FILES = ('LICENSE', 'THIRD-PARTY-NOTICES.md')
 
-
 # Libraries inside the packaged app whose own licence text must travel with it (BSD, GPL and Qt's terms all ask for it).
 # Names as pip knows them. PyInstaller is the build tool, but its start-up program is in every build.
-LICENCE_LIBRARIES = ('PySide6', 'PySide6_Essentials', 'PySide6_Addons', 'shiboken6', 'mutagen', 'numpy', 'scipy',
-                     'pyinstaller')
+LICENCE_LIBRARIES = ('PySide6_Essentials', 'PySide6_Addons', 'shiboken6', 'pyinstaller')
 # What counts as a licence text in a package's ``*.dist-info`` folder (anything inside ``licenses/`` counts too).
 _LICENCE_NAME = re.compile(r'^(licen[cs]e|copying|notice|authors)', re.IGNORECASE)
 _METADATA_FILES = ('METADATA',)    # names the package's licence in one line; small, so it goes along
 # Qt's own packages: their wheels carry only Qt's commercial-licence placeholder (and the Mac ones may carry nothing).
 # Qt is used under the GPL-3.0, whose text is LICENSE, so a licence file is optional there; METADATA (the licence
 # expression) is still collected and checked.
-QT_LIBRARIES = ('PySide6', 'PySide6_Essentials', 'PySide6_Addons', 'shiboken6')
+QT_LIBRARIES = ('PySide6_Essentials', 'PySide6_Addons', 'shiboken6')
 PYTHON_LICENCE_FOLDER = 'licenses/python'
 
 
@@ -46,19 +49,19 @@ class LicenceMissing(RuntimeError):
 
 
 FONTS = ROOT / 'assets' / 'fonts'           # the app's own fonts and their OFL licences (core/fonts.py)
-ICONS_FOLDER = ROOT / 'assets' / 'icons'    # image files the style sheet needs (core/theme.py ICON_FOLDER)
+ICONS_FOLDER = ROOT / 'assets' / 'icons'    # the icons (core/icons.py) and the style sheet's arrows, with their licence
 
 
 def licence_datas() -> list[tuple[str, str]]:
-    """PyInstaller ``datas`` entries: (file, folder inside the app). The licence files, then the fonts with their
-    licences (core/fonts.py finds them at ``assets/fonts`` beside the app's code)."""
-    return [(str(ROOT / name), '.') for name in LICENCE_FILES] + font_datas()
+    """PyInstaller ``datas`` entries: (file, folder inside the app). The licence files, then the fonts and icons
+    with theirs (``core/fonts.py`` and ``core/icons.py`` find them in ``assets`` beside the app's code)."""
+    return [(str(ROOT / name), '.') for name in LICENCE_FILES] + asset_datas()
 
 
 def library_licence_datas(names: tuple[str, ...] = LICENCE_LIBRARIES) -> list[tuple[str, str]]:
     """PyInstaller ``datas`` entries for each library's ``*.dist-info`` licence files (and its METADATA), placed in the
-    same ``<name>-<version>.dist-info`` folder inside the app, plus Python's own licence. Raises ``LicenceMissing`` when a
-    library is not installed or carries no licence file: a download must never lack one (audit N1)."""
+    same ``<name>-<version>.dist-info`` folder inside the app, plus Python's own licence. Raises ``LicenceMissing`` when
+    a library is not installed or carries no licence file: a download must never lack one."""
     datas: list[tuple[str, str]] = []
     for name in names:
         try:
@@ -117,12 +120,28 @@ def built_licence_problems(folder: Path) -> list[str]:
     return missing
 
 
-def font_datas() -> list[tuple[str, str]]:
-    """The fonts with their licences, and the drop-down boxes' arrow images (``core.theme.ICON_FOLDER``)."""
-    return [(str(path), 'assets/fonts') for path in sorted(FONTS.iterdir()) if path.suffix in ('.ttf', '.txt')] + \
-           [(str(path), 'assets/fonts/skins') for path in sorted((FONTS / 'skins').iterdir())] + \
-           [(str(path), 'assets/skins') for path in sorted((ROOT / 'assets' / 'skins').iterdir())] + \
-           [(str(path), 'assets/icons') for path in sorted(ICONS_FOLDER.glob('*.svg'))]
+def asset_datas() -> list[tuple[str, str]]:
+    """The fonts and the icons with their licences, each in the same folder as in the project."""
+    files = [path for folder in (FONTS, ICONS_FOLDER) for path in sorted(folder.rglob('*'))
+             if path.suffix in ('.ttf', '.svg', '.txt')]
+    return [(str(path), path.parent.relative_to(ROOT).as_posix()) for path in files]
+
+
+# Qt's player is loaded when the first video is opened; its engine is a plugin with five libraries of its own that
+# nothing in the app's code names. app/startcheck.py loads them in the finished build.
+MEDIA_MODULES = ('PySide6.QtMultimedia', 'PySide6.QtNetwork')      # the first one loads the second
+MEDIA_PARTS = ('ffmpegmediaplugin', 'avcodec', 'avformat', 'avutil', 'swresample', 'swscale')
+_MEDIA_FILE = re.compile(rf'^(?:lib)?({"|".join(MEDIA_PARTS)})[-.\d]*\.(?:dll|dylib|so)')
+
+
+def media_binaries() -> list[tuple[str, str]]:
+    """PyInstaller ``binaries`` entries for Qt's ffmpeg engine, each in the same folder as in the PySide6 package."""
+    package = Path(find_spec('PySide6').origin).parent
+    found = [(match[1], path) for path in sorted(package.rglob('*')) if (match := _MEDIA_FILE.match(path.name))]
+    missing = set(MEDIA_PARTS) - {part for part, _ in found}
+    if missing:
+        raise FileNotFoundError(f'PySide6 lacks parts of its ffmpeg engine: {", ".join(sorted(missing))}')
+    return [(str(path), path.parent.relative_to(package.parent).as_posix()) for _, path in found]
 
 
 def version() -> str:
@@ -132,18 +151,13 @@ def version() -> str:
 
 
 def version_numbers(text: str | None = None) -> tuple[int, int, int, int]:
-    """Windows wants four numbers. Semver (from 8.0.0): 8.1.2 → (8, 1, 2, 0). The old scheme counted in hundredths
-    (7.05, 7.1, 7.75), so 7.05 → (7, 5, 0, 0) and 7.1 → (7, 10, 0, 0): later versions always get larger numbers."""
-    text = text or version()
-    parts = text.split('.')
-    if len(parts) == 3:
-        return int(parts[0]), int(parts[1]), int(parts[2]), 0
-    major, _, minor = text.partition('.')
-    return int(major), int((minor + '00')[:2]) if minor else 0, 0, 0
+    """Windows wants four numbers: 0.1.2 → (0, 1, 2, 0)."""
+    major, minor, patch = (text or version()).split('.')
+    return int(major), int(minor), int(patch), 0
 
 
 def app_modules() -> list[str]:
-    """Every module of the app, from the source files: PyInstaller is told about all of them, because tools are found
+    """Every module of the app, from the source files: PyInstaller is told about all of them, because pages are found
     by name at run time (``app/registry.py``) and some parts are imported only when used. Tests and ``__main__`` (the
     command lines) are left out. ``app/startcheck.py`` finds the same list inside a build."""
     names = set()
@@ -157,17 +171,16 @@ def app_modules() -> list[str]:
 
 
 def info_plist() -> dict:
-    """The Mac app's Info.plist entries (PyInstaller adds the rest): version, and the audio types for "Open with"."""
-    import sys
-    sys.path.insert(0, str(ROOT))
+    """The Mac app's Info.plist entries (PyInstaller adds the rest): version, and the video types for "Open with"."""
     from app.fileassoc import document_types
     return {'CFBundleName': NAME, 'CFBundleDisplayName': NAME, 'CFBundleShortVersionString': version(),
             'CFBundleVersion': version(), 'NSHighResolutionCapable': True,
-            'LSApplicationCategoryType': 'public.app-category.music', 'CFBundleDocumentTypes': document_types()}
+            'LSApplicationCategoryType': 'public.app-category.video', 'LSMinimumSystemVersion': MAC_MINIMUM,
+            'CFBundleDocumentTypes': document_types()}
 
 
 def windows_version_text() -> str:
-    """PyInstaller's version-file text: Windows shows "Video Multitool" (not the file name) in Task Manager, Startup
+    """PyInstaller's version-file text: Windows shows the app's name (not the file name) in Task Manager, Startup
     apps and "Open with", and the version in the program's Properties."""
     numbers, text = version_numbers(), version()
     strings = {'CompanyName': '', 'FileDescription': NAME, 'FileVersion': text, 'InternalName': NAME,
@@ -181,4 +194,4 @@ def windows_version_text() -> str:
 
 def mac_archive() -> Path:
     """The zip GitHub offers for the Mac (made with ``ditto``, which keeps the app's links and signature)."""
-    return DIST / f'Video-Multitool-{version()}-mac.zip'
+    return DIST / f'{identity.FILE_NAME}-{version()}-mac.zip'

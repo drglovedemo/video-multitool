@@ -1,9 +1,9 @@
 """Which published version is newer than this one. No Qt and no internet here: ``newest`` reads the release
 list GitHub's API gives (``RELEASES_API``), the rest is version arithmetic and the once-a-day rule.
 
-Releases are tagged ``V<version>`` (``V7.35``) and carry ``Video-Multitool-<version>-windows.zip`` and
-``Video-Multitool-<version>-mac.zip`` with the SHA-256 GitHub computed for each (its ``digest``). Every release so far
-is a pre-release, so pre-releases count; drafts never do. GitHub's ``/releases/latest`` skips pre-releases, so the
+Releases are tagged ``v.<version>`` (``v.0.1.0``; ``v0.1.0`` is read too) and carry
+``Video-Multitool-<version>-windows.zip`` and ``Video-Multitool-<version>-mac.zip`` with the SHA-256 GitHub computed for
+each (its ``digest``). Pre-releases count, drafts never do. GitHub's ``/releases/latest`` skips pre-releases, so the
 list is read instead.
 """
 from __future__ import annotations
@@ -14,30 +14,20 @@ import re
 import sys
 from dataclasses import dataclass
 
-REPOSITORY = 'drglovedemo/video-multitool'
+from core.identity import FILE_NAME, REPOSITORY
+
 RELEASES_API = f'https://api.github.com/repos/{REPOSITORY}/releases?per_page=30'
 RELEASES_PAGE = f'https://github.com/{REPOSITORY}/releases'
 DOWNLOADS = f'https://github.com/{REPOSITORY}/releases/download/'      # every real download address starts so
 CHECK_EVERY_S = 24 * 3600            # the quiet check at start-up: at most once a day
-_VERSION = re.compile(r'[Vv]?(\d{1,4})(?:\.(\d{1,2}))?')            # the old scheme: 7.05, 7.1, 7.75
-_SEMVER = re.compile(r'[Vv]?(\d{1,4})\.(\d{1,3})\.(\d{1,3})')        # from 8.0.0 on: MAJOR.MINOR.PATCH
+_VERSION = re.compile(r'(?:[Vv]\.?)?((\d{1,4})\.(\d{1,3})\.(\d{1,3}))')       # MAJOR.MINOR.PATCH, also as a tag
 _DIGEST = re.compile(r'sha256:([0-9a-fA-F]{64})')
 
 
 def version_key(text: str) -> tuple[int, int, int] | None:
-    """Versions up to 7.75 counted in hundredths: 7.05 → (7, 5, 0), 7.1 → (7, 10, 0), 7.4 → (7, 40, 0), so 7.4 is newer
-    than 7.35. From 8.0.0 on they are semver, always three numbers: 8.0.0 → (8, 0, 0), 8.10.2 → (8, 10, 2). The two
-    never share a first number, so they compare correctly across the switch. ``V`` in front is allowed (tags).
-    Anything else → None. (V7.75 was the bridge: older copies can't read three numbers and update to it first.)"""
-    text = str(text).strip()
-    found = _SEMVER.fullmatch(text)
-    if found:
-        return int(found.group(1)), int(found.group(2)), int(found.group(3))
-    found = _VERSION.fullmatch(text)
-    if not found:
-        return None
-    hundredths = found.group(2) or '0'
-    return int(found.group(1)), int((hundredths + '0')[:2]), 0
+    """The three numbers of a version or a tag, to compare: 0.10.2 and v.0.10.2 → (0, 10, 2). Anything else → None."""
+    found = _VERSION.fullmatch(str(text).strip())
+    return (int(found.group(2)), int(found.group(3)), int(found.group(4))) if found else None
 
 
 def newer(candidate: str, current: str) -> bool:
@@ -56,12 +46,12 @@ def this_system() -> str | None:
 
 
 def asset_name(version: str, system: str) -> str:
-    return f'Video-Multitool-{version}-{system}.zip'
+    return f'{FILE_NAME}-{version}-{system}.zip'
 
 
 @dataclass(frozen=True)
 class Release:
-    version: str            # as in the tag, without the V: '7.45'
+    version: str            # as in the tag, without its 'v.': '0.1.0'
     tag: str
     notes: str              # the release's text (Markdown: the CHANGELOG entry)
     file: str               # the download's name
@@ -87,9 +77,10 @@ def parse(listing: str, system: str) -> list[Release]:
         if not isinstance(release, dict) or release.get('draft'):
             continue
         tag = str(release.get('tag_name') or '')
-        if version_key(tag) is None:
+        named = _VERSION.fullmatch(tag)
+        if named is None:
             continue
-        version = tag.lstrip('Vv')
+        version = named.group(1)
         wanted = asset_name(version, system)
         assets = [a for a in release.get('assets') or [] if isinstance(a, dict) and a.get('name') == wanted]
         if len(assets) != 1 or not _sha256(assets[0]):

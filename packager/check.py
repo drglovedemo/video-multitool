@@ -23,6 +23,7 @@ from pathlib import Path
 
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from core import identity  # noqa: E402
 from packager import recipe  # noqa: E402
 
 TIMEOUT_S = 180
@@ -39,13 +40,12 @@ def command(program: str | None) -> list[str]:
 
 def run_once(args: list[str], timeout: float = TIMEOUT_S) -> tuple[dict, float]:
     """Start the app once; return its report and the seconds from starting it to its window being up."""
-    with tempfile.TemporaryDirectory(prefix='multitool-check-') as folder:
+    with tempfile.TemporaryDirectory(prefix=f'{identity.SLUG}-check-') as folder:
         work = Path(folder)
         (work / 'settings.json').write_bytes(json.dumps({'output_root': str(work / 'Output')}).encode())
         report = work / 'report.json'
-        env = dict(os.environ, VIDEO_MULTITOOL_CONFIG=str(work / 'settings.json'),
-                   VIDEO_MULTITOOL_INSTANCE=f'VideoMultitoolCheck-{uuid.uuid4().hex[:8]}',
-                   VIDEO_MULTITOOL_CHECK=str(report), VIDEO_MULTITOOL_MOTION='off')
+        env = {**os.environ, identity.ENV_CONFIG: str(work / 'settings.json'), identity.ENV_CHECK: str(report),
+               identity.ENV_INSTANCE: f'{identity.APP_ID}Check-{uuid.uuid4().hex[:8]}', identity.ENV_MOTION: 'off'}
         env.setdefault('QT_QPA_PLATFORM', 'offscreen')
         started = time.time()
         done = subprocess.run(args, env=env, capture_output=True, text=True, timeout=timeout)
@@ -63,7 +63,7 @@ def problems(data: dict) -> list[str]:
     if missing:
         found.append('parts of the app missing from this copy: ' + ', '.join(missing))
     if data.get('tool_errors'):
-        found.append(f'{data["tool_errors"]} tool page(s) show "could not be loaded"')
+        found.append(f'{data["tool_errors"]} page(s) show "could not be loaded"')
     if data.get('work', {}).get('https_certificates') == 0:
         found.append('no trusted web certificates: the setup window could not download programs')
     if data.get('version') != recipe.version():
@@ -83,8 +83,8 @@ def main(argv=None) -> int:
     found = problems(data)
     kind = 'packaged' if data.get('packaged') else 'source'
     print(f'{kind} copy, version {data.get("version")}, Python {data.get("python")}: '
-          f'{len(data.get("imported", []))} modules, tools {", ".join(data.get("tools", []))}; '
-          f'sound outputs seen: {data.get("work", {}).get("sound_outputs")}')
+          f'{len(data.get("imported", []))} modules, pages {", ".join(data.get("tools", []))}; '
+          f'media backend: {data.get("work", {}).get("media_backend")}')
     print(f'window up after {statistics.median(seconds):.2f} s (middle of {len(seconds)}: '
           f'{", ".join(f"{s:.2f}" for s in seconds)})')
     for problem in found:

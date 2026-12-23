@@ -1,4 +1,4 @@
-"""An .exe that is not a program is refused before Windows sees it (docs/lessons.md: two at once could end the app)."""
+"""An .exe that is not a program is refused before Windows sees it."""
 from __future__ import annotations
 
 import os
@@ -48,7 +48,7 @@ def test_a_damaged_exe_never_reaches_windows(tmp_path, started, content, start):
 
 
 def test_real_programs_and_what_cannot_be_checked_are_left_to_windows(tmp_path, started):
-    script = tmp_path / 'yt-dlp.cmd'
+    script = tmp_path / 'ffmpeg.cmd'
     script.write_bytes(b'@echo off\r\n')
     for path in (sys.executable, script, tmp_path / 'not-there.exe', 'ffmpeg'):
         assert not proc.is_damaged_exe(path)

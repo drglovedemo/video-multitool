@@ -1,4 +1,4 @@
-# PyInstaller recipe for the packaged app (V7.15). Run it through packager/build.py (it makes the icons and the version
+# PyInstaller recipe for the packaged app. Run it through packager/build.py (it makes the icons and the version
 # file first); what goes in is decided in packager/recipe.py. One folder, not one file: a one-file build unpacks itself
 # on every start, which would undo the fast start-up.
 import sys
@@ -10,8 +10,9 @@ from packager import recipe  # noqa: E402
 
 IS_MAC = sys.platform == 'darwin'
 
-a = Analysis([str(ROOT / 'run.pyw')], pathex=[str(ROOT)], hiddenimports=recipe.app_modules(),
-             datas=recipe.licence_datas() + recipe.library_licence_datas(),   # + each library's licence text (audit N1)
+a = Analysis([str(ROOT / 'run.pyw')], pathex=[str(ROOT)],
+             hiddenimports=recipe.app_modules() + [*recipe.MEDIA_MODULES], binaries=recipe.media_binaries(),
+             datas=recipe.licence_datas() + recipe.library_licence_datas(),   # + each library's licence text
              excludes=recipe.EXCLUDES, noarchive=False)
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name=recipe.NAME, console=False, upx=False,

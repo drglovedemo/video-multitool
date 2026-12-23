@@ -27,7 +27,7 @@ from core.errors import Cancelled
 from core.proc import CancelToken
 
 ROOT = Path(__file__).resolve().parent.parent
-NEWER, OLDER = '99.5', '0.5'            # always newer / older than the app's own version
+NEWER, OLDER = '99.5.0', '0.0.1'            # always newer / older than the app's own version
 
 
 def sha(data: bytes) -> str:
@@ -49,10 +49,10 @@ APP_ZIP = a_zip({'Video Multitool/Video Multitool.exe': b'the new program',
 def a_release(version: str, system_name: str = 'windows', *, data: bytes = APP_ZIP, draft=False, digest=True,
               asset=True, notes='- What changed') -> dict:
     name = releases.asset_name(version, system_name)
-    entry = {'name': name, 'size': len(data), 'browser_download_url': f'{releases.DOWNLOADS}V{version}/{name}',
+    entry = {'name': name, 'size': len(data), 'browser_download_url': f'{releases.DOWNLOADS}v.{version}/{name}',
              'digest': f'sha256:{sha(data)}' if digest else None}
-    return {'tag_name': f'V{version}', 'name': f'Video Multitool {version}', 'draft': draft, 'prerelease': True,
-            'body': f'## V{version}\n\n{notes}', 'html_url': f'{releases.RELEASES_PAGE}/tag/V{version}',
+    return {'tag_name': f'v.{version}', 'name': f'Video Multitool {version}', 'draft': draft, 'prerelease': True,
+            'body': f'## v.{version}\n\n{notes}', 'html_url': f'{releases.RELEASES_PAGE}/tag/v.{version}',
             'assets': [entry] if asset else []}
 
 
@@ -90,48 +90,46 @@ def leftovers(folder: Path) -> list[str]:
 
 # ---------- version numbers and release lists ----------
 
-def test_versions_count_in_hundredths():
-    key = releases.version_key
-    assert key('7.35') == (7, 35, 0) and key('V7.4') == (7, 40, 0) and key('7.05') == (7, 5, 0) and key('8') == (8, 0, 0)
-    assert releases.newer('7.4', '7.35') and releases.newer('7.45', '7.4') and releases.newer('8', '7.95')
-    assert releases.newer('7.1', '7.05') and not releases.newer('7.35', '7.35') and not releases.newer('7.3', '7.35')
-    for wrong in ('', 'latest', '7.355', 'v7.3-beta', '7.', '8.0.0.1', 'v.8.0.0', '8.0.0-beta'):
-        assert key(wrong) is None and not releases.newer(wrong, '1'), wrong
-
-
-def test_semver_versions_after_the_switch():
-    """From 8.0.0 on versions are semver; they must be newer than every old-style one, and compare number by number."""
+def test_versions_compare_number_by_number():
     key, newer = releases.version_key, releases.newer
-    assert key('8.0.0') == (8, 0, 0) and key('V8.10.2') == (8, 10, 2)
-    assert newer('8.0.0', '7.75') and newer('8.0.0', '7.95') and not newer('7.75', '8.0.0')
-    assert newer('8.10.0', '8.9.0') and newer('8.0.1', '8.0.0') and newer('9.0.0', '8.99.99')
-    assert not newer('8.0.0', '8.0.0') and not newer('8.0.0', '8.0.1')
+    assert key('0.1.0') == key('v.0.1.0') == key('v0.1.0') == key('V0.1.0') == (0, 1, 0)
+    assert key('v.8.10.2') == (8, 10, 2)
+    assert newer('0.10.0', '0.9.0') and newer('0.1.1', '0.1.0')
+    assert newer('1.0.0', '0.99.99') and newer('v.0.2.0', '0.1.0')
+    assert not newer('0.1.0', '0.1.0') and not newer('0.1.0', '0.1.1')
+    for wrong in ('', 'latest', '0.1', 'v.7', '7.35', 'V7.35', '0.1.', '0.1.0.1', '0.1.0-beta', 'v..0.1.0'):
+        assert key(wrong) is None and not newer(wrong, '0.0.0'), wrong
 
 
 def test_the_newest_release_for_this_computer_is_chosen():
-    listing = json.dumps([a_release('7.4'), a_release('7.6', draft=True), a_release('7.5'), a_release('7.3'),
+    listing = json.dumps([a_release('0.4.0'), a_release('0.12.0', draft=True), a_release('0.10.0'), a_release('0.9.0'),
                           {'tag_name': 'nightly', 'assets': []}, 'not a release'])
-    found = releases.newest(listing, '7.35', 'windows')
-    assert found.version == '7.5' and found.tag == 'V7.5' and found.file == 'Video-Multitool-7.5-windows.zip'
+    found = releases.newest(listing, '0.3.5', 'windows')
+    assert found.version == '0.10.0' and found.tag == 'v.0.10.0' and found.file == 'Video-Multitool-0.10.0-windows.zip'
     assert found.sha256 == sha(APP_ZIP) and found.url.startswith(releases.DOWNLOADS) and '- What changed' in found.notes
-    assert releases.newest(listing, '7.5', 'windows') is None             # nothing newer than this one
-    assert releases.newest(listing, '7.35', None) is None                 # no ready-made app for this computer
+    assert releases.newest(listing, '0.10.0', 'windows') is None          # nothing newer than this one
+    assert releases.newest(listing, '0.3.5', None) is None                # no ready-made app for this computer
+
+
+@pytest.mark.parametrize('tag', ['v.0.2.0', 'v0.2.0'])
+def test_both_ways_to_write_a_tag_are_read(tag):
+    release = a_release('0.2.0') | {'tag_name': tag}
+    found = releases.newest(json.dumps([release]), '0.1.0', 'windows')
+    assert found.version == '0.2.0' and found.tag == tag
 
 
 def test_a_stable_release_is_found_like_a_pre_release():
-    """From v.8.8.1 releases are stable (no longer marked pre-release); copies that update from 8.8.0 must see them."""
     for system_name in ('windows', 'mac'):
-        stable = a_release('8.8.1', system_name)
-        stable['prerelease'] = False
-        listing = json.dumps([stable, a_release('8.8.0', system_name)])
-        assert releases.newest(listing, '8.8.0', system_name).version == '8.8.1'
+        stable = a_release('0.2.1', system_name) | {'prerelease': False}
+        listing = json.dumps([stable, a_release('0.2.0', system_name)])
+        assert releases.newest(listing, '0.2.0', system_name).version == '0.2.1'
 
 
 def test_releases_without_this_computers_download_or_its_checksum_are_skipped():
-    listing = json.dumps([a_release('7.7', asset=False), a_release('7.6', digest=False), a_release('7.5', 'mac'),
-                          a_release('7.4')])
-    assert releases.newest(listing, '7.35', 'windows').version == '7.4'
-    assert releases.newest(listing, '7.35', 'mac').version == '7.5'
+    listing = json.dumps([a_release('0.7.0', asset=False), a_release('0.6.0', digest=False),
+                          a_release('0.5.0', 'mac'), a_release('0.4.0')])
+    assert releases.newest(listing, '0.3.5', 'windows').version == '0.4.0'
+    assert releases.newest(listing, '0.3.5', 'mac').version == '0.5.0'
     with pytest.raises(ValueError):
         releases.parse('{"message": "API rate limit exceeded"}', 'windows')
 
@@ -225,11 +223,11 @@ def test_a_zip_without_the_app_or_with_names_outside_its_folder_is_refused(insta
 
 def test_only_the_apps_own_github_page_is_downloaded_from():
     with pytest.raises(prepare.UpdateFailed, match='not on the app'):
-        prepare.GitHub().save('https://example.test/Video-Multitool-9-windows.zip', Path('unused'), None, None)
+        prepare.GitHub().save('https://example.test/Video-Multitool-9.0.0-windows.zip', Path('unused'), None, None)
 
 
 class ShakyWeb:
-    """Fails the first ``failures`` tries the way the internet does, then works (V7.7 retries)."""
+    """Fails the first ``failures`` tries the way the internet does, then works."""
 
     def __init__(self, failures, error):
         self.failures, self.error, self.tries = failures, error, 0
@@ -269,7 +267,7 @@ def shaky_github(web):
 def test_a_dropped_connection_is_tried_again_and_logged(tmp_path):
     timed_out = TimeoutError('[WinError 10060] A connection attempt failed')
     github, lines = shaky_github(ShakyWeb(2, _unreachable(timed_out)))
-    url = releases.DOWNLOADS + 'V9/Video-Multitool-9-windows.zip'
+    url = releases.DOWNLOADS + 'v.9.0.0/Video-Multitool-9.0.0-windows.zip'
     assert github.save(url, tmp_path / 'download.zip', None, CancelToken()) == 'abc'
     assert github.web.tries == 3 and len(lines) == 2 and 'WinError 10060' in lines[0]
     github, lines = shaky_github(ShakyWeb(5, _unreachable(timed_out)))
@@ -277,7 +275,8 @@ def test_a_dropped_connection_is_tried_again_and_logged(tmp_path):
         github.listing()
     assert github.web.tries == 3 and 'gave up after 3 tries' in lines[-1]
     message = str(caught.value)
-    assert message == 'Could not reach github.com (the connection timed out). Check the internet connection and try again.'
+    assert message == ('Could not reach github.com (the connection timed out). '
+                       'Check the internet connection and try again.')
 
 
 def test_a_missing_file_is_not_tried_again():
@@ -321,12 +320,12 @@ def test_the_new_copys_start_check_must_report_the_expected_version(tmp_path, mo
     monkeypatch.setenv('_PYI_SOMETHING', 'set by the old copy')
     script = tmp_path / 'fake_app.py'
     script.write_bytes(FAKE_CHECKED_APP.encode())
-    report = prepare.start_check([sys.executable, script, '7.45'], '7.45', tmp_path / 'one', None, CancelToken())
-    assert report['version'] == '7.45'
-    with pytest.raises(prepare.UpdateFailed, match='says it is version 7.4, not 7.45'):
-        prepare.start_check([sys.executable, script, '7.4'], '7.45', tmp_path / 'two', None, CancelToken())
+    report = prepare.start_check([sys.executable, script, '0.4.5'], '0.4.5', tmp_path / 'one', None, CancelToken())
+    assert report['version'] == '0.4.5'
+    with pytest.raises(prepare.UpdateFailed, match='says it is version 0.4.0, not 0.4.5'):
+        prepare.start_check([sys.executable, script, '0.4.0'], '0.4.5', tmp_path / 'two', None, CancelToken())
     with pytest.raises(prepare.UpdateFailed, match='closed without reporting'):
-        prepare.start_check([sys.executable, script, 'crash'], '7.45', tmp_path / 'three', None, CancelToken())
+        prepare.start_check([sys.executable, script, 'crash'], '0.4.5', tmp_path / 'three', None, CancelToken())
 
 
 def test_a_new_copy_gets_none_of_the_old_copys_own_settings(monkeypatch, tmp_path):
@@ -391,7 +390,7 @@ def test_a_prepared_update_that_is_not_exactly_the_tested_one_is_never_used(inst
     elif change == 'extra':
         (ready.new / 'extra.dll').write_bytes(b'')
     elif change == 'other version':
-        release = release_of('99.6')
+        release = release_of('99.6.0')
     elif change == 'other download':
         release = dataclasses.replace(release, sha256=sha(b'published again'))
     elif change == 'other app':
@@ -453,9 +452,10 @@ def fake_copy(folder: Path, version: str, crash: bool = False) -> Path:
     return folder
 
 
-def run_helper(tmp_path, *, crash=False, old_lives_s=1.0, close_s=30, hold=None):
+def run_helper(tmp_path, *, starts=1, crash=False, old_lives_s=1.0, close_s=30, hold=None):
     """A fake app folder (version 1.0) and a prepared new copy (2.0) next to it, an "old app" process that ends
-    after ``old_lives_s``, then the real helper. Returns (install folder, work folder, its result, the app log)."""
+    after ``old_lives_s``, then the real helper. ``starts``: how often a copy should be started (a busy computer needs a
+    moment for that after the helper has ended). Returns (install folder, work folder, its result, the app log)."""
     apps = tmp_path / 'apps'
     install = fake_copy(apps / prepare.NAME, '1.0')
     work = apps / f'{prepare.WORK_PREFIX}test'
@@ -477,10 +477,10 @@ def run_helper(tmp_path, *, crash=False, old_lives_s=1.0, close_s=30, hold=None)
         if old.poll() is None:
             old.kill()
     result = swap.take_result()
-    deadline = time.time() + 10         # let the started stand-in finish, so its folder can be cleaned up
-    while time.time() < deadline and log.exists() and not log.read_text().strip():
+    deadline = time.time() + 20
+    while time.time() < deadline and (log.read_text().count('\n') if log.exists() else 0) < starts:
         time.sleep(0.1)
-    time.sleep(1.3)
+    time.sleep(1.3)                     # let the started stand-in finish, so its folder can be cleaned up
     return install, work, result, (log.read_text().split('\n')[:-1] if log.exists() else [])
 
 
@@ -495,7 +495,7 @@ def test_the_helper_swaps_in_the_new_copy_and_deletes_the_old_one(tmp_path):
 
 
 def test_the_helper_puts_the_old_copy_back_when_the_new_one_does_not_start(tmp_path):
-    install, work, result, started = run_helper(tmp_path, crash=True)
+    install, work, result, started = run_helper(tmp_path, starts=2, crash=True)
     assert result.code == 'did-not-start', result
     assert result.message == texts.RESULTS['did-not-start'].format(old='1.0')
     assert (install / 'version.txt').read_text() == '1.0'
@@ -504,7 +504,7 @@ def test_the_helper_puts_the_old_copy_back_when_the_new_one_does_not_start(tmp_p
 
 
 def test_the_helper_changes_nothing_when_the_app_does_not_close(tmp_path):
-    install, work, result, started = run_helper(tmp_path, old_lives_s=30, close_s=2)
+    install, work, result, started = run_helper(tmp_path, starts=0, old_lives_s=30, close_s=2)
     assert result.code == 'not-closed'
     assert (install / 'version.txt').read_text() == '1.0' and (work / 'new' / prepare.NAME).is_dir()
     assert started == []
@@ -730,10 +730,10 @@ def test_a_newer_version_replaces_the_one_that_was_ready(qtbot, isolated_setting
                                                          no_start_check):
     made_ready(installed)
     isolated_settings.set(runner.FOUND_KEY, dataclasses.asdict(release_of()))
-    monkeypatch.setattr(prepare, 'source', lambda log=None: FakeSource([a_release('99.6')]))
+    monkeypatch.setattr(prepare, 'source', lambda log=None: FakeSource([a_release('99.6.0')]))
     updates = next_start(qtbot, isolated_settings).updates      # a day has passed: it asks GitHub too
     qtbot.waitUntil(lambda: updates.state == runner.AVAILABLE, timeout=10000)
-    assert updates.release.version == '99.6' and updates.prepared is None
+    assert updates.release.version == '99.6.0' and updates.prepared is None
 
 
 @pytest.mark.gui
@@ -801,7 +801,7 @@ def test_the_bottom_bar_note_opens_settings_updates(qtbot, isolated_settings, in
     updates.check_now()
     checked(qtbot, updates)
     window.bottom_bar.note.click()
-    assert window.tabs.currentWidget() is window.settings_page
+    assert window.stack.currentWidget() is window.settings_page
 
 
 @pytest.mark.gui
@@ -852,13 +852,13 @@ def test_a_finishing_step_that_cannot_start_leaves_the_app_open(qtbot, isolated_
 @pytest.mark.gui
 def test_after_an_update_the_new_version_confirms_and_says_so(qtbot, isolated_settings, installed, window, tmp_path):
     marker = tmp_path / 'started'
-    (swap.state_folder() / swap.RUNNING).write_bytes(json.dumps({'from': '7.0', 'to': __version__,
+    (swap.state_folder() / swap.RUNNING).write_bytes(json.dumps({'from': '0.0.9', 'to': __version__,
                                                                  'marker': str(marker)}).encode())
     updates = window.settings_page.updates
     updates.after_update()
     assert marker.read_text() == __version__
     assert window.bottom_bar.note.text() == texts.NOTE_UPDATED.format(version=shown_version())
-    assert window.settings_page.updates_box.status.text() == texts.STATUS_UPDATED.format(old='7.0', new=__version__)
+    assert window.settings_page.updates_box.status.text() == texts.STATUS_UPDATED.format(old='0.0.9', new=__version__)
 
 
 @pytest.mark.gui
@@ -880,8 +880,10 @@ def test_an_update_that_did_not_finish_is_explained_at_the_next_start(qtbot, iso
 @pytest.mark.online
 def test_the_real_release_list_has_downloads_with_checksums():
     listing = prepare.GitHub().listing()
+    if not json.loads(listing):
+        pytest.skip('nothing has been released yet')
     for system_name in ('windows', 'mac'):
         usable = releases.parse(listing, system_name)
-        assert any(r.version == '7.35' for r in usable), system_name
+        assert usable, system_name
         assert all(len(r.sha256) == 64 and r.url.startswith(releases.DOWNLOADS) for r in usable)
-        assert releases.newest(listing, '0.1', system_name) is not None
+        assert releases.newest(listing, '0.0.0', system_name) is not None

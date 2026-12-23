@@ -1,27 +1,18 @@
-"""Spanish (Mexico) texts of ``app/setup/texts.py``: same names, same {fields}. Informal "tú"; glossary in
-docs/translation.md.
-"""
+"""Spanish (Mexico) texts of ``app/setup/texts.py``: same names, same {fields}. Informal "tú"."""
 from core.language import Plural
 
 # ----- the language step -----
 LANGUAGE_TITLE = 'Idioma'
 LANGUAGE_INTRO = 'Elige el idioma de Video Multitool. Puedes cambiarlo después en Configuración → Aplicación.'
 
-# ----- its second step: the skin (the cards: core/skinpicker.py) -----
-LOOK_TITLE = 'Elige un tema'
-LOOK_INTRO = 'Elige cómo se ve Video Multitool. Puedes cambiarlo después en Configuración → Aplicación.'
-
 # ----- the setup window -----
-WINDOW_TITLE = 'Configurar programas'
-INTRO = ('Video Multitool usa estos programas gratuitos. Instalar descarga cada uno de quien lo publica a la carpeta '
-         'propia de la app; nada más cambia en esta computadora.')
-UNIT_NAMES = {'ffmpeg': 'ffmpeg y ffprobe', 'yt-dlp': 'yt-dlp', 'deno': 'deno'}
-PURPOSE = {'ffmpeg': 'Convierte, reproduce y analiza audio',
-           'yt-dlp': 'Descarga de YouTube, SoundCloud y otros sitios',
-           'deno': 'Ayuda a yt-dlp con YouTube'}
+WINDOW_TITLE = 'Configurar ffmpeg'
+INTRO = ('Video Multitool trabaja con ffmpeg, un programa gratuito. Instalar lo descarga de quien lo publica a la '
+         'carpeta propia de la app; nada más cambia en esta computadora.')
+UNIT_NAMES = {'ffmpeg': 'ffmpeg y ffprobe'}
+PURPOSE = {'ffmpeg': 'Lee y crea videos'}
 FROM = '{purpose} · de {publisher}'
-PUBLISHERS = {"Gyan's GitHub releases": 'Gyan en GitHub', 'yt-dlp on GitHub': 'yt-dlp en GitHub',
-              'Deno on GitHub': 'Deno en GitHub'}
+PUBLISHERS = {"Gyan's GitHub releases": 'Gyan en GitHub'}
 STATUS_FOUND = 'Encontrado'
 STATUS_INSTALLED = 'Instalado'
 STATUS_MISSING = 'No encontrado'
@@ -29,13 +20,12 @@ STATUS_BROKEN = 'Encontrado, pero no arranca.'
 STATUS_MISSING_MANUAL = 'No encontrado. {manual}'
 STATUS_WAITING = 'Iniciando…'
 STATUS_CANCELLED = 'Cancelado'
-ALL_READY = 'Todos los programas están listos.'
+ALL_READY = 'Todo está listo.'
 BUTTON_INSTALL = 'Instalar'
 BUTTON_REINSTALL = 'Reinstalar'
 BUTTON_UPDATE = 'Actualizar'
 BUTTON_TRY_AGAIN = 'Reintentar'
 BUTTON_CANCEL = 'Cancelar'
-BUTTON_INSTALL_ALL = 'Instalar todos'
 BUTTON_CONTINUE = 'Continuar'
 CONTINUE_TIP = 'Cierra esta ventana. Las instalaciones en curso siguen; Actividad las muestra.'
 INSTALL_NAME = 'Instalar {unit}'
@@ -56,21 +46,16 @@ STATUS_DOWNLOADING_SIZE_UNKNOWN = 'Descargando… {done} MB'
 STATUS_CHECKING = 'Revisando la descarga…'
 STATUS_TESTING = 'Probando {program}…'
 STATUS_PLACING = 'Instalando…'
+JOB_INSTALLED = 'Instalado: {unit}'
 
 # ----- Settings → Programs -----
 RUN_SETUP_AGAIN = 'Repetir la configuración inicial'
-RUN_SETUP_AGAIN_TIP = 'Elige el idioma y el tema, mira qué programas se encontraron e instala los que faltan.'
+RUN_SETUP_AGAIN_TIP = 'Elige el idioma e instala ffmpeg si falta.'
 INSTALL_TIP = 'Descarga {unit} de {publisher} a la carpeta de programas propia de la app.'
-REINSTALL_TIP = ('Descarga {unit} de {publisher} otra vez. La copia que no funciona se reemplaza cuando la nueva ya está '
-                 'revisada.')
-UPDATE_TIP = ('Consigue la versión más nueva de {unit} de {publisher}. La copia propia de la app se reemplaza cuando la '
-              'nueva ya está descargada y revisada.')
-UPDATE_OTHER_TIP = ('Descarga la versión más nueva de {unit} de {publisher} a la carpeta de programas propia de la app. '
-                    'La app usa entonces esa copia; la que ya está en esta computadora no cambia.')
-DENO_VERSION = '{version} · ayuda a yt-dlp con YouTube'
-DENO_FOUND = 'deno encontrado (ayuda a yt-dlp con YouTube)'
-DENO_MISSING_INSTALL = 'deno no encontrado: las descargas de YouTube pueden fallar. Presiona Instalar.'
-DENO_MISSING_MANUAL = 'deno no encontrado: las descargas de YouTube pueden fallar. Instálalo con: {command}'
+REINSTALL_TIP = ('Descarga {unit} de {publisher} otra vez. La copia que no funciona se reemplaza cuando la nueva ya '
+                 'está revisada.')
+UPDATE_TIP = ('Consigue la versión más nueva de {unit} de {publisher}. La copia propia de la app se reemplaza cuando '
+              'la nueva ya está descargada y revisada.')
 BAR_MISSING = Plural('Falta: {names}. Instálalo en Configuración → Programas.',
                      'Faltan: {names}. Instálalos en Configuración → Programas.')
 BAR_BROKEN = Plural('{names} no arranca. Instálalo de nuevo en Configuración → Programas.',
@@ -99,9 +84,8 @@ BAD_SIGNATURE = '{program} no está firmado por quien lo publica, así que no se
 DOES_NOT_RUN = '{program} se descargó pero no arranca en esta computadora, así que no se instaló: {output}'
 NO_RELEASE_FILE = ('{publisher} no tiene un único archivo de versión con un nombre como {pattern}, así que no se '
                    'descargó nada.')
-BUSY = ('{program} se está usando en este momento, así que se dejó como estaba. Espera a que terminen las descargas e '
+BUSY = ('{program} se está usando en este momento, así que se dejó como estaba. Espera a que terminen los trabajos e '
         'inténtalo de nuevo.')
-UPDATED = 'La versión más nueva de {unit} ya quedó instalada.'
 ALREADY_NEWEST = 'La versión más nueva de {unit} ya está instalada.'
 ALREADY_THERE = '{program} ya está en la carpeta de programas de la app ({folder}); se dejó como estaba.'
 
@@ -122,7 +106,7 @@ REASON_NO_NAME = 'no se pudo buscar la dirección: ¿esta computadora está cone
 REASON_DROPPED = 'se cortó la conexión'
 REASON_REFUSED = 'se rechazó la conexión'
 REASON_NO_ANSWER = 'sin respuesta'
-LOG_MIRROR = 'No se pudo conectar con {publisher} ({reason}); se descarga la misma versión desde {mirror}.'
+LOG_MIRROR = 'No se pudo conectar con {publisher} ({reason}); se descarga la versión más pequeña desde {mirror}.'
 LOG_NOTHING_TO_DO = 'Nada que instalar: {unit} ya se encontró.'
-LOG_CLEARED_PATH = ('Se borró la ruta de {program} en Configuración ({path}), que ya no existe: ahora se usa la copia '
-                    'propia de la app.')
+LOG_CLEARED_PATH = ('Se borró la ruta de {program} en Configuración, que ya no existe: ahora se usa la copia propia '
+                    'de la app.')

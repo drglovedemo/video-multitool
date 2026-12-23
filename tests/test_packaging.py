@@ -1,6 +1,8 @@
 """Locked versions, the one Python version, and the packaged app: everything that can be checked without
-building it. The build itself is checked by GitHub (.github/workflows/build.yml runs packager/check.py on it)."""
+building it. A build checks itself (packager/build.py runs packager/check.py on it)."""
+import shutil
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -8,12 +10,12 @@ from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 from packaging.version import Version
 
-from app import autostart, fileassoc, launch, selftest, shortcut, startcheck
+from app import autostart, fileassoc, launch, registry, selftest, shortcut, startcheck
 from app.settings_page import SettingsPage
 from app.window import MainWindow
-from core import __version__, settings, system
+from core import __version__, fonts, icons, identity, settings, system
 from core.errors import MultitoolError
-from packager import check, recipe
+from packager import check, recipe, release
 
 ROOT = recipe.ROOT
 PIN = (ROOT / '.python-version').read_text(encoding='utf-8').strip()
@@ -50,7 +52,7 @@ def test_the_build_tools_add_pinned_versions_to_the_lock():
     assert any(line.startswith('pyinstaller==') for line in lines)
 
 
-def test_one_python_version_for_the_pc_the_mac_and_github():
+def test_one_python_version_for_windows_the_mac_and_github():
     assert PIN.count('.') == 1 and all(part.isdigit() for part in PIN.split('.'))
     for workflow in ('tests.yml', 'build.yml'):
         text = (WORKFLOWS / workflow).read_text(encoding='utf-8')
@@ -64,28 +66,74 @@ def test_one_python_version_for_the_pc_the_mac_and_github():
 # ----- what goes into the build -----
 def test_the_build_includes_every_part_of_the_app_but_no_tests():
     modules = recipe.app_modules()
-    for tool in ('analyzer', 'converter', 'downloader', 'library', 'player'):
-        assert {f'tools.{tool}', f'tools.{tool}.tool', f'tools.{tool}.ui', f'tools.{tool}.logic'} <= set(modules)
-    assert {'tools.analyzer.dsp', 'tools.player.eq', 'app.launch', 'app.startcheck', 'core.safety'} <= set(modules)
+    pages = [page.name for page in registry.discover()]
+    assert pages
+    for page in pages:
+        assert {f'tools.{page}', f'tools.{page}.tool'} <= set(modules)
+    assert {'app.launch', 'app.startcheck', 'app.update.releases', 'core.safety', 'core.texts_es_mx'} <= set(modules)
     assert not [m for m in modules if '.tests' in m or m.endswith('__main__')]
+
+
+def test_the_build_includes_qts_player_and_its_ffmpeg_engine():
+    """Nothing in the app's code names the engine: left out, the app would start and only fail to play."""
+    entries = [(Path(source), folder) for source, folder in recipe.media_binaries()]
+    names = ' '.join(source.name for source, _ in entries)
+    for part in ('ffmpegmediaplugin', 'avcodec', 'avformat', 'avutil', 'swresample', 'swscale'):
+        assert part in names
+    assert all(source.is_file() for source, _ in entries)
+    plugin = next(folder for source, folder in entries if 'ffmpegmediaplugin' in source.name)
+    assert plugin == ('PySide6/plugins/multimedia' if sys.platform == 'win32' else 'PySide6/Qt/plugins/multimedia')
+    spec = (ROOT / 'packager' / 'video_multitool.spec').read_text(encoding='utf-8')
+    assert 'binaries=recipe.media_binaries()' in spec and '[*recipe.MEDIA_MODULES]' in spec
+    assert 'PySide6.QtMultimedia' in recipe.MEDIA_MODULES and 'PySide6.QtMultimedia' in startcheck.LATER
+    assert not [name for name in recipe.EXCLUDES if 'pyside' in name.lower() or 'multimedia' in name.lower()]
+
+
+def test_the_start_check_loads_the_ffmpeg_engine(qapp, monkeypatch, tmp_path):
+    assert startcheck.media_backend() == 1
+    from PySide6.QtCore import QLibraryInfo
+    monkeypatch.setattr(QLibraryInfo, 'path', lambda _which: str(tmp_path))     # a build without the plugin
+    with pytest.raises(FileNotFoundError):
+        startcheck.media_backend()
 
 
 def test_the_version_comes_from_the_app():
     assert recipe.version() == __version__
-    assert recipe.version_numbers('7.05') == (7, 5, 0, 0)
-    assert recipe.version_numbers('7.1') == (7, 10, 0, 0)            # later versions get larger numbers
-    assert recipe.version_numbers('7.15') == (7, 15, 0, 0)
-    assert recipe.version_numbers('8.0.0') == (8, 0, 0, 0) and recipe.version_numbers('8.2.1') == (8, 2, 1, 0)
-    assert recipe.version_numbers('8') == (8, 0, 0, 0)
+    assert recipe.version_numbers('0.1.0') == (0, 1, 0, 0) and recipe.version_numbers('8.12.1') == (8, 12, 1, 0)
     text = recipe.windows_version_text()
     assert f"'FileVersion', '{__version__}'" in text and "'FileDescription', 'Video Multitool'" in text
 
 
-def test_the_mac_app_offers_itself_for_audio_files_under_its_own_name():
+def test_the_mac_app_offers_itself_for_video_files_under_its_own_name():
     plist = recipe.info_plist()
     assert plist['CFBundleShortVersionString'] == __version__
     assert plist['CFBundleDocumentTypes'] == fileassoc.document_types()
+    assert plist['LSApplicationCategoryType'] == 'public.app-category.video'
+    assert plist['LSMinimumSystemVersion'] == '14.0'
+    assert recipe.BUNDLE_ID.startswith(identity.BUNDLE_ID)
     assert recipe.BUNDLE_ID != shortcut.BUNDLE_ID          # never taken for the source version's .app
+
+
+# ----- publishing a release -----
+def test_the_release_notes_are_the_versions_own_changelog_entry(monkeypatch, tmp_path):
+    (tmp_path / 'CHANGELOG.md').write_text('# Changelog\n\n## v.0.2.0 — 2026-12-24\n\n- Newer.\n\n'
+                                           '## v.0.1.0 — 2026-12-22\n\n- First.\n- Second.\n', 'utf-8')
+    monkeypatch.setattr(release, 'ROOT', tmp_path)
+    assert release.notes('0.2.0') == '- Newer.\n' and release.notes('0.1.0') == '- First.\n- Second.\n'
+    with pytest.raises(SystemExit):
+        release.notes('0.1')
+
+
+def test_the_windows_zip_holds_the_apps_folder(tmp_path):
+    folder = tmp_path / 'win'
+    (folder / '_internal').mkdir(parents=True)
+    with pytest.raises(SystemExit):
+        release.zip_windows(folder, tmp_path / 'none.zip')
+    (folder / 'Video Multitool.exe').write_bytes(b'x')
+    (folder / '_internal' / 'part.dll').write_bytes(b'y')
+    release.zip_windows(folder, tmp_path / 'app.zip')
+    with zipfile.ZipFile(tmp_path / 'app.zip') as made:
+        assert sorted(made.namelist()) == ['Video Multitool/Video Multitool.exe', 'Video Multitool/_internal/part.dll']
 
 
 # ----- a packaged copy -----
@@ -120,7 +168,7 @@ def test_open_with_uses_the_packaged_program_and_its_icon(packaged, monkeypatch)
     program, script, icon = fileassoc.windows_paths()
     assert (program, script, icon) == (EXE, None, EXE)
     values = {(v.key, v.name): v.data for v in fileassoc.windows_values(program, script, icon)}
-    prog = r'Software\Classes\VideoMultitool.AudioFile.1'
+    prog = r'Software\Classes\VideoMultitool.VideoFile.1'
     assert values[(prog + r'\shell\open\command', '')] == rf'"{EXE}" "%1"'
     assert values[(prog + r'\DefaultIcon', '')] == f'{EXE},0'
 
@@ -160,22 +208,22 @@ def test_run_tests_is_off_in_a_packaged_copy(qtbot, packaged, monkeypatch):
     assert not page.test_button.isEnabled() and not page.test_suite.isEnabled()
     assert page.test_result.text() == selftest.texts.TESTS_PACKAGED
     with pytest.raises(MultitoolError):
-        selftest.run(None, 'All tools')
+        selftest.run(None, selftest.ALL)
 
 
 def test_settings_stay_in_the_same_place_when_packaged(packaged, monkeypatch):
-    monkeypatch.delenv('VIDEO_MULTITOOL_CONFIG', raising=False)
+    monkeypatch.delenv(identity.ENV_CONFIG, raising=False)
     assert settings.config_path() == system.app_data_dir('Video Multitool') / 'settings.json'
     assert EXE.parent not in settings.config_path().parents
 
 
-# ----- the start-up check (what GitHub runs on each build) -----
+# ----- the start-up check (what each build runs) -----
 def test_the_start_check_finds_every_part_of_the_app(qtbot):
     window = MainWindow()
     qtbot.addWidget(window)
     data = startcheck.report(window)
     assert check.problems(data) == []
-    assert data['tools'] == ['analyzer', 'converter', 'downloader', 'library', 'player'] and not data['packaged']
+    assert data['tools'] == sorted(page.spec.id for page in registry.discover()) and not data['packaged']
 
 
 def test_the_source_version_passes_the_start_check():
@@ -184,8 +232,7 @@ def test_the_source_version_passes_the_start_check():
 
 
 def test_the_licence_files_exist_and_go_into_the_packaged_app():
-    """GPL: the licence text travels with every copy. LICENSE is GPL-3.0 (mutagen is GPL-2.0-or-later, which fits)."""
-    from packager import recipe
+    """GPL: the licence text travels with every copy. LICENSE is GPL-3.0."""
     for name in recipe.LICENCE_FILES:
         assert (recipe.ROOT / name).is_file(), name
     text = (recipe.ROOT / 'LICENSE').read_text(encoding='utf-8')
@@ -196,36 +243,27 @@ def test_the_licence_files_exist_and_go_into_the_packaged_app():
     assert 'datas=recipe.licence_datas()' in (recipe.ROOT / 'packager' / 'video_multitool.spec').read_text('utf-8')
 
 
-def test_the_fonts_and_their_licences_go_into_the_packaged_app():
-    """v.8.5.0: the app's own fonts (core/fonts.py) ship beside its code, each family with its OFL licence."""
-    from packager import recipe
-    from core import fonts
-    shipped = {Path(source).name for source, folder in recipe.licence_datas() if folder == 'assets/fonts'}
-    assert {path.name for path in fonts.FOLDER.glob('*.ttf')} <= shipped
-    assert {'OFL-schibstedgrotesk.txt', 'OFL-doto.txt', 'OFL-redhatmono.txt'} <= shipped
-    assert fonts.FOLDER == recipe.FONTS
-    from core import theme
-    arrows = {Path(source).name for source, folder in recipe.licence_datas() if folder == 'assets/icons'}
-    dark_arrows = {'chevron-down-light.svg', 'chevron-down-light-disabled.svg'}
-    assert arrows == {'chevron-down.svg', 'chevron-down-disabled.svg'} | dark_arrows
-    dark_sheet = theme.build_qss(theme.DARK)
-    assert all((recipe.ICONS_FOLDER / name).is_file() and name in (dark_sheet if name in dark_arrows else theme.QSS)
-               for name in arrows)
-    notices = (recipe.ROOT / 'THIRD-PARTY-NOTICES.md').read_text(encoding='utf-8')
-    assert all(name in notices for name in ('Schibsted Grotesk', 'Doto', 'Red Hat Mono', 'Lucide'))
+def test_the_fonts_the_icons_and_their_licences_go_into_the_packaged_app():
+    """In the same folders as in the project: the code looks for them there."""
+    shipped = {f'{folder}/{Path(source).name}' for source, folder in recipe.licence_datas()}
+    for path in [*fonts.FOLDER.glob('*.ttf'), *fonts.FOLDER.glob('*OFL.txt'), *icons.FOLDER.glob('*.svg'),
+                 *icons.FOLDER.parent.glob('*.svg'), icons.FOLDER.parent / 'PHOSPHOR-LICENSE.txt']:
+        assert path.relative_to(ROOT).as_posix() in shipped, path
+    assert len(list(fonts.FOLDER.glob('*OFL.txt'))) == 2
+    notices = (ROOT / 'THIRD-PARTY-NOTICES.md').read_text(encoding='utf-8')
+    assert all(name in notices for name in (fonts.SANS, fonts.MONO, 'Phosphor'))
 
 
-# ----- every shipped library's licence text (audit N1) -----
+# ----- every shipped library's licence text -----
 def test_every_library_the_app_needs_is_in_the_licence_list():
     """A library added to requirements.txt must get its licence text packaged (and a line in the notices)."""
-    from packager import recipe
     listed = {canonicalize_name(name) for name in recipe.LICENCE_LIBRARIES}
     needed = {canonicalize_name(Requirement(line).name) for line in requirement_lines(ROOT / 'requirements.txt')}
     needed -= {'pytest', 'pytest-qt'}                                  # tests only, not in the app
     assert needed <= listed, needed - listed
-    assert {'pyside6-essentials', 'pyside6-addons', 'shiboken6', 'pyinstaller'} <= listed   # what PySide6 pulls in
+    assert {'pyside6-essentials', 'pyside6-addons', 'shiboken6', 'pyinstaller'} <= listed   # what they pull in
     notices = (ROOT / 'THIRD-PARTY-NOTICES.md').read_text(encoding='utf-8')
-    assert all(word in notices for word in ('PySide6', 'mutagen', 'numpy', 'scipy', 'PyInstaller', 'dist-info'))
+    assert all(word in notices for word in ('PySide6_Essentials', 'PySide6_Addons', 'PyInstaller', 'dist-info'))
     spec = (ROOT / 'packager' / 'video_multitool.spec').read_text(encoding='utf-8')
     assert 'recipe.library_licence_datas()' in spec
     assert 'built_licence_problems' in (ROOT / 'packager' / 'build.py').read_text(encoding='utf-8')
@@ -233,7 +271,6 @@ def test_every_library_the_app_needs_is_in_the_licence_list():
 
 def test_the_recipe_collects_a_licence_text_for_every_installed_library():
     """PyInstaller itself is only on the build machine, so it is left out here; GitHub's Build run covers it."""
-    from packager import recipe
     names = tuple(name for name in recipe.LICENCE_LIBRARIES if name != 'pyinstaller')
     datas = recipe.library_licence_datas(names)
     for name in names:
@@ -253,7 +290,6 @@ def test_the_recipe_collects_a_licence_text_for_every_installed_library():
 def test_the_recipe_refuses_a_library_without_a_licence_text(monkeypatch):
     """The build must stop, not ship a download without the text."""
     from importlib import metadata
-    from packager import recipe
     with pytest.raises(recipe.LicenceMissing, match='not installed'):
         recipe.library_licence_datas(('no-such-library-xyz',))
 
@@ -270,7 +306,6 @@ def test_the_recipe_refuses_a_library_without_a_licence_text(monkeypatch):
 
 def test_a_finished_build_is_checked_for_its_licence_files(tmp_path):
     """What ``packager/build.py`` runs on the built folder: the app's licence files, Python's, one per library."""
-    from packager import recipe
     folder = tmp_path / 'data'
     assert len(recipe.built_licence_problems(folder)) == 2 + 1 + len(recipe.LICENCE_LIBRARIES)
     for name in recipe.LICENCE_FILES:
@@ -284,16 +319,14 @@ def test_a_finished_build_is_checked_for_its_licence_files(tmp_path):
         (info / 'licenses' / 'LICENSE').write_bytes(b'x')
         (info / 'METADATA').write_bytes(b'x')
     assert recipe.built_licence_problems(folder) == []
-    for found in (folder / 'scipy-1.2.3.dist-info' / 'licenses' / 'LICENSE', ):
-        found.unlink()
-    assert [m.split(' ')[0] for m in recipe.built_licence_problems(folder)] == ['scipy']
-    # PySide6's own folder is not taken for PySide6_Essentials' or the other way round
-    (folder / 'scipy-1.2.3.dist-info' / 'licenses' / 'LICENSE').write_bytes(b'x')
-    for gone in ('pyside6-1.2.3.dist-info', ):
-        import shutil
-        shutil.rmtree(folder / gone)
-    assert [m.split(' ')[0] for m in recipe.built_licence_problems(folder)] == ['PySide6']
+    licence = folder / 'pyinstaller-1.2.3.dist-info' / 'licenses' / 'LICENSE'
+    licence.unlink()
+    assert [m.split(' ')[0] for m in recipe.built_licence_problems(folder)] == ['pyinstaller']
+    licence.write_bytes(b'x')
+    # one part of PySide6 is not taken for the other
+    shutil.rmtree(folder / 'pyside6_addons-1.2.3.dist-info')
+    assert [m.split(' ')[0] for m in recipe.built_licence_problems(folder)] == ['PySide6_Addons']
     # Qt's packages may carry no licence file (the Mac wheels): the GPL text in LICENSE covers them
-    (folder / 'pyside6-1.2.3.dist-info').mkdir()
-    (folder / 'pyside6-1.2.3.dist-info' / 'METADATA').write_bytes(b'x')
+    (folder / 'pyside6_addons-1.2.3.dist-info').mkdir()
+    (folder / 'pyside6_addons-1.2.3.dist-info' / 'METADATA').write_bytes(b'x')
     assert recipe.built_licence_problems(folder) == []

@@ -9,7 +9,7 @@ background job.
    the release's zip is downloaded into it over https with certificates checked (``app.setup.install.Web``),
    compared with the SHA-256 GitHub lists, unpacked (Mac: ``ditto``, which keeps the app's links and signature;
    its signature is then checked), and the new copy is started once with its start-up check
-   (``VIDEO_MULTITOOL_CHECK``, temporary settings, off-screen). It must report the expected version and that every
+   (``identity.ENV_CHECK``, temporary settings, off-screen). It must report the expected version and that every
    part loaded.
 4. ``ready.json`` notes what was made ready and a fingerprint of every file, so a later start can go straight to
    Restart now (``find_ready``).
@@ -32,18 +32,18 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlparse
 
-from core import system
+from core import identity, system
 from core.errors import MultitoolError
 
 from . import releases, texts
 from .where import NAME, Copy, program_in, this_copy  # noqa: F401  (this_copy: for the callers' convenience)
 
-WORK_PREFIX = '.Video Multitool-update-'       # the temporary folder next to the app (hidden on a Mac)
+WORK_PREFIX = f'.{NAME}-update-'               # the temporary folder next to the app (hidden on a Mac)
 READY_FILE = 'ready.json'                      # in that folder once all checks passed: a later start may use it
 LEFTOVER_AFTER_S = 600                         # a temporary folder this old, with no update running, is a leftover
 MAX_UNPACKED = 1500 * 1024 * 1024              # the Windows app unpacks to ~250 MB
 CHECK_TIMEOUT_S = 180                          # a first start can be slow while a virus scanner looks at it
-SOURCE_ENV = 'VIDEO_MULTITOOL_UPDATE_SOURCE'   # testing only: a folder with releases.json and zips, instead of GitHub
+SOURCE_ENV = identity.ENV_UPDATE_SOURCE        # testing only: a folder with releases.json and zips, instead of GitHub
 # A started copy gets no console window (Windows) and its own process group (Mac), as in ``core.proc``.
 _POPEN_EXTRA = {'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {'start_new_session': True}
 
@@ -111,7 +111,7 @@ class GitHub:
                 return attempt()
             except SetupFailed as error:
                 cause = error.__cause__
-                refused = isinstance(cause, urllib.error.HTTPError) and cause.code < 500   # e.g. 404: trying again won't help
+                refused = isinstance(cause, urllib.error.HTTPError) and cause.code < 500   # e.g. 404: no use
                 if not error.unreachable or refused:
                     raise
                 if wait is None:
@@ -126,7 +126,7 @@ class GitHub:
 
 
 class Folder:
-    """Testing only (``VIDEO_MULTITOOL_UPDATE_SOURCE``): releases.json and the zips in a folder on this computer, so
+    """Testing only (``SOURCE_ENV``): releases.json and the zips in a folder on this computer, so
     the whole update can be tried without publishing anything. Download addresses are file names in that folder."""
 
     def __init__(self, folder):
@@ -149,7 +149,7 @@ class Folder:
 
 
 def source(log=lambda text: None):
-    """Where releases come from: GitHub, or the test folder named by ``VIDEO_MULTITOOL_UPDATE_SOURCE``."""
+    """Where releases come from: GitHub, or the test folder named by ``SOURCE_ENV``."""
     folder = os.environ.get(SOURCE_ENV)
     if folder:
         log(texts.LOG_TEST_SOURCE.format(folder=folder))
@@ -262,7 +262,7 @@ def child_env(own_folder: Path | None) -> dict:
         return bool(own) and os.path.normcase(value).startswith(os.path.normcase(own))
     env = {}
     for key, value in os.environ.items():
-        if key.upper().startswith(('_PYI', '_MEI')) or key == SOURCE_ENV or key.startswith('VIDEO_MULTITOOL_CHECK'):
+        if key.upper().startswith(('_PYI', '_MEI')) or key in (SOURCE_ENV, identity.ENV_CHECK):
             continue
         if own and os.pathsep in value:
             value = os.pathsep.join(part for part in value.split(os.pathsep) if not ours(part))
@@ -281,9 +281,9 @@ def start_check(command: list, expected: str, work: Path, own_folder: Path | Non
     (work / 'settings.json').write_bytes(json.dumps({'output_root': str(work / 'Output')}).encode())
     report = work / 'report.json'
     env = child_env(own_folder)
-    env.update(VIDEO_MULTITOOL_CONFIG=str(work / 'settings.json'), VIDEO_MULTITOOL_CHECK=str(report),
-               VIDEO_MULTITOOL_INSTANCE=f'VideoMultitoolUpdateCheck-{uuid.uuid4().hex[:8]}',
-               VIDEO_MULTITOOL_MOTION='off', QT_QPA_PLATFORM='offscreen')
+    env.update({identity.ENV_CONFIG: str(work / 'settings.json'), identity.ENV_CHECK: str(report),
+                identity.ENV_INSTANCE: f'{identity.APP_ID}UpdateCheck-{uuid.uuid4().hex[:8]}',
+                identity.ENV_MOTION: 'off', 'QT_QPA_PLATFORM': 'offscreen'})
     cancel.check()
     started = time.time()
     try:

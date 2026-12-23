@@ -1,6 +1,4 @@
-"""Spanish (Mexico) texts of ``app/update/texts.py``: same names, same {fields}. Informal "tú"; glossary in
-docs/translation.md.
-"""
+"""Spanish (Mexico) texts of ``app/update/texts.py``: same names, same {fields}. Informal "tú"."""
 
 # ----- Settings → Updates -----
 GROUP_TITLE = 'Actualizaciones'
@@ -11,8 +9,8 @@ NO_DOWNLOADS_HERE = 'No hay un Video Multitool listo para esta computadora, así
 BUTTON_CHECK = 'Buscar actualizaciones'
 CHECK_TIP = 'Pregunta a GitHub si se publicó un Video Multitool más nuevo. Todavía no se descarga nada.'
 BUTTON_UPDATE = 'Actualizar'
-UPDATE_TIP = ('Descarga la versión nueva, la revisa y prueba que arranque. Tu configuración, tus programas, tu música y '
-              'tu carpeta de salida no se tocan.')
+UPDATE_TIP = ('Descarga la versión nueva, la revisa y prueba que arranque. Tu configuración, tus programas, tus '
+              'videos y tu carpeta de salida no se tocan.')
 UPDATE_NAME = 'Actualizar a la versión {version}'
 BUTTON_CANCEL = 'Cancelar'
 CANCEL_NAME = 'Cancelar la actualización'
@@ -107,15 +105,14 @@ LOG_CHECK_FAILED = 'Actualizaciones: no se pudo buscar ({reason}).'
 LOG_SOURCE = 'Descargando {file} de {url}'
 LOG_RETRY = 'Actualizaciones: no se pudo conectar con GitHub ({reason}); se reintenta en {seconds} s.'
 LOG_GAVE_UP = 'Actualizaciones: no se pudo conectar con GitHub ({reason}); se dejó de intentar tras {tries} intentos.'
-LOG_TEST_SOURCE = ('Actualizaciones: se usan las versiones de prueba de {folder} (VIDEO_MULTITOOL_UPDATE_SOURCE), no '
-                   'GitHub.')
+LOG_TEST_SOURCE = 'Actualizaciones: se usan las versiones de prueba de {folder}, no GitHub.'
 LOG_CHECKSUM_OK = '{file}: la suma de verificación coincide ({sha256})'
 LOG_SIGNATURE_OK = 'La firma de la versión nueva es válida.'
 LOG_TEST_OK = 'La versión {version} arrancó y cargó {modules} partes en un arranque de prueba ({seconds:.1f} s).'
 LOG_READY = 'La versión {version} está lista en {folder}.'
 LOG_READY_EARLIER = 'Actualizaciones: la versión {version} ya se había descargado y probado; está lista en {folder}.'
-LOG_READY_CHANGED = ('Actualizaciones: la versión {version} ya estaba lista en {folder}, pero sus archivos ya no son los que '
-                     'se probaron, así que no se usa.')
+LOG_READY_CHANGED = ('Actualizaciones: la versión {version} ya estaba lista en {folder}, pero sus archivos ya no son '
+                     'los que se probaron, así que no se usa.')
 LOG_NOT_REMEMBERED = ('Actualizaciones: no se pudo anotar que esta versión está lista ({reason}); la próxima vez se '
                       'descarga de nuevo.')
 LOG_HELPER = ('Se inició el paso final ({script}); reemplaza {folder} en cuanto Video Multitool se cierre.')

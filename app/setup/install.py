@@ -1,4 +1,4 @@
-"""Installing ffmpeg/ffprobe, yt-dlp and deno into the app's own programs folder. No Qt: the setup window and
+"""Installing ffmpeg and ffprobe into the app's own programs folder. No Qt: the setup window and
 Settings → Programs run ``install`` in a background job (``app.setup.runner``).
 
 For each download (``app.setup.sources``):
@@ -7,17 +7,17 @@ For each download (``app.setup.sources``):
 3. download into a hidden temporary folder inside the programs folder (``.setup-…``), over https with the
    certificates checked (``core.system.ssl_context``), never larger than ``MAX_BYTES``;
 4. compare the checksums; take only the needed programs out of the zip, under names the app chooses;
-5. Mac: mark them as programs, and check the publisher's signature where one is required (ffmpeg);
+5. Mac: mark them as programs, and check the publisher's signature where one is required;
 6. start each one with its version option and check the answer;
 7. only then move them into the programs folder, never over an existing file.
 Anything that fails, and Cancel, leaves nothing behind: the temporary folder is always deleted, and programs this
 install already moved in are taken out again. Messages are in ``app.setup.texts``.
 
-v.8.10.0, ``replace``: the app's own copy may give way to the new one (a broken copy, or a newer version). It is only
+``replace``: the app's own copy may give way to the new one (a broken copy, or a newer version). It is only
 touched after step 6: it is set aside in a ``.setup-old-…`` folder, the new one moves in, and only then is the old one
 deleted. If moving in fails, the old copy is put back; if the app ends right there, the next start puts it back
 (``core.programs.put_back_unfinished``). ``newest``: nothing is downloaded when the app's own copy already
-is the version the publisher offers.
+is the version the publisher offers, and a working copy never gives way to the smaller build of the recipe's ``mirror``.
 """
 from __future__ import annotations
 
@@ -38,22 +38,22 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from urllib.parse import urljoin, urlparse
 
-from core import programs, proc, system
+from core import identity, programs, proc, system
 from core.errors import MultitoolError, ProcessFailed, ToolMissing
 
 from . import sources, texts
 
 CHUNK = 256 * 1024
 TIMEOUT_S = 30                      # seconds without an answer before a connection counts as lost
-MAX_BYTES = 400 * 1024 * 1024       # far above any of these downloads (ffmpeg for Windows is ~115 MB)
+MAX_BYTES = 600 * 1024 * 1024       # far above any of these downloads (ffmpeg for Windows is ~265 MB)
 MAX_TEXT = 1024 * 1024              # checksum files are a few kB
 RUN_TIMEOUT_S = 120                 # a first start can be slow while a virus scanner looks at the new program
 WORK_PREFIX = '.setup-'
 OLD_PREFIX = programs.OLD_PREFIX    # the app's own copies set aside while their new ones move in (``_Aside``)
 STALE_S = 24 * 3600                 # temporary folders left by a crash are deleted by a later install after this
-USER_AGENT = 'Video-Multitool-setup'
+USER_AGENT = f'{identity.FILE_NAME}-setup'
 HEX64 = re.compile(r'(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])')
-VERSION_NUMBER = re.compile(r'\d+(?:\.\d+)+')
+VERSION_NUMBER = re.compile(r'\d+(?:\.\d+)+(?:-[a-z]+_build)?')     # Gyan's answers also name the kind of build
 REDIRECTS = (301, 302, 303, 307, 308)
 
 
@@ -158,10 +158,7 @@ class Web:
             raise _refused(url, error) from error
         except (OSError, http.client.HTTPException) as error:
             raise _unreachable(url, error) from error
-        data = data[:MAX_TEXT]
-        if data[:2] in (b'\xff\xfe', b'\xfe\xff'):        # PowerShell may write its checksum lists as UTF-16
-            return data.decode('utf-16', 'replace')
-        return data.decode('utf-8', 'replace')
+        return data[:MAX_TEXT].decode('utf-8', 'replace')
 
     def save(self, url: str, path: Path, progress, cancel) -> str:
         """Download ``url`` into ``path`` and return its SHA-256 (hex). ``progress(done_bytes, total_bytes or None)``
@@ -203,14 +200,14 @@ class Web:
 def _names(line: str, file: str) -> bool:
     for word in line.split():
         word = word.lstrip('*')         # sha256sum marks binary files with a '*'
-        if word == file or word.endswith('/' + file) or word.endswith('\\' + file):
+        if word == file or word.endswith('/' + file):
             return True
     return False
 
 
 def published_sha256(text: str, file: str) -> str | None:
     """The SHA-256 a checksum file gives for ``file``: from the line that names it, else the one checksum of a file
-    that holds only one (gyan.dev's file is just the checksum; Deno's Windows one is PowerShell's "Hash : …" list)."""
+    that holds only one (gyan.dev's file is just the checksum)."""
     for line in text.splitlines():
         found = HEX64.findall(line)
         if found and _names(line, file):
@@ -238,36 +235,6 @@ def _take_out(archive: Path, member: str, target: Path, unit: str) -> None:
                 shutil.copyfileobj(source, out, CHUNK)          # zipfile checks the zip's own CRC at the end
     except (zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError, EOFError, NotImplementedError) as error:
         raise bad(texts.ARCHIVE_DAMAGED) from error
-
-
-def _take_all(archive: Path, member: str, target: Path, unit: str) -> Path:
-    """Unpack a whole program folder into the new folder ``target``; return its program, ``member`` at the
-    top of the zip. Names inside the zip are used only below ``target``: one that would lead out of it, an absolute one
-    or a too large total refuses the whole download."""
-    def bad(problem):
-        return SetupFailed(texts.BAD_ARCHIVE.format(unit=unit, problem=problem))
-    try:
-        with zipfile.ZipFile(archive) as bundle:
-            files = [info for info in bundle.infolist() if not info.is_dir()]
-            if sum(info.file_size for info in files) > MAX_BYTES:
-                raise SetupFailed(texts.TOO_BIG.format(unit=unit))
-            target.mkdir()
-            for info in files:
-                parts = PurePosixPath(info.filename.replace('\\', '/')).parts
-                if not parts or parts[0] in ('/', '') or ':' in parts[0] or any(p in ('.', '..') for p in parts):
-                    raise bad(texts.ARCHIVE_DAMAGED)
-                out_path = target.joinpath(*parts)
-                out_path.parent.mkdir(parents=True, exist_ok=True)
-                with bundle.open(info) as source, open(out_path, 'xb') as out:
-                    shutil.copyfileobj(source, out, CHUNK)
-    except FileExistsError as error:
-        raise bad(texts.ARCHIVE_DAMAGED) from error
-    except (zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError, EOFError, NotImplementedError) as error:
-        raise bad(texts.ARCHIVE_DAMAGED) from error
-    program = target / member
-    if not program.is_file():
-        raise bad(texts.ARCHIVE_MISSING.format(file=member))
-    return program
 
 
 def _check_signature(path: Path, program: str, team: str) -> None:
@@ -383,7 +350,7 @@ class _Aside:
         kept = self.folder / path.name
         try:
             _move(path, kept)
-        except PermissionError as error:        # Windows: a program in that folder is running (a download)
+        except PermissionError as error:        # Windows: the program is running (a job uses it)
             raise SetupFailed(texts.BUSY.format(program=program)) from error
         self.moved.append((path, kept, program))
 
@@ -450,7 +417,8 @@ def _release_file(web, download, publisher: str) -> tuple[str, str, str | None]:
 
 
 def _is_version(version: str | None, address: str) -> bool:
-    """Is ``version`` (a program's answer: "deno 2.5.4 (stable…)") the one in a download's exact address?"""
+    """Is ``version`` (a program's answer: "ffmpeg version 9.1-full_build-www…") the one in a download's exact
+    address?"""
     number = VERSION_NUMBER.search(version or '')
     return number is not None and re.search(rf'(?<![\d.]){re.escape(number.group())}(?!\.?\d)',
                                             urlparse(address).path) is not None
@@ -478,7 +446,7 @@ def _fetch(web, download, unit_key: str, publisher: str, wanted, work: Path, ind
         return {}
     log(texts.LOG_SOURCE.format(file=file, url=pinned))
     if not download.asset:
-        expected = published_sha256(web.text(download.checksum_url(pinned)), file)
+        expected = published_sha256(web.text(pinned + download.checksum), file)
     if not expected:
         raise SetupFailed(texts.NO_CHECKSUM.format(publisher=publisher, file=file))
     cancel.check()
@@ -494,21 +462,15 @@ def _fetch(web, download, unit_key: str, publisher: str, wanted, work: Path, ind
         if program not in wanted:
             continue
         path = work / programs.file_name(program)
-        if download.whole:
-            path = _take_all(saved, member, work / program, unit)
-        elif member:
-            _take_out(saved, member, path, unit)
-        else:
-            os.replace(saved, path)
+        _take_out(saved, member, path, unit)
         if not system.IS_WINDOWS:
             os.chmod(path, 0o755)
         if download.team:
             _check_signature(path, program, download.team)
             log(texts.LOG_SIGNATURE_OK.format(program=program, team=download.team))
-        ready[program] = (path, download.whole)
+        ready[program] = path
         cancel.check()
-    if saved.exists():
-        saved.unlink()
+    saved.unlink()
     return ready
 
 
@@ -526,7 +488,7 @@ def _own_versions(downloads, wanted, target: Path, cancel) -> dict[str, str]:
     have = {}
     for download in downloads:
         for program, _ in download.files:
-            path = (target / program if download.whole else target) / programs.file_name(program)
+            path = target / programs.file_name(program)
             if program in wanted and path.is_file():
                 try:
                     have[program] = check_runs(path, program, cancel)
@@ -556,9 +518,8 @@ def install(unit: str, *, only=None, replace=False, newest=False, cancel=None, r
     cancel = cancel or proc.CancelToken()
     web = web or Web()
     target = Path(folder) if folder else programs.folder()
-    folder_build = {program for d in downloads if d.whole for program, _ in d.files}
     for program in () if replace else wanted:
-        if (target / (program if program in folder_build else programs.file_name(program))).exists():
+        if (target / programs.file_name(program)).exists():
             raise SetupFailed(texts.ALREADY_THERE.format(program=program, folder=target))
     target.mkdir(parents=True, exist_ok=True)
     _sweep(target)
@@ -572,13 +533,13 @@ def install(unit: str, *, only=None, replace=False, newest=False, cancel=None, r
                                cancel, log, have)
         except SetupFailed as error:
             mirror = [d for d in recipe.mirror if any(program in wanted for program, _ in d.files)]
-            if not (error.unreachable and mirror):
-                raise
+            if not (error.unreachable and mirror) or all(program in have for program in wanted):
+                raise                       # a working copy stays: the other place offers a smaller build
             log(texts.LOG_MIRROR.format(publisher=sources.shown(recipe.publisher), reason=error.reason,
                                         mirror=sources.shown(recipe.mirror_publisher)))
             ready = _fetch_all(web, mirror, unit, sources.shown(recipe.mirror_publisher), wanted, work / 'mirror',
                                report, cancel, log, have)
-        for program, (path, _) in ready.items():
+        for program, path in ready.items():
             report(92, texts.STATUS_TESTING.format(program=program))
             log(texts.LOG_RUNS.format(program=program, version=check_runs(path, program, cancel)))
         cancel.check()
@@ -586,12 +547,11 @@ def install(unit: str, *, only=None, replace=False, newest=False, cancel=None, r
             report(100, texts.ALREADY_NEWEST.format(unit=texts.UNIT_NAMES[unit]))
             return []
         report(98, texts.STATUS_PLACING)
-        for program, (path, whole) in ready.items():
-            source = path.parent if whole else path
-            destination = target / (program if whole else programs.file_name(program))
+        for program, path in ready.items():
+            destination = target / programs.file_name(program)
             if replace:
                 aside.take(destination, program)
-            _place(source, destination, program)
+            _place(path, destination, program)
             placed.append(destination)
             log(texts.LOG_PLACED.format(program=program, folder=target))
         aside.drop()
@@ -599,10 +559,7 @@ def install(unit: str, *, only=None, replace=False, newest=False, cancel=None, r
     except BaseException:
         for path in placed:                 # this install's own programs: all or nothing
             try:
-                if path.is_dir():
-                    _remove_tree(path)
-                else:
-                    path.unlink()
+                path.unlink()
             except OSError:
                 pass
         aside.put_back()

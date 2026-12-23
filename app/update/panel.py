@@ -20,13 +20,13 @@ def open_releases_page():
 
 
 class UpdatesBox(SettingRow):
-    """Settings → App → Updates (a settings row since redesign step 4): version, Check for updates, and once a newer
+    """Settings → App → Updates (a settings row): version, Check for updates, and once a newer
     version is found: its notes and Update (Cancel while it runs, Restart now once it is ready) under the row. The
     source version only says it is updated with git."""
 
     def __init__(self, updates: runner.Updates, parent=None):
         self.version = label(texts.THIS_VERSION.format(version=shown_version()), 'dim', True)
-        self.check_button = button(texts.BUTTON_CHECK, updates.check_now, None, texts.CHECK_TIP, icon='refresh')
+        self.check_button = button(texts.BUTTON_CHECK, updates.check_now, 'outlined', texts.CHECK_TIP, icon='refresh')
         super().__init__(texts.GROUP_TITLE, self.version, self.check_button)
         if parent is not None:
             self.setParent(parent)
@@ -47,7 +47,7 @@ class UpdatesBox(SettingRow):
         self.bar.setRange(0, 100)
         self.bar.setFixedWidth(180)
         actions.addWidget(self.bar)
-        self.releases_button = button(texts.BUTTON_RELEASES, open_releases_page, 'ghost', texts.RELEASES_TIP,
+        self.releases_button = button(texts.BUTTON_RELEASES, open_releases_page, 'outlined', texts.RELEASES_TIP,
                                       icon='external')
         actions.addWidget(self.releases_button)
         actions.addStretch()

@@ -1,7 +1,7 @@
 """The finishing step of an update: a running program cannot replace its own files (Windows refuses), so a
 small helper script replaces the app after it has closed. No Qt.
 
-``start_helper`` (called as Video Multitool quits after "Restart now") writes ``update-running.json`` next to
+``start_helper`` (called as the app quits after "Restart now") writes ``update-running.json`` next to
 settings.json and starts the helper, detached: PowerShell on Windows, ``/bin/sh`` on a Mac. The helper:
 1. waits for this copy of the app to close (at most ``CLOSE_S``);
 2. renames the app's folder (or ``.app``) into the update's temporary folder, next to it (``old``);
@@ -11,7 +11,7 @@ settings.json and starts the helper, detached: PowerShell on Windows, ``/bin/sh`
 5. only then deletes the temporary folder with the old copy.
 On any failure it puts the old copy back and starts it again. Either way it writes ``update-result.txt`` next to
 settings.json (a code, the versions, and its log); the next start shows it (``take_result``). Settings, the programs
-folder, the output folder and music are never touched: only the app's own folder is renamed.
+folder, the output folder and videos are never touched: only the app's own folder is renamed.
 """
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from core import settings, system
+from core.identity import APP_NAME
 
 from . import texts
 
@@ -51,7 +52,7 @@ def busy() -> bool:
 
 # ---------- the helper scripts ----------
 
-WINDOWS_SCRIPT = r"""# Video Multitool: finishes an update after the app has closed.
+WINDOWS_SCRIPT = r"""# __APP__: finishes an update after the app has closed.
 # Written by the app; deleted with its temporary folder.
 $ErrorActionPreference = 'Stop'
 $OldPid = __PID__
@@ -117,7 +118,7 @@ function Start-App {
 }
 
 try {
-    Note "waiting for Video Multitool $From (process $OldPid) to close"
+    Note "waiting for __APP__ $From (process $OldPid) to close"
     $closing = Get-Process -Id $OldPid -ErrorAction SilentlyContinue
     if ($closing -and -not $closing.WaitForExit($CloseSeconds * 1000)) {
         Note 'it did not close'
@@ -183,7 +184,7 @@ try {
 """
 
 MAC_SCRIPT = r"""#!/bin/sh
-# Video Multitool: finishes an update after the app has closed.
+# __APP__: finishes an update after the app has closed.
 # Written by the app; deleted with its temporary folder.
 OLD_PID=__PID__
 INSTALL=__INSTALL__
@@ -239,7 +240,7 @@ alive() {
     [ -n "$1" ] && kill -0 "$1" 2>/dev/null
 }
 
-note "waiting for Video Multitool $FROM (process $OLD_PID) to close"
+note "waiting for __APP__ $FROM (process $OLD_PID) to close"
 tries=0
 while alive "$OLD_PID"; do
     if [ "$tries" -ge $((CLOSE_S * 4)) ]; then
@@ -328,7 +329,8 @@ class Plan:
 
 def script_text(plan: Plan, close_s: int = CLOSE_S, move_s: int = MOVE_S, start_s: int = START_S) -> str:
     quote = _ps if plan.windows else _sh
-    values = {'__PID__': str(int(plan.pid)), '__INSTALL__': quote(plan.install), '__NEW__': quote(plan.new),
+    values = {'__APP__': APP_NAME, '__PID__': str(int(plan.pid)), '__INSTALL__': quote(plan.install),
+              '__NEW__': quote(plan.new),
               '__WORK__': quote(plan.work), '__MARKER__': quote(plan.marker),
               '__RESULT__': quote(state_folder() / RESULT), '__RUNNING__': quote(state_folder() / RUNNING),
               '__FROM__': quote(plan.old_version), '__TO__': quote(plan.new_version),

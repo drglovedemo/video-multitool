@@ -1,36 +1,28 @@
-# Real downloads of ffmpeg/ffprobe, yt-dlp and deno from their publishers (tests/test_setup.py with --online), on
-# Windows and on an Apple silicon Mac: proves that the setup's addresses, checksums, the Mac signature check and the
-# installs still work. Runs when the setup code changes, and on request (Actions -> Setup downloads -> Run workflow).
-# Separate from tests.yml so a publisher's slow or down server never makes the normal tests fail.
-name: Setup downloads
+# The real download of ffmpeg and ffprobe from their publishers (tests/test_setup.py with --online), on Windows and on
+# an Apple silicon Mac: proves that the setup's addresses, checksums, the Mac signature check and the install still
+# work, and that the build has the encoders and filters the app uses (it prints them).
+# Started by hand: Actions -> Setup download -> Run workflow. Separate from tests.yml, so a publisher's slow or down
+# server never makes the normal tests fail.
+name: Setup download
 
 on:
-  push:
-    branches: ['**']
-    paths: ['app/setup/**', 'core/programs.py', 'core/proc.py', 'tests/test_setup.py',
-            '.github/workflows/setup-online.yml']
   workflow_dispatch:
 
-# Least access: these jobs only read the code (artifact uploads use their own runtime token, not this one).
+# Least access: this only reads the code (uploads of a run's files use their own runtime token, not this one).
 # Nothing here publishes a release or pushes: releases are made by hand with packager/release.py.
 permissions:
   contents: read
 
-# A newer push to the same branch replaces its older, still waiting run (Mac machines are scarce). Every run on main stays.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.run_id || 'latest' }}
-  cancel-in-progress: true
-
 jobs:
-  downloads:
-    name: Setup downloads (${{ matrix.os }})
+  download:
+    name: Setup download (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest]
     env:
-      QT_QPA_PLATFORM: offscreen
+      QT_QPA_PLATFORM: offscreen          # no screen on the test machines
       PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@v7
@@ -42,6 +34,5 @@ jobs:
       - name: Install Python packages (the exact tested versions)
         run: python -m pip install -r requirements-lock.txt
 
-      # Each program is installed into a test folder from its publisher, started, and (yt-dlp) updated with -U.
-      - name: Download and install each program
+      - name: Download, install and look at the build
         run: python -m pytest -q --online -s -k real_install tests/test_setup.py

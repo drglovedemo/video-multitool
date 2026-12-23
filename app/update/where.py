@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
-NAME = 'Video Multitool'
+from core.identity import APP_NAME as NAME
 
 
 class Copy(NamedTuple):

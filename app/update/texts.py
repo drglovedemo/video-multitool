@@ -13,7 +13,7 @@ NO_DOWNLOADS_HERE = 'There is no ready-made Video Multitool for this computer, s
 BUTTON_CHECK = 'Check for updates'
 CHECK_TIP = 'Ask GitHub whether a newer Video Multitool has been published. Nothing is downloaded yet.'
 BUTTON_UPDATE = 'Update'
-UPDATE_TIP = ('Download the new version, check it and test that it starts. Your settings, programs, music and output '
+UPDATE_TIP = ('Download the new version, check it and test that it starts. Your settings, programs, videos and output '
               'folder are not touched.')
 UPDATE_NAME = 'Update to version {version}'           # screen-reader name of the Update button
 BUTTON_CANCEL = 'Cancel'
@@ -108,14 +108,14 @@ LOG_CHECK_FAILED = 'Updates: could not check ({reason}).'
 LOG_SOURCE = 'Downloading {file} from {url}'
 LOG_RETRY = 'Updates: could not reach GitHub ({reason}); trying again in {seconds} s.'
 LOG_GAVE_UP = 'Updates: could not reach GitHub ({reason}); gave up after {tries} tries.'
-LOG_TEST_SOURCE = 'Updates: using the test releases in {folder} (VIDEO_MULTITOOL_UPDATE_SOURCE), not GitHub.'
+LOG_TEST_SOURCE = 'Updates: using the test releases in {folder}, not GitHub.'
 LOG_CHECKSUM_OK = '{file}: checksum matches ({sha256})'
 LOG_SIGNATURE_OK = 'The new version\'s signature is valid.'
 LOG_TEST_OK = 'Version {version} started and loaded {modules} parts in a test start ({seconds:.1f} s).'
 LOG_READY = 'Version {version} is ready in {folder}.'
 LOG_READY_EARLIER = 'Updates: version {version} was already downloaded and tested earlier; it is ready in {folder}.'
-LOG_READY_CHANGED = ('Updates: version {version} was made ready earlier in {folder}, but its files are no longer the tested '
-                     'ones, so it is not used.')
+LOG_READY_CHANGED = ('Updates: version {version} was made ready earlier in {folder}, but its files are no longer the '
+                     'tested ones, so it is not used.')
 LOG_NOT_REMEMBERED = 'Updates: could not note that this version is ready ({reason}); a later start downloads it again.'
 LOG_HELPER = 'Started the finishing step ({script}); it replaces {folder} once Video Multitool has closed.'
 LOG_RESULT = 'Update from {old} to {new}: {message}'

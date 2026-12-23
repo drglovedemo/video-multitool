@@ -1,13 +1,12 @@
-"""The setup window: one row per program group (found, missing, or installing), Install / Cancel / Try again,
-Install all and Continue. It opens a moment after the main window whenever a needed program is missing
+"""The setup window: the language, then the program (found, missing, or installing) with Install / Cancel / Try again,
+and Continue. It opens a moment after the main window whenever a needed program is missing
 (``MainWindow.offer_setup``), and from Settings → Programs → Run setup again. It does not wait for an answer: the
 app stays usable, and installs keep running in Activity when it is closed. Texts: ``app.setup.texts``.
 
-its first step is the language (on the first start, even when every program is found, and with Run setup
-again): two choices, each written in its own language, the computer's language picked to begin with. The choice is
-saved and the rest of setup shows in it at once. the second step is the skin; choosing one changes the whole
-app behind the window at once. The main window keeps the language it was built in until a restart:
-when they differ, the programs step says so and offers Restart now.
+The language step shows on the first start, even when the programs are found, and with Run setup again: two choices,
+each written in its own language, the computer's language picked to begin with. The choice is saved and the rest of
+setup shows in it at once. The main window keeps the language it was built in until a restart:
+when they differ, the program step says so and offers Restart now.
 """
 from __future__ import annotations
 
@@ -16,7 +15,6 @@ from PySide6.QtWidgets import QDialog, QFrame, QHBoxLayout, QProgressBar, QVBoxL
 
 from core import fonts, language, programs
 from core.jobs import CANCELLED, DONE, FAILED, Job
-from core.skinpicker import SkinPicker
 from core.widgets import Segmented, button, label, set_icon, set_role
 
 from .. import texts as app_texts
@@ -26,8 +24,8 @@ from . import runner, sources, texts
 
 class _Row:
     """The widgets of one program group: name, what it is for and where it comes from, its status (a message gets the
-    whole width) and a progress bar under each other; the button on the right. one row of a panel like a
-    Settings group (``frame``), tinted like the error block while its programs are missing."""
+    whole width) and a progress bar under each other; the button on the right. A row of a panel like a
+    Settings group (``frame``), with the problem look while its programs are missing."""
 
     def __init__(self, unit: str, group: QVBoxLayout, window: 'SetupWindow'):
         self.unit = unit
@@ -54,7 +52,7 @@ class _Row:
         column.addWidget(self.bar)
         self.bar.setVisible(False)
         across.addLayout(column, 1)
-        self.action = button(texts.BUTTON_INSTALL, lambda _=False: window.press(unit), icon='install')
+        self.action = button(texts.BUTTON_INSTALL, lambda _=False: window.press(unit), 'outlined', icon='install')
         across.addWidget(self.action, 0, Qt.AlignmentFlag.AlignTop)
         group.addWidget(self.frame)
 
@@ -99,7 +97,6 @@ class SetupWindow(QDialog):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 18, 20, 18)
         self.language_step: QWidget | None = None
-        self.look_step: QWidget | None = None
         self.programs_step: QWidget | None = None
         self._programs_language = None
         self._sized = False
@@ -119,7 +116,6 @@ class SetupWindow(QDialog):
     def show_language(self):
         if self.language_step is not None:
             self._drop(self.language_step)
-        self._drop_look()
         self.language_step = step = QWidget()
         column = QVBoxLayout(step)
         column.setContentsMargins(0, 0, 0, 0)
@@ -142,53 +138,19 @@ class SetupWindow(QDialog):
         self.layout().addWidget(step)
         if self.programs_step is not None:
             self.programs_step.setVisible(False)
-            self._defaults_off()
+            self.done_button.setDefault(False)
         self.language_continue.setDefault(True)
         self.setWindowTitle(texts.LANGUAGE_TITLE)
         self._resize_to_step()
 
     def choose_language(self):
-        """Save the chosen language, use it from here on (the rest of setup, new messages) and go on to the skin."""
+        """Save the chosen language, use it from here on (the rest of setup, new messages) and go on."""
         code = self.language_choice.value()
         self.installs.ctx.settings.set(language.SETTING, code)
         if code != language.current():
             language.use(code)
         self.language_chosen.emit(code)
-        self.show_look()
-
-    def show_look(self):
-        """The skins; the one chosen is saved and shown at once, on this window too."""
-        if self.language_step is not None:
-            self._drop(self.language_step)
-            self.language_step = None
-        self._drop_look()
-        self.look_step = step = QWidget()
-        column = QVBoxLayout(step)
-        column.setContentsMargins(0, 0, 0, 0)
-        column.setSpacing(16)
-        column.addWidget(label(texts.LOOK_TITLE, 'title'))
-        column.addWidget(label(texts.LOOK_INTRO, 'dim', wrap=True))
-        self.skins = SkinPicker(self.installs.ctx.settings)
-        self.skins.changed.connect(self.fit)    # another font may need more height
-        column.addWidget(self.skins)
-        column.addStretch()
-        buttons = QHBoxLayout()
-        buttons.addStretch()
-        self.look_continue = button(texts.BUTTON_CONTINUE, self.show_programs, 'primary')
-        buttons.addWidget(self.look_continue)
-        column.addLayout(buttons)
-        self.layout().addWidget(step)
-        step.setVisible(True)                   # counted now when the window takes its new height
-        self.programs_step.setVisible(False)
-        self._defaults_off()
-        self.look_continue.setDefault(True)
-        self.setWindowTitle(texts.LOOK_TITLE)
-        self._resize_to_step()
-
-    def _drop_look(self):
-        if self.look_step is not None:
-            self._drop(self.look_step)
-            self.look_step = None
+        self.show_programs()
 
     def show_programs(self):
         """The programs step, made again when the language changed since it was made (its texts are in the old one)."""
@@ -199,7 +161,6 @@ class SetupWindow(QDialog):
         if self.language_step is not None:
             self._drop(self.language_step)
             self.language_step = None
-        self._drop_look()
         self.programs_step.setVisible(True)
         self.setWindowTitle(texts.WINDOW_TITLE)
         changed = language.current() != self.built_language
@@ -219,32 +180,28 @@ class SetupWindow(QDialog):
         restart = QHBoxLayout()                 # a new language: the rest of the app shows it after a restart
         self.restart_note = label('', 'warning', wrap=True)
         restart.addWidget(self.restart_note, 1)
-        self.restart_button = button(app_texts.BUTTON_RESTART, self.restart_wanted.emit, None, app_texts.RESTART_TIP)
+        self.restart_button = button(app_texts.BUTTON_RESTART, self.restart_wanted.emit, 'outlined',
+                                     app_texts.RESTART_TIP)
         restart.addWidget(self.restart_button, 0, Qt.AlignmentFlag.AlignTop)
         column.addLayout(restart)
         column.addWidget(label(texts.INTRO, 'dim', wrap=True))
-        group = QFrame()                        # the program groups as rows of one panel, like a Settings group
+        group = QFrame()                        # a panel like a Settings group
         group.setObjectName('SetupGroup')
         rows = QVBoxLayout(group)
         rows.setContentsMargins(0, 0, 0, 0)
         rows.setSpacing(0)
         self.rows = {unit: _Row(unit, rows, self) for unit in sources.UNITS}
-        shown = list(self.rows.values())
-        for index, row in enumerate(shown):
-            row.frame.setProperty('place', 'first' if index == 0 else 'last' if index == len(shown) - 1 else 'mid')
         column.addWidget(group)
         self.summary = StatusLabel(texts.ALL_READY, 'ok')
         column.addWidget(self.summary)
         column.addStretch()
         buttons = QHBoxLayout()
         buttons.addStretch()
-        self.install_all = button(texts.BUTTON_INSTALL_ALL, self.start_all, 'primary')
-        buttons.addWidget(self.install_all)
-        self.done_button = button(texts.BUTTON_CONTINUE, self.close, None, texts.CONTINUE_TIP)
+        self.done_button = button(texts.BUTTON_CONTINUE, self.close, 'primary', texts.CONTINUE_TIP)
         buttons.addWidget(self.done_button)
         column.addLayout(buttons)
         self.layout().addWidget(step)
-        # Hidden only once they are in the window (a widget shown without a parent becomes a window: docs/lessons.md)
+        # Hidden only once they are in the window (a widget shown without a parent becomes a window)
         for widget in (self.summary, self.restart_note, self.restart_button):
             widget.setVisible(False)
 
@@ -252,10 +209,6 @@ class SetupWindow(QDialog):
         step.setVisible(False)
         self.layout().removeWidget(step)
         step.deleteLater()
-
-    def _defaults_off(self):
-        for widget in (self.install_all, self.done_button):
-            widget.setDefault(False)
 
     def _resize_to_step(self):
         if self.isVisible():
@@ -284,15 +237,6 @@ class SetupWindow(QDialog):
             self.installs.cancel(unit)
         else:
             self.installs.start(unit)
-
-    def start_all(self):
-        for unit in self.installable():
-            self.installs.start(unit)
-
-    def installable(self) -> list[str]:
-        """Groups with a missing or broken program that this computer can install and that are not being installed."""
-        return [unit for unit in sources.UNITS if runner.can_install(unit) and not self.installs.running(unit)
-                and self.installs.needed(unit)]
 
     def refresh(self):
         """Look at every program again (after an install started or ended, or when the window is opened)."""
@@ -325,12 +269,9 @@ class SetupWindow(QDialog):
                 cancelled = job is not None and job.state == CANCELLED
                 row.say(texts.STATUS_CANCELLED if cancelled else texts.STATUS_MISSING, 'dim' if cancelled else 'error')
                 row.offer(texts.BUTTON_INSTALL)
-        waiting = self.installable()
-        self.install_all.setVisible(len(waiting) >= 2)
         self.summary.setVisible(everything_found)
-        set_role(self.done_button, None if waiting else 'primary')
-        if self.language_step is None and self.look_step is None:      # on those steps their Continue is the default
-            (self.install_all if len(waiting) >= 2 else self.done_button).setDefault(True)
+        if self.language_step is None:      # on that step its own Continue is the default
+            self.done_button.setDefault(True)
         if self._sized and self.programs_step.isVisible():
             self.fit()
 

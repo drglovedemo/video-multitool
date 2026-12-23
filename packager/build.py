@@ -1,4 +1,4 @@
-"""Build the packaged app with PyInstaller. GitHub does this for every change (.github/workflows/build.yml);
+"""Build the packaged app with PyInstaller. GitHub does this when asked (.github/workflows/build.yml);
 to build on your own computer instead, see docs/packaging.md.
 
     python packager/build.py            (with packager/requirements-build.txt installed)
@@ -58,7 +58,7 @@ def main() -> int:
         built = recipe.DIST / recipe.NAME / f'{recipe.NAME}.exe'
     data = app / 'Contents' / 'Resources' if IS_MAC else recipe.DIST / recipe.NAME / '_internal'
     missing = recipe.built_licence_problems(data)
-    if missing:       # a download without the libraries' licence texts must not go out (audit N1)
+    if missing:       # a download without the libraries' licence texts must not go out
         print('The build is missing licence files:\n  ' + '\n  '.join(missing), flush=True)
         return 1
     print('Licence files: all there.', flush=True)
