@@ -5,11 +5,12 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
 from core import media, theme
+from core.shortlabel import ShortLabel
 from core.widgets import button, label, page
 
 from . import keys, texts
 from .equalizer_panel import EqualizerPanel
-from .parts import Clock, Keys, Screen, SeekStrip, ShortLabel, Speed, Tracks, Volume
+from .parts import Clock, Keys, Screen, SeekStrip, Speed, Tracks, Volume
 from .queue_list import QueuePanel
 from .session import KINDS, Session
 from .windows import BigView, SmallWindow

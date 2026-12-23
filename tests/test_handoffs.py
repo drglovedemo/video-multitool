@@ -89,7 +89,7 @@ def test_a_drop_goes_to_the_open_page_that_takes_videos(window, taken, spec, tmp
 def test_opened_files_go_to_one_page_whichever_is_open(window, taken, spec, tmp_path):
     window.show_tool(spec.id)
     window.open_paths([str(tmp_path / 'beach.mp4')])
-    assert [name for name, _paths in taken] == [OPENED_FILES_GO_TO] == [window.current_id()] == ['trim']
+    assert [name for name, _paths in taken] == [OPENED_FILES_GO_TO] == [window.current_id()] == ['player']
 
 
 def test_opened_files_go_to_the_open_page_when_that_page_is_not_there(window, taken, monkeypatch, tmp_path):

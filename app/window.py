@@ -32,7 +32,7 @@ from .setup import sources as setup_sources, texts as setup_texts
 from .update import texts as update_texts
 
 
-OPENED_FILES_GO_TO = 'trim'     # the page for files opened with the app ("Open with", a double-click, the Dock)
+OPENED_FILES_GO_TO = 'player'     # the page for files opened with the app ("Open with", a double-click, the Dock)
 DEFAULT_SIZE = (1440, 900)
 MINIMUM_SIZE = (960, 600)       # fits a 1366×768 screen with the taskbar and title bar
 SETUP_AFTER_SHOW_MS = 250       # after a hidden start, when the language step opens once the window is shown

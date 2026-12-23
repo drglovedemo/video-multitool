@@ -64,6 +64,13 @@ def picture_kinds() -> int:
     return len(known)
 
 
+def equalizer() -> int:
+    """The Player's equalizer uses a library that comes with Qt's player."""
+    from core.playback import equalizer as sound
+    sound._avutil()
+    return 1
+
+
 def fonts() -> int:
     from PySide6.QtGui import QFontDatabase
     files = [file for folder in (launch.ROOT / 'assets' / 'fonts', *sorted((launch.ROOT / 'tools').glob('*/fonts')))
@@ -109,7 +116,7 @@ def report(window) -> dict:
         return rows
 
     work = {}
-    for part in (media_backend, picture_kinds, fonts, icons, https_certificates, setup_rows):
+    for part in (media_backend, picture_kinds, equalizer, fonts, icons, https_certificates, setup_rows):
         try:
             work[part.__name__] = part()
         except Exception:

@@ -1,7 +1,7 @@
 """Small parts the page, the full screen and the small window are built from."""
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QSlider, QToolTip, QVBoxLayout, QWidget
 
@@ -24,43 +24,6 @@ def key_button(icon: str, name: str, slot, *, role: str = 'icon', width: int = 3
     made.setIconSize(QSize(theme.ICON, theme.ICON))
     made.setFixedWidth(width)
     return made
-
-
-class ShortLabel(QLabel):
-    """A name that gives way when the room ends: shortened in the middle, whole in the tooltip. Only what is painted is
-    shortened."""
-
-    def __init__(self, role: str | None = None):
-        super().__init__()
-        if role:
-            self.setProperty('role', role)
-        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
-        self.setTextFormat(Qt.TextFormat.PlainText)
-
-    def shown_text(self) -> str:
-        return self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideMiddle, self.contentsRect().width())
-
-    def is_cut(self) -> bool:
-        return self.shown_text() != self.text()
-
-    def sizeHint(self):         # noqa: N802 (Qt's name)
-        return QSize(self.fontMetrics().horizontalAdvance(self.text()) + 4, super().sizeHint().height())
-
-    def minimumSizeHint(self):  # noqa: N802
-        return QSize(40, super().minimumSizeHint().height())
-
-    def event(self, event):
-        if event.type() == QEvent.Type.ToolTip:
-            if self.is_cut():
-                QToolTip.showText(event.globalPos(), self.text(), self)
-            return True
-        return super().event(event)
-
-    def paintEvent(self, _event):       # noqa: N802
-        painter = QPainter(self)
-        self.style().drawItemText(painter, self.contentsRect(), int(self.alignment()), self.palette(), self.isEnabled(),
-                                  self.shown_text(), self.foregroundRole())
-        painter.end()
 
 
 class Screen(Picture):
