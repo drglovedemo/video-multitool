@@ -17,8 +17,7 @@ _IN_MKV = frozenset('subrip srt text ass ssa webvtt dvd_subtitle dvb_subtitle hd
                     'arib_caption'.split())
 # Sound ffmpeg cannot read: the second track of iPhone clips with spatial sound (apac), and two kinds from TV.
 _UNREADABLE = ('', 'none', 'unknown', 'apac', 'apple_apac', 'ac4', 'mpegh_3d_audio')
-# ffmpeg 9.1's own new way of making AAC can hang for good where silence turns into a voice; this one was usual before, and every version has it.
-_ENCODERS = {'aac': ('aac', 'aac_coder', 'twoloop'), 'opus': ('libopus',)}
+_ENCODERS = {'aac': 'aac', 'opus': 'libopus'}
 _NO_TIME = 0.001        # s; a subtitle that begins this close to a part's end is not in it
 _RATE = 48000           # Hz; every device plays it, and it is the only one Opus knows
 _MOST_KBPS = 510
@@ -77,11 +76,15 @@ def kbps(count: int, stereo: int) -> int:
     return min(stereo, _MONO_KBPS) if count == 1 else min(_MOST_KBPS, stereo * count // 2)
 
 
-def encoder(kind: str, number: int | None = None) -> list[str]:
-    """ffmpeg's arguments that make 'aac' or 'opus' of the result's sound track ``number`` (None: of all). Every page takes them from here."""
+def encoder(kind: str, count: int, number: int | None = None) -> list[str]:
+    """ffmpeg's arguments that make 'aac' or 'opus' with ``count`` channels of the result's sound track ``number`` (None: of all). Every page
+    takes them from here.
+
+    AAC with one channel is made in ffmpeg's plainest way. Its two cleverer ones, the usual one before 9.1 and the usual one since, both hang for
+    good with some mono sounds, even a plain tone. With more channels they do not, and they sound better."""
     which = 'a' if number is None else f'a:{number}'
-    name, *option = _ENCODERS[kind]
-    return [f'-c:{which}', name, *([f'-{option[0]}:{which}', option[1]] if option else [])]
+    plain = [f'-aac_coder:{which}', 'fast'] if kind == 'aac' and count == 1 else []
+    return [f'-c:{which}', _ENCODERS[kind], *plain]
 
 
 def sound_args(tracks: Tracks, settings: Settings, stereo_kbps: int, begin: float, seconds: float | None) -> list[str]:
@@ -105,7 +108,7 @@ def sound_args(tracks: Tracks, settings: Settings, stereo_kbps: int, begin: floa
         chain += settings.sound_filters
         if count > 2:
             chain.append('aformat=channel_layouts=7.1|5.1|stereo|mono')
-        args += [*encoder(wanted, number), f'-b:a:{number}', f'{kbps(count, stereo_kbps)}k', f'-ar:a:{number}', _RATE,
+        args += [*encoder(wanted, count, number), f'-b:a:{number}', f'{kbps(count, stereo_kbps)}k', f'-ar:a:{number}', _RATE,
                  f'-filter:a:{number}', ','.join(chain)]
         if count <= 2:
             args += [f'-ac:a:{number}', count]

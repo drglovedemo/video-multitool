@@ -21,8 +21,7 @@ Eight new pages: four for videos, four in Extras.
 - **Size calculator** (Extras): how long a video can be under a size, or how big a length gets.
 - **Convert:** *Save next to the originals* (More options) puts each new video into the folder of its original. Nothing is replaced. The line at the
   bottom of the window says so while it is on.
-- **Sound:** the newest ffmpeg can get stuck for good while making AAC sound, where complete silence turns into a voice. The app now uses ffmpeg's
-  earlier way, which does not.
+- **Sound:** ffmpeg can get stuck for good while making AAC sound with one channel (mono). The app now makes it in a plainer way that does not.
 - **GIFs & frames** and **Trim:** the message about a file that could not be opened goes away while the next one opens.
 
 ## v.0.2.0 — 2026-12-23

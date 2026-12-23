@@ -21,6 +21,7 @@ jobs:
   tests:
     name: Tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60                   # they take about 20: a test that hangs ends here, and pytest has said where
     strategy:
       fail-fast: false
       matrix:
