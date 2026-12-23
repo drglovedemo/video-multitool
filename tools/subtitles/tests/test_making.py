@@ -196,6 +196,46 @@ def test_only_the_apps_own_fonts_are_used(guard, folder, monkeypatch):
     assert {name for name, _ in taken} == {'Noto Sans Medium', 'Noto Sans Arabic Med'}
 
 
+FORMAT, STYLE = re.search(r'(Format: Name.*\n)(Style: .*\n)', ASS).groups()
+
+
+@pytest.mark.parametrize('source', [
+    ASS.replace(FORMAT, ''),
+    ASS.replace(FORMAT + STYLE, STYLE + FORMAT),
+    ASS.replace(FORMAT + STYLE, FORMAT.replace('Fontname, Fontsize', 'Fontsize, Fontname') + '[V4+ Styles]\n' + STYLE.replace('Comic Sans MS,40', '40,Comic Sans MS')),
+    ASS.replace('Fontname', 'Whatever'),
+    ASS.replace(FORMAT + STYLE, ''),
+    ASS.replace('1.50,Top', '1.50,Nobody'),
+    ASS.replace('1.50,Top', '1.50,top'),
+    ASS.replace('\\fnPapyrus', '\\ fnPapyrus'),
+], ids=['no format', 'format after the style', 'format of an earlier section', 'format without a font', 'no styles', 'unknown style', 'other capitals',
+        'a space in the mark'])
+def test_unusual_ass_files_get_no_font_of_the_computer_either(tmp_path, source):
+    wanted = drawn.prepare(tmp_path, cues.parse(source), Style(drawn.OWN), (640, 360))
+    said = hidden.run([proc.exe('ffmpeg'), '-v', 'verbose', '-nostdin', '-f', 'lavfi', '-i', 'color=gray:s=640x360:d=2:r=5', '-vf', wanted, '-f', 'null', '-'],
+                      capture_output=True, text=True, encoding='utf-8').stderr
+    taken = re.findall(r'fontselect: \((.*?), \d+, \d+\) -> (\S+?),', said)
+    # Without a style of its own, libass looks "Arial" up when the line begins. No letter is drawn with it: see the next test.
+    assert [name for name, _ in taken if name != 'Arial'] and all(name.startswith('Noto') for wish, name in taken if wish != 'Arial'), taken
+
+
+@pytest.mark.parametrize('text', [r'Hello {\r}ok', r'\hHello\N\Nthere', r'\NHé مرحبا ok', r'{\p1}m 0 0 l 100 0 100 50{\p0} Hello', r'{\fs60}Big{\r\i1}small'])
+def test_the_font_a_line_begins_with_changes_nothing(tmp_path, text):
+    """So the font of a missing style, which only the computer has, cannot be seen."""
+    usual = fonts.own()[0]
+    wanted = drawn.prepare(tmp_path, cues.parse(ASS), Style(drawn.OWN), (640, 360))
+
+    def picture(font, line):
+        (tmp_path / drawn.FILE).write_text(ASS[:ASS.index('Dialogue')].replace('Comic Sans MS', font) + f'Dialogue: 0,0:00:00.00,0:00:02.00,Top,,0,0,0,,{line}\n',
+                                           'utf-8')
+        return hidden.run([proc.exe('ffmpeg'), '-v', 'error', '-nostdin', '-f', 'lavfi', '-i', 'color=gray:s=640x360:d=1:r=2', '-vf', wanted, '-frames:v', '1',
+                           '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], capture_output=True).stdout
+    # (a font of the app that looks different stands for one of the computer)
+    other = next(font.name for font in fonts.own() if 'Thai' in font.name)
+    named = drawn._own_line(text, usual, lambda name: usual)
+    assert len(picture(usual.name, named)) == 640 * 360 * 3 and picture(usual.name, named) == picture(other, named)
+
+
 def test_letters_without_a_font_are_refused_by_name(guard, folder):
     clip = grey(folder / 'a.mp4', 1, (320, 180))
     with pytest.raises(MediaError, match='日 本'):

@@ -34,7 +34,7 @@ output folder, the fonts in `tools/subtitles/fonts`, and the folder `speech` bes
 - Every file is read into `Cue`s and written anew, by one reader and one writer; ASS keeps its own text and look.
 - Subtitles made of pictures cannot become text. The page says so and does not offer them.
 - Burned-in words use only the fonts in `fonts/` (SIL Open Font License) and fonts the video itself carries. Never a font of the
-  computer: its licence is unknown, and the result would differ from one computer to the next. Each run of letters names its font.
+  computer: its licence is unknown, and the result would differ from one computer to the next. Each run of letters names its font, whatever the style says.
   Letters no font has are named before anything is made.
 - The still on the page is drawn by the same filter, from the same file, as the video.
 - Putting in is checked before it is published: picture and sound are the source's bit for bit (or play through without a fault when the

@@ -40,6 +40,14 @@ def test_only_the_marks_every_player_knows_stay_and_all_are_closed():
     assert found[0].text == 'Red <b>bold <i>both</i></b><i> tilted\n3 < 4 & 5 > 2 <3</i>'
 
 
+def test_an_arrow_among_the_words_is_no_piece_left_out():
+    for text in ('x --> y', 'Go home --> now', '--> this way', 'at 10:30 --> the bus', '2 --> 3'):
+        words = cues.parse(SRT + f'\n3\n00:00:07,000 --> 00:00:08,000\n{text}\n')
+        assert words.left_out == 0 and words.cues[1].text == text
+    for broken in ('00:xx --> 00:00:12,000', '00:00:11,000 --> soon', '--> 00:00:12,000', '00:00:11,000 -->', 'xx --> 00:00:12,000'):
+        assert cues.parse(SRT + f'\n3\n{broken}\nno time\n').left_out == 1, broken
+
+
 def test_what_makes_no_sense_is_counted():
     words = cues.parse(SRT + '\n3\n00:00:09,000 --> 00:00:08,000\nbackwards\n\n4\n00:xx --> 00:00:12,000\nno time\n')
     assert len(words.cues) == 2 and words.left_out == 2

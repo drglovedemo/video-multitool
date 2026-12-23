@@ -115,19 +115,21 @@ def _own(source: str, carried: tuple[fonts.Font, ...]) -> str:
 
     def found(name: str) -> fonts.Font:
         return known.get(name.strip().lstrip('@').lower(), usual)
-    styles, lines, order, section = {}, [], None, ''
+    # (without a line that names the fields, or before it, libass takes the usual order; one counts for later sections too)
+    styles, lines, order, section = {}, [], ['name', 'fontname'], ''
     for line in source.split('\n'):
         name = line.strip().lower()
         if name.startswith('['):
-            section, order = name, None
+            section = name
         elif section.startswith('[v4') and name.startswith('format:'):
             order = [part.strip().lower() for part in line.split(':', 1)[1].split(',')]
-        elif section.startswith('[v4') and name.startswith('style:') and order and 'fontname' in order:
+        elif section.startswith('[v4') and name.startswith('style:') and 'fontname' in order:
             parts = line.split(':', 1)[1].split(',')
             at = order.index('fontname')
             if len(parts) > at:
                 font = found(parts[at])
-                styles[parts[0].strip().lstrip('*').lower()] = font
+                called = parts[order.index('name')] if 'name' in order[:len(parts)] else ''
+                styles[called.strip().lstrip('*').lower()] = font
                 parts[at] = font.name
                 line = 'Style:' + ','.join(parts)
         elif section == '[fonts]' or section == '[graphics]':
@@ -146,21 +148,27 @@ def _own(source: str, carried: tuple[fonts.Font, ...]) -> str:
 
 
 def _own_line(text: str, font: fonts.Font, found) -> str:
+    """Names the font at the start and after every ``\\r``: the line's style may not exist, and libass would take a font of the computer."""
     made, style, drawing = [], font, False
-    now = font
+    now = None
     for part in re.split(r'(\{[^}]*\}|\\[Nnh])', text):
         if part.startswith('{'):
             def name(mark):
                 nonlocal font, now
+                if mark[1] is None:
+                    font, now = style, None
+                    return mark[0]
                 font = now = found(mark[1]) if mark[1].strip() else style
                 return f'\\fn{font.name}'
-            part = re.sub(r'\\fn([^\\}]*)', name, part)
-            if re.search(r'\\r', part):
-                font = now = style
+            part = re.sub(r'\\\s*(?:fn([^\\}]*)|r[^\\}]*)', name, part)
             if draws := re.findall(r'\\p(\d+)', part):
                 drawing = draws[-1] != '0'
             made.append(part)
-        elif part in (r'\N', r'\n', r'\h') or drawing or not part:
+            continue
+        if part and now is None:
+            made.append(f'{{\\fn{font.name}}}')
+            now = font
+        if part in (r'\N', r'\n', r'\h') or drawing or not part:
             made.append(part)
         else:
             for use, piece in fonts.runs(part, font):
