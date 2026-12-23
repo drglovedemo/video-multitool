@@ -154,7 +154,8 @@ class View(Picture):
 
     def _draw_frame(self, painter: QPainter, target: QRectF):
         frame = self.frame_rect()
-        veil = QColor(0, 0, 0, 150)
+        veil = QColor(Qt.GlobalColor.black)                             # over a picture: the same in both palettes
+        veil.setAlpha(150)
         for side in (QRectF(target.x(), target.y(), target.width(), frame.y() - target.y()),
                      QRectF(target.x(), frame.bottom(), target.width(), target.bottom() - frame.bottom()),
                      QRectF(target.x(), frame.y(), frame.x() - target.x(), frame.height()),
