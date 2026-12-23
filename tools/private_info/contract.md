@@ -1,16 +1,23 @@
-# Remove private info (`tools/private_info/`): planned, not built yet
+# Remove private info (`tools/private_info/`)
 
-`ToolSpec`: `id='private_info'`, `order=30`, `section=EXTRAS`, `output='Without private info'`, `accepts=('video', 'image', 'audio')`.
+`ToolSpec`: `id='private_info'`, `order=30`, `section=EXTRAS`, `output='Without private info'`,
+`accepts=('video', 'image', 'audio')`.
 
-**Offers**
+**Offers** Shows what one file tells (place, device, dates, names, texts, extra tracks and pictures) and saves a copy
+without it. Nothing is encoded again.
 
-- Shows what a file tells about you (place, device, dates, names) and writes a copy without it. Nothing is encoded again.
+**Needs** `core.media` (`probe`, `stream_hashes`), ffmpeg, Pillow, `pillow-heif`, `core.safety`.
 
-**Needs** `core.media.stream_hashes`: picture and sound of the copy must be the same as the original's.
+**Takes** files through `accept_files(paths)`: the first picture, video or sound file of them.
 
-**Announces** its line in the bottom bar (`ctx.bus.status`) while it works. **Owns** its settings section `private_info` and the folder `Without private info` in the output folder.
+**Announces** its line in the bottom bar. **Owns** the folder `Without private info`. It has no settings.
 
-**Rule** The copy is read again afterwards; anything still in it is listed, never hidden.
+**Files** `pictures.py` cuts or blanks the blocks of JPG, PNG, WebP, GIF, HEIC and AVIF files; `films.py` video and sound
+with ffmpeg; `logic.py` reading, saving and the proof; `findings.py`; `ui.py`.
 
-How a page is built and what the window calls: `docs/contracts/pages.md`. A folder without `__init__.py` is not a page yet, so the
-app does not show it.
+**Rules** A copy is saved only after it has been read again: nothing private found, none of the old words in its bytes,
+and the same pixels, or the same picture and sound tracks turned the same way. Otherwise it says what stayed and saves
+nothing. The camera's turn and the colour profile stay. TIFF and other kinds that need encoding again are refused.
+Not looked for: anything written into the picture or sound itself, or hidden inside a video track.
+
+How a page is built and what the window calls: `docs/contracts/pages.md`.

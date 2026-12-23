@@ -1,16 +1,21 @@
-# Image converter (`tools/images/`): planned, not built yet
+# Image converter (`tools/images/`)
 
 `ToolSpec`: `id='images'`, `order=20`, `section=EXTRAS`, `output='Images'`, `accepts=('image',)`.
 
-**Offers**
+**Offers** HEIC, WebP, AVIF, JPG and PNG (and the other picture kinds the app opens) into JPG, PNG, WebP, AVIF or HEIC:
+three qualities, a longest side, a largest file size, many at a time.
 
-- HEIC, WebP, AVIF, JPG and PNG into each other: quality, resize, "fit under", batches.
+**Needs** `core.media.collect`, `core.safety`; Pillow (AVIF and WebP are built in) and `pillow-heif` for HEIC.
 
-**Needs** `core.media.kind_of`, `core.safety`; HEIC support to be chosen per system.
+**Takes** files and folders through `accept_files(paths)`, also while it converts.
 
-**Announces** its line in the bottom bar (`ctx.bus.status`) while it works. **Owns** its settings section `images` and the folder `Images` in the output folder.
+**Announces** its line in the bottom bar (`ctx.bus.status`) while it converts. **Owns** the settings section `images`
+(`ui.DEFAULTS`) and the folder `Images`.
 
-**Rule** Keeps the picture's turn and colour profile; says when see-through parts are lost.
+**Files** `convert.py` one picture (no Qt), `ui.py` the page, `look.py` the line under the list.
 
-How a page is built and what the window calls: `docs/contracts/pages.md`. A folder without `__init__.py` is not a page yet, so the
-app does not show it.
+**Rules** The picture is turned as its camera says; camera details (EXIF) and the colour profile are handed to the new
+file explicitly; see-through parts made white are said; of a moving picture only the first frame, and that is said.
+Every new file is read back before it is saved, and nothing is written over. XMP data is not carried over.
+
+How a page is built and what the window calls: `docs/contracts/pages.md`.

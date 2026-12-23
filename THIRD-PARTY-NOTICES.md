@@ -16,7 +16,8 @@ The packaged app (the zip on GitHub's Releases page) contains these programs and
 | PyInstaller (build tool, its small start-up program is in the app) | makes the packaged app | GPL-2.0-or-later with an exception that allows any licence for the app |
 | segno | draws QR codes | BSD-3-Clause (Copyright (c) 2016-2025 Lars Heuer) |
 | zxing-cpp | reads every QR code back before it is saved | Apache-2.0; the parts compiled into it are listed below |
-| Pillow | the logo in a QR code, and PNG files | MIT-CMU; the libraries inside it are listed below |
+| Pillow | pictures: the QR code logo, the colour palette, the image converter | MIT-CMU; the libraries inside it are listed below |
+| pillow-heif | reading and writing HEIC photos | BSD-3-Clause; its ready-built package is GPL-2.0-or-later as a whole, see below |
 
 Exact versions: `requirements-lock.txt`. Each library's own licence text is in its `*.dist-info` folder inside the
 app (Windows: `_internal`; Mac: `Contents/Resources`): `PySide6_Essentials`, `PySide6_Addons`, `shiboken6`,
@@ -92,3 +93,20 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
 OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Inside the HEIC library
+
+`pillow-heif` itself is BSD-3-Clause (Copyright (c) 2021-2023, Pillow-Heif contributors). The ready-built package the app
+contains also carries these libraries, so as a whole it is under the GPL, version 2 or later; this app passes it on under
+the GPL-3.0 (`LICENSE`). Its own `*.dist-info/licenses` folder has the list it ships with.
+
+| Part | Licence | Source code |
+|---|---|---|
+| libheif 1.23.7 | LGPL-3.0 | https://github.com/strukturag/libheif/tree/v1.23.7 |
+| libde265 1.1.3 (reads HEVC) | LGPL-3.0 | https://github.com/strukturag/libde265/tree/v1.1.3 |
+| x265 4.3 (writes HEVC) | GPL-2.0-or-later | https://github.com/Multicorewareinc/x265/tree/4.3 |
+| MinGW-w64 runtime, Windows only: `libgcc`, `libstdc++` | GPL-3.0 with the GCC Runtime Library Exception | https://gcc.gnu.org |
+| MinGW-w64 runtime, Windows only: `libwinpthread` | MIT and BSD-style | https://sourceforge.net/p/mingw-w64/mingw-w64/ci/master/tree/COPYING |
+
+The LGPL-3.0 is the GPL-3.0 (`LICENSE`) with the extra permissions at https://www.gnu.org/licenses/lgpl-3.0.txt. These
+libraries are separate files inside the app, so another build of them can be put in their place.

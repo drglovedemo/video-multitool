@@ -1,16 +1,20 @@
-# Colour palette (`tools/palette/`): planned, not built yet
+# Colour palette (`tools/palette/`)
 
-`ToolSpec`: `id='palette'`, `order=40`, `section=EXTRAS`, `output='Palettes'`, `accepts=('image', 'video')`.
+`ToolSpec`: `id='palette'`, `order=40`, `section=EXTRAS`, `output='Palettes'`, `accepts=('image','video')`.
 
-**Offers**
+**Offers** The main colours of a picture or of a video frame (2 to 10), as swatches: a click copies the hex code, one
+button copies all. Saved on request as a PNG (the picture with its colours) or as text.
 
-- The main colours of a picture or a frame, as swatches with hex codes to copy; saved as PNG or text.
+**Needs** `core.frames.still`, `core.media`, `core.safety`; Pillow. HEIC photos are read when `pillow-heif` is installed.
 
-**Needs** `core.frames.still`.
+**Takes** dropped or handed files through `accept_files(paths)`: the first picture or video of them.
 
-**Announces** its line in the bottom bar (`ctx.bus.status`) while it works. **Owns** its settings section `palette` and the folder `Palettes` in the output folder.
+**Owns** the settings section `palette` (`ui.DEFAULTS`) and the folder `Palettes`.
 
-**Rule** Saves nothing until asked.
+**Files** `colours.py` picking the colours (no Qt), `source.py` opening a picture or frame, `save.py` the PNG and text,
+`background.py` the reading thread, `look.py` picture, swatches and state line, `ui.py` the page.
 
-How a page is built and what the window calls: `docs/contracts/pages.md`. A folder without `__init__.py` is not a page yet, so the
-app does not show it.
+**Rules** Saves nothing until asked. The file that is read is never changed. Codes are sRGB: wide-colour photos are
+converted first; pictures are turned as their camera says; see-through pixels do not count.
+
+How a page is built and what the window calls: `docs/contracts/pages.md`.
