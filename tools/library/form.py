@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLi
 
 from core import tags, theme
 from core.errors import MultitoolError, any_file_problem
+from core.tags import save
 from core.widgets import button, label
 
 from . import texts
@@ -99,6 +100,8 @@ class Form(QWidget):
         line.setSpacing(8)
         self.save_original = button(texts.SAVE_ORIGINAL, self.original.emit, 'line')
         self.save_copy = button(texts.SAVE_COPY, self.copy.emit, 'main')
+        if not save.TO_ORIGINALS:
+            self.save_original.hide()
         line.addWidget(self.save_original)
         line.addStretch(1)
         line.addWidget(self.save_copy)

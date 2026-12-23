@@ -24,6 +24,7 @@ DIFFERS = {'tracks': 'the tracks are not the same', 'data': 'the stored picture 
 COPY_DIFFERS = 'The copy did not hold the same picture and sound, so it was not kept.'
 
 # ----- changing an original, and taking that back -----
+SWITCHED_OFF = 'This version of the app cannot change originals yet. Save a copy instead.'
 READ_ONLY = '“{name}” or its folder is read-only, so it was not changed. Save a copy instead.'
 OPEN_ELSEWHERE = '“{name}” is open in another program, so it was not changed. Close it there and try again.'
 NO_ROOM = ('Changing the original needs about {needed} GB of free space for a while, and {free} GB is free there. Free up some '

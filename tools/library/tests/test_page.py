@@ -34,6 +34,7 @@ def videos(clips, tmp_path):
 
 @pytest.fixture
 def page(qtbot, ctx, monkeypatch, tmp_path):
+    monkeypatch.setattr(save, 'TO_ORIGINALS', True)
     monkeypatch.setattr(safety, 'move_to_trash', Bin(tmp_path / 'Bin'))
     monkeypatch.setattr(page_module, 'confirm', lambda *args, **options: True)
     made = page_module.LibraryPage(ctx)
@@ -325,3 +326,12 @@ def test_what_went_wrong_has_room_for_all_its_lines_at_once(qtbot, app_look):
     QCoreApplication.processEvents()
     words = form.problem.words
     assert words.height() >= words.heightForWidth(words.width()) > 40
+
+
+def test_nothing_offers_to_change_an_original_while_that_is_switched_off(qtbot, app_look):
+    from tools.library.form import Form
+    form = Form()
+    qtbot.addWidget(form)
+    form.show()
+    assert save.TO_ORIGINALS is False
+    assert not form.save_original.isVisibleTo(form) and form.save_copy.isVisibleTo(form)

@@ -19,6 +19,7 @@ from .. import media, proc, proof, safety
 from ..errors import Cancelled, FileProblem, MediaError, MultitoolError, any_file_problem
 from . import (NUMBERS, CannotHold, Details, Unusual, check_kind, family, from_clip, read, stores, texts, write)
 
+TO_ORIGINALS = False                    # "Save to original" as a whole: off until the proof has been reviewed independently
 KIND, BACK = 'details', 'undo'          # how these changes are called in the change log
 _SPARE = 50_000_000                     # bytes left free on a drive
 _MUXERS = {'mp4': 'mp4', 'mov': 'mov', 'mkv': 'matroska', 'webm': 'webm', 'avi': 'avi'}
@@ -237,6 +238,8 @@ def _room(guard, original: Path, old_size: int, new_size: int):
 def to_original(source, changes: dict, guard, output: str, *, cancel=None, moved=lambda share: None, trash=None) -> Saved:
     """These details in the file itself. Refused (and the file untouched) unless the new version is proven to hold the same
     picture and sound; the old version is kept."""
+    if not TO_ORIGINALS:
+        raise FileProblem(texts.SWITCHED_OFF)
     source = safety.resolve(source)
     check_kind(source, changes)
     if why := why_not(source, changes):

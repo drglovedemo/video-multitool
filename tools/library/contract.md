@@ -4,7 +4,8 @@
 
 - Folders of videos as a list: title, year, show, season, episode, cover, length, codec, size (file name and folder on request).
 - Details: what is inside a file and why it may not play on a phone or TV, with one click to Convert.
-- Edits title, year, show, season, episode and cover, into a copy or into the original ("Save to original").
+- Edits title, year, show, season, episode and cover, into a copy or into the original ("Save to original", switched off for now:
+  `core.tags.save.TO_ORIGINALS`).
 
 **Needs** `core.media`, `core.tags` (reading, writing, `save`), `core.strip`, `core.sendto`, `core.columns`.
 

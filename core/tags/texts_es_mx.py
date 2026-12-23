@@ -21,6 +21,7 @@ DIFFERS = {'tracks': 'las pistas no son las mismas', 'data': 'la imagen o el son
            'reading': 'el archivo no se puede leer completo'}
 COPY_DIFFERS = 'La copia no tenía la misma imagen y el mismo sonido, así que no se conservó.'
 
+SWITCHED_OFF = 'Esta versión de la app todavía no puede cambiar los originales. Mejor guarda una copia.'
 READ_ONLY = '“{name}” o su carpeta es de solo lectura, así que no se cambió. Mejor guarda una copia.'
 OPEN_ELSEWHERE = '“{name}” está abierto en otro programa, así que no se cambió. Ciérralo ahí e inténtalo de nuevo.'
 NO_ROOM = ('Para cambiar el original se necesitan por un rato unos {needed} GB libres, y ahí hay {free} GB. Libera espacio o '

@@ -17,6 +17,12 @@ from tests.tag_help import KINDS, changes_for, picture, rich
 from tests.test_originals import Bin
 
 NEW = {'title': 'New title', 'year': '2020'}
+AS_SHIPPED = save.TO_ORIGINALS
+
+
+@pytest.fixture(autouse=True)
+def switched_on(monkeypatch):
+    monkeypatch.setattr(save, 'TO_ORIGINALS', True)
 
 
 @pytest.fixture(scope='module')
@@ -46,6 +52,16 @@ def work_left(guard) -> list[str]:
 def untouched(videos, before, guard):
     """The folder is as it was, with nothing beside the videos, and no temporary folder is left."""
     assert snapshot(videos) == before and not work_left(guard)
+
+
+def test_originals_are_out_of_reach_until_the_proof_is_reviewed(videos, guard, bin_, monkeypatch):
+    """Change this test together with the switch, and only after that review."""
+    before = snapshot(videos)
+    assert AS_SHIPPED is False
+    monkeypatch.setattr(save, 'TO_ORIGINALS', AS_SHIPPED)
+    with pytest.raises(FileProblem, match='cannot change originals yet'):
+        save.to_original(videos / 'rich.mkv', NEW, guard, 'Library', trash=bin_)
+    assert snapshot(videos) == before and not bin_.calls and guard.changes() == []
 
 
 # ----- a copy -----
@@ -338,6 +354,7 @@ if point == 'half written':
     pieces.os.fsync = stop
 elif point in spots:
     after(*spots[point])
+save.TO_ORIGINALS = True
 save.to_original(video, {'title': 'New title', 'year': '2020'}, Guard(out), 'Library', trash=trash)
 '''
 

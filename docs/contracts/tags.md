@@ -26,6 +26,9 @@ byte: stored picture and sound, times, order and number of tracks, languages, fl
 and HDR data, and every place in the file that something points to. The second asks ffprobe for every packet and every fact. Only
 the edited details may differ, and room that is empty. What is not known is refused, never assumed.
 
+**Save to original is switched off** (`tags.save.TO_ORIGINALS`): the page does not show it and `to_original` refuses. It is switched on
+when the proof has been reviewed independently.
+
 **Save to original**, in this order: enough room? → new version in a temporary folder → proof → read the details back →
 `OutputGuard.replace_original(expected=...)`, which takes only the proven bytes and keeps the old version. A failure, Stop, or a crash at any moment
 leaves the original as it was, or the whole new version with the old one kept.
