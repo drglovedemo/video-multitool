@@ -473,3 +473,31 @@ def test_a_file_that_leads_the_reading_astray_is_only_refused(tmp_path, files):
         odd.write_bytes(box(b'ftyp', b'isom' + bytes(4)) + index + box(b'mdat', bytes(50)))
         with pytest.raises((tags.Unusual, Unproven)):
             proof.prove(odd, tags.write(odd, tmp_path / 'no.mp4', {'title': 'x'}), {'title'})
+
+
+def test_places_of_64_bits_as_in_files_over_4_gb(files, tmp_path):
+    """The table such files keep their places in ("co64"), with a new title that moves all the data."""
+    from core.tags import mp4
+    old = files[1]['fast'].read_bytes()
+    head, index, *rest = [part for part in boxes(old) if part[0] != b'free']
+
+    def wide(data, by):
+        out = b''
+        for kind, body in boxes(data):
+            if kind in (b'trak', b'mdia', b'minf', b'stbl'):
+                body = wide(body, by)
+            elif kind == b'stco':
+                count = struct.unpack_from('>I', body, 4)[0]
+                kind, body = b'co64', body[:8] + b''.join(struct.pack('>Q', place + by) for place in struct.unpack_from(f'>{count}I', body, 8))
+            out += box(kind, body)
+        return out
+    first = old.index(b'mdat') - 4
+    by = len(rebox([head])) + len(wide(index[1], 0)) + 8 - first
+    big = tmp_path / 'big.mp4'
+    big.write_bytes(rebox([head, (b'moov', wide(index[1], by)), *rest]))
+    assert media.stream_hashes(big) == media.stream_hashes(files[1]['fast'])
+    new = tags.write(big, tmp_path / 'new.mp4', {'title': 'A title that needs room ' * 40})
+    assert b'co64' in new.read_bytes() and new.stat().st_size > big.stat().st_size and proof.prove(big, new, {'title'})
+    data = bytearray(new.read_bytes())
+    data[data.index(b'co64') + 19] ^= 1
+    assert look(big.read_bytes(), bytes(data), 'mp4', {'title'})
