@@ -225,3 +225,9 @@ def test_a_job_that_is_over_at_once_is_heard(page, qtbot, tmp_path, monkeypatch)
     page.accept_files([tmp_path / 'empty folder'])
     qtbot.waitUntil(lambda: page.empty_problem.text() != '', timeout=5000)
     assert page.empty_words.text() == texts.DROP_HERE
+
+
+def test_every_note_is_shown(opened):
+    opened.outcome = page_module.Outcome('Saved.', ('one', 'two', 'three'))
+    opened._refresh()
+    assert opened.result.text().split('\n') == ['Saved.', 'one', 'two', 'three']

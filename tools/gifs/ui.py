@@ -96,7 +96,7 @@ class GifsPage(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         top = QHBoxLayout()
-        top.setContentsMargins(theme.SIDE, 14, theme.SIDE, 10)
+        top.setContentsMargins(theme.SIDE, 10, theme.SIDE, 6)
         top.setSpacing(BETWEEN)
         self.picture = Picture(self.player)
         top.addWidget(self._left())
@@ -485,7 +485,7 @@ class GifsPage(QWidget):
         self.note.setText(wrong or note)
         set_role(self.note, 'warning' if wrong else 'dim')
         self.note.setVisible(outcome is None and bool(wrong or note))
-        said = '\n'.join([outcome.said, *outcome.notes[:2]]) if outcome else ''
+        said = '\n'.join([outcome.said, *outcome.notes]) if outcome else ''
         self.result.setText(said)
         set_role(self.result, 'warning' if outcome and outcome.wrong else None)
         self.result.setVisible(outcome is not None)

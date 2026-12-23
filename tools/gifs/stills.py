@@ -65,11 +65,29 @@ def save_stills(job, clip: media.Clip, times: list[float], kind: str, guard, *, 
                 moved(done, len(times))
         _grab(job, clip, times, workspace, keep)
         job.token.check()
-        folder = guard.folder(FOLDER)
-        if len(made) > 1:
-            folder = guard.new_folder(FOLDER, texts.FOLDER_STILLS.format(name=logic.stem(clip)))
-        return [guard.finalize(path, folder, logic.still_name(clip, shown, kind), source=clip.path, kind='still')
-                for path, shown in made]
+        several = len(made) > 1
+        folder = (guard.new_folder(FOLDER, texts.FOLDER_STILLS.format(name=logic.stem(clip))) if several
+                  else guard.folder(FOLDER))
+        published: list[Path] = []
+        try:
+            for path, shown in made:
+                published.append(guard.finalize(path, folder, logic.still_name(clip, shown, kind), source=clip.path,
+                                                kind='still', cancel=job.token))
+        except BaseException:
+            if several:                             # all of them or none: only what this run has just put there
+                _take_back(published, folder)
+            raise
+        return published
+
+
+def _take_back(files: list[Path], folder: Path):
+    """Remove this run's own new files and, when nothing else is in it, its new folder."""
+    try:
+        for file in files:
+            file.unlink(missing_ok=True)
+        folder.rmdir()
+    except OSError:
+        pass                                        # the drive is gone: the problem being reported says enough
 
 
 def facts(clip: media.Clip, part: logic.Part) -> str:

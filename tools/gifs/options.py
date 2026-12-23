@@ -90,7 +90,7 @@ class Options(QWidget):
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(10)
-        grid.setVerticalSpacing(5)
+        grid.setVerticalSpacing(3)
         grid.setColumnStretch(0, 1)
         self.rows: dict[str, tuple] = {}
         for place, (key, name) in enumerate((('format', texts.FORMAT), ('size', texts.SIZE), ('rate', texts.FPS),
@@ -105,7 +105,7 @@ class Options(QWidget):
             self.rows[key] = words, control
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(12)
+        layout.setSpacing(8)
         top = QHBoxLayout()
         top.addWidget(self.mode)
         top.addStretch(1)

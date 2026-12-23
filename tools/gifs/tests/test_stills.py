@@ -4,7 +4,7 @@ from PySide6.QtGui import QImage
 
 from conftest import ffmpeg, make_clip, snapshot
 from core import media
-from core.errors import Cancelled, MultitoolError
+from core.errors import Cancelled, FileProblem, MultitoolError
 from tools.gifs import animate, logic, paint, stills
 from tools.gifs.animate import FOLDER
 
@@ -188,3 +188,20 @@ def test_an_hd_video_without_colour_tags_still_gives_the_exact_frame(videos, gua
     for wanted in (0, 39, 40, 41, 89):
         saved = stills.save_stills(Job(), clip, [(wanted + 0.9) / 30], logic.PNG, guard)
         assert number(read(saved[0])) == wanted
+
+
+@pytest.mark.parametrize('problem', [FileProblem('There is no room on the drive.'), Cancelled()])
+def test_several_pictures_are_all_saved_or_none(videos, guard, app_look, monkeypatch, problem):
+    clip = media.read(make_clip(videos / 'a.mp4', seconds=3))
+    publish, calls = guard.finalize, []
+
+    def third_fails(*args, **options):
+        calls.append(args)
+        if len(calls) == 3:
+            raise problem
+        return publish(*args, **options)
+    monkeypatch.setattr(guard, 'finalize', third_fails)
+    with pytest.raises(type(problem)):
+        stills.save_stills(Job(), clip, [0.0, 0.5, 1.0, 1.5], logic.PNG, guard)
+    assert len(calls) == 3 and not files_in(guard.root)
+    assert [path.name for path in (guard.root / FOLDER).iterdir()] == []
