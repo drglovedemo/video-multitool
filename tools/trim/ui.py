@@ -175,8 +175,7 @@ class TrimPage(QWidget):
                 ('Down', lambda: self._to_mark(1), texts.MARK_AFTER, self.keys['skip-forward']),
                 ('I', self.start_here, texts.START_HERE, self.start), ('O', self.end_here, texts.END_HERE, self.end),
                 ('Delete', self.remove_here, texts.REMOVE_HERE, None)):
-            made = add_shortcut(self, keys, slot, shown_on=shown_on, what=what)
-            made.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            add_shortcut(self, keys, slot, shown_on=shown_on, what=what)
 
     # ----- opening -----
     def choose_file(self):
@@ -198,7 +197,7 @@ class TrimPage(QWidget):
         if self.saving():
             return busy_note(texts.TITLE)
         if self.unsaved() and not confirm(self, texts.OTHER_TITLE, texts.OTHER_QUESTION, yes=texts.OTHER_YES):
-            return None
+            return texts.OTHER_KEPT
         if self.opening is not None and self.opening.active:
             self.opening.cancel()
 
@@ -247,6 +246,7 @@ class TrimPage(QWidget):
         self.rate.setText(texts.RATE.format(rate=f'{float(video.fps):.4g}') if video.fps else '')
         self.strip.set_clip(clip)
         self.player.open(clip)
+        self._player_moved(0.0)
         self.stack.setCurrentIndex(1)
         self._look_for_keyframes()
         self._refresh()
@@ -419,6 +419,14 @@ class TrimPage(QWidget):
     # ----- what the window calls -----
     def hidden(self):
         self.player.pause()
+
+    def has_unsaved(self) -> bool:
+        return self.unsaved()
+
+    def can_close(self) -> bool:
+        """Asked before the app closes. Parts being saved right now are asked about by the window, as every job is."""
+        return self.saving() or not self.unsaved() or confirm(self, texts.CLOSE_TITLE, texts.OTHER_QUESTION, yes=texts.CLOSE_YES,
+                                                              no=texts.CLOSE_NO)
 
     def shutdown(self):
         self._look.cancel()

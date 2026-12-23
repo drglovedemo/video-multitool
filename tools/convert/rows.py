@@ -4,9 +4,9 @@ from __future__ import annotations
 import html
 from pathlib import Path
 
-from PySide6.QtCore import QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QToolTip, QVBoxLayout, QWidget
 
 from core import fonts, icons, strip, theme, words
 from core.encode import Damaged, TooShort
@@ -26,11 +26,12 @@ ON_STRIP = {READING: 'waiting', READY: 'waiting', WAITING: 'waiting', STOPPED: '
 
 
 class ShortLabel(QLabel):
-    """Words that give way when the room ends: shortened in the middle (names) or at the end, whole in the tooltip."""
+    """Words that give way when the room ends: shortened in the middle (names) or at the end, whole in the tooltip. Only what is
+    painted is shortened: a label that changed its text while it is being laid out would start the layout again."""
 
     def __init__(self, role: str | None = None, where=Qt.TextElideMode.ElideMiddle):
         super().__init__()
-        self.where, self.whole = where, ''
+        self.where = where
         if role:
             self.setProperty('role', role)
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
@@ -38,20 +39,18 @@ class ShortLabel(QLabel):
         self.setTextFormat(Qt.TextFormat.PlainText)
 
     def set_words(self, text: str):
-        self.whole = ' '.join(text.split())
-        self.setAccessibleName(self.whole)
-        self.updateGeometry()
-        self._fit()
+        self.setText(' '.join(text.split()))
+        self.setAccessibleName(self.text())
 
-    def _fit(self):
-        shown = self.fontMetrics().elidedText(self.whole, self.where, self.width())
-        if shown != self.text():
-            self.setText(shown)
-        self.setToolTip(self.whole if shown != self.whole else '')
+    def shown_text(self) -> str:
+        return self.fontMetrics().elidedText(self.text(), self.where, self.contentsRect().width())
+
+    def is_cut(self) -> bool:
+        return self.shown_text() != self.text()
 
     def sizeHint(self):         # noqa: N802 (Qt's name)
         hint = super().sizeHint()
-        hint.setWidth(self.fontMetrics().horizontalAdvance(self.whole) + 4)
+        hint.setWidth(self.fontMetrics().horizontalAdvance(self.text()) + 4)
         return hint
 
     def minimumSizeHint(self):  # noqa: N802
@@ -59,9 +58,18 @@ class ShortLabel(QLabel):
         hint.setWidth(40)
         return hint
 
-    def resizeEvent(self, event):       # noqa: N802
-        super().resizeEvent(event)
-        self._fit()
+    def event(self, event):
+        if event.type() == QEvent.Type.ToolTip:
+            if self.is_cut():
+                QToolTip.showText(event.globalPos(), self.text(), self)
+            return True
+        return super().event(event)
+
+    def paintEvent(self, _event):       # noqa: N802
+        painter = QPainter(self)
+        self.style().drawItemText(painter, self.contentsRect(), int(self.alignment()), self.palette(), self.isEnabled(),
+                                  self.shown_text(), self.foregroundRole())
+        painter.end()
 
 
 class StripView(QWidget):

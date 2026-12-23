@@ -80,7 +80,7 @@ def test_a_broken_file_says_so_and_the_others_go_on(page, qtbot, folder):
     bad.write_bytes(b'no video at all' * 500)
     good = make_clip(folder / 'good.mp4', seconds=1)
     broken, fine = add(page, qtbot, bad, good)
-    assert broken.state == rows.FAILED and broken.problem.whole and broken.act.text() == texts.CHOOSE_FILE
+    assert broken.state == rows.FAILED and broken.problem.text() and broken.act.text() == texts.CHOOSE_FILE
     page.press()
     over(page, qtbot)
     assert (broken.state, fine.state) == (rows.FAILED, rows.DONE)
@@ -90,7 +90,7 @@ def test_sound_alone_is_no_video(page, qtbot, folder):
     from conftest import ffmpeg
     ffmpeg('-f', 'lavfi', '-i', 'sine=duration=1', folder / 'song.mp4')
     row, = add(page, qtbot, folder / 'song.mp4')
-    assert row.state == rows.FAILED and row.problem.whole == texts.SOUND_ONLY
+    assert row.state == rows.FAILED and row.problem.text() == texts.SOUND_ONLY
 
 
 def test_stop_and_go_on(page, qtbot, folder, monkeypatch):
@@ -144,7 +144,7 @@ def test_an_unexpected_end_does_not_start_over(page, qtbot, folder, monkeypatch)
     monkeypatch.setattr(logic.Queue, 'run', lambda *_: 1 / 0)
     page.press()
     over(page, qtbot)
-    assert row.state == rows.FAILED and 'ZeroDivisionError' in row.problem.whole and not page.working()
+    assert row.state == rows.FAILED and 'ZeroDivisionError' in row.problem.text() and not page.working()
 
 
 def test_the_problem_and_the_place_where_it_broke(page, qtbot, folder, monkeypatch):
@@ -155,7 +155,7 @@ def test_the_problem_and_the_place_where_it_broke(page, qtbot, folder, monkeypat
     monkeypatch.setattr(encode, 'make', broken)
     page.press()
     over(page, qtbot)
-    assert row.problem.whole == 'Too bad.' and row.act.text() == texts.TRY_AGAIN
+    assert row.problem.text() == 'Too bad.' and row.act.text() == texts.TRY_AGAIN
     row.fail(encode.Damaged(1.0))
     assert row.strip.done == pytest.approx(1.0 / row.clip.seconds) and row.strip.state == 'failed'
     assert row.act.text() == texts.CHOOSE_FILE
@@ -194,3 +194,14 @@ def test_the_page_fits_the_smallest_window(in_language, app_look, page, qtbot, f
         page.command._set('preset', preset)
         qtbot.wait(20)                      # a control shown for the first time gets its look only then
         assert page.minimumSizeHint().width() <= 960, preset
+
+
+def test_a_long_name_is_shortened_only_where_it_is_painted(qtbot):
+    label = rows.ShortLabel()
+    qtbot.addWidget(label)
+    label.set_words('A very long name of a video that was filmed on a Sunday.mp4')
+    label.resize(120, 20)
+    assert label.is_cut() and label.shown_text().startswith('A') and label.shown_text().endswith('4')
+    assert label.text() == label.accessibleName() == 'A very long name of a video that was filmed on a Sunday.mp4'
+    label.resize(label.sizeHint())
+    assert not label.is_cut()

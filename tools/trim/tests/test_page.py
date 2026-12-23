@@ -123,6 +123,50 @@ def test_the_keys(opened, qtbot):
     assert len(opened.parts) == 0
 
 
+def test_the_keys_work_without_clicking_into_the_page_first(ctx, video, qtbot):
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QMainWindow, QTreeWidget, QTreeWidgetItem
+    window = QMainWindow()
+    qtbot.addWidget(window)
+    page = page_module.TrimPage(ctx, window)
+    window.setCentralWidget(page)
+    window.show()
+    window.activateWindow()
+    qtbot.waitExposed(window)
+    page.accept_files([str(video)])
+    qtbot.waitUntil(lambda: page.clip is not None, timeout=20000)
+    go(page, qtbot, 1.0)
+    window.setFocus()
+    QTest.keyClick(window, Qt.Key.Key_I)
+    assert len(page.parts) == 1
+    jobs = QTreeWidget(window)                          # a list keeps its own keys
+    jobs.addTopLevelItems([QTreeWidgetItem(['one']), QTreeWidgetItem(['two'])])
+    jobs.show()
+    jobs.setCurrentItem(jobs.topLevelItem(0))
+    jobs.setFocus()
+    where = page.player.position
+    QTest.keyClick(jobs, Qt.Key.Key_Down)
+    assert jobs.currentItem() is jobs.topLevelItem(1) and page.player.position == where
+    page.shutdown()
+
+
+def test_another_video_starts_at_its_beginning(opened, qtbot, video, tmp_path):
+    go(opened, qtbot, 2.0)
+    assert opened.clock.text() == '0:02.00'
+    opened.accept_files([make_clip(tmp_path / 'second.mp4', seconds=1)])
+    qtbot.waitUntil(lambda: opened.clip.path.name == 'second.mp4', timeout=20000)
+    assert opened.clock.text() == '0:00.00' and opened.strip.now == 0
+
+
+def test_marked_parts_are_not_lost_without_a_question(opened, monkeypatch, video):
+    asked = []
+    monkeypatch.setattr(page_module, 'confirm', lambda *args, **more: asked.append(args[1]) or False)
+    assert opened.can_close() and asked == []
+    opened.parts.all = [logic.Part(0, 1)]
+    assert opened.has_unsaved() and not opened.can_close() and asked == [texts.CLOSE_TITLE]
+    assert opened.accept_files([str(video)]) == texts.OTHER_KEPT
+
+
 def test_a_failed_part_is_named_and_the_rest_saved(opened, qtbot, monkeypatch):
     real = encode.make
 

@@ -61,4 +61,13 @@ def problem(window, _temp):
     return page
 
 
-SCENES = {'settings': settings_page, 'activity': activity, 'problem': problem}
+def setup(window, _temp):
+    """The first start: choosing the language."""
+    return window.settings_page.open_setup()
+
+
+def setup_programs(window, _temp):
+    return window.settings_page.open_setup(language_step=False)
+
+
+SCENES = {'settings': settings_page, 'activity': activity, 'problem': problem, 'setup': setup, 'setup-programs': setup_programs}

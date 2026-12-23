@@ -17,6 +17,10 @@ ONE_AT_A_TIME = 'Recortar trabaja con un video a la vez. Se abrió el primero.'
 OTHER_TITLE = '¿Abrir otro video?'
 OTHER_QUESTION = 'Las partes que marcaste todavía no están guardadas y se olvidarán.'
 OTHER_YES = 'Abrirlo'
+OTHER_KEPT = 'Sigue abierto el video que ya estaba.'
+CLOSE_TITLE = '¿Cerrar sin guardar las partes?'
+CLOSE_YES = 'Cerrar'
+CLOSE_NO = 'Seguir trabajando'
 
 # ----- left -----
 RATE = '{rate} fps'

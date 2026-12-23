@@ -18,6 +18,10 @@ ONE_AT_A_TIME = 'Trim works on one video at a time. The first one was opened.'
 OTHER_TITLE = 'Open another video?'
 OTHER_QUESTION = 'The parts you marked are not saved yet and will be forgotten.'
 OTHER_YES = 'Open it'
+OTHER_KEPT = 'The video that was open stays open.'
+CLOSE_TITLE = 'Close without saving the parts?'
+CLOSE_YES = 'Close'
+CLOSE_NO = 'Keep working'
 
 # ----- left -----
 RATE = '{rate} fps'

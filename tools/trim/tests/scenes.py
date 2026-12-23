@@ -28,18 +28,32 @@ def _mark(page, *places):
     page._changed()
 
 
+def _go(page, share):
+    from design import clips
+    page._go(share * page.clip.seconds)
+    clips.wait_for(lambda: not page.player.busy)
+    clips.wait_for_frames()
+
+
 def exact(window, temp):
     page = _open(window, temp)
     page.how.set_value('exact')
+    _mark(page, (0.14, 0.32), (0.55, 0.76))
+    _go(page, 0.3)
+
+
+def unmarked(window, temp):
+    page = _open(window, temp)
+    page.how.set_value('exact')
     _mark(page)
-    page._go(0.3 * page.clip.seconds)
+    _go(page, 0.3)
 
 
 def lossless(window, temp):
     page = _open(window, temp)
     page.how.set_value('lossless')
     _mark(page, (0.14, 0.32), (0.55, 0.76))
-    page._go(0.63 * page.clip.seconds)
+    _go(page, 0.63)
 
 
 def many(window, temp):
@@ -47,6 +61,7 @@ def many(window, temp):
     page = _open(window, temp)
     page.how.set_value('lossless')
     _mark(page, (0.02, 0.05), (0.06, 0.12), (0.2, 0.24), (0.25, 0.31), (0.5, 0.7), (0.93, 1.0))
+    _go(page, 0.6)
 
 
-SCENES = {'trim-empty': empty, 'trim-exact': exact, 'trim-lossless': lossless, 'trim-many': many}
+SCENES = {'trim-empty': empty, 'trim-unmarked': unmarked, 'trim-exact': exact, 'trim-lossless': lossless, 'trim-many': many}
