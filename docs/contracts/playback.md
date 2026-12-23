@@ -38,10 +38,12 @@ Rules:
   10 s in unusual files. The picture there is right (ffmpeg draws it), and stays until then. From the start of a file just opened
   it plays at once.
 - If Qt cannot play a file, `failed` says so, `play` does nothing, and `seek` and `step` go on working with ffmpeg's pictures.
-- Turning a large picture into colours takes the window's own time, so while playing it rests as long after each one: 4K shows
-  fewer pictures a second (about 15), and the app stays quick. A thread for it does not help: PySide keeps Python's lock during
-  `QVideoFrame.toImage()`, so the window stood still just as long (4K, 4 s of playing: 67 holds of up to 74 ms with 16 pictures a
-  second), and on Windows the program then hung at its end (measured with PySide6 6.12.1). The way to more is Qt's own video
+- Turning a large picture into colours takes the window's own time (4K: 45 ms). `Picture` first makes it as small as it is painted
+  (`shrink.py`, with `libswscale` from QtMultimedia), as the video stores it: the same colours, a third of the time. While playing
+  it rests half as long after each one, so the app stays quick. Measured hidden, 1280 x 720 on the page: 4K with 30 pictures a
+  second shows 29 (before: 10), at 1920 x 1080 17, 4K HDR with 60 a second 17 (before: 11). `shown()` still gives the whole
+  picture, the slow way. A thread for it does not help: PySide keeps Python's lock during `QVideoFrame.toImage()`, and on Windows
+  the program then hung at its end (measured with PySide6 6.12.1). The way to more is Qt's own video
   widget, which draws on the graphics card: `Picture(..., fast=True)` lays it over itself while a video of more than about
   2000 x 1100 plays, and paints by itself as soon as it pauses, steps or shows an exact frame. **It is off everywhere until it has
   been seen and measured on a real screen.** It is a window inside the window: whatever should lie over it needs

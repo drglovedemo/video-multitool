@@ -17,7 +17,7 @@ from PySide6.QtGui import QColor, QImage
 
 from conftest import ROOT, ffmpeg, make_clip
 from core import hidden, media, theme
-from core.playback import Picture, Player, card, equalizer, errands, sound, stretch, surface, texts
+from core.playback import Picture, Player, card, equalizer, errands, shrink, sound, stretch, surface, texts
 
 pytestmark = pytest.mark.gui
 BARS = r"geq=lum='if(mod(floor(N/pow(2,floor(X/20))),2),235,16)':cb=128:cr=128"
@@ -750,6 +750,59 @@ def test_a_tv_recording_shows_moving_pictures_from_its_start(player, picture, qt
     qtbot.waitUntil(lambda: player.position > 2.5, timeout=20000)
     player.pause()
     assert len({frame for frame in seen if 0 < frame < 80}) > 10
+
+
+LARGE = {'plain': ('-pix_fmt', 'yuv420p'), 'full range': ('-vf', 'scale=out_range=full,format=yuv420p', '-color_range', 'pc'),
+         'ten bits': ('-pix_fmt', 'yuv420p10le'), 'turned': ('-pix_fmt', 'yuv420p')}
+
+
+@pytest.fixture(params=LARGE)
+def large(request, tmp_path):
+    """Nine bars of different colours, in 4K."""
+    path = tmp_path / 'large.mp4'
+    ffmpeg('-f', 'lavfi', '-i', 'smptehdbars=s=3840x2160:r=5:d=1', *LARGE[request.param], '-c:v', 'libx264', '-preset', 'ultrafast', path)
+    if request.param == 'turned':
+        ffmpeg('-display_rotation', '90', '-i', path, '-c', 'copy', tmp_path / 'turned.mp4')
+        path = tmp_path / 'turned.mp4'
+    return media.read(path)
+
+
+def test_a_large_picture_made_small_keeps_its_colours(player, picture, qtbot, large, tmp_path):
+    opened(player, qtbot, large)
+    slow, wide, high = player.frame.toImage(), large.video.width / 4, large.video.height / 4
+    if slow.isNull():                           # without the graphics card Qt cannot show ten bits: the same picture in eight
+        ffmpeg('-i', large.path, '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-preset', 'ultrafast', tmp_path / 'eight.mp4')
+        opened(player, qtbot, media.read(tmp_path / 'eight.mp4'))
+        slow = player.frame.toImage()
+        opened(player, qtbot, large)
+    quick = shrink.small(player.frame, wide, high)
+    assert (quick.width(), quick.height()) == (wide, high)
+    assert (slow.width(), slow.height()) == (large.video.width, large.video.height)
+    compared = 0
+    for x in range(8, quick.width() - 8, 16):
+        for y in range(8, quick.height() - 8, 16):
+            around = [slow.pixelColor(4 * x + right, 4 * y + down).getRgb() for right in (-24, 0, 24) for down in (-24, 0, 24)]
+            if len(set(around)) == 1:                                   # not at the edge of a bar
+                compared += 1
+                assert max(abs(one - other) for one, other in zip(quick.pixelColor(x, y).getRgb(), around[0])) <= 2
+    assert compared > 200
+    picture.repaint()
+    assert picture._fitted[3].width() < 400
+    assert picture.shown() is None or picture.shown().width() == large.video.width               # handed out whole
+
+
+def test_what_cannot_be_made_small_is_shown_the_slow_way(player, picture, qtbot, clip, tmp_path, monkeypatch):
+    opened(player, qtbot, clip)
+    assert shrink.small(player.frame, 80, 45) is None                   # quick enough as it is
+    ffmpeg('-f', 'lavfi', '-i', 'color=red:s=3840x2160:r=5:d=1', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', tmp_path / 'red.mp4')
+    monkeypatch.setattr(shrink, '_newest', (None, None))
+    monkeypatch.setattr(shrink, 'libraries', lambda _name: [])
+    shrink._library.cache_clear()
+    opened(player, qtbot, media.read(tmp_path / 'red.mp4'))
+    assert shrink.small(player.frame, 320, 180) is None
+    colour = picture.grab().toImage().pixelColor(160, 90)
+    assert colour.red() > 200 and colour.green() < 40
+    shrink._library.cache_clear()
 
 
 @pytest.mark.skipif(os.name != 'nt', reason='Windows only')
