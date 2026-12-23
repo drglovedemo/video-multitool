@@ -174,7 +174,7 @@ def fitted(cover: tags.Cover | None, side: int) -> QImage | None:
 
 class Pictures(QObject):
     """The small pictures of the list: a file's cover, else a frame of the video. Made when they are first painted."""
-    arrived = Signal()
+    arrived = Signal(str)               # the key of its video
 
     def __init__(self, background: Background):
         super().__init__()
@@ -201,7 +201,7 @@ class Pictures(QObject):
         self._made[key] = (None, False) if isinstance(result, Exception) else result
         while len(self._made) > KEPT_PICTURES:
             self._made.popitem(last=False)
-        self.arrived.emit()
+        self.arrived.emit(key[1])
 
 
 def _picture(path, cover: bool, seconds, cancel) -> tuple[QImage | None, bool]:

@@ -47,4 +47,7 @@ over a whole MKV, more inside an edited MKV tag than its text, AVI without room 
   file's cover pictures go together when the cover is changed or taken out, in MP4 too: a wide or small one left behind would still
   show the old picture. `cover_pictures(clip)` counts them, and Library's form says so before saving.
 - ffprobe tells seasons and episodes above 255 wrongly in MP4 (it reads one byte); the file holds the right number.
+- The original's new version is a new file. What belongs to the file and not to its content stays with the old version: creation
+  date, hidden and system marks, access rights of its own, on a Mac Finder's tags and comments. A second name of the file (a hard
+  link) keeps the old version; Library says so before the original is changed.
 - A large file is read several times over, and saving to the original needs free room for about two more copies of it.

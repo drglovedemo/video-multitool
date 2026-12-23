@@ -22,6 +22,7 @@ from . import (NUMBERS, CannotHold, Details, Unusual, check_kind, family, from_c
 TO_ORIGINALS = False                    # "Save to original" as a whole: off until the proof has been reviewed independently
 KIND, BACK = 'details', 'undo'          # how these changes are called in the change log
 _SPARE = 50_000_000                     # bytes left free on a drive
+_FRONT_ROOM = 16_384                    # bytes kept free at the front of an MKV put together anew: the longest title needs 4,000
 _MUXERS = {'mp4': 'mp4', 'mov': 'mov', 'mkv': 'matroska', 'webm': 'webm', 'avi': 'avi'}
 
 
@@ -120,7 +121,7 @@ def to_copy(source, changes: dict, guard, output: str, *, cancel=None, moved=lam
             temp.unlink(missing_ok=True)
             guard.check_room(2 * size + _SPARE)
             whole, rebuilt = workspace / f'whole{source.suffix}', True
-            _rebuild(source, whole, cancel)
+            _rebuild(source, whole, changes, cancel, _part(moved, 0, 0.4))
             try:
                 details = _make(whole, temp, changes, cancel, _part(moved, 0.4, 0.9))[0]
             except proof.Unproven as error:
@@ -173,12 +174,23 @@ def _pictures(clip, cancel) -> set[str]:
     return found
 
 
-def _rebuild(source: Path, target: Path, cancel):
-    """The same tracks in a newly written file of the same kind; every track's stored data has to come out the same."""
-    said: list[str] = []
+def _rebuild(source: Path, target: Path, changes: dict, cancel, moved):
+    """The same tracks in a newly written file of the same kind, with room for the ``changes``; every track's stored data has to
+    come out the same."""
+    said, size = [], max(1, os.stat(source).st_size)
+
+    def told(line: str):
+        name, _, value = line.partition('=')
+        if name == 'total_size' and value.strip().isdigit():
+            moved(0.5 * min(1.0, int(value) / size))
+    muxer = _MUXERS[family(source)]
+    room = ['-reserve_index_space', str(_FRONT_ROOM)] if muxer in ('matroska', 'webm') else []
+    if muxer == 'avi' and changes.get('title'):             # one as long as the new title keeps the place for it
+        room = ['-metadata', 'title=' + 'x' * len(changes['title'].encode('utf-8'))]
     code = proc.stream([proc.exe('ffmpeg'), '-v', 'error', '-nostdin', '-protocol_whitelist', 'file,pipe', '-i', str(source), '-map',
-                        '0', '-c', 'copy', '-copy_unknown', '-map_metadata', '0', '-map_chapters', '0', '-f',
-                        _MUXERS[family(source)], '-n', str(target)], on_stderr=said.append, cancel=cancel, gentle=True)
+                        '0', '-c', 'copy', '-copy_unknown', '-map_metadata', '0', '-map_chapters', '0', *room,
+                        '-progress', 'pipe:1', '-f', muxer, '-n', str(target)], on_stdout=told, on_stderr=said.append, cancel=cancel,
+                       gentle=True)
     if code or not target.is_file():
         raise Unusual('ffmpeg cannot write it anew')
     a, b = media.read(source, cancel=cancel), media.read(target, cancel=cancel)
@@ -187,7 +199,10 @@ def _rebuild(source: Path, target: Path, cancel):
         return ([(track.codec, track.language, track.title, track.default) for track in (*clip.audio, *clip.subtitles)],
                 clip.video and (clip.video.codec, clip.video.width, clip.video.height, clip.video.rotation, clip.video.hdr,
                                 clip.video.bits), clip.chapters, len(clip.covers))
-    stored = [list(media.stream_hashes(clip.path, cancel=cancel).values()) for clip in (a, b)]
+    stored = []
+    for clip in (a, b):
+        stored.append(list(media.stream_hashes(clip.path, cancel=cancel).values()))
+        moved(0.5 + 0.25 * len(stored))
     if tracks(a) != tracks(b) or stored[0] != stored[1] or abs((a.seconds or 0) - (b.seconds or 0)) > 0.5:
         raise MediaError(texts.COPY_DIFFERS)
 

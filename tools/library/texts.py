@@ -124,6 +124,7 @@ CONFIRM = ('Change “{name}” itself?\n\nFirst the new version is compared wit
            'A large file is read several times, so it can take some minutes.')
 BINS = {'windows': 'Recycle Bin', 'mac': 'Trash'}
 CONFIRM_YES = 'Change the file'
+OTHER_NAME = 'This file also has another name on the drive (a hard link). Under that name the old version stays.'
 STOP = 'Stop'
 STOPPING = 'Stopping…'
 JOB_COPY = 'Save a copy with details'

@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 import weakref
 
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QCoreApplication, QObject, Qt, Signal
 
 from core.errors import Cancelled, MultitoolError, any_file_problem
 from core.proc import CancelToken
@@ -29,7 +29,7 @@ class Background:
         self._waiting: list[_Request] = []
         self._wanted: dict[object, _Request] = {}
         self._lock = threading.Lock()
-        self._post = _Post()
+        self._post = _Post(QCoreApplication.instance())     # outlives the page: a thread may still send when that is gone
         self._post.done.connect(self._deliver, Qt.ConnectionType.QueuedConnection)
 
     def ask(self, key, work, answer):

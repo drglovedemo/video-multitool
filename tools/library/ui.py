@@ -6,7 +6,7 @@ import time
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
+from PySide6.QtCore import QCoreApplication, QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QLineEdit, QMenu, QToolButton, QVBoxLayout, QWidget
 
 from core import icons, media, safety, sendto, theme, words
@@ -64,6 +64,7 @@ class LibraryPage(QWidget):
         self.missing: list[str] = []
         self.looking = None                 # the job that looks through the folders
         self._again = False
+        self._closed = False
         self._looked_at = 0.0
         self._fresh: list[logic.Video] = []
         self._read_count = self._to_read = 0
@@ -73,7 +74,7 @@ class LibraryPage(QWidget):
         self.outcomes: dict[str, work.Outcome] = {}
         self.saving: _Saving | None = None
         self._wanted_file = ''              # a file that was handed over: chosen as soon as it is listed
-        self.told = _Told(self)
+        self.told = _Told(QCoreApplication.instance())      # not the page's: a thread may still send when the page is gone
         self.told.found.connect(self._found)
         self.told.read.connect(self._read)
         self.told.moved.connect(self._moved)
@@ -170,7 +171,6 @@ class LibraryPage(QWidget):
         line.setSpacing(0)
         self.list = table.List(self.pictures)
         self.hint = EmptyHint(self.list, texts.LOOKING)
-        self.pictures.arrived.connect(self.list.viewport().update)
         self.list.chosen.connect(self._show)
         self.list.opened.connect(self.edit)
         self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -316,13 +316,17 @@ class LibraryPage(QWidget):
             self._gather.start()
 
     def _take_in(self):
-        """What was read since the last time, into the list."""
+        """What was read since the last time, into the list. A long list takes longer to sort: then it is done less often."""
+        began = time.perf_counter()
         fresh, self._fresh = self._fresh, []
         self.list.model().replace_many(fresh)
         self.list.arrange()
         self._refresh()
+        self._gather.setInterval(max(GATHER_MS, min(5 * GATHER_MS, int((time.perf_counter() - began) * 20_000))))
 
     def _looked(self):
+        if self._closed:
+            return
         failed = self.looking is not None and self.looking.problem is not None
         self.looking = None
         self._gather.stop()
@@ -463,9 +467,12 @@ class LibraryPage(QWidget):
         changes = self.panel.form.changes()
         if not changes or self.saving is not None or self.opened is None:
             return
-        if kind == work.ORIGINAL and not confirm(self, texts.CONFIRM_TITLE, texts.CONFIRM.format(
-                name=self.opened.path.name, bin=bin_name()), yes=texts.CONFIRM_YES):
-            return
+        if kind == work.ORIGINAL:
+            question = texts.CONFIRM.format(name=self.opened.path.name, bin=bin_name())
+            if self.opened.names > 1:
+                question += f'\n\n{texts.OTHER_NAME}'
+            if not confirm(self, texts.CONFIRM_TITLE, question, yes=texts.CONFIRM_YES):
+                return
         self._start(kind, changes, {work.COPY: texts.JOB_COPY, work.ORIGINAL: texts.JOB_ORIGINAL}[kind])
 
     def put_back(self):
@@ -517,6 +524,8 @@ class LibraryPage(QWidget):
 
     def _saved(self):
         """It ended: saved, stopped or failed."""
+        if self._closed:
+            return
         saving, self.saving = self.saving, None
         self.pictures.leave_alone = ''
         self.list.viewport().update()
@@ -621,6 +630,9 @@ class LibraryPage(QWidget):
                                           yes=texts.CLOSE_YES, no=texts.CLOSE_NO)
 
     def shutdown(self):
+        self._closed = True
+        if self.looking is not None:
+            self.looking.token.cancel()
         self._gather.stop()
         self._typing.stop()
         self.background.close()

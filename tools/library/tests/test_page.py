@@ -1,14 +1,16 @@
 """The page with small made-up videos: list, search, look inside, edit, save into a copy or the original, and take it back."""
 import os
 import shutil
+import threading
 import time
 
 import pytest
 from PySide6.QtCore import QCoreApplication, Qt
+from shiboken6 import delete, isValid
 
 from conftest import make_clip, snapshot
 from core import media, safety, tags
-from core.errors import MultitoolError
+from core.errors import Cancelled, MultitoolError
 from core.tags import save
 from tests.test_originals import Bin
 from tools.library import logic, texts, work
@@ -386,3 +388,41 @@ def test_the_form_says_that_all_cover_pictures_go_before_saving(qtbot, page, vid
     page.edit()
     form.take_cover(tmp_path / 'new.jpg')
     assert not form.heed.isVisible()
+
+
+def test_a_file_with_two_names_is_said_before_the_original_is_changed(qtbot, page, videos, tmp_path, monkeypatch):
+    """The new version takes one name; under the other one the old version stays."""
+    asked = []
+    monkeypatch.setattr(page_module, 'confirm', lambda _parent, _title, question, **_options: asked.append(question))
+    try:
+        os.link(videos / 'beach.mp4', tmp_path / 'second name.mp4')
+    except OSError:
+        pytest.skip('this drive has no hard links')
+    filled(qtbot, page, videos)
+    for name in ('beach.mp4', 'Tides.mkv'):
+        edit(qtbot, page, name, title='Other').original.emit()
+    assert [texts.OTHER_NAME in question for question in asked] == [True, False] and page.saving is None
+
+
+def test_a_page_that_is_gone_while_a_file_is_read_does_no_harm(qtbot, ctx, videos, monkeypatch):
+    """The app is closed while a slow drive still answers: the news then goes nowhere, but not into memory that is free."""
+    reading, go_on, unexpected = threading.Event(), threading.Event(), []
+    real = logic.read_video
+
+    def slow(path, cancel=None):
+        reading.set()
+        assert go_on.wait(20)
+        return real(path)
+    monkeypatch.setattr(logic, 'read_video', slow)
+    monkeypatch.setattr(threading, 'excepthook', unexpected.append)
+    page = page_module.LibraryPage(ctx)
+    page.accept_files([str(videos)])
+    qtbot.waitUntil(reading.is_set)
+    job, news = page.looking, [page.told, page.background._post]
+    page.shutdown()
+    delete(page)
+    assert all(isValid(each) for each in news)
+    go_on.set()
+    job.thread.join(20)
+    QCoreApplication.processEvents()
+    assert not job.thread.is_alive() and isinstance(job.problem, (Cancelled, type(None))) and not unexpected

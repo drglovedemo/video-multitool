@@ -11,6 +11,7 @@ import re
 import threading
 import unicodedata
 from dataclasses import asdict, dataclass, field, fields
+from functools import cached_property, lru_cache
 from pathlib import Path
 
 from core import media, parallel, settings, tags
@@ -47,8 +48,9 @@ class Video:
     codec: str = ''
     words: str = field(default='', repr=False, compare=False)       # what the search looks through
 
-    @property
+    @cached_property
     def key(self) -> str:
+        """The same for every way to write the path, so it stays right when ``look`` finds the file in other capitals."""
         return key_of(self.path)
 
     @property
@@ -219,16 +221,17 @@ def matches(video: Video, wanted: str) -> bool:
     return all(word in video.words for word in plain(wanted).split())
 
 
-def _natural(text: str) -> list:
+@lru_cache(maxsize=50_000)          # a long list is sorted again and again while it is read
+def _natural(text: str) -> tuple:
     """"Episode 2" before "Episode 10"."""
-    return [(0, int(part), '') if part.isdecimal() and len(part) < 20 else (1, 0, part) for part in re.split(r'(\d+)', plain(text)) if part]
+    return tuple((0, int(part), '') if part.isdecimal() and len(part) < 20 else (1, 0, part) for part in re.split(r'(\d+)', plain(text)) if part)
 
 
 SORTS = {
     'cover': lambda video: None if not video.cover else 0,
     'title': lambda video: _natural(video.name),
     'year': lambda video: video.year or None,
-    'show': lambda video: _natural(video.show) + [(2, _number(video.season), ''), (2, _number(video.episode), '')]
+    'show': lambda video: (*_natural(video.show), (2, _number(video.season), ''), (2, _number(video.episode), ''))
     if video.show else None,
     'season': lambda video: None if video.season is None else (video.season, _number(video.episode)),
     'episode': lambda video: video.episode,

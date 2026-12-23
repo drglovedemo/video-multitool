@@ -1,6 +1,7 @@
 """Saving one video's details, and what the page remembers of it. No widgets."""
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,6 +27,7 @@ class Opened:
     change: dict | None             # this app's last change to it, while its old version is still there
     cover: object = None            # QImage
     pictures: int = 0               # cover pictures in it, which all go when the cover is changed
+    names: int = 1                  # how many names this file has on its drive (hard links)
 
     @property
     def path(self) -> Path:
@@ -38,7 +40,7 @@ def open_video(video, guard, picture, cancel=None) -> Opened:
     details = logic.details_of(clip)[0]
     kind = tags.family(video.path)
     return Opened(video, clip, details, kind, tags.stores(kind), save.change_of(guard, video.path), picture(details.cover),
-                  tags.cover_pictures(clip))
+                  tags.cover_pictures(clip), os.stat(video.path).st_nlink)
 
 
 @dataclass
