@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import itertools
 import os
 import shutil
 import socket
@@ -95,19 +96,24 @@ def pytest_runtest_teardown(item):
     return result
 
 
-_held: list = []
+_held: dict = {}
+_numbers = itertools.count()
 
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_pyfunc_call(pyfuncitem):
     """Hold the test's windows from its last line on, as the app holds its own, until the next test has ended. pytest-qt remembers them only
-    weakly: Python could take one apart while Qt was drawing it, and the whole run ended without a message."""
+    weakly: Python could take one apart while Qt was drawing it, and the whole run ended without a message. One that Qt deletes is let go."""
     try:
         return (yield)
     finally:
         widgets = sys.modules.get('PySide6.QtWidgets')
         if widgets is not None and widgets.QApplication.instance() is not None:
-            _held[:] = widgets.QApplication.topLevelWidgets()
+            _held.clear()
+            for window in widgets.QApplication.topLevelWidgets():
+                number = next(_numbers)
+                _held[number] = window
+                window.destroyed.connect(lambda *_, number=number: _held.pop(number, None))
 
 
 def _delete_closed_windows():
