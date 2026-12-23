@@ -7,13 +7,15 @@ the same commit as what it describes.
 ## 1. What it is
 
 A desktop app (Windows and macOS) that works on video files on this computer. Python 3.15, Qt 6 (PySide6), ffmpeg and ffprobe as
-separate programs. It never downloads videos. The pages so far: Convert, Trim, Song to video, GIFs & frames and, in the menu Extras,
-QR codes. Folders in `tools/` that hold only a `contract.md` are pages that are planned.
+separate programs. It never downloads videos. The pages so far: Convert, Trim, Song to video, GIFs & frames, Library, Adjust,
+Join, Subtitles and, in the menu Extras, QR codes, Image converter, Remove private info, Colour palette and Size calculator. Folders in `tools/` that hold only a `contract.md` are pages that are planned.
 
 ## 2. Ground rules
 
 1. **Source files are only read.** Every file the app writes goes through `core.safety.OutputGuard`: only inside the output folder, never
-   over an existing file, under its final name only once it is complete and checked.
+   over an existing file, under its final name only once it is complete and checked. Two exceptions, both in `safety.py`: Convert's "Save next to
+   the originals" puts new files beside the user's own (`publish_beside`), and saving details into an original (`replace_original`), which is
+   **switched off** (`core.tags.save.TO_ORIGINALS`) until its proof has been reviewed (`docs/contracts/tags.md`).
 2. **One folder per page.** Adding a page is adding `tools/<id>/`; no list is edited. Pages never import each other. `core/` never imports
    from `app/` or `tools/`. A page that fails to load shows its error in its own place; the rest keeps working.
 3. **Work code has no Qt** (`logic.py`, `core/encode/`, `core/media.py`, `core/frames.py`...). Qt code never waits for a program or a slow
@@ -43,7 +45,7 @@ behind by a crash. If the start fails, `app/startfail.py` writes a log and says 
    for it (`fit.py`); below what looks acceptable it refuses and says which size would work.
 2. `safety.check_room` checks the free space. ffmpeg writes into a hidden workspace in the output folder (two runs for "Fit under").
 3. `checks.py` reads the result back and decodes it: length, picture, sound, size limit. A damaged source is found here (`damage.py`).
-4. `guard.finalize` gives it its name, with " (2)" and so on if that is taken.
+4. `guard.finalize` gives it its name, with " (1)" and so on if that is taken.
 
 `encode/cut.py` makes lossless cuts: starts at a key frame, copies the stored pictures, and compares every one with the source before
 the file gets its name. Size and length limits of other services are in one place: `encode/limits.py`.
@@ -69,6 +71,7 @@ and marks are right to the frame.
 | `safety.py` | `OutputGuard`: workspaces, final names, free space, clean-up after a crash |
 | `media.py` | finding videos, reading them (`Clip`), key frames and packets |
 | `encode/` | making videos (section 4): `engine` what this ffmpeg can do, `presets`, `settings`, `limits`, `plan`, `fit`, `picture`, `codecs`, `tracks`, `make`, `cut`, `checks`, `damage`, `run`, `progress`, `problems` |
+| `tags/`, `proof/` | the details inside video files: reading, writing, saving into a copy; proving that picture and sound stayed the same |
 | `frames.py`, `strip.py` | pictures out of a video; the strip of frames |
 | `playback/` | `Player`, `Picture`; `errands` small background jobs of which only the newest counts |
 | `jobs.py`, `parallel.py` | background jobs with progress and Cancel; one step for many files |
@@ -105,6 +108,15 @@ and marks are right to the frame.
   `partstrip.py` the strip with the part, `options.py` the choices.
 - `qr/`: `content.py` what a code holds, `draw.py` makes it (segno, Pillow), `readback.py` reads it back (zxing-cpp), `logic.py` preview and saving,
   `forms.py` and `look.py` the two halves of the page. What is typed goes into no log and no settings.
+- `library/`: `background.py` reads folders and files beside the window, `table.py` the list, `panel.py` and `form.py` the chosen video and its details,
+  `plays.py` where a file may not play and why, `work.py` saving through `core.tags.save`.
+- `adjust/`: `logic.py` choices, sizes and filters, `save.py` the one encode, `preview.py` the exact frame with the same filters, `view.py` the picture
+  with the crop frame, `timeline.py`, `options.py`.
+- `join/`: `plan.py` decides whether clips can be copied and says why, `work.py` makes the video and proves a copy, `rows.py` the list and dragging.
+- `subtitles/`: `cues.py` reads and writes SRT, VTT and ASS, `drawn.py` the words on the picture, `fonts.py` and `fonts/` which font has which letters,
+  `maker.py` the work; the rest is the page.
+- `images/`: `convert.py` one picture (Pillow, pillow-heif). `private_info/`: `pictures.py`, `films.py`, `findings.py`, and `logic.py` with the proof
+  that nothing private stayed. `palette/`: `colours.py`, `source.py`, `save.py`. `size_calc/`: `logic.py`, with the figures Convert uses.
 
 **`design/`:** `shots_qt.py` hidden pictures of every screen, `scenes.py` the window's scenes, `clips.py` sample videos, `contact_sheet.py`.
 **`packager/`:** the packaged app and its release. **`tests/`:** tests of `core/` and `app/`. **`assets/`:** fonts, icons, the app icon.
@@ -113,7 +125,9 @@ and marks are right to the frame.
 
 - Settings, logs, the installed ffmpeg: `%APPDATA%\Video Multitool` (Windows), `~/Library/Application Support/Video Multitool` (Mac).
 - Results: `Videos/Video Multitool` (Mac: `Movies`) by default, one folder per page: `Converted`, `Trimmed`, `Song videos`,
-  `GIFs and frames`, `QR codes`.
+  `GIFs and frames`, `QR codes`, `Library`, `Adjusted`, `Joined`, `Subtitles`, `Images`, `Palettes`, `Without private info`. Convert can save next to
+  the originals instead.
+- `library.json` beside the settings: what the Library read from each file, only to have the list at once.
 - The environment variable `VIDEO_MULTITOOL_CONFIG` puts the settings somewhere else (tests do this).
 
 ## 8. Running, testing, pictures

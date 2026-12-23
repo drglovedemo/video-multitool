@@ -1,6 +1,6 @@
 # Video Multitool
 
-One app for everyday work on video files, on Windows and Mac. Five pages so far:
+One app for everyday work on video files, on Windows and Mac. The pages so far:
 
 - **Convert:** make videos smaller, change their format, fit them under a size, or get them ready for a phone, Discord or a TV.
   Many at once if you like.
@@ -8,10 +8,16 @@ One app for everyday work on video files, on Windows and Mac. Five pages so far:
   shows where each part can really start.
 - **Song to video:** a song and a picture become a video for TikTok, Reels, Shorts, Stories or YouTube.
 - **GIFs & frames:** a GIF or animated WebP from a part of a video, exact still pictures, or a sheet with pictures from the whole video.
-- **QR codes** (in Extras): for a link, a text, a Wi-Fi network or a contact.
+- **Library:** your folders of videos as a list with title, year, cover, length and codec. Change those details in a copy, and see why a file may
+  not play on a phone or TV.
+- **Adjust:** turn, crop, resize, make faster or slower, and change the sound, all in one go.
+- **Join:** several clips one after the other in one video, copied without losing quality when they match.
+- **Subtitles:** put a subtitle file into a video, burn the words into the picture, or take subtitles out as a file.
+- **Extras:** QR codes, an image converter (also for HEIC photos), removing private info such as the place from photos and videos, the main
+  colours of a picture, and a calculator for how long a video can be under a given size.
 
-Everything happens on your computer. **Your original files are never changed**: results go into their own folder, and nothing that exists is
-overwritten. The app is in English and Spanish (Mexico), light and dark. It works on files you already have; it does not download videos.
+Everything happens on your computer. **Your original files are never changed**: results are new files in their own folder, and nothing that
+exists is overwritten. The app is in English and Spanish (Mexico), light and dark. It works on files you already have; it does not download videos.
 
 ## Get it
 
@@ -28,7 +34,7 @@ checked before use). New versions: **Settings → Updates → Check for updates*
 ## Use it
 
 **Convert:** drop videos or folders on the page, pick what they are for, press **Convert**. "Fit under" accepts any size you type. *More options*
-has the picture size, frames per second, codec, sound and the graphics card. If a video cannot look acceptable under your size, the app says so and
+has the picture size, frames per second, codec, sound, the graphics card, and *Save next to the originals*. If a video cannot look acceptable under your size, the app says so and
 names a size that works.
 
 **Trim:** drop a video, go to a place, press **Start part here** and **End part here**. Drag the edges on the strip to correct them. Press
@@ -39,6 +45,16 @@ around the picture, and press **Make video**. **Start here** and **End here** us
 
 **GIFs & frames:** drop a video, mark a part as on Trim and press **Make GIF**. "Fit under" makes it as small as you type. *Stills* saves
 the picture you see, or one every few seconds; *Sheet* puts pictures from the whole video on one page.
+
+**Library:** add a folder; choose a video to see what is inside it. Change its title, year, show, season, episode or cover and save a copy.
+
+**Adjust:** drop a video. Turn it, drag the frame on the picture to crop it, and choose size, speed and sound; the picture shows the result while
+you change it. Press **Save**.
+
+**Join:** drop the clips and drag them into order. The page says whether they can be copied as they are or have to be converted, and why.
+
+**Subtitles:** drop a video and a subtitle file (SRT, VTT or ASS). *Put in* adds them so that they can be switched on and off; *Burn in* makes them
+part of the picture; *Take out* saves subtitles of the video as a file.
 
 **QR codes:** type what the code should hold and press **Save code**. Try it with your phone before you print many.
 
@@ -59,6 +75,9 @@ F1 lists all shortcuts.
 - HDR videos keep their HDR in H.265 and get normal colors in H.264, which plays everywhere.
 - In AVI files, the preview and an exact cut can be one or two pictures away from the mark. Other kinds of files are exact.
 - 4K videos play less smoothly in the preview on Trim (about 15 pictures a second). Saved files are not affected.
+- Burned-in subtitles have the letters of most scripts, but not Chinese, Japanese, Korean or emoji. The page names letters it cannot draw. Subtitles
+  that are put in have no such limit.
+- *Remove private info* finds what is stored beside the picture and sound. It does not look for what can be seen or heard, such as a street sign.
 - Something went wrong? **Activity**, at the bottom right, has every job with its messages.
 
 ## Run it from the source

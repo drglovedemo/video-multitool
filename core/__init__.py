@@ -4,7 +4,7 @@ Pages import only from ``core`` (never from each other). Modules here that have 
 safety, media, encode) can also be used from the command line and from tests without a window.
 """
 
-__version__ = "0.2.0"   # semver (MAJOR.MINOR.PATCH); see CHANGELOG.md for how the number goes up
+__version__ = "0.3.0"   # semver (MAJOR.MINOR.PATCH); see CHANGELOG.md for how the number goes up
 
 
 def shown_version(version: str = __version__) -> str:

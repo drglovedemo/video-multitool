@@ -3,6 +3,26 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.3.0 — 2026-12-23
+
+Eight new pages: four for videos, four in Extras.
+
+- **Library:** your folders of videos as a list, with title, year, show, cover, length, codec and size. It shows what is inside a file and why it may
+  not play on a phone or TV. Title, year, show, season, episode and cover can be changed; that makes a copy, your original stays as it is.
+- **Adjust:** turn, crop, resize, speed (the sound keeps its pitch) and sound (louder, quieter, evened out, none, or another file), with a live
+  picture of the result. Everything is done in one go from the original. When only the sound changes, the picture is copied.
+- **Join:** clips become one video, in the order you drag them into. Clips that match are copied without losing quality; otherwise each one is
+  converted once. The page says which, and why, before it starts.
+- **Subtitles:** put a subtitle file into a video so that it can be switched on and off, burn the words into the picture, or take subtitles out as a
+  file. SRT, VTT and ASS.
+- **Image converter** (Extras): HEIC, WebP, AVIF, JPG and PNG from one into the other, many at a time, also under a size you choose.
+- **Remove private info** (Extras): shows what a photo, video or sound file tells about you (place, device, dates, names) and saves a copy without it.
+- **Colour palette** (Extras): the main colours of a picture or video frame, to copy or save.
+- **Size calculator** (Extras): how long a video can be under a size, or how big a length gets.
+- **Convert:** *Save next to the originals* (More options) puts each new video into the folder of its original. Nothing is replaced. The line at the
+  bottom of the window says so while it is on.
+- **GIFs & frames** and **Trim:** the message about a file that could not be opened goes away while the next one opens.
+
 ## v.0.2.0 — 2026-12-23
 
 Three new pages.
