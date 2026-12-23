@@ -1,0 +1,181 @@
+"""Pictures out of videos: the right moment, the right way up, in the right colours. The test clips carry their
+frame number in the picture (eight black or white bars: the bits of the number)."""
+from __future__ import annotations
+
+import os
+
+import pytest
+
+from conftest import ffmpeg, make_clip
+from core import frames, media, proc
+from core.errors import Cancelled, MediaError
+
+BARS = r"geq=lum='if(mod(floor(N/pow(2,floor(X/20))),2),235,16)':cb=128:cr=128"
+H264 = ('-c:v', 'libx264', '-preset', 'ultrafast', '-bf', '2')
+
+
+def numbered(path, *, rate='30', seconds=4, filters='', sound=True, codec=H264, extra=()):
+    """A clip whose picture says which frame it is, with a key frame every 40 frames."""
+    ffmpeg('-f', 'lavfi', '-i', f'color=black:s=160x90:r={rate}:d={seconds},format=yuv420p,{BARS}{filters}',
+           *(('-f', 'lavfi', '-i', f'sine=d={seconds}') if sound else ()), *codec, '-g', '40', *extra, path)
+    return media.read(path)
+
+
+def number(picture: frames.Picture) -> int:
+    row = picture.height // 2 * picture.width
+    return sum(1 << bit for bit in range(8)
+               if picture.rgb[(row + int(picture.width / 8 * (bit + 0.5))) * 3] > 128)
+
+
+def pixel(picture: frames.Picture, x: int, y: int) -> tuple[int, ...]:
+    start = (y * picture.width + x) * 3
+    return tuple(picture.rgb[start:start + 3])
+
+
+def still(clip, seconds, **options):
+    return frames.still(clip, seconds, max_width=160, max_height=90, **options)
+
+
+def test_strip_times_are_spread_evenly_and_leave_out_the_very_ends():
+    times = frames.strip_times(100, 10)
+    assert times == [5, 15, 25, 35, 45, 55, 65, 75, 85, 95]
+    short = frames.strip_times(4, 40)
+    assert short[0] == pytest.approx(0.2) and short[-1] == pytest.approx(3.8) and short == sorted(short)
+
+
+@pytest.mark.parametrize('name, rate', [('a.mp4', '30'), ('b.mkv', '30000/1001'), ('c.ts', '30'), ('d.mov', '60')])
+def test_a_still_is_exactly_the_frame_shown(tmp_path, name, rate):
+    clip = numbered(tmp_path / name, rate=rate, seconds=3)
+    fps, start = float(clip.video.fps), clip.video.start
+    for wanted in (0, 1, 38, 39, 40, 41, 77, 78):         # also right before and after key frames
+        for inside in (0.05, 0.9):                        # early and late in the time the frame is shown
+            assert number(still(clip, start + (wanted + inside) / fps)) == wanted
+
+
+def test_a_still_of_a_clip_with_a_varying_frame_rate(tmp_path):
+    clip = numbered(tmp_path / 'phone.mp4', filters=r",select='lt(n\,10)+not(mod(n\,7))+not(mod(n\,45))'",
+                    extra=('-fps_mode', 'vfr'))
+    assert not frames.steady(clip)
+    kept = [n for n in range(120) if n < 10 or n % 7 == 0 or n % 45 == 0]
+    for before, after in ((8, 9), (9, 14), (42, 45), (45, 49), (84, 90), (90, 91)):
+        assert after == kept[kept.index(before) + 1]
+        assert number(still(clip, before / 30 + 0.005)) == before
+        assert number(still(clip, after / 30 - 0.005)) == before
+
+
+def test_a_rate_that_only_looks_steady_is_not_trusted(tmp_path):
+    """Phones say 30 and record 29.9: after a minute the frame's number would be wrong by several frames."""
+    clip = numbered(tmp_path / 'phone.mp4', filters=",settb=1/90000,setpts='N*90000/29.9'", seconds=6,
+                    extra=('-fps_mode', 'passthrough', '-enc_time_base', '1:90000', '-video_track_timescale', '90000'))
+    streams = [dict(clip.info['streams'][0], r_frame_rate='30/1', avg_frame_rate='299/10')]
+    clip = type(clip)(**{**vars(clip), 'info': {**clip.info, 'streams': streams}})
+    assert not frames.steady(clip)
+    assert number(still(clip, 170.5 / 29.9)) == 170
+
+
+def test_after_the_last_frame_the_last_one_stays(tmp_path):
+    clip = numbered(tmp_path / 'a.mp4', seconds=2)
+    assert number(still(clip, 2.0)) == number(still(clip, 50)) == 59
+    ffmpeg('-i', clip.path, '-f', 'lavfi', '-i', 'sine=d=5', '-map', '0:v', '-map', '1:a', '-c:v', 'copy',
+           tmp_path / 'long.mkv')
+    longer = media.read(tmp_path / 'long.mkv')
+    assert longer.seconds > 4.5
+    assert number(still(longer, 4)) == 59
+    assert number(frames.small(longer, 4, height=90)) >= 57
+
+
+def test_a_still_fits_and_is_never_larger_than_the_video(tmp_path):
+    clip = media.read(make_clip(tmp_path / 'a.mp4', seconds=1))
+    big = frames.still(clip, 0, max_width=4000, max_height=4000)
+    small = frames.still(clip, 0, max_width=80, max_height=4000)
+    assert (big.width, big.height) == (160, 90) and (small.width, small.height) == (80, 45)
+
+
+def test_turned_and_stretched_clips(tmp_path):
+    clip = numbered(tmp_path / 'a.mp4', seconds=1)
+    ffmpeg('-display_rotation', '90', '-i', clip.path, '-c', 'copy', tmp_path / 'turned.mp4')
+    turned = media.read(tmp_path / 'turned.mp4')
+    picture = frames.small(turned, 0.51, height=160)
+    assert (picture.width, picture.height) == (90, 160)
+    straight = still(clip, 0.5)
+    exact = frames.still(turned, 0.5, max_width=90, max_height=160)
+    assert pixel(exact, 45, 149) == pytest.approx(pixel(straight, 10, 45), abs=12)      # a quarter turn to the left
+    assert pixel(exact, 45, 90) == pytest.approx(pixel(straight, 69, 45), abs=12)
+    make_clip(tmp_path / 'wide.mp4', seconds=1, extra=('-aspect', '32:9'))
+    picture = frames.small(media.read(tmp_path / 'wide.mp4'), 0.5, height=45)
+    assert (picture.width, picture.height) == (160, 45)
+
+
+def test_hdr_is_toned_down(tmp_path):
+    """White paper in an HDR video (203 nits) is stored as a middle value: untreated it would look grey."""
+    levels = {'smpte2084': (0.3691, 0.5807, 0.7518), 'arib-std-b67': (0.38, 0.75, 1.0)}
+    for transfer, (dark, white, bright) in levels.items():
+        ffmpeg('-f', 'lavfi', '-i', 'color=black:s=160x90:r=10:d=1,format=yuv420p10le,geq=lum='
+               f"'if(lt(X,40),64+876*{dark},if(lt(X,80),64+876*{white},if(lt(X,120),64+876*{bright},64)))'"
+               ":cb=512:cr=512,"
+               f"setparams=color_primaries=bt2020:color_trc={transfer}:colorspace=bt2020nc",
+               '-c:v', 'ffv1',
+               tmp_path / f'{transfer}.mkv')
+        clip = media.read(tmp_path / f'{transfer}.mkv')
+        assert clip.video.hdr
+        for picture in (still(clip, 0.5), frames.small(clip, 0.5, height=90)):
+            assert 60 < pixel(picture, 20, 45)[0] < 100
+            assert 210 < pixel(picture, 60, 45)[0] < 235
+            assert pixel(picture, 100, 45)[0] >= 252
+            assert pixel(picture, 140, 45)[0] <= 3
+            assert max(pixel(picture, 60, 45)) - min(pixel(picture, 60, 45)) <= 3      # white stays white
+
+
+def test_grab_hands_over_every_picture(tmp_path):
+    clip = media.read(make_clip(tmp_path / 'a.mp4', seconds=3))
+    got = {}
+    frames.grab(clip, [0.5, 1.5, 2.5], height=45, on_frame=got.__setitem__)
+    red, green, blue = (pixel(got[n], 40, 20) for n in range(3))
+    assert red[0] > 200 > red[1] and green[1] > 200 > green[0] and blue[2] > 200 > blue[0]
+
+
+def test_one_single_frame(tmp_path):
+    clip = numbered(tmp_path / 'one.mp4', sound=False, seconds=1, extra=('-frames:v', '1'))
+    for seconds in frames.strip_times(clip.seconds, 5):
+        assert number(frames.small(clip, seconds, height=90)) == 0
+    assert number(still(clip, 0)) == 0
+
+
+def test_a_damaged_clip_has_empty_places_and_no_error(tmp_path):
+    clip = numbered(tmp_path / 'a.mkv', seconds=8, codec=('-c:v', 'ffv1'), sound=False)
+    whole = clip.path.read_bytes()
+    clip.path.write_bytes(whole[:len(whole) // 2])
+    assert frames.small(clip, 0.5, height=90) is not None
+    assert frames.small(clip, 7.9, height=90) is None
+    clip.path.unlink()
+    assert frames.small(clip, 0.5, height=90) is None
+    with pytest.raises(MediaError):
+        still(clip, 0.5)
+
+
+def test_sound_alone_has_no_pictures(tmp_path):
+    ffmpeg('-f', 'lavfi', '-i', 'sine=d=1', tmp_path / 'a.m4a')
+    with pytest.raises(MediaError):
+        still(media.read(tmp_path / 'a.m4a'), 0)
+
+
+def test_cancel_and_priority(tmp_path):
+    clip = media.read(make_clip(tmp_path / 'a.mp4', seconds=1))
+    cancel = proc.CancelToken()
+    cancel.cancel()
+    with pytest.raises(Cancelled):
+        frames.small(clip, 0, height=45, cancel=cancel)
+    with pytest.raises(Cancelled):
+        still(clip, 0, cancel=cancel)
+
+    class Watch(proc.CancelToken):
+        seen = None
+
+        def attach(self, process):
+            if os.name == 'nt':
+                import ctypes
+                Watch.seen = ctypes.windll.kernel32.GetPriorityClass(int(process._handle)) == 0x4000
+            else:
+                Watch.seen = os.getpriority(os.PRIO_PROCESS, process.pid) == 10
+            super().attach(process)
+    assert frames.small(clip, 0, height=45, cancel=Watch()) and Watch.seen

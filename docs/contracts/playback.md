@@ -1,18 +1,33 @@
 # Playback (`core/playback/`)
 
-One player engine for Trim, Player, Adjust, Join and Subtitles.
+One player engine for Trim, Player, Adjust, Join and Subtitles: `from core.playback import Picture, Player`.
 
-- `Player(QObject)`: `open(clip)`, `close()`, `play()`, `pause()`, `toggle()`, `seek(seconds, *, exact=False)`, `step(frames)`,
-  `position` and `seconds` (properties), `playing`, `set_volume(0-1)`, `set_muted(bool)`, `set_rate(float)`.
-  Signals: `opened()`, `moved(float)` (about 30 times a second while playing, once after each seek), `state_changed(bool)`,
+- `Player(parent=None)`: `open(clip)`, `close()` (call it in the page's `shutdown()`), `play()`, `pause()`, `toggle()`,
+  `seek(seconds, *, exact=False)`, `step(frames)` (pauses, then exactly that many frames on or back), `position` and `seconds`
+  (the length; properties), `playing`, `busy` (the picture of the newest position is still on its way), `set_volume(0-1)`,
+  `set_muted(bool)`, `set_rate(float)`.
+  Signals: `opened()`, `moved(float)` (about 30 times a second while playing, once with each seek), `state_changed(bool)`,
   `ended()`, `failed(str)` (a sentence for the user).
-- `Picture(QWidget)`: shows a `Player`'s picture, fitted, on the stage colour; `show_still(QImage | None)` puts an exact frame on
-  top until playback moves on.
+- `Picture(player, parent=None, *, backdrop='ground')`: shows a player's picture, fitted; `backdrop='stage'` for the full
+  screen. `show_still(QImage | None)` puts a picture on top until playback moves on. `place()`: where the picture lies in the
+  widget, for things drawn over it. `shown()`: the picture itself.
 
-Rules: while dragging only the newest position is asked for; seeks aim at the middle of a frame; `exact=True` also draws the frame
-with ffmpeg and shows it when it arrives (cut points). Nothing plays while its page is hidden. If Qt cannot play a file, the page
-still works with stills (`failed` says so, seeking keeps working).
+Rules:
 
-Sound: goes to the system's default output; tests and hidden runs never open a sound device (`QT_QPA_PLATFORM=offscreen`).
+- `position` and `moved` follow a seek at once, the picture a moment later. While dragging, call `seek` for every move: only the
+  newest position is asked for.
+- Seeks aim at the middle of a frame. Where Qt lands beside it (TV recordings, varying frame rates), and with `exact=True` (cut
+  points), ffmpeg draws the frame and it is put on top.
+- Nothing plays while its page is hidden (`Picture` pauses its player).
+- If Qt cannot play a file, `failed` says so, `play` does nothing, and `seek` and `step` go on working with ffmpeg's pictures.
+- Turning a large picture into colours takes the window's own time, so while playing it rests as long after each one: 4K shows
+  fewer pictures a second (about 15), and the app stays quick. A thread for it does not help: PySide keeps Python's lock during
+  `QVideoFrame.toImage()`, so the window stood still just as long (4K, 4 s of playing: 67 holds of up to 74 ms with 16 pictures a
+  second), and on Windows the program then hung at its end (measured with PySide6 6.12.1). The way to more is Qt's own video
+  widget, which draws on the graphics card.
 
-**Needs** `core.media`, `core.frames`, QtMultimedia (imported only when a page first plays). **Owns** no files.
+Sound: goes to the system's default output, also when that changes; tests and hidden runs never open a sound device
+(`QT_QPA_PLATFORM=offscreen`).
+
+**Needs** `core.media`, `core.frames`, `core.strip` (`image`), QtMultimedia with its ffmpeg engine (imported when a page first
+opens a clip). **Owns** no files. Its background threads are named `frames-...`.
