@@ -2,14 +2,19 @@
 
 Times are seconds from the clip's start, as everywhere in the app. Qt counts in whole milliseconds and can land one
 frame off at the border of two frames, so it is always sent to the middle of a frame.
+
+With the equalizer on, the sound takes a way of its own (``sound``) and is heard a moment later than Qt thinks; pictures and
+position are then held back by the same moment. Without it nothing of that is in use.
 """
 from __future__ import annotations
 
 import ctypes
 import math
 import os
+import re
 import sys
-from pathlib import Path
+import time
+from collections import deque
 
 from PySide6.QtCore import QCoreApplication, QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QGuiApplication, QImage
@@ -17,7 +22,7 @@ from PySide6.QtGui import QGuiApplication, QImage
 from core import frames, media
 from core.strip import image
 
-from . import texts
+from . import equalizer, sound, texts
 from .errands import Errands
 
 _TICK = 33                      # ms between two ``moved`` while playing
@@ -26,6 +31,7 @@ _SETTLED = 70                   # ms without another seek before ffmpeg is asked
 _EARLY = 0.002                  # seconds a frame's stated start may be off
 _LOOK_AHEAD = (2, 60, 3600)     # seconds searched for the next frame: a screen recording can stand still for minutes
 _LARGEST = 2560, 1440           # an exact frame, at most
+_STYLES = re.compile(r'\{\\[^}]*\}|</?[a-zA-Z][^>]*>')         # "{\\i1}" and "<i>" in subtitles
 
 
 def _multimedia():
@@ -34,13 +40,12 @@ def _multimedia():
     first = 'PySide6.QtMultimedia' not in sys.modules
     from PySide6 import QtMultimedia
     if first:
-        _silence(Path(QtMultimedia.__file__).parent)
+        _silence()
     return QtMultimedia
 
 
-def _silence(folder: Path):
-    names = ('avutil*.dll',) if os.name == 'nt' else ('Qt/lib/libavutil*.dylib', 'libavutil*.dylib')
-    for library in (file for name in names for file in folder.glob(name)):
+def _silence():
+    for library in equalizer.libraries('avutil'):
         try:
             ctypes.CDLL(str(library)).av_log_set_level(-8)          # AV_LOG_QUIET
         except (OSError, AttributeError):       # only the messages on a console nobody sees
@@ -59,6 +64,7 @@ class Player(QObject):
     ended = Signal()
     failed = Signal(str)                # a sentence for the user; seeking still shows pictures
     picture_changed = Signal()          # for Picture
+    subtitle_changed = Signal(str)      # the words to show now; '': none
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -68,6 +74,15 @@ class Player(QObject):
         self.sharp = _LARGEST           # how large an exact frame is useful (Picture says so)
         self._media = self._sink = self._audio = self._devices = None
         self._volume, self._muted, self._rate = 1.0, False, 1.0
+        self.subtitle = ''              # the words that belong to the picture now
+        self.make_speaker = None        # where the equalizer's sound goes instead of the system's output (tests)
+        self._gains: tuple[float, ...] | None = None        # None: the equalizer is off
+        self._path: sound.SoundPath | None = None
+        self._by_path = False                               # the sound goes through ``_path`` now
+        self._held: deque = deque()                         # (when, picture): waiting for their sound to be heard
+        self._hold = QTimer(self, singleShot=True, timeout=self._show_held)
+        self._hold.setTimerType(Qt.TimerType.PreciseTimer)
+        self._ending = QTimer(self, singleShot=True, timeout=self._finish)
         self._errands = Errands()
         self._tick = QTimer(self, interval=_TICK, timeout=self._report)
         self._late = QTimer(self, interval=_NO_FRAME, singleShot=True, timeout=self._no_answer)
@@ -84,6 +99,9 @@ class Player(QObject):
         self._blind = False                     # Qt has not shown one picture of this file in good time
         self._steps = 0                         # steps waiting for the frames' times
         self._times: list[float] = []           # when the frames around the position start (varying frame rate)
+        self._from = 0.0                        # where playing began: the position never shows less
+        self._sound_track: int | None = None    # what the user chose; None: the file's own choice
+        self._subtitle_track: int | None = None
 
     # ----- opening and closing -----
 
@@ -95,6 +113,7 @@ class Player(QObject):
             self._build()
         if clip.audio and self._audio is None and _may_sound():
             self._build_sound()
+        self._choose_path()
         self._media.blockSignals(True)          # while it changes files it speaks about the old one
         self._media.setSource(QUrl.fromLocalFile(os.path.abspath(clip.path)))
         self._media.blockSignals(False)
@@ -112,24 +131,31 @@ class Player(QObject):
         self._media.mediaStatusChanged.connect(self._status, queued)
         self._media.errorOccurred.connect(self._problem, queued)
         self._sink.videoFrameChanged.connect(self._arrived)
+        self._sink.subtitleTextChanged.connect(self._said)
 
     def _build_sound(self):
         self._audio = self._qt.QAudioOutput(self)
         self._audio.setVolume(self._volume)
         self._audio.setMuted(self._muted)
-        self._media.setAudioOutput(self._audio)
+        if not self._by_path:
+            self._media.setAudioOutput(self._audio)
         self._devices = self._qt.QMediaDevices(self)
         self._devices.audioOutputsChanged.connect(self._follow_device)
 
     def _follow_device(self):
         """Headphones were plugged in or taken out: go on where the system plays now."""
         self._audio.setDevice(self._qt.QMediaDevices.defaultAudioOutput())
+        if self._path is not None:
+            self._path.new_device()
 
     def close(self):
         """Let go of the file. ``open`` may follow at once."""
         was_playing = self._playing
-        for timer in (self._tick, self._late, self._settle):
+        for timer in (self._tick, self._late, self._settle, self._hold, self._ending):
             timer.stop()
+        self._held.clear()
+        if self._by_path:
+            self._path.run(False)
         self._errands.forget_all()
         self._forget()
         self.clip = self.frame = self.still = None
@@ -138,6 +164,7 @@ class Player(QObject):
             self._media.stop()
             self._media.setSource(QUrl())
             self._media.blockSignals(False)
+        self._said('')
         self.picture_changed.emit()
         if was_playing:
             self.state_changed.emit(False)
@@ -161,6 +188,7 @@ class Player(QObject):
             self._break()
             return
         self._media.setPlaybackRate(self._rate)
+        self._use_tracks()
         self._media.pause()
         if self._target is None:
             self._target = self._middle(self._position)
@@ -182,7 +210,7 @@ class Player(QObject):
         self._late.stop()
         self._sent = self._target = None
         gone = not os.path.exists(self.clip.path)
-        self.failed.emit((texts.GONE if gone else texts.CANNOT_PLAY).format(name=Path(self.clip.path).name))
+        self.failed.emit((texts.GONE if gone else texts.CANNOT_PLAY).format(name=os.path.basename(self.clip.path)))
         if self.clip is not None:               # the page may have closed it
             self._settle.start()
 
@@ -195,6 +223,11 @@ class Player(QObject):
             self._late.stop()
             self._no_answer()
         if self._playing:
+            self._ending.start(round(1000 * self._behind)) if self._behind else self._finish()
+
+    def _finish(self):
+        """The end was reached, and heard."""
+        if self._playing:
             self._stop_playing()
             self._position = self.seconds
             self.moved.emit(self._position)
@@ -206,6 +239,11 @@ class Player(QObject):
             return
         sent, self._sent = self._sent, None
         self._late.stop()
+        if self._playing and self._behind and sent is None and self._target is None:
+            self._held.append((time.perf_counter() + self._behind, self._qt.QVideoFrame(frame)))
+            if not self._hold.isActive():
+                self._hold.start(round(1000 * self._behind))
+            return
         self.frame = self._qt.QVideoFrame(frame)
         if self._target is not None:            # the user is further already
             self._send()
@@ -214,6 +252,17 @@ class Player(QObject):
         if self.still is not None and not self._settle.isActive():
             self.still = None
         self.picture_changed.emit()
+
+    def _show_held(self):
+        """The sound that belongs to a picture is heard now."""
+        now, shown = time.perf_counter() + 0.001, None
+        while self._held and self._held[0][0] <= now:
+            shown = self._held.popleft()[1]
+        if self._held:
+            self._hold.start(max(1, round(1000 * (self._held[0][0] - now))))
+        if shown is not None:
+            self.frame, self.still = shown, None
+            self.picture_changed.emit()
 
     def _shows(self, moment: float) -> bool:
         begin, end = self._frame_span()
@@ -255,7 +304,10 @@ class Player(QObject):
     @property
     def position(self) -> float:
         if self._playing and self._loaded and self._sent is None and self._target is None:
-            return min(self.seconds, max(0.0, self._media.position() / 1000 - self._offset()))
+            now = self._media.position() / 1000 - self._offset()
+            if self._behind:
+                now = max(self._from, now - self._behind * self._rate)
+            return min(self.seconds, max(0.0, now))
         return self._position
 
     @property
@@ -280,6 +332,9 @@ class Player(QObject):
         if self._at_end:                        # it stopped by itself, and plays from the start unless told otherwise
             self._at_end = False
             self._media.setPosition(self._to_qt(self._position))
+        self._from = self._position
+        if self._by_path:
+            self._path.run(True)
         self._media.play()
         self._tick.start()
 
@@ -293,6 +348,8 @@ class Player(QObject):
             begin, _ = self._frame_span()
             if abs(begin - position) < 1:       # what is seen is where it is, not where the sound has got to
                 self._position = min(self.seconds, max(0.0, begin))
+        if self._behind:                        # Qt is further already than what was seen and heard: back to that
+            self._go(self._position)
         self.moved.emit(self._position)
         self.picture_changed.emit()
 
@@ -301,6 +358,9 @@ class Player(QObject):
         if self._loaded and not self._at_end:
             self._media.pause()
         self._tick.stop()
+        self._ending.stop()
+        if self._by_path:
+            self._path.run(False)
         if self._playing:
             self._playing = False
             self.state_changed.emit(False)
@@ -315,16 +375,125 @@ class Player(QObject):
         self._volume = min(1.0, max(0.0, volume))
         if self._audio is not None:
             self._audio.setVolume(self._volume)
+        self._tell_volume()
 
     def set_muted(self, muted: bool):
         self._muted = muted
         if self._audio is not None:
             self._audio.setMuted(muted)
+        self._tell_volume()
+
+    def _tell_volume(self):
+        if self._path is not None:
+            self._path.set_volume(0.0 if self._muted else self._volume)
 
     def set_rate(self, rate: float):
         self._rate = rate
         if self._loaded:
             self._media.setPlaybackRate(rate)
+        if self._path is not None:
+            self._path.set_tempo(rate)
+
+    # ----- the equalizer -----
+
+    def set_equalizer(self, gains):
+        """Ten gains in dB (``equalizer.BANDS``), heard at once; None: off."""
+        self._gains = None if gains is None or not equalizer.available() else equalizer.clean(gains)
+        if self._path is not None and self._gains is not None:
+            self._path.set_gains(self._gains)
+        self._choose_path()
+
+    @property
+    def _behind(self) -> float:
+        """How much later than Qt thinks the sound is heard, in seconds."""
+        return sound.behind(self._rate) if self._by_path else 0.0
+
+    def _choose_path(self):
+        """Through the equalizer only while it changes something. Once there it stays until it is switched off: a slider that
+        passes the middle must not make the sound jump."""
+        if self._media is None or self.clip is None:
+            return
+        wanted = (self._gains is not None and (self._by_path or any(self._gains)) and bool(self.clip.audio)
+                  and (self.make_speaker is not None or _may_sound()))
+        if wanted == self._by_path:
+            return
+        now, playing = self.position, self._playing and self._loaded
+        if wanted:
+            if self._path is None:
+                self._path = sound.SoundPath(self._qt, self.make_speaker or sound.Speaker, self._gains, self._rate,
+                                             0.0 if self._muted else self._volume)
+                self.destroyed.connect(self._path.close)
+            self._media.setAudioOutput(None)
+            self._media.setAudioBufferOutput(self._path.output)
+        else:
+            self._path.run(False)
+            self._media.setAudioBufferOutput(None)
+            if self._audio is not None:
+                self._media.setAudioOutput(self._audio)
+        track = self._media.activeAudioTrack()
+        if playing and track >= 0:              # else a player that had no output keeps sending nothing (Qt 6.12)
+            self._media.setActiveAudioTrack(-1)
+            self._media.setActiveAudioTrack(track)
+        self._by_path = wanted
+        self._held.clear()
+        if playing:
+            self._go(now)
+            if wanted:
+                self._path.run(True)
+
+    # ----- sound tracks and subtitles -----
+
+    @property
+    def sound_track(self) -> int | None:
+        """Which of ``clip.audio`` is heard."""
+        if self.clip is None or not self.clip.audio:
+            return None
+        if self._sound_track is not None:
+            return self._sound_track
+        if self._loaded and len(self._media.audioTracks()) == len(self.clip.audio) and self._media.activeAudioTrack() >= 0:
+            return self._media.activeAudioTrack()
+        return self.clip.audio.index(self.clip.sound)
+
+    def set_sound_track(self, number: int):
+        """Hear this one of ``clip.audio``, also when chosen while the file is still being opened."""
+        if self.clip is not None and 0 <= number < len(self.clip.audio) and number != self.sound_track:
+            self._sound_track = number
+            self._change_tracks()
+
+    @property
+    def subtitle_track(self) -> int | None:
+        """Which of ``clip.subtitles`` is shown; None: none."""
+        return self._subtitle_track
+
+    def set_subtitle_track(self, number: int | None):
+        """Show this one of ``clip.subtitles`` (only those made of text), or None."""
+        if self.clip is None or number == self._subtitle_track:
+            return
+        if number is None or 0 <= number < len(self.clip.subtitles) and self.clip.subtitles[number].text:
+            self._subtitle_track = number
+            self._change_tracks()
+
+    def _change_tracks(self):
+        if self._loaded:
+            now = self.position
+            self._use_tracks()
+            self._go(now)                       # Qt opens the tracks anew: be sure to be at the same place
+
+    def _use_tracks(self):
+        if self._sound_track is not None:
+            self._media.setActiveAudioTrack(self._sound_track)
+        number, tracks = self._subtitle_track, self.clip.subtitles
+        if number is not None and len(self._media.subtitleTracks()) < len(tracks):      # Qt leaves out those made of pictures
+            number = sum(track.text for track in tracks[:number])
+        self._media.setActiveSubtitleTrack(-1 if number is None else number)
+        if number is None:
+            self._said('')
+
+    def _said(self, words: str):
+        words = _STYLES.sub('', words).replace('\\N', '\n').replace('\\n', '\n').replace('\\h', ' ').strip()
+        if words != self.subtitle:
+            self.subtitle = words
+            self.subtitle_changed.emit(words)
 
     # ----- going somewhere -----
 
@@ -341,6 +510,11 @@ class Player(QObject):
         self._target = None if self._broken else self._middle(seconds)
         self._errands.forget('still')
         self._settle.stop()
+        self._ending.stop()
+        if self._by_path:
+            self._from = seconds
+            self._held.clear()
+            self._path.flush()
         if exact or self._broken:
             self._settle.start()
         if self._loaded and self._sent is None:
