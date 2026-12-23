@@ -184,6 +184,9 @@ QLabel[role="dim"], QLabel[role="empty"] {{ color: {p['muted']}; }}
 QLabel[role="data"] {{ color: {p['muted']}; font-family: {mono}; font-size: {SMALL}px; }}
 QLabel[role="figures"] {{ font-family: {mono}; font-size: {SMALL}px; }}
 QLabel[role="clock"] {{ font-family: {mono}; font-size: {CLOCK}px; }}
+QLabel[kind="percent"] {{ font-size: {PERCENT}px; font-weight: 600; }}
+QLabel[kind="row"] {{ font-size: {NAME}px; font-weight: 500; }}
+QLabel[kind="strong"] {{ font-weight: 500; }}
 QLabel[role="brand"] {{ color: {p['muted']}; font-size: {SMALL}px; }}
 QLabel[role="error"], QLabel[role="warning"] {{ color: {p['warning']}; }}
 
@@ -210,6 +213,7 @@ QPushButton[role="main"] {{ background: {p['inverse']}; color: {p['on_inverse']}
 QPushButton[role="primary"]:hover, QPushButton[role="main"]:hover {{ background: {main}; }}
 QPushButton[role="primary"]:pressed, QPushButton[role="main"]:pressed {{ background: {p['muted']}; }}
 QPushButton[role="icon"] {{ padding: 0; min-width: 28px; }}
+QPushButton[low="true"] {{ min-height: 20px; font-weight: 500; }}   /* in a line of words */
 QPushButton[role="words"], QPushButton[role="words"]:hover {{ background: transparent; padding: 0; text-align: left; }}
 QPushButton[role="words"]:hover {{ text-decoration: underline; }}
 QPushButton[role="page"] {{ color: {p['muted']}; padding: 0 8px; min-height: {PAGE_KEY - 2}px; }}

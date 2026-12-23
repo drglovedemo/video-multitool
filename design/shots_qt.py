@@ -68,6 +68,9 @@ def main(argv=None) -> int:
     if unknown:
         parser.error(f'no such scene: {", ".join(sorted(unknown))}; there are {", ".join(found)}')
     window = MainWindow()
+    from app import window as window_module
+    for broken in window.findChildren(window_module.ToolError):
+        print(broken.details)
     window.resize(width, height)
     window.show()
     for name in wanted or found:

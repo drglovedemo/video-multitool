@@ -68,6 +68,7 @@ class ToolError(QWidget):
 
     def __init__(self, name: str, details: str, parent=None):
         super().__init__(parent)
+        self.details = details
         page(self)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(theme.SIDE, 20, theme.SIDE, theme.SIDE)

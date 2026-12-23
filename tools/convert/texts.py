@@ -17,8 +17,8 @@ FIT_UNDER = 'Fit under'
 FIT_NAME = 'Largest size, such as 100 MB or 1.5 GB'
 FIT_WRONG = 'Give a size such as 100 MB or 1.5 GB.'
 AS = 'as'
-PHONE_WORDS = 'Full HD at most, 30 frames per second, MP4'
-TV_WORDS = 'Full HD at most, 60 frames per second, MP4'
+PHONE_WORDS = 'Full HD, 30 frames per second, MP4'
+TV_WORDS = 'Full HD, 60 frames per second, MP4'
 DISCORD_NAMES = {'free': '{size}, free account', 'basic': '{size}, Nitro Basic', 'nitro': '{size}, Nitro',
                  'boosted_50': '{size}, boosted server (level 2)', 'boosted_100': '{size}, boosted server (level 3)'}
 DISCORD_TIP = 'Discord’s limits as of {date}. They can change.'

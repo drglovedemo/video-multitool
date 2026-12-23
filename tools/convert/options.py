@@ -4,7 +4,7 @@ from __future__ import annotations
 import threading
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QSpacerItem, QVBoxLayout, QWidget
 
 from core import encode, theme
 from core.encode import limits
@@ -101,11 +101,12 @@ class CommandLine(QWidget):
         line.setSpacing(0)
         line.addWidget(self.preset)
         line.addSpacing(18)
+        self._gaps = {}
         for widget, space in ((self.words_fit, 8), (self.fit, 14), (self.discord, 8), (self.words_quality, 8),
                               (self.quality, 14), (self.words_as, 8), (self.format, 8), (self.fixed, 8)):
             line.addWidget(widget)
-            widget.setContentsMargins(0, 0, 0, 0)
-            line.addSpacing(space)
+            self._gaps[widget] = space, QSpacerItem(space, 1)
+            line.addItem(self._gaps[widget][1])
         line.addWidget(self.more)
         line.addStretch(1)
         line.addWidget(self.main)
@@ -115,7 +116,7 @@ class CommandLine(QWidget):
         self.rate = Pick(texts.RATES, texts.RATE)
         self.codec = Pick(texts.CODECS, texts.CODEC, tips=texts.CODEC_TIPS)
         self.sound = Pick(texts.SOUNDS, texts.SOUND)
-        self.graphics_card = Switch(choice['graphics_card'], texts.GRAPHICS_CARD)
+        self.graphics_card = Switch(texts.GRAPHICS_CARD, choice['graphics_card'])
         self.graphics_card.toggled.connect(lambda on: self._set('graphics_card', on))
         self.options: dict[str, QWidget] = {}
         self.under = QWidget()
@@ -126,7 +127,8 @@ class CommandLine(QWidget):
             row = QHBoxLayout(pair)
             row.setContentsMargins(0, 0, 0, 0)
             row.setSpacing(8)
-            row.addWidget(label(name, 'dim'))
+            if key != 'graphics_card':          # the switch says its own name
+                row.addWidget(label(name, 'dim'))
             row.addWidget(getattr(self, key))
             under.addWidget(pair)
             self.options[key] = pair
@@ -192,6 +194,9 @@ class CommandLine(QWidget):
                               (self.quality, preset == logic.CUSTOM), (self.words_as, own), (self.format, own),
                               (self.fixed, fixed_kind)):
             widget.setVisible(shown)
+            space, gap = self._gaps[widget]
+            gap.changeSize(space if shown else 0, 1)
+        self.line.invalidate()
         self.fixed.setText(texts.PHONE_WORDS if preset == logic.PHONE else texts.TV_WORDS)
         for key, pair in self.options.items():
             pair.setVisible(key in logic.OPTIONS[preset])

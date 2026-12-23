@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QMenu, QScrollAr
 
 from core import encode, media, parallel, sendto, theme, words
 from core.errors import Cancelled, MediaError, MultitoolError
+from core.jobs import FAILED
 from core.widgets import button, label, page, show_file
 
 from . import logic, rows, texts
@@ -170,6 +171,7 @@ class ConvertPage(QWidget):
                 else:
                     row.set_clip(outcome)
                     if self.working() and self.queue.add(row.key, row.clip):     # it joins the queue
+                        row.made_with = self.queue.settings
                         row.set_state(rows.WAITING)
                 break
         self._refresh()
@@ -287,17 +289,16 @@ class ConvertPage(QWidget):
         """The job ended: done, stopped, or failed as a whole."""
         self.line_timer.stop()
         self.ctx.bus.status.emit('convert', '')
-        late = [row for row in self.rows.values() if row.state == rows.WAITING]
-        stopped = self.job.token.cancelled
-        problem = self.job.problem
+        left = [row for row in self.rows.values() if row.state in (rows.WAITING, rows.WORKING)]
+        stopped, failed = self.job.token.cancelled, self.job.state == FAILED
         self.queue = None
-        for row in late:
+        for row in left:
             if stopped:
                 row.set_state(rows.STOPPED)
-            elif problem is not None:
-                row.fail(problem)
-        if late and not stopped and problem is None:        # they came in the very moment the queue ended
-            self.start(late)
+            elif failed:
+                row.fail(self.job.problem or MultitoolError(self.job.error))
+        if left and not stopped and not failed:             # they came in the very moment the queue ended
+            self.start(left)
         self._refresh()
 
     def _tell_line(self):

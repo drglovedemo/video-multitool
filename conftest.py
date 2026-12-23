@@ -224,3 +224,31 @@ def snapshot(folder: Path) -> dict[str, str]:
 def guard(isolated_settings):
     from core.safety import current_guard
     return current_guard()
+
+
+@pytest.fixture
+def ctx(isolated_settings):
+    """What the window gives a page: for tests of one page without the window. Its jobs are stopped afterwards."""
+    from core import safety, settings
+    from core.bus import Bus
+    from core.jobs import JobManager
+    from core.toolkit import Context
+    jobs = JobManager()
+    yield Context(settings=settings.current(), jobs=jobs, bus=Bus(), log=print, guard=safety.current_guard)
+    for job in jobs.active():
+        job.cancel()
+
+
+@pytest.fixture
+def app_look(qapp):
+    """The app's own fonts, sizes and colours, for tests that measure. Switched back afterwards."""
+    from core import fonts, theme
+    from core.style import AppStyle
+    font, sheet, style = qapp.font(), qapp.styleSheet(), qapp.style().objectName()
+    fonts.load()
+    qapp.setStyle(AppStyle())
+    theme.apply('dark')
+    yield
+    qapp.setStyleSheet(sheet)
+    qapp.setFont(font)
+    qapp.setStyle(style or 'fusion')

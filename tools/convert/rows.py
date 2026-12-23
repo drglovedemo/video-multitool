@@ -5,7 +5,7 @@ import html
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt, Signal
-from PySide6.QtGui import QPainter
+from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 from core import fonts, icons, strip, theme, words
@@ -81,6 +81,7 @@ class StripView(QWidget):
         self.frames = strip.Frames.of(clip)
         self.frames.ready.connect(self.update)
         self._size()
+        self.update()                   # painting is what loads the frames
 
     def release(self):
         if self.frames is not None:
@@ -94,9 +95,8 @@ class StripView(QWidget):
             self.update()
 
     def _size(self):
-        count, _, high = strip.layout(max(self.width(), 300) - 2 * theme.SIDE, self.upright)
+        _, _, high = strip.layout(max(self.width(), 300) - 2 * theme.SIDE, self.upright)
         self.setFixedHeight(round(high) + 2 * theme.FRAME)
-        self._count = count
 
     def resizeEvent(self, event):       # noqa: N802
         super().resizeEvent(event)
@@ -105,11 +105,13 @@ class StripView(QWidget):
     def paintEvent(self, _event):       # noqa: N802
         place = QRectF(self.rect()).adjusted(theme.SIDE, theme.FRAME, -theme.SIDE, -theme.FRAME)
         painter = QPainter(self)
-        if self.frames is None:
-            strip.paint(painter, place, None, done=0.0, state='waiting')
+        if self.frames is not None:                     # only rows that are on the screen are painted and load their frames
+            strip.paint(painter, place, self.frames, done=self.done, state=self.state)
             return
-        self.frames.want(self._count, self.upright)     # only rows that are on the screen load their frames
-        strip.paint(painter, place, self.frames, done=self.done, state=self.state)
+        count, wide, high = strip.layout(place.width(), False)          # not read yet, or it cannot be
+        for number in range(count):
+            painter.fillRect(QRectF(place.x() + number * (wide + theme.GAP), place.y(), wide, high),
+                             QColor(theme.PALETTE['raised']))
 
 
 class Row(QWidget):
@@ -128,7 +130,7 @@ class Row(QWidget):
         self.how = label('')
         self.how.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         self.name = ShortLabel()
-        self.name.setFont(theme.font(theme.NAME, 500))
+        self.name.setProperty('kind', 'row')
         self.facts = label('', 'data')
         self.figures = QLabel()                         # "812 MB to 96.4 MB 88% smaller", "19 s left"
         self.figures.setTextFormat(Qt.TextFormat.RichText)
@@ -137,9 +139,10 @@ class Row(QWidget):
         set_icon(self.notes, 'info', 16)
         self.notes.setAccessibleName(texts.NOTES)
         self.act = button('', lambda: self.action.emit(self))
-        self.act.setFont(theme.font(theme.BODY, 500))
         self.cross = button('', lambda: self.off.emit(self), 'icon')
         set_icon(self.cross, 'close', 13)
+        for key in (self.notes, self.act, self.cross):
+            key.setProperty('low', True)
         state = QWidget()
         state.setFixedWidth(STATE_WIDTH)
         inside = QHBoxLayout(state)
@@ -205,7 +208,7 @@ class Row(QWidget):
         self.sign.setVisible(sign is not None)
         if sign:
             self.sign.setPixmap(icons.line_icon(sign, colours['warning' if state == FAILED else 'text'], 16))
-        self.how.setFont(theme.font(theme.PERCENT, 600) if working else theme.font(theme.BODY, 500))
+        self.how.setProperty('kind', 'percent' if working else 'strong')
         set_role(self.how, 'warning' if state == FAILED else 'dim' if quiet else None)
         self.how.setText(texts.ROW_PERCENT.format(percent=int(self.percent)) if working else getattr(texts, state.upper()))
         set_role(self.name, 'dim' if quiet else None)
@@ -246,7 +249,7 @@ class Row(QWidget):
         figure = '<span style="font-family:\'{}\'; font-size:{}px">{}</span>'
         before, after = (figure.format(fonts.MONO, theme.SMALL, words.size(number)) for number in (self.clip.size, self.made.size))
         change = html.escape(words.shorter(self.clip.size, self.made.size))
-        return f'{before}&nbsp; {html.escape(texts.TO)}&nbsp; {after}&nbsp; {change}'
+        return f'{before}&nbsp; {html.escape(texts.TO)}&nbsp; {after}&nbsp; &nbsp;{change}'
 
     def _say(self):
         self.setAccessibleName(texts.ROW_NAME.format(name=self.path.name, state=self.how.text()))
