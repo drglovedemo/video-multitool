@@ -38,6 +38,7 @@ def _files(temp):
         ffmpeg('-i', plain, '-i', folder / 'harbour.en.srt', '-map', '0:v', '-map', '1', '-c', 'copy', '-metadata:s:s:0', 'language=eng',
                folder / 'Harbour at night.mkv')
         ffmpeg('-i', plain, '-map', '0:v', '-c', 'copy', folder / 'Harbour, no words.mp4')
+        ffmpeg('-i', plain, '-f', 'lavfi', '-i', 'anullsrc', '-shortest', '-c:v', 'copy', '-c:a', 'aac', folder / 'Harbour with sound.mp4')
         ffmpeg('-i', plain, '-vf', 'crop=404:720,scale=606:1080', '-t', 6, folder / 'Upright.mp4')
     return folder
 
@@ -50,10 +51,13 @@ def _page(window, temp, video='Harbour at night.mkv', *files, how='put'):
         job.cancel()
     clips.wait_for(lambda: not window.jobs.active())
     folder = _files(temp)
+    for entry in page.entries:
+        entry.unsaved = False               # nobody is there to answer a question about corrections
     page.outcome = None
     page.how.set_value(how)
     page._choose('how', how)
     if video:
+        page._forget()                      # (else the wait below could end before the same video is opened again)
         page.accept_files([str(folder / name) for name in (video, *files)])
         clips.wait_for(lambda: page.clip is not None and not window.jobs.active() and page.clip.path.name == video)
         settle(page)
@@ -113,8 +117,10 @@ def reading(window, temp):
 
 
 def working(window, temp):
+    from tools.subtitles import texts
     page, _ = _page(window, temp, how='burn')
     page.job = window.jobs.submit('Burn subtitles', 'Subtitles', _busy, ask_before_close=False)
+    page._now_doing(texts.STATUS['burn'])
     page._refresh()
     page._moved(38.0, 40)
 
@@ -146,5 +152,92 @@ def long_name(window, temp):
     _page(window, temp, 'Harbour at night.mkv', 'harbour.en.srt', LONG)
 
 
+def _with_speech(window, temp, **how):
+    """What the computer wrote down, with its small mistakes."""
+    from tools.subtitles import cues
+    page, _ = _page(window, temp, 'Harbour with sound.mp4', **how)
+    said = cues.parse(srt([line for line in LINES if line != '♪']).replace('asleep', 'a sleep'), 'srt')
+    page._heard((said, 'en'))
+    settle(page)
+    return page
+
+
+def heard(window, temp):
+    page = _with_speech(window, temp)
+    page.table.selectRow(1)
+    settle(page)
+
+
+def corrected(window, temp):
+    from tools.subtitles import edit
+    page = _with_speech(window, temp, how='take')
+    page.table.selectRow(0)
+    page._correct(lambda words, rows: (edit.say(words, 0, LINES[0]), rows))
+    page.table.setFocus()
+    page.table.setCurrentIndex(page.lines.index(3, 1))
+    settle(page)
+    page.table.edit(page.lines.index(3, 1))
+
+
+def deleted(window, temp):
+    page = _with_speech(window, temp)
+    page.table.selectAll()
+    page._delete()
+    settle(page)
+
+
+def listening(window, temp):
+    from tools.subtitles import texts
+    page, _ = _page(window, temp, 'Harbour with sound.mp4')
+    page.job = window.jobs.submit('Speech', 'Subtitles', _busy, ask_before_close=False)
+    page._now_doing(texts.LISTENING)
+    page._refresh()
+    page._moved(38.0, 240)
+
+
+def fetch_failed(window, temp):
+    from core.errors import MultitoolError
+    from tools.subtitles import texts
+    page, _ = _page(window, temp, 'Harbour with sound.mp4')
+    page.outcome, page._stopped = MultitoolError(texts.NOT_REACHED.format(host='huggingface.co')), False
+    page._refresh()
+
+
+def _ask(window, temp, here=(), runs=True, model='small'):
+    from tools.subtitles import engine
+    from tools.subtitles.speech_window import SpeechWindow
+    real = engine.missing, engine.models, engine.size, engine.can_run
+    engine.missing = lambda name: () if name in here else (engine.MODELS[name],) if here else (engine.MODELS[name], engine.SILENCE, engine.WINDOWS)
+    engine.models, engine.size, engine.can_run = lambda: tuple(here), lambda: 215_000_000 if here else 0, lambda: runs
+    page, _ = _page(window, temp, 'Harbour with sound.mp4')
+    try:
+        dialog = SpeechWindow(page.ctx, window)
+        dialog.model.set_value(model)
+        dialog._refresh()
+    finally:
+        engine.missing, engine.models, engine.size, engine.can_run = real
+    dialog.open()
+    return dialog
+
+
+def ask(window, temp):
+    return _ask(window, temp)
+
+
+def ask_exact(window, temp):
+    return _ask(window, temp, here=('small',), model='turbo')
+
+
+def ask_again(window, temp):
+    return _ask(window, temp, here=('small',))
+
+
+def ask_without(window, temp):
+    return _ask(window, temp, runs=False)
+
+
 SCENES = {'subs-empty': empty, 'subs-reading': reading, 'subs-put': put, 'subs-burn': burn, 'subs-upright': upright, 'subs-take': take,
-          'subs-none': none, 'subs-working': working, 'subs-done': done, 'subs-no-font': no_font, 'subs-failed': failed, 'subs-long-name': long_name}
+          'subs-none': none, 'subs-working': working, 'subs-done': done, 'subs-no-font': no_font, 'subs-failed': failed, 'subs-long-name': long_name,
+          'subs-heard': heard, 'subs-corrected': corrected, 'subs-deleted': deleted, 'subs-listening': listening,
+          'subs-fetch-failed': fetch_failed, 'subs-ask': ask, 'subs-ask-exact': ask_exact, 'subs-ask-again': ask_again,
+          'subs-ask-without': ask_without}

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, QRectF, QSize, Qt
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
@@ -19,9 +19,13 @@ def clock(seconds: float) -> str:
 
 
 class Lines(QAbstractTableModel):
+    """``said``: (row, new words) after a line was corrected in its place."""
+    said = Signal(int, str)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.cues = ()
+        self.locked = False
 
     def show_cues(self, cues):
         self.beginResetModel()
@@ -36,15 +40,27 @@ class Lines(QAbstractTableModel):
 
     def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):       # noqa: N802
         if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
-            return (texts.WHEN, texts.SAID)[section]
+            return (texts.WHEN, texts.CORRECT_HERE if self.cues else texts.SAID)[section]
+        if section == 1 and role == Qt.ItemDataRole.ToolTipRole:
+            return texts.EDIT_TIP
         return None
+
+    def flags(self, index):
+        flags = super().flags(index)
+        return flags | Qt.ItemFlag.ItemIsEditable if index.column() == 1 and not self.locked else flags
+
+    def setData(self, index, value, role=Qt.ItemDataRole.EditRole):     # noqa: N802
+        if role != Qt.ItemDataRole.EditRole or index.column() != 1:
+            return False
+        self.said.emit(index.row(), re.sub(r'\s+/\s+', '\n', str(value).strip()))
+        return True
 
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if not index.isValid():
             return None
         cue = self.cues[index.row()]
         words = re.sub(r'</?[ibu]>', '', cue.text)
-        if role == Qt.ItemDataRole.DisplayRole:
+        if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole):
             return clock(cue.start) if index.column() == 0 else ' / '.join(words.split('\n'))
         if role == Qt.ItemDataRole.ToolTipRole:
             return f'{clock(cue.start)} – {clock(cue.end)}\n{words}'

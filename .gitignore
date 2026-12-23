@@ -21,6 +21,8 @@ desktop.ini
 build/
 dist/
 /shots/
+# whisper.cpp for the Mac, built by packager/whisper_mac.py
+/tools/subtitles/mac/
 
 # Reference pictures that belong to other people, and sample footage (THIRD-PARTY-NOTICES.md)
 design/references/

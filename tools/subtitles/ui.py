@@ -10,14 +10,17 @@ from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QFrame, QHBoxLayo
 
 from core import frames, media, theme, words
 from core.bus import busy_note
+from core.encode.progress import Meter
 from core.errors import Cancelled, MediaError, MultitoolError, any_file_problem
 from core.identity import PREFIX
 from core.playback.errands import Errands
-from core.widgets import Segmented, button, label, page, set_role, show_file, style_table
+from core.widgets import Segmented, add_shortcut, button, confirm, keep_until_closed, label, page, set_role, show_file, style_table
 
-from . import cues, drawn, entries, fonts, maker, texts
+from . import cues, drawn, edit, engine, entries, fonts, maker, speech, texts
 from .controls import Pick, ShortLabel
+from .correcting import Correcting
 from .lines import Lines, Still
+from .speech_window import SpeechWindow
 
 STILL = 1280, 1280                      # the largest picture that is drawn for the page
 SHARE = 0.46                            # of the page's width, at most
@@ -26,6 +29,7 @@ SHARE = 0.46                            # of the page's width, at most
 class _Told(QObject):
     """Brings news from the working thread to the window's thread."""
     moved = Signal(float, object)
+    doing = Signal(str)
 
 
 class SubtitlesPage(QWidget):
@@ -42,11 +46,13 @@ class SubtitlesPage(QWidget):
         self.outcome = None                         # Path, or a MultitoolError
         self.notes: tuple[str, ...] = ()
         self._percent, self._stopped = 0.0, False
+        self._doing = ''                            # what the running job says of itself
         self._frame = None                          # (seconds, frames.Picture) without words
         self._temp: tempfile.TemporaryDirectory | None = None
         self.errands = Errands()
         self.told = _Told(self)
         self.told.moved.connect(self._moved)
+        self.told.doing.connect(self._now_doing)
         self.stack = QStackedWidget()
         self.stack.addWidget(self._empty())
         self.stack.addWidget(self._work())
@@ -129,8 +135,9 @@ class SubtitlesPage(QWidget):
         self.table = QTableView()
         self.table.setModel(self.lines)
         style_table(self.table, 28)
-        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked | QAbstractItemView.EditTrigger.EditKeyPressed)
+        self.lines.said.connect(self._say, Qt.ConnectionType.QueuedConnection)      # (once the box in the line has closed)
         self.table.setAccessibleName(texts.SAID)
         header = self.table.horizontalHeader()
         header.setSectionsClickable(False)
@@ -138,7 +145,16 @@ class SubtitlesPage(QWidget):
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         header.resizeSection(0, 104)
         self.table.selectionModel().currentRowChanged.connect(lambda *_: self._draw())
+        self.table.selectionModel().selectionChanged.connect(lambda *_: self._show_correcting())
         layout.addWidget(self.table, 4)
+        self.correcting = Correcting()
+        self.correcting.moved.connect(self._shift)
+        self.correcting.split.connect(self._split)
+        self.correcting.deleted.connect(self._delete)
+        self.correcting.undone.connect(self._undo)
+        add_shortcut(self, 'Del', self._delete, self.correcting.delete)
+        add_shortcut(self, 'Ctrl+Z', self._undo, self.correcting.undo)
+        layout.addWidget(self.correcting)
         return outer
 
     def _side(self) -> QWidget:
@@ -153,6 +169,7 @@ class SubtitlesPage(QWidget):
         self.facts = label('', 'data')
         self.another = button(texts.OPEN_ANOTHER, self.choose_files)
         self.add = button(texts.ADD_FILE, self.choose_words, 'outlined')
+        self.speech = button(texts.SPEECH, self.ask_speech, 'outlined')
         top.addWidget(self.name, 1)
         top.addSpacing(10)
         top.addWidget(self.facts)
@@ -174,12 +191,19 @@ class SubtitlesPage(QWidget):
         self.read_as = label(texts.READ_AS, 'dim')
         self.encoding = Pick({**texts.ENCODINGS, 'utf-16': texts.OTHER_ENCODING}, texts.READ_AS, 'utf-8')
         self.encoding.picked.connect(self._pick_encoding)
+        self.encoding.setProperty('low', True)
         below = QHBoxLayout()
         below.setSpacing(8)
         below.addWidget(self.add)
+        below.addWidget(self.speech)
         below.addStretch(1)
-        below.addWidget(self.read_as)
-        below.addWidget(self.encoding)
+        self.stored = QWidget()
+        stored = QHBoxLayout(self.stored)
+        stored.setContentsMargins(0, 6, 0, 0)
+        stored.setSpacing(8)
+        stored.addWidget(self.read_as)
+        stored.addWidget(self.encoding)
+        stored.addStretch(1)
         self.note = label('', 'dim', wrap=True)
         self.show_files = button(texts.SHOW_FILE, self._show_saved)
         said = QHBoxLayout()
@@ -191,6 +215,7 @@ class SubtitlesPage(QWidget):
         column.addWidget(self.scroll, 1)
         column.addSpacing(4)
         column.addLayout(below)
+        column.addWidget(self.stored)
         column.addSpacing(6)
         column.addLayout(said)
         return side
@@ -224,6 +249,8 @@ class SubtitlesPage(QWidget):
             if self.clip is not None:
                 self._add_files(own)
                 return None
+        if not self._may_lose(self.entries):
+            return None
         if self.opening is not None and self.opening.active:
             self.opening.cancel()
 
@@ -277,6 +304,11 @@ class SubtitlesPage(QWidget):
             self._read_file(entry)
         if new:
             self.open_entry(next((entry for entry in new if entry.usable), new[0]))
+
+    def _may_lose(self, some) -> bool:
+        """Corrections that are in no file yet are given up only with a yes."""
+        return not any(entry.unsaved for entry in some) or confirm(self, texts.LOSE_TITLE, texts.LOSE_QUESTION, yes=texts.LOSE_YES,
+                                                                   no=texts.LOSE_NO)
 
     def _append(self, entry):
         entry.opened.connect(self.open_entry)
@@ -334,7 +366,7 @@ class SubtitlesPage(QWidget):
         self.lines.show_cues(taken.words.cues if taken else ())
         self.language.set_value(entry.language if entry and entry.language in texts.LANGUAGES else '')
         if entry is not None:
-            own = entry.track is None and taken is not None
+            own = entry.path is not None and taken is not None
             if own:
                 self.encoding.set_value('utf-16' if taken.words.encoding.startswith('utf-16') else taken.words.encoding)
         if taken:
@@ -345,21 +377,24 @@ class SubtitlesPage(QWidget):
         self._draw()
 
     def take_off(self, entry):
-        if self.working() or entry not in self.entries:
+        if self.working() or entry not in self.entries or not self._may_lose([entry]):
             return
         at = self.entries.index(entry)
         self.entries.remove(entry)
-        self.column.removeWidget(entry)
-        entry.deleteLater()
+        self._put_away(entry)
         if entry is self.entry:
             self.open_entry(self.entries[min(at, len(self.entries) - 1)] if self.entries else None)
         self._refresh()
 
+    def _put_away(self, entry):
+        self.column.removeWidget(entry)
+        entry.hide()                                # (Qt deletes it a little later)
+        entry.deleteLater()
+
     def _forget(self):
         self.errands.forget_all()
         for entry in self.entries:
-            self.column.removeWidget(entry)
-            entry.deleteLater()
+            self._put_away(entry)
         self.entries, self.entry, self.clip, self._frame = [], None, None, None
         if self._temp is not None:
             self._temp.cleanup()
@@ -394,7 +429,7 @@ class SubtitlesPage(QWidget):
 
     def _pick_encoding(self, name: str):
         entry = self.entry
-        if entry is None or entry.track is not None:
+        if entry is None or entry.path is None or entry.before:
             return
         entry.encoding = name
         row = self.table.currentIndex().row()
@@ -407,6 +442,111 @@ class SubtitlesPage(QWidget):
         self.outcome, self.notes = None, ()
         self._refresh()
         self._draw()
+
+    # ----- correcting the lines -----
+    def chosen(self) -> list[int]:
+        return sorted(index.row() for index in self.table.selectionModel().selectedRows())
+
+    def _correct(self, change):
+        """``change(words, chosen rows)`` gives the new words, and which lines are chosen then."""
+        entry = self.entry
+        if self.working() or entry is None or not entry.usable:
+            return
+        new, rows = change(entry.taken.words, self.chosen())
+        if new is not entry.taken.words:
+            entry.correct(new)
+            self._show_lines(rows)
+
+    def _show_lines(self, rows):
+        """After a change: the new lines, at the same place of the list."""
+        bar, cues_ = self.table.verticalScrollBar(), self.entry.taken.words.cues
+        at = bar.value()
+        self.outcome, self.notes = None, ()
+        self.lines.show_cues(cues_)
+        picks, model = self.table.selectionModel(), self.lines
+        rows = sorted({min(row, len(cues_) - 1) for row in rows}) if cues_ else []
+        flags = picks.SelectionFlag.Select | picks.SelectionFlag.Rows
+        if rows:
+            picks.setCurrentIndex(model.index(rows[0], 1), picks.SelectionFlag.NoUpdate)
+        for row in rows:
+            picks.select(model.index(row, 0), flags)
+        bar.setValue(at)
+        if self.kind.value == 'ass' and not self.is_ass:
+            self.kind.set_value('srt')
+        self._refresh()
+        self._draw()
+
+    def _say(self, row: int, text: str):
+        if self.entry is not None and self.entry.usable and row < len(self.entry.taken.words.cues):
+            self._correct(lambda words_, _rows: (edit.say(words_, row, text), [row]))
+
+    def _shift(self, seconds: float, whose: str):
+        def change(words_, rows):
+            if whose == 'chosen' or not rows:
+                return edit.shift(words_, seconds, None if whose == 'all' else rows)
+            moved = edit.shift(words_, seconds, None if whose == 'all' else range(rows[0], len(words_.cues)))
+            return moved[0], rows if whose == 'all' else moved[1][:1]
+        self._correct(change)
+
+    def _split(self):
+        self._correct(lambda words_, rows: (edit.split(words_, rows[0]) if len(rows) == 1 else words_, rows))
+
+    def _delete(self):
+        self._correct(lambda words_, rows: (edit.drop(words_, rows), rows[:1]))
+
+    def _undo(self):
+        if self.entry is not None and self.entry.before and not self.working():
+            rows = self.chosen()
+            self.entry.undo()
+            self._show_lines(rows)
+
+    def _show_correcting(self):
+        entry, rows = self.entry, self.chosen()
+        taken = entry.taken if entry else None
+        lines_ = taken.words.cues if taken else ()
+        one = len(rows) == 1 and rows[0] < len(lines_)
+        self.correcting.show_state(len(lines_), len(rows), one and edit.can_split(taken.words, rows[0]), bool(entry and entry.before), self.working())
+
+    # ----- from speech -----
+    def ask_speech(self):
+        if self.clip is None or self.working():
+            return
+        if not self.clip.audio:
+            self.outcome, self._stopped = MediaError(texts.NO_SOUND), False
+            self._show_note()
+            return
+        window = SpeechWindow(self.ctx, self)
+        window.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        window.go.connect(self._write_speech)
+        keep_until_closed(window).open()
+
+    def _write_speech(self, model: str, language: str, only: bool):
+        """Fetches what is missing (the person has just agreed to it), then listens."""
+        clip, needs = self.clip, bool(engine.missing(model))
+        if clip is None or self.working():
+            return
+
+        def work(job):
+            def tell(doing):
+                def report(percent, left=None):
+                    job.report(percent)
+                    self.told.doing.emit(doing)
+                    self.told.moved.emit(percent, left)
+                return report
+            if needs:
+                engine.fetch(model, progress=Meter(tell(texts.FETCHING)).step(0), cancel=job.token, log=job.log)
+            with tempfile.TemporaryDirectory(prefix=PREFIX, ignore_cleanup_errors=True) as folder:
+                return speech.write(clip, model, Path(folder), language=language, detector=only, progress=tell(texts.LISTENING),
+                                    cancel=job.token, log=job.log)
+        self._run(texts.SPEECH_JOB.format(name=clip.path.name), texts.FETCHING if needs else texts.LISTENING, work, self._heard)
+
+    def _heard(self, result):
+        words_, language = result
+        entry = entries.Entry(0, heard=language)
+        entry.unsaved = True
+        entry.set_taken(maker.Taken(words_))
+        self._append(entry)
+        self.open_entry(entry)
 
     # ----- the picture -----
     def moment(self) -> float:
@@ -460,7 +600,7 @@ class SubtitlesPage(QWidget):
             self._start()
 
     def _ready(self) -> bool:
-        return (self.clip is not None and self.entry is not None and self.entry.usable
+        return (self.clip is not None and self.entry is not None and self.entry.usable and bool(self.entry.taken.words.cues)
                 and not (self.choice['how'] == 'burn' and self._lacking()))
 
     def _lacking(self) -> str:
@@ -470,8 +610,7 @@ class SubtitlesPage(QWidget):
     def _start(self):
         clip, taken, how, style = self.clip, self.entry.taken, self.choice['how'], self.style
         language, kind, guard = self.entry.language, self.kind.value, self.ctx.guard()
-        folder = 'Subtitles'
-        self.outcome, self.notes, self._percent = None, (), 0.0
+        folder, entry = 'Subtitles', self.entry
 
         def work(job):
             def progress(percent, left=None):
@@ -486,28 +625,40 @@ class SubtitlesPage(QWidget):
                 path, notes = made.path, made.notes
             job.report(100, texts.DONE.format(name=path.name))
             return path, notes
-        self.job = job = self.ctx.jobs.submit(texts.JOB[how].format(name=clip.path.name), texts.TITLE, work, start=False)
-        job.finished.connect(lambda result: self._finished(job, result))
-        self.ctx.bus.status.emit('subtitles', texts.STATUS[how])
+
+        def saved(result):
+            self.outcome, self.notes = result
+            entry.unsaved = False
+        self._run(texts.JOB[how].format(name=clip.path.name), texts.STATUS[how], work, saved)
+
+    def _run(self, name: str, doing: str, work, done):
+        """A job of this page. ``done(result)`` when it went well."""
+        self.outcome, self.notes, self._percent, self._doing = None, (), 0.0, doing
+        self.job = job = self.ctx.jobs.submit(name, texts.TITLE, work, start=False)
+        job.finished.connect(lambda result: self._finished(job, result, done))
+        self.ctx.bus.status.emit('subtitles', doing)
         job.start()                                 # only now: one that ends at once would end unheard
         self._refresh()
+
+    def _now_doing(self, doing: str):
+        self._doing = doing
 
     def _moved(self, percent: float, left):
         if self.working():
             self._percent = percent
-            self.ctx.bus.status.emit('subtitles', f"{texts.STATUS[self.choice['how']]} {words.about_left(left)}".strip())
+            self.ctx.bus.status.emit('subtitles', f'{self._doing} {words.about_left(left)}'.strip())
             self._show_note()
 
-    def _finished(self, job, result):
+    def _finished(self, job, result, done):
         if job is not self.job:
             return
         self.ctx.bus.status.emit('subtitles', '')
-        if result is not None:
-            self.outcome, self.notes = result
-        else:
-            self.outcome = MultitoolError(job.error or texts.STOPPED)
         self.job = None
         self._stopped = result is None and not job.error
+        if result is not None:
+            done(result)
+        else:
+            self.outcome = MultitoolError(job.error or texts.STOPPED)
         self._refresh()
 
     def _show_saved(self):
@@ -517,8 +668,10 @@ class SubtitlesPage(QWidget):
     # ----- showing where things stand -----
     def _refresh(self):
         busy, how, entry = self.working(), self.choice['how'], self.entry
-        for item in (self.how, self.language, self.look, self.size, self.place, self.kind, self.add, self.another, self.encoding):
+        for item in (self.how, self.language, self.look, self.size, self.place, self.kind, self.add, self.another, self.speech):
             item.setEnabled(not busy)
+        self.encoding.setEnabled(not busy and not (entry and entry.before))      # (reading the file again would undo the corrections)
+        self.lines.locked = busy
         for other in self.entries:
             other.cross.setEnabled(not busy)
         self.language.setVisible(how != 'burn')
@@ -530,9 +683,8 @@ class SubtitlesPage(QWidget):
         for item in (self.size, self.place):
             item.setEnabled(not busy and self.style.look != drawn.OWN)
         self.kind.actions_['ass'].setVisible(self.is_ass)
-        own = entry is not None and entry.track is None
-        self.read_as.setVisible(own)
-        self.encoding.setVisible(own)
+        own = entry is not None and entry.path is not None
+        self.stored.setVisible(own)
         self.none.setVisible(not self.entries)
         self.main.setText(texts.STOP if busy else texts.DO[how])
         set_role(self.main, 'line' if busy else 'main')
@@ -540,6 +692,7 @@ class SubtitlesPage(QWidget):
         self.main.setEnabled(busy or self._ready())
         self.main.setToolTip('' if busy or self._ready() else texts.OPEN_FIRST if self.clip is None else
                              '' if self.entry and self.entry.usable else texts.PICK_FIRST)
+        self._show_correcting()
         self._show_note()
         self._fit_still()
 
@@ -547,7 +700,7 @@ class SubtitlesPage(QWidget):
         """One line of words under the list: what goes wrong, what was made, or what the choice means."""
         entry, warn = self.entry, False
         if self.working():
-            said = f"{texts.STATUS[self.choice['how']]} {int(self._percent)} %"
+            said = f'{self._doing} {int(self._percent)} %'
         elif isinstance(self.outcome, Path):
             said = ' '.join([texts.DONE.format(name=self.outcome.name), *self.notes])
         elif self.outcome is not None:
@@ -567,10 +720,17 @@ class SubtitlesPage(QWidget):
         if entry is None:
             return texts.HOW_NOTES[how], False
         taken = entry.taken
+        if not taken.words.cues:
+            return texts.ALL_DELETED, False
         if how == 'burn':
             if missing := self._lacking():
                 return texts.NO_LETTERS.format(letters=' '.join(missing[:12])), True
         said = []
+        if entry.heard and not entry.before:
+            return texts.CHECK_IT, True
+        if entry.before:
+            was_ass = entry.before[0][0].words.kind == 'ass'
+            return texts.ASS_CHANGED if was_ass else texts.CHANGED if entry.unsaved else texts.HOW_NOTES[how], False
         if taken.words.guessed and entry.encoding is None:
             return texts.GUESSED, True
         if taken.words.left_out:
@@ -581,6 +741,13 @@ class SubtitlesPage(QWidget):
         return ' '.join(said), False
 
     # ----- what the window calls -----
+    def has_unsaved(self) -> bool:
+        return any(entry.unsaved for entry in self.entries)
+
+    def can_close(self) -> bool:
+        """Work being done right now is asked about by the window, as every job is."""
+        return self.working() or self._may_lose(self.entries)
+
     def hidden(self):
         self.errands.forget('still')
 
