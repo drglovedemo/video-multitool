@@ -10,7 +10,8 @@ One player engine for Trim, Player, Adjust, Join and Subtitles: `from core.playb
   `ended()`, `failed(str)` (a sentence for the user).
 - `Picture(player, parent=None, *, backdrop='ground', pauses=True, fast=False)`: shows a player's picture, fitted;
   `backdrop='stage'` for the full screen. `show_still(QImage | None)` puts a picture on top until playback moves on. `place()`:
-  where the picture lies in the widget, for things drawn over it. `shown()`: the picture itself. `pauses=False`: hiding it does
+  where the picture lies in the widget, for things drawn over it. `shown()`: the picture itself. `covered`: how many px at its lower end
+  something lies over (subtitles stay above that; `update()` after changing it). `pauses=False`: hiding it does
   not pause the player (for a page with several pictures of one player, which then sees to that itself).
 
 For the Player, usable by all:

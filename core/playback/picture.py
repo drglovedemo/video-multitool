@@ -40,6 +40,7 @@ class Picture(QWidget):
         self._still: QImage | None = None
         self._under = None                  # the player's picture when the still was put over it
         self._rest_until = 0.0
+        self.covered = 0                    # px at the lower end that something lies over: subtitles stay above it
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         player.picture_changed.connect(self._changed)
@@ -115,7 +116,8 @@ class Picture(QWidget):
         metrics, lines = QFontMetricsF(font), []
         for line in words.splitlines():
             lines += _wrapped(line, metrics, place.width() * 0.9)
-        path, y = QPainterPath(), place.bottom() - place.height() * 0.04 - metrics.descent()
+        path = QPainterPath()
+        y = min(place.bottom(), self.height() - self.covered) - place.height() * 0.04 - metrics.descent()
         for line in reversed(lines):
             path.addText(QPointF(place.center().x() - metrics.horizontalAdvance(line) / 2, y), font, line)
             y -= metrics.height()

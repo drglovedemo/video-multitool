@@ -1,0 +1,249 @@
+"""The Player page: the picture beside the queue, and under both the strip of the whole video and the line of controls."""
+from __future__ import annotations
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
+
+from core import media, theme
+from core.widgets import button, label, page
+
+from . import keys, texts
+from .equalizer_panel import EqualizerPanel
+from .parts import Clock, Keys, Screen, SeekStrip, ShortLabel, Speed, Tracks, Volume
+from .queue_list import QueuePanel
+from .session import KINDS, Session
+from .windows import BigView, SmallWindow
+
+SIDE_WIDTH = 320                # px: the queue or the equalizer
+
+
+class PlayerPage(QWidget):
+    def __init__(self, ctx, parent=None):
+        super().__init__(parent)
+        page(self)
+        self.ctx = ctx
+        self.session = Session(ctx, self)
+        self.player = self.session.player
+        self.big: BigView | None = None
+        self.small: SmallWindow | None = None
+        self.stack = QStackedWidget()
+        self.stack.addWidget(self._empty())
+        self.stack.addWidget(self._work())
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.stack)
+        keys.add(self, self.session, keys_of=keys.PAGE, full=self.toggle_big, small=self.toggle_small,
+                 equalizer=lambda: self.show_equalizer(self.side.currentIndex() == 0), remove=self.remove_chosen,
+                 shown_on={'play': self.keys.play, 'before': self.keys.before, 'next': self.keys.next, 'full': self.full_key,
+                           'small': self.small_key, 'equalizer': self.equalizer_key, 'speaker': self.volume.speaker})
+        self.session.changed.connect(self._refresh)
+        self.session.queue_changed.connect(self._refresh)
+        self._refresh()
+
+    # ----- the parts of the page -----
+    def _empty(self) -> QWidget:
+        outer = QWidget()
+        around = QVBoxLayout(outer)
+        around.setContentsMargins(*(theme.SIDE,) * 4)
+        area = QFrame()
+        area.setProperty('role', 'drop')
+        line = QHBoxLayout(area)
+        line.setContentsMargins(28, 26, 28, 0)
+        line.setSpacing(12)
+        line.setAlignment(Qt.AlignmentFlag.AlignTop)
+        line.addWidget(label(texts.DROP_HERE, 'big_title'))
+        line.addSpacing(12)
+        self.choose = button(texts.CHOOSE_FILES, self.choose_files, 'line')
+        line.addWidget(self.choose)
+        line.addWidget(button(texts.CHOOSE_FOLDER, self.choose_folder, 'line'))
+        line.addStretch(1)
+        around.addWidget(area)
+        return outer
+
+    def _work(self) -> QWidget:
+        outer = QWidget()
+        layout = QVBoxLayout(outer)
+        layout.setContentsMargins(0, 0, 0, 12)
+        layout.setSpacing(0)
+        top = QHBoxLayout()
+        top.setContentsMargins(theme.SIDE, 12, theme.SIDE, 12)
+        top.setSpacing(theme.SIDE)
+        left = QVBoxLayout()
+        left.setSpacing(8)
+        left.addLayout(self._name_line())
+        self.place = QStackedWidget()
+        self.picture = Screen(self.session)
+        self.picture.double_clicked.connect(self.toggle_big)
+        self.elsewhere = label(texts.IN_SMALL_WINDOW, 'dim', wrap=True)
+        self.elsewhere.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.place.addWidget(self.picture)
+        self.place.addWidget(self.elsewhere)
+        left.addWidget(self.place, 1)
+        left.addWidget(self._problem())
+        top.addLayout(left, 1)
+        self.side = QStackedWidget()
+        self.side.setFixedWidth(SIDE_WIDTH)
+        self.queue = QueuePanel(self.session, self.choose_files, self.choose_folder)
+        self.equalizer = EqualizerPanel(self.session, lambda: self.show_equalizer(False))
+        self.side.addWidget(self.queue)
+        self.side.addWidget(self.equalizer)
+        top.addWidget(self.side)
+        layout.addLayout(top, 1)
+        self.strip = SeekStrip(self.session, frames=True)
+        layout.addWidget(self.strip)
+        layout.addSpacing(10)
+        layout.addLayout(self._controls())
+        return outer
+
+    def _name_line(self) -> QHBoxLayout:
+        line = QHBoxLayout()
+        line.setSpacing(4)
+        self.name, self.facts = ShortLabel('name'), label('', 'data')
+        self.small_key = button(texts.SMALL_WINDOW, self.toggle_small, tip=texts.SMALL_TIP)
+        self.full_key = button(texts.FULL_SCREEN, self.toggle_big)
+        line.addWidget(self.name)
+        line.addSpacing(8)
+        line.addWidget(self.facts)
+        line.addStretch(1)
+        line.addWidget(self.small_key)
+        line.addWidget(self.full_key)
+        return line
+
+    def _problem(self) -> QWidget:
+        self.problem = QFrame()
+        self.problem.setObjectName('Problem')
+        line = QHBoxLayout(self.problem)
+        line.setContentsMargins(14, 10, 14, 10)
+        line.setSpacing(14)
+        self.reason = label('', 'warning', wrap=True)
+        self.convert = button(texts.TO_CONVERT, self.session.to_convert, 'line')
+        line.addWidget(self.reason, 1)
+        line.addWidget(self.convert)
+        return self.problem
+
+    def _controls(self) -> QHBoxLayout:
+        line = QHBoxLayout()
+        line.setContentsMargins(theme.SIDE, 0, theme.SIDE, 0)
+        line.setSpacing(8)
+        self.clock = Clock(self.session, large=True)
+        self.keys, self.volume = Keys(self.session, main=True), Volume(self.session)
+        self.speed = Speed(self.session)
+        self.sound, self.subtitles = Tracks(self.session, 'audio'), Tracks(self.session, 'subtitles')
+        self.equalizer_key = button(texts.EQUALIZER, lambda: self.show_equalizer(self.side.currentIndex() == 0), 'line')
+        self.equalizer_key.setCheckable(True)
+        line.addWidget(self.keys)
+        line.addSpacing(8)
+        line.addWidget(self.clock)
+        line.addStretch(1)
+        for part in (self.volume, self.speed, self.sound, self.subtitles, self.equalizer_key):
+            line.addWidget(part)
+        return line
+
+    # ----- files -----
+    def choose_files(self):
+        kinds = ' '.join(f'*{suffix}' for suffix in sorted(media.suffixes_of(KINDS)))
+        chosen, _ = QFileDialog.getOpenFileNames(self, texts.CHOOSE_TITLE, '',
+                                                 f'{texts.MEDIA_FILES} ({kinds});;{texts.ALL_FILES} (*)')
+        if chosen:
+            self.accept_files(chosen)
+
+    def choose_folder(self):
+        chosen = QFileDialog.getExistingDirectory(self, texts.CHOOSE_FOLDER_TITLE)
+        if chosen:
+            self.accept_files([chosen])
+
+    def accept_files(self, paths) -> None:
+        self.session.add(paths)
+
+    def remove_chosen(self):
+        self.session.remove(self.queue.list.chosen())
+
+    # ----- the other windows -----
+    def toggle_big(self):
+        if self.big is not None:
+            self.big.close()
+        elif self.session.current is not None:
+            if self.small is not None:
+                self.small.close()
+            self.big = BigView(self.session)
+            self.big.left.connect(self._big_left)
+            self.big.open_on(self.window().screen())
+            self._refresh()
+
+    def _big_left(self):
+        self.big.deleteLater()
+        self.big = None
+        self.window().activateWindow()
+        self._refresh()
+
+    def toggle_small(self):
+        if self.small is not None:
+            self.small.close()
+        elif self.session.current is not None:
+            self.small = SmallWindow(self.session, self.ctx.settings.section('player').get('small'))
+            self.small.left.connect(self._small_left)
+            self.small.back.connect(self._back_to_page)
+            self.small.placed.connect(lambda place: self.ctx.settings.update_section('player', small=place))
+            self.small.show()
+            self._refresh()
+
+    def _small_left(self):
+        self.small.deleteLater()
+        self.small = None
+        if not self.isVisible():                # nothing plays where nobody sees it
+            self.session.pause()
+        self._refresh()
+
+    def _back_to_page(self):
+        window = self.window()
+        self.ctx.bus.show_tool.emit('player')
+        window.showNormal() if window.isMinimized() else window.show()
+        window.raise_()
+        window.activateWindow()
+        if self.small is not None:
+            self.small.close()
+
+    # ----- the look of it all -----
+    def show_equalizer(self, on: bool):
+        self.side.setCurrentIndex(1 if on else 0)
+        self.equalizer_key.setChecked(on)
+
+    def _refresh(self):
+        session, entry, clip = self.session, self.session.current, self.session.clip
+        self.stack.setCurrentIndex(1 if len(session.queue) else 0)
+        self.name.setText(entry.name if entry is not None else '')
+        video = clip.video if clip is not None else None
+        self.facts.setText(f'{video.width}×{video.height}' if video is not None else '')
+        self.reason.setText(session.notice)
+        self.problem.setVisible(bool(session.notice))
+        self.convert.setVisible(session.convertible)
+        self.small_key.setEnabled(entry is not None)
+        self.full_key.setEnabled(entry is not None)
+        self.place.setCurrentIndex(0 if self.small is None else 1)
+
+    # ----- what the window calls -----
+    def shown(self):
+        self.session.look_again()
+        self.session.restore()
+
+    def hidden(self):
+        if self.small is None:
+            self.session.pause()
+        self.session.save()
+
+    def showEvent(self, event):         # noqa: N802 (Qt's name)
+        super().showEvent(event)
+        if not event.spontaneous():
+            self.shown()
+
+    def hideEvent(self, event):         # noqa: N802
+        super().hideEvent(event)
+        if not event.spontaneous():     # a minimized window plays on
+            self.hidden()
+
+    def shutdown(self):
+        for window in (self.big, self.small):
+            if window is not None:
+                window.close()
+        self.strip.release()
+        self.session.close()

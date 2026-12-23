@@ -431,7 +431,7 @@ class Player(QObject):
             if self._audio is not None:
                 self._media.setAudioOutput(self._audio)
         track = self._media.activeAudioTrack()
-        if playing and track >= 0:              # else a player that had no output keeps sending nothing (Qt 6.12)
+        if self._loaded and track >= 0:         # else a player that had no output keeps sending nothing (Qt 6.12)
             self._media.setActiveAudioTrack(-1)
             self._media.setActiveAudioTrack(track)
         self._by_path = wanted
