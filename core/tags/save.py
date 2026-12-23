@@ -22,7 +22,6 @@ from . import (NUMBERS, CannotHold, Details, Unusual, check_kind, family, from_c
 TO_ORIGINALS = False                    # "Save to original" as a whole: off until the proof has been reviewed independently
 KIND, BACK = 'details', 'undo'          # how these changes are called in the change log
 _SPARE = 50_000_000                     # bytes left free on a drive
-_FRONT_ROOM = 16_384                    # bytes kept free at the front of an MKV put together anew: the longest title needs 4,000
 _MUXERS = {'mp4': 'mp4', 'mov': 'mov', 'mkv': 'matroska', 'webm': 'webm', 'avi': 'avi'}
 
 
@@ -184,8 +183,10 @@ def _rebuild(source: Path, target: Path, changes: dict, cancel, moved):
         if name == 'total_size' and value.strip().isdigit():
             moved(0.5 * min(1.0, int(value) / size))
     muxer = _MUXERS[family(source)]
-    room = ['-reserve_index_space', str(_FRONT_ROOM)] if muxer in ('matroska', 'webm') else []
-    if muxer == 'avi' and changes.get('title'):             # one as long as the new title keeps the place for it
+    room = []
+    if muxer in ('matroska', 'webm', 'avi') and changes.get('title'):
+        # A title as long as the new one keeps the place for it. (Not ffmpeg's -reserve_index_space: the index has to fit into that
+        # too, and with a long video ffmpeg gives up.)
         room = ['-metadata', 'title=' + 'x' * len(changes['title'].encode('utf-8'))]
     code = proc.stream([proc.exe('ffmpeg'), '-v', 'error', '-nostdin', '-protocol_whitelist', 'file,pipe', '-i', str(source), '-map',
                         '0', '-c', 'copy', '-copy_unknown', '-map_metadata', '0', '-map_chapters', '0', *room,

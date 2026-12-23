@@ -106,6 +106,19 @@ def test_the_longest_title_there_can_be_fits_into_a_copy_of_every_kind(guard, tm
     assert saved.rebuilt == (kind in ('mkv', 'webm', 'avi')) and shares == sorted(shares) and shares[-1] == 1.0
 
 
+@pytest.mark.parametrize('kind, codec', [('mkv', ['-c:v', 'libx264', '-preset', 'ultrafast']),
+                                         ('webm', ['-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8'])])
+@pytest.mark.parametrize('hours, key_every', [(3, 2), (3, 1)])          # 1: every picture is a key frame
+def test_a_long_recording_written_live_gets_a_copy(guard, tmp_path, kind, codec, hours, key_every):
+    """It has to be put together anew, and its index alone is far larger than the empty room at the front of a file."""
+    source = tmp_path / f'long.{kind}'
+    ffmpeg('-f', 'lavfi', '-i', f'color=gray:s=64x36:r=1:d={hours * 3600}', *codec, '-g', key_every, '-live', '1', source)
+    for title in ('Trip', '\U0001F30A' * 1000):
+        saved = save.to_copy(source, tags.checked({'title': title}), guard, 'Library')
+        assert saved.rebuilt and tags.read(saved.path).title == title
+        assert abs(media.read(saved.path).seconds - hours * 3600) < 2
+
+
 def test_a_kind_of_file_without_details_says_what_to_do(videos, guard, tmp_path):
     stream = tmp_path / 'a.ts'
     ffmpeg('-i', videos / 'rich.mov', '-map', '0:v', '-c', 'copy', stream)
