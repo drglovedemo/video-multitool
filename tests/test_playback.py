@@ -789,6 +789,8 @@ def test_a_large_picture_made_small_keeps_its_colours(player, picture, qtbot, la
     picture.repaint()
     assert picture._fitted[3].width() < 400
     assert picture.shown() is None or picture.shown().width() == large.video.width               # handed out whole
+    player.close()
+    assert picture._fitted[0] is None                                   # it would hold the memory of the whole video
 
 
 def test_what_cannot_be_made_small_is_shown_the_slow_way(player, picture, qtbot, clip, tmp_path, monkeypatch):

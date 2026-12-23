@@ -12,6 +12,7 @@ from core import theme
 from . import shrink, surface
 from .player import Player
 
+_NOTHING = None, 0.0, 0.0, None         # (a large frame, the size it was painted at, the picture for that)
 _LETTERS = 0.055                # how high a subtitle's letters are, as a part of the picture
 
 
@@ -40,7 +41,7 @@ class Picture(QWidget):
         self._still: QImage | None = None
         self._under = None                  # the player's picture when the still was put over it
         self._rest_until = 0.0
-        self._fitted = None, 0.0, 0.0, None         # (a large frame, the size it was painted at, the picture for that)
+        self._fitted = _NOTHING
         self.covered = 0                    # px at the lower end that something lies over: subtitles stay above it
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
@@ -61,6 +62,8 @@ class Picture(QWidget):
     def _changed(self):
         if self._still is not None and any(a is not b for a, b in zip(self._under, self._now())):
             self._still = None
+        if self._fitted[0] is not self.player.frame:
+            self._fitted = _NOTHING             # a picture that is kept holds the memory of its whole video
         if self._by_surface():
             if self._surface is None:
                 self._surface = surface.Surface(self)
