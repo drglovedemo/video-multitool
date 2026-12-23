@@ -105,7 +105,7 @@ class JoinPage(QWidget):
     def _tools(self) -> QWidget:
         """What happens and why, or how the last try ended; beside it what changes the list."""
         self.tools = QWidget()
-        self.tools.setMinimumHeight(38)         # the list stays where it is when the buttons go
+        self.tools.setMinimumHeight(42)         # two lines of words; the list stays where it is when the buttons go
         line = QHBoxLayout(self.tools)
         line.setContentsMargins(theme.SIDE, 0, theme.SIDE - 9, 10)
         line.setSpacing(0)
