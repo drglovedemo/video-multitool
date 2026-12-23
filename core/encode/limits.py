@@ -1,4 +1,4 @@
-"""Size limits set by other companies. THEY MAY CHANGE AT ANY TIME: this is the only place to edit them.
+"""Size and length limits set by other companies. THEY MAY CHANGE AT ANY TIME: this is the only place to edit them.
 
 Looked up on 2026-12-22 (Discord's developer reference, discord.com/nitro and patch notes; the limits of boosted servers only
 second-hand). ``target`` is what a file is made to fit: a little less, in plain bytes, so it does not matter whether
@@ -26,3 +26,15 @@ DISCORD = {limit.name: limit for limit in (
     Limit('boosted_50', 50, 48 * MB),
     Limit('boosted_100', 100, 95 * MB),
 )}
+
+
+# ----- how long a video may be (hints only, never a block) -----
+# Looked up on 2026-12-22. Official: YouTube Help (Shorts: up to 3 minutes, square or upright; a Short over 1 minute with music
+# that Content ID claims is blocked), Instagram's help (Reels over 3 minutes are not recommended to people who do not follow
+# the account). Second-hand: 60 seconds for one Story; 3 minutes as the length every TikTok account may post. Sources
+# contradict each other on the longest Reel there can be, so none is stated anywhere in the app.
+STORY_SECONDS = 60
+SHORTS_SECONDS = 180
+SHORTS_CLAIMED_MUSIC_SECONDS = 60
+REELS_SHOWN_TO_ALL_SECONDS = 180
+TIKTOK_EVERY_ACCOUNT_SECONDS = 180
