@@ -77,7 +77,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | `encode/` | making videos (section 4): `engine` what this ffmpeg can do, `presets`, `settings`, `limits`, `plan`, `fit`, `picture`, `codecs`, `tracks`, `make`, `cut`, `checks`, `damage`, `run`, `progress`, `problems` |
 | `tags/`, `proof/` | the details inside video files: reading, writing, saving into a copy; proving that picture and sound stayed the same |
 | `frames.py`, `strip.py` | pictures out of a video; the strip of frames |
-| `playback/` | `Player`, `Picture`; `equalizer`, `sound`, `stretch` the Player's sound; `surface` its large pictures; `errands` small background jobs of which only the newest counts |
+| `playback/` | `Player`, `Picture`; `equalizer`, `sound`, `stretch` the Player's sound; `surface` its large pictures; `errands` small background jobs of which only the newest counts; `card` keeps Windows' graphics driver loaded |
 | `jobs.py`, `parallel.py` | background jobs with progress and Cancel; one step for many files |
 | `hidden.py`, `proc.py`, `winjob.py`, `programs.py` | starting programs without a window; running and ending ffmpeg; finding it |
 | `theme.py`, `style.py`, `fonts.py`, `icons.py`, `motion.py` | the look: the tokens and the style sheet, fonts, icons, animation |

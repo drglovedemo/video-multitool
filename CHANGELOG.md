@@ -3,20 +3,6 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
-## v.0.4.1 — 2026-12-23
-
-- **Convert**, **Join** and **Library:** at certain heights of the window the scroll bar of the list came and went without an end, with errors or worse.
-  This is over.
-- **Library:** *Save a copy* takes long titles in MKV, WebM and AVI too. It failed there from about 250 letters, fewer with accents.
-- **Library:** sorting a list of thousands of videos no longer stops the window for many seconds while all of them are chosen.
-- **Keyboard:** you can now see where you are on the filled buttons (the main action, the open page, the chosen part of a switch, a dialog's button): a
-  ring inside the button. It shows only while you use the keyboard; with the mouse everything looks as before.
-- **Keyboard:** Tab goes from the names at the top through the page to the bottom bar, instead of jumping between them.
-- **Subtitles** and **Settings:** Tab leaves a list instead of going through every cell in it.
-- **MPG and MPEG files:** the preview reaches the very end, and joined clips no longer stand still for a moment between them.
-- **M2V files:** the preview and pictures show the moment you ask for; they could be seconds off.
-- **Old phone videos (3G2 with H.263):** a lossless cut works now; it is saved as a MOV file.
-
 ## v.0.4.0 — 2026-12-23
 
 - **Player:** a new page that plays videos and music, with a queue, full screen, a small window that stays on top of the others, an equalizer, speed,
@@ -28,6 +14,19 @@ breaking change raises MINOR.
 - **Subtitles:** an arrow among the words is no longer counted as a line that could not be read, and *Burn in* names one of its own fonts for every
   line of an ASS file, also when the file's styles are missing or broken.
 - **Trim:** a part can no longer be moved while it is being saved. The app took the new marks for saved ones and did not ask before it closed.
+- **Convert**, **Join** and **Library:** at certain heights of the window the scroll bar of the list came and went without an end, with errors or worse.
+  This is over.
+- **Library:** *Save a copy* takes long titles in MKV, WebM and AVI too. It failed there from about 250 letters, fewer with accents.
+- **Library:** sorting a list of thousands of videos no longer stops the window for many seconds while all of them are chosen.
+- **Keyboard:** you can now see where you are on the filled buttons (the main action, the open page, the chosen part of a switch, a dialog's button): a
+  ring inside the button. It shows only while you use the keyboard; with the mouse everything looks as before.
+- **Keyboard:** Tab goes from the names at the top through the page to the bottom bar, instead of jumping between them.
+- **Subtitles** and **Settings:** Tab leaves a list instead of going through every cell in it.
+- **MPG and MPEG files:** the preview reaches the very end, and joined clips no longer stand still for a moment between them.
+- **M2V files:** the preview and pictures show the moment you ask for; they could be seconds off.
+- **Old phone videos (3G2 with H.263):** a lossless cut works now; it is saved as a MOV file.
+- **Trim** and every page with a preview: opening a video no longer stops the window for a moment (Windows).
+- **TV recordings (TS):** the preview shows moving pictures from the start, not a still one first.
 
 ## v.0.3.0 — 2026-12-23
 
