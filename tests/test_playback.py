@@ -698,6 +698,7 @@ def test_an_answer_that_comes_after_all_ends_the_drawing(player, qtbot, clip, mo
         while not cancel.cancelled:
             time.sleep(0.01)
         ended.append(True)
+        cancel.check()                          # stops here, as the real one does
     monkeypatch.setattr('core.frames.still', takes_long)
     media_of_qt = player._media
     player._media = Deaf(media_of_qt)
