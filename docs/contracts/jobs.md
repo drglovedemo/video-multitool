@@ -1,0 +1,11 @@
+# Background jobs (`core/jobs.py`)
+
+- `ctx.jobs.submit(title, tool, fn, on_done=..., on_failed=...) -> Job`, on the window's thread. `fn(job)` runs on its own thread.
+- In `fn`: `job.report(percent, message)`, `job.log(text)` (no file names), `job.token` (pass it to everything that starts
+  a program; `job.token.check()` in loops). Return the result; raise `MultitoolError` with a sentence for the user.
+- `job.cancel()`; `job.state`: `Queued`, `Running`, `Done`, `Failed`, `Cancelled`. Signals `changed`, `finished(result)`,
+  `failed(text)` arrive on the window's thread.
+- Many files: `core.parallel.run_all(fn, items, workers=file_workers(), cancel=job.token)`: one failure never stops the rest;
+  `NameOrder` keeps same-named results in list order; `Progress` adds up the parts. One video at a time by default, two at most.
+
+`tool` is the page's title (shown in Activity). Closing the window asks when jobs run, then cancels them and waits.

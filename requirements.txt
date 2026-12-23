@@ -1,0 +1,13 @@
+# What the app needs (minimum versions). To install, use requirements-lock.txt: the exact versions tested
+# together (python -m pip install -r requirements-lock.txt). Python version: .python-version (3.15).
+
+# App (the two parts of PySide6 that are used; the package "PySide6" would add a web browser and a PDF reader)
+PySide6_Essentials>=6.12
+PySide6_Addons>=6.12        # QtMultimedia: playback
+
+# Tests
+pytest>=9.2
+pytest-qt>=4.5
+
+# External programs (not pip packages; on PATH, set in Settings, or installed by the app's setup window):
+#   ffmpeg + ffprobe

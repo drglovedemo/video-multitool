@@ -1,0 +1,53 @@
+# Pages (`tools/<id>/`)
+
+**Adding a page = adding its folder.** No shared list is edited: the menu, "Send to", drops, "Open with", shortcuts, Run tests
+and the shared tests' page lists are all built from `app.registry.discover()`.
+
+```
+tools/<id>/
+  __init__.py
+  tool.py             TOOL = ToolSpec(...)            (TOOL = None: not finished, not shown)
+  contract.md         what the page offers, needs, announces and owns
+  logic.py            the work, no Qt
+  ui.py               the page (a QWidget); may be split: ui.py, options.py, strip.py ...
+  cli.py              optional: python -m tools.<id>.cli
+  texts.py            English, ends with language.register(__name__)
+  texts_es_mx.py      Spanish (Mexico): the same names and {fields}
+  tests/              its tests, with __init__.py
+```
+
+`core.toolkit.ToolSpec`: `id` (= folder name), `title` and `description` (from the page's texts), `order` (10, 20, 30...: leave
+gaps), `widget` ('tools.<id>.ui:Page'), `section` (`VIDEO` or `EXTRAS`), `output` (its folder in the output folder), `accepts`
+(kinds of files `accept_files` takes: 'video', 'audio', 'image').
+
+| Order | Page | id | Order | Extras | id |
+|---|---|---|---|---|---|
+| 10 | Convert | `convert` | 10 | QR codes | `qr` |
+| 20 | Trim | `trim` | 20 | Image converter | `images` |
+| 30 | Song to video | `song_video` | 30 | Remove private info | `private_info` |
+| 40 | GIFs & frames | `gifs` | 40 | Colour palette | `palette` |
+| 50 | Player | `player` | 50 | Size calculator | `size_calc` |
+| 60 | Library | `library` | | | |
+| 70 | Adjust | `adjust` | | | |
+| 80 | Join | `join` | | | |
+| 90 | Subtitles | `subtitles` | | | |
+
+**What the window calls on a page** (all optional except the constructor):
+
+| Method | When |
+|---|---|
+| `__init__(self, ctx, parent=None)` | built when first shown; keep it fast, start no program here |
+| `accept_files(paths) -> str \| None` | files dropped, opened with the app or sent here; returns why not, or None |
+| `can_close() -> bool` | before closing: False keeps the window open (the page shows why) |
+| `has_unsaved() -> bool` | before quitting from the tray |
+| `shutdown()` | the app closes: stop playback, threads |
+| `hidden()` / `shown()` | another page was opened / this page was opened (stop playing, refresh) |
+
+**What a page gets:** `ctx` (`core.toolkit.Context`): `settings`, `jobs`, `bus`, `log`, `guard()`.
+
+- Its own settings: `ctx.settings.section('<id>', DEFAULTS)` and `update_section('<id>', ...)`. Never another page's section.
+- To hand files on: `core.sendto.add_send_menu(menu, ctx.bus, '<id>', send, kind='video')` and `send_files(...)`.
+- Its line in the bottom bar: `ctx.bus.status.emit('<id>', text)`; an empty text means "Ready". Shown while the page is open.
+
+**Look:** `DESIGN.md`. Colours and sizes only from `core.theme`; controls only from `core.widgets`; frame strips from
+`core.strip`.

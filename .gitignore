@@ -8,7 +8,7 @@ __pycache__/
 .env
 *.local.json
 
-# System junk
+# System files
 .DS_Store
 Thumbs.db
 desktop.ini
@@ -16,18 +16,22 @@ desktop.ini
 # Made on this computer
 *.lnk
 *.app/
-*.ico
+/assets/*.ico
+/assets/*.icns
 build/
 dist/
+/shots/
 
-# Reference pictures that belong to other people (sources are named in docs/design-references.md)
+# Reference pictures that belong to other people, and sample footage (THIRD-PARTY-NOTICES.md)
 design/references/
-
-# Openly licensed footage used by the look samples (sources in ASSETS.md; design/get_footage.py fetches it again)
 design/footage/
 
-# Videos never go in git
+# Videos never go in git; the tests make their own
 *.mp4
+*.m4v
 *.mkv
 *.mov
 *.webm
+*.avi
+*.ts
+*.gif

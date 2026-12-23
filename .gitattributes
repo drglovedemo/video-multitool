@@ -7,3 +7,7 @@
 *.otf binary
 *.woff2 binary
 *.mp4 binary
+*.ico binary
+*.icns binary
+*.gif binary
+*.webp binary
