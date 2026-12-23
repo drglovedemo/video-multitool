@@ -73,6 +73,9 @@ def parse(text: str, kind: str = '', encoding: str = 'utf-8', guessed: bool = Fa
 _TIME = r'(?:(\d{1,3})\s*:\s*)?(\d{1,2})\s*:\s*(\d{1,2})(?:\s*[,.:]\s*(\d{1,3}))?'
 _TIMES = re.compile(rf'^\s*{_TIME}\s*-+\s*>\s*{_TIME}(?:\s+.*)?$')
 
+# Meant as times, but broken: nothing but a time on one side of the arrow. (An arrow can be among the words, too.)
+_NEARLY = re.compile(r'^\s*(?:\d+\s*:[\d\s:.,]{0,40}[^\s>]{0,40}\s*-->|[^\s>]{0,40}\s*-->\s*\d+\s*:)')
+
 
 def _seconds(hours, minutes, seconds, part) -> float:
     return int(hours or 0) * 3600 + int(minutes) * 60 + int(seconds) + (int(part.ljust(3, '0')) / 1000 if part else 0.0)
@@ -82,7 +85,7 @@ def _blocks(text: str, kind: str) -> tuple[list[Cue], int]:
     """The line with the times is what counts: numbers and blank lines around it are often missing or wrong."""
     lines = text.split('\n')
     places = [(number, match) for number, line in enumerate(lines) if '>' in line and (match := _TIMES.match(line))]
-    found, bad = [], sum('-->' in line for line in lines) - len(places)
+    found, bad = [], sum('-->' in line and not _TIMES.match(line) and bool(_NEARLY.match(line)) for line in lines)
     for (number, match), (following, _) in zip(places, [*places[1:], (len(lines) + 1, None)]):
         said = lines[number + 1:following]
         if following <= len(lines):
@@ -97,7 +100,7 @@ def _blocks(text: str, kind: str) -> tuple[list[Cue], int]:
             bad += 1
         elif words:
             found.append(Cue(start, end, words))
-    return found, max(0, bad)
+    return found, bad
 
 
 def _marks(text: str, kind: str) -> str:
