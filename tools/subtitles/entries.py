@@ -1,0 +1,121 @@
+"""The subtitles one can choose from: the tracks in the video and the files that were added. One line each."""
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
+
+from core import icons, theme
+from core.widgets import button, label, set_icon, set_role
+
+from . import languages, texts
+from .controls import ShortLabel
+
+READING, READY, FAILED = STATES = ('reading', 'ready', 'failed')
+HEIGHT = 34
+KINDS = {'subrip': 'SRT', 'srt': 'SRT', 'mov_text': 'MP4', 'webvtt': 'VTT', 'vtt': 'VTT', 'ass': 'ASS', 'ssa': 'ASS'}
+
+
+class Entry(QWidget):
+    """``opened``: it was clicked. ``off``: take it off the list (files only)."""
+    opened = Signal(object)
+    off = Signal(object)
+
+    def __init__(self, number: int, track=None, path: Path | None = None, parent=None):
+        super().__init__(parent)
+        self.track, self.path = track, path
+        self.language = languages.short(track.language) if track else languages.of_name(path.stem)
+        self.state, self.taken, self.problem, self.open = READING, None, '', False
+        self.encoding: str | None = None            # the one the user chose
+        self.setFixedHeight(HEIGHT)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.where = label(texts.IN_VIDEO if track else texts.FROM_FILE, 'dim')
+        self.where.setFixedWidth(96)
+        self.sign = QLabel()
+        self.name = ShortLabel()
+        self.name.setProperty('kind', 'strong')
+        self.name.set_words(self._name(number))
+        self.facts = label('', 'data')
+        for item in (self.where, self.facts):
+            item.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+        self.cross = button('', lambda: self.off.emit(self), 'icon', texts.TAKE_OFF)
+        self.cross.setAccessibleName(texts.TAKE_OFF)
+        self.cross.setProperty('low', True)
+        set_icon(self.cross, 'close', 13)
+        self.cross.setVisible(track is None)
+        line = QHBoxLayout(self)
+        line.setContentsMargins(8, 0, 2 if track is None else 8, 0)
+        line.setSpacing(0)
+        line.addWidget(self.where)
+        line.addWidget(self.sign)
+        line.addWidget(self.name, 1)
+        line.addSpacing(12)
+        line.addWidget(self.facts)
+        line.addSpacing(4)
+        line.addWidget(self.cross)
+        if track is not None and not track.text:
+            self.state, self.problem = FAILED, texts.MADE_OF_PICTURES
+        theme.bind(self, self.show_state)
+
+    def _name(self, number: int) -> str:
+        if self.path is not None:
+            return self.path.name
+        said = [texts.LANGUAGES.get(self.language, self.track.language), self.track.title]
+        return ', '.join(part for part in said if part) or texts.TRACK.format(number=number)
+
+    @property
+    def usable(self) -> bool:
+        return self.state == READY
+
+    @property
+    def lasting(self) -> bool:
+        """Whether its trouble stays: pictures never become text."""
+        return self.track is not None and not self.track.text
+
+    def set_taken(self, taken):
+        self.state, self.taken, self.problem = READY, taken, ''
+        self.show_state()
+
+    def set_problem(self, problem: str):
+        self.state, self.taken, self.problem = FAILED, None, problem
+        self.show_state()
+
+    def set_open(self, opened: bool):
+        self.open = opened
+        self.update()
+
+    def show_state(self):
+        failed = self.state == FAILED
+        self.sign.setVisible(failed)
+        if failed:
+            self.sign.setPixmap(icons.line_icon('warning', theme.PALETTE['warning'], 15))
+            self.sign.setContentsMargins(0, 0, 6, 0)
+        kind = KINDS.get(self.track.codec, self.track.codec.upper()) if self.track else self.path.suffix[1:].upper()
+        if self.taken is not None:
+            kind = f'{kind}  {texts.LINES.format(count=len(self.taken.words.cues))}'
+        elif self.lasting:
+            kind = texts.PICTURES_ONLY
+        self.facts.setText(kind)
+        set_role(self.name, 'dim' if self.lasting else None)
+        self.setAccessibleName(f'{self.name.text()}, {kind}')
+
+    # ----- the mouse and the keyboard -----
+    def mousePressEvent(self, event):       # noqa: N802 (Qt's name)
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.opened.emit(self)
+
+    def keyPressEvent(self, event):         # noqa: N802
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.opened.emit(self)
+        else:
+            super().keyPressEvent(event)
+
+    def paintEvent(self, _event):           # noqa: N802
+        painter = QPainter(self)
+        if self.open:
+            painter.fillRect(self.rect(), QColor(theme.PALETTE['selection']))
+        if self.hasFocus():
+            painter.setPen(QPen(QColor(theme.PALETTE['text']), 2))
+            painter.drawRect(self.rect().adjusted(1, 1, -1, -1))
