@@ -1,0 +1,273 @@
+"""Converting one picture. No Qt. The original is only read; the new file is read back before it is saved.
+
+The picture is always turned as its camera says, and its camera details (EXIF) and colour profile are handed to the new
+file explicitly.
+"""
+from __future__ import annotations
+
+import io
+import math
+from dataclasses import dataclass
+from pathlib import Path
+
+from PIL import Image, ImageCms, ImageOps
+
+from core.errors import MultitoolError, any_file_problem
+
+from . import texts
+
+FOLDER = 'Images'               # the page's folder in the output folder (tool.py says the same)
+FORMATS = {'jpg': ('.jpg', 'JPEG'), 'png': ('.png', 'PNG'), 'webp': ('.webp', 'WEBP'), 'avif': ('.avif', 'AVIF'),
+           'heic': ('.heic', 'HEIF')}
+LEVELS = ('small', 'good', 'high')
+QUALITY = {'jpg': {'small': 60, 'good': 80, 'high': 92}, 'webp': {'small': 60, 'good': 80, 'high': 92},
+           'avif': {'small': 45, 'good': 65, 'high': 85}, 'heic': {'small': 45, 'good': 65, 'high': 85}}
+ALPHA_FORMATS = ('png', 'webp', 'avif', 'heic')
+LOWEST = 20                     # quality: under this the picture is made smaller instead
+SHRUNK_QUALITY = 60
+SMALLEST_SIDE = 16              # px
+EXIF_HEAD = b'Exif\x00\x00'
+# TIFF tags that describe how the old file stores its pixels, and the turn that is already applied
+STRUCTURE = (254, 255, 256, 257, 258, 259, 262, 266, 273, 274, 277, 278, 279, 284, 317, 320, 322, 323, 324, 325, 330,
+             338, 339, 347, 512, 513, 514, 529, 530, 531, 532, 700, 34675)
+
+
+class ImageError(MultitoolError):
+    names_files = True
+
+
+@dataclass(frozen=True)
+class Options:
+    format: str
+    level: str = 'good'
+    side: int = 0               # px: the longest side at most; 0 keeps it
+    limit: int = 0              # bytes the file may have; 0 for no limit
+
+
+@dataclass(frozen=True)
+class Info:
+    width: int                  # as shown, so after the camera's turn
+    height: int
+    size: int                   # bytes
+    see_through: bool           # it has a channel that can be see-through
+
+
+@dataclass(frozen=True)
+class Result:
+    path: Path
+    width: int
+    height: int
+    size: int
+    notes: tuple = ()           # keys of texts.NOTES
+
+
+def register_heif():
+    try:
+        import pillow_heif
+    except ImportError:         # HEIC files are then refused in words
+        return
+    pillow_heif.register_heif_opener()
+
+
+def _opening_problem(path: Path, error: BaseException) -> ImageError:
+    big = isinstance(error, (MemoryError, Image.DecompressionBombError))
+    return ImageError((texts.TOO_BIG if big else texts.NOT_READABLE).format(name=path.name))
+
+
+_OPENING = (OSError, ValueError, SyntaxError, RuntimeError, EOFError, MemoryError, Image.DecompressionBombError)
+
+
+def info(path: Path) -> Info:
+    """What the list shows; only the file's head is read."""
+    register_heif()
+    try:
+        size = path.stat().st_size
+        with Image.open(path) as opened:
+            width, height = opened.size
+            if opened.getexif().get(274) in (5, 6, 7, 8):
+                width, height = height, width
+            see_through = 'A' in opened.getbands() or 'transparency' in opened.info
+    except _OPENING as error:
+        raise _opening_problem(path, error) from None
+    return Info(width, height, size, see_through)
+
+
+def _details(picture: Image.Image, opened: Image.Image) -> tuple[bytes | None, bool]:
+    """(the camera details to hand over, whether some were there but cannot be carried). ``picture`` is the turned one;
+    ``opened`` the file, still open: a TIFF keeps its details among its own tags, which only it can read."""
+    data = picture.info.get('exif')
+    try:
+        if not data:
+            exif = opened.getexif()
+            for tag in STRUCTURE:
+                if tag in exif:
+                    del exif[tag]
+            if not len(exif):
+                return None, False
+            data = exif.tobytes()
+    except Exception:                       # Pillow raises many kinds for odd camera data
+        return None, True
+    if data[:2] in (b'II', b'MM'):
+        data = EXIF_HEAD + data
+    return data, False
+
+
+def load(path: Path) -> tuple[Image.Image, int, bytes | None, bool]:
+    """The picture turned upright, how many frames the file has, its camera details, and whether some were lost."""
+    register_heif()
+    try:
+        with Image.open(path) as opened:
+            frames = getattr(opened, 'n_frames', 1)
+            picture = ImageOps.exif_transpose(opened)
+            picture.load()
+            details, lost = _details(picture, opened)
+    except _OPENING as error:
+        raise _opening_problem(path, error) from None
+    return picture, frames, details, lost
+
+
+def _to_srgb(picture: Image.Image, profile: bytes | None, mode: str) -> Image.Image:
+    if profile:
+        try:
+            return ImageCms.profileToProfile(picture, ImageCms.ImageCmsProfile(io.BytesIO(profile)),
+                                             ImageCms.createProfile('sRGB'), outputMode=mode)
+        except (ImageCms.PyCMSError, OSError, ValueError):
+            pass
+    return picture.convert(mode)
+
+
+def prepare(picture: Image.Image, format_: str) -> tuple[Image.Image, bytes | None, list]:
+    """(the pixels in a mode the format takes, the colour profile that still fits them, notes)."""
+    profile = picture.info.get('icc_profile')
+    notes: list = []
+    if picture.mode.startswith(('I', 'F')):                     # deep greys
+        deep = picture.convert('F')
+        if deep.getextrema()[1] > 255:
+            deep = deep.point(lambda value: value * (1 / 256))
+        picture = deep.convert('L')
+    see_through = 'A' in picture.getbands() or 'transparency' in picture.info
+    if picture.mode == 'CMYK':
+        picture, profile = _to_srgb(picture, profile, 'RGB'), None
+    elif see_through:
+        picture = picture.convert('LA' if picture.mode in ('1', 'L', 'LA') else 'RGBA')
+        if picture.getchannel('A').getextrema()[0] == 255:      # nothing is see-through after all
+            picture = picture.convert(picture.mode[:-1])
+    elif picture.mode == '1':
+        picture = picture.convert('L')
+    elif picture.mode not in ('L', 'RGB'):
+        picture = picture.convert('RGB')
+    alpha = 'A' in picture.getbands()
+    if alpha and format_ not in ALPHA_FORMATS:
+        flat = Image.new(picture.mode[:-1], picture.size, 'white')
+        flat.paste(picture.convert(picture.mode[:-1]), mask=picture.getchannel('A'))
+        picture, alpha = flat, False
+        notes.append('flattened')
+    if picture.mode in ('L', 'LA') and format_ not in ('jpg', 'png'):       # these formats store colour only
+        see = picture.getchannel('A') if alpha else None
+        picture = _to_srgb(picture.convert('L'), profile, 'RGB')
+        profile = None
+        if see is not None:
+            picture.putalpha(see)
+    return picture, profile, notes
+
+
+def _shrink(picture: Image.Image, side: int) -> Image.Image:
+    longest = max(picture.size)
+    if not side or longest <= side:
+        return picture
+    size = tuple(max(1, round(value * side / longest)) for value in picture.size)
+    return picture.resize(size, Image.Resampling.LANCZOS)
+
+
+def encode(picture: Image.Image, format_: str, quality: int, profile, details) -> bytes:
+    picture = picture.copy()
+    picture.info = {}                   # nothing travels but what is handed over here
+    extra = {}
+    if profile:
+        extra['icc_profile'] = profile
+    if details:
+        extra['exif'] = details
+    if format_ == 'jpg':
+        extra.update(quality=quality, optimize=True, subsampling=0 if quality >= 90 else 2)
+    elif format_ == 'webp':
+        extra.update(quality=quality, method=4)
+    elif format_ == 'avif':
+        extra.update(quality=quality, speed=6)
+    elif format_ == 'heic':
+        extra.update(quality=quality)
+    out = io.BytesIO()
+    picture.save(out, FORMATS[format_][1], **extra)
+    return out.getvalue()
+
+
+def _fitted(picture, options: Options, profile, details, notes: list, check, name: str) -> tuple[bytes, Image.Image]:
+    lossy = options.format != 'png'
+    quality = QUALITY[options.format][options.level] if lossy else 0
+    data = encode(picture, options.format, quality, profile, details)
+    if not options.limit or len(data) <= options.limit:
+        return data, picture
+    if lossy:
+        check()
+        low = encode(picture, options.format, LOWEST, profile, details)
+        if len(low) <= options.limit:                       # the best quality that fits
+            least, most, best = LOWEST, quality, low
+            while most - least > 3:
+                check()
+                middle = (least + most) // 2
+                tried = encode(picture, options.format, middle, profile, details)
+                if len(tried) <= options.limit:
+                    least, best = middle, tried
+                else:
+                    most = middle
+            notes.append('lower_quality')
+            return best, picture
+        quality = min(quality, SHRUNK_QUALITY)
+        data = encode(picture, options.format, quality, profile, details)
+    small = picture
+    while len(data) > options.limit:
+        check()
+        if max(small.size) <= SMALLEST_SIDE:
+            raise ImageError(texts.CANNOT_FIT.format(name=name))
+        side = int(max(small.size) * min(0.9, math.sqrt(options.limit / len(data)) * 0.95))
+        small = _shrink(picture, max(SMALLEST_SIDE, side))
+        data = encode(small, options.format, quality, profile, details)
+    notes.append('shrunk')
+    return data, small
+
+
+def convert(guard, source: Path, options: Options, check=lambda: None) -> Result:
+    picture, frames, details, lost = load(source)
+    check()
+    try:
+        picture, profile, notes = prepare(picture, options.format)
+        picture = _shrink(picture, options.side)
+        if frames > 1:
+            notes.append('first_frame')
+        try:
+            data, made = _fitted(picture, options, profile, details, notes, check, source.name)
+        except ValueError:                  # camera details too large for the format, or broken
+            if not details:
+                raise
+            data, made = _fitted(picture, options, profile, None, notes, check, source.name)
+            lost = True
+        with Image.open(io.BytesIO(data)) as back:          # read back before it is saved
+            back.load()
+            if back.size != made.size:
+                raise ImageError(texts.NOT_WRITTEN.format(name=source.name))
+    except MemoryError:
+        raise ImageError(texts.TOO_BIG.format(name=source.name)) from None
+    except (OSError, ValueError, RuntimeError, KeyError):
+        raise ImageError(texts.NOT_WRITTEN.format(name=source.name)) from None
+    if lost:
+        notes.append('no_details')
+    check()
+    suffix = FORMATS[options.format][0]
+    try:
+        guard.check_room(len(data))
+        with guard.workspace(FOLDER) as temp:
+            made_file = temp / f'picture{suffix}'
+            made_file.write_bytes(data)
+            path = guard.finalize(made_file, guard.folder(FOLDER), f'{source.stem}{suffix}', source=source, kind='image')
+    except OSError as error:
+        raise any_file_problem(error) from None
+    return Result(path, made.width, made.height, len(data), tuple(notes))
