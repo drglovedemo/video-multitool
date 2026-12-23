@@ -221,6 +221,7 @@ class AdjustPage(QWidget):
                 raise MediaError(texts.LENGTH_UNKNOWN.format(name=clip.path.name))
             return clip, len(found)
         self.empty_words.setText(texts.OPENING if self.clip is None else texts.DROP_HERE)
+        self.empty_problem.setVisible(False)                # about the file tried before
         self.opening = job = self.ctx.jobs.submit(texts.OPENING.rstrip('…'), texts.TITLE, read, ask_before_close=False,
                                                   start=False)
         self._listen(job, lambda result: self._opened(job, result))
