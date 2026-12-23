@@ -64,7 +64,9 @@ def test_lines_begin_where_somebody_speaks(film, programs, tmp_path):
 def test_what_whisper_left_out_is_heard_again(film, programs, tmp_path):
     programs.words = [(' Goodbye.', 0)]
     programs.again = [[(' Goodbye, my friend.', 0)], [(' Hello', 0), (' again, you.', 60)]]
-    words, _ = speech.write(film, 'small', tmp_path, language='en')
+    told = []
+    words, _ = speech.write(film, 'small', tmp_path, language='en', progress=lambda percent, left=None: told.append(percent))
+    assert told == sorted(told) and any(speech.FIRST_SHARE < percent < 100 for percent in told) and told[-1] == 100
     assert [(cue.start, cue.text) for cue in words.cues] == [(5, 'Goodbye, my friend.'), (30, 'Hello again, you.')]
     programs.again = [[(' Bye.', 0)], []]                       # nothing better: the first answer stays, and it ends there
     words, _ = speech.write(film, 'small', tmp_path, language='en')
@@ -84,7 +86,7 @@ def test_it_goes_on_dividing_when_whisper_stops_at_the_same_words_again(monkeypa
         return [words(part, 1 if len(part) > 1 else 9) for part in parts]       # it stops after the first sentence, every time
     monkeypatch.setattr(speech, '_cut', lambda sound, parts, *rest: parts)
     monkeypatch.setattr(speech, '_listen', listen)
-    placed, = speech._placed(None, tmp_path / 'sound.wav', [piece], [words(piece, 1)], 'en', None)
+    placed, = speech._placed(None, tmp_path / 'sound.wav', [piece], [words(piece, 1)], 'en', None, None)
     assert [word.text for word in placed] == list(said.values()) and asked == [[1, 3], [1, 2], [1, 1]]
 
 
