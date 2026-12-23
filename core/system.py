@@ -144,6 +144,20 @@ def temp_folder(prefix: str, parent) -> Path:
         return path
 
 
+def take_rights_of_folder(path):
+    """Give a file that was moved here the rights every new file in its folder gets. Windows only: there a moved or linked file
+    keeps those of the folder it was made in, so in a shared folder the others could not open it. Best effort."""
+    if not IS_WINDOWS:
+        return
+    import ctypes
+    file_object, rights, inherit_again = 1, 0x00000004, 0x20000000      # SE_FILE_OBJECT, DACL_, UNPROTECTED_DACL_SECURITY_INFORMATION
+    nothing_of_its_own = ctypes.create_string_buffer(8)
+    api = ctypes.WinDLL('advapi32')
+    if api.InitializeAcl(nothing_of_its_own, 8, 2):                     # ACL_REVISION; what the folder hands down is added to it
+        api.SetNamedSecurityInfoW(ctypes.c_wchar_p(str(path)), file_object, ctypes.c_uint32(rights | inherit_again), None, None,
+                                  nothing_of_its_own, None)
+
+
 def remove_folder(path):
     """Take a temporary folder of the app's own away, read-only files in it too. What another program holds open stays."""
     def once_more(action, name, _error):

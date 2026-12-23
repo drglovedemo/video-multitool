@@ -16,8 +16,8 @@ One app for everyday work on video files, on Windows and Mac. The pages so far:
 - **Extras:** QR codes, an image converter (also for HEIC photos), removing private info such as the place from photos and videos, the main
   colours of a picture, and a calculator for how long a video can be under a given size.
 
-Everything happens on your computer. **Your original files are never changed**: results are new files in their own folder, and nothing that
-exists is overwritten. The app is in English and Spanish (Mexico), light and dark. It works on files you already have; it does not download videos.
+Everything happens on your computer. **Your original files are never changed**: results are new files, in a folder of their own unless you
+choose otherwise, and nothing that exists is overwritten. The app is in English and Spanish (Mexico), light and dark. It works on files you already have; it does not download videos.
 
 ## Get it
 

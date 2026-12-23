@@ -840,6 +840,7 @@ class OutputGuard:
                 finally:
                     _remove_staged(staged)
         # The file is in its place: from here on nothing fails and Cancel comes too late.
+        system.take_rights_of_folder(target)
         if self.contains(target):           # the original lives inside the output folder: list it as the app's
             self._remember(target, sha, source=original, kind=kind)
         self._note_change({'kind': kind, 'path': str(target), 'source': str(original), 'sha256_after': sha})

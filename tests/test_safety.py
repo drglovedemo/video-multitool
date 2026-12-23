@@ -155,6 +155,11 @@ def test_on_a_drive_without_hard_links_nobody_sees_half_a_file(tmp_path, monkeyp
     assert renamed.read_bytes() == b'one' and not made[0].exists() and guard.is_own(renamed) and not guard.is_own(made[0])
 
 
+def rights(path):
+    shown = hidden.run(['icacls', str(path)], capture_output=True, text=True)
+    return shown.stdout.replace(str(path), '').split()
+
+
 @pytest.mark.skipif(os.name != 'nt', reason='Windows only: rights that come with the folder')
 def test_a_result_has_the_rights_of_its_folder(tmp_path):
     guard = OutputGuard(tmp_path / 'Out')
@@ -164,10 +169,22 @@ def test_a_result_has_the_rights_of_its_folder(tmp_path):
         (work / 'x').write_bytes(b'x')
         made = guard.finalize(work / 'x', guard.folder('Convert'), 'video.mp4')
 
-    def rights(path):
-        shown = hidden.run(['icacls', str(path)], capture_output=True, text=True)
-        return shown.stdout.replace(str(path), '').split()
     assert rights(made) == rights(beside)
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows only: rights that come with the folder')
+def test_a_new_file_beside_an_original_has_the_rights_of_that_folder(tmp_path):
+    guard, shared = OutputGuard(tmp_path / 'Out'), tmp_path / 'shared'
+    shared.mkdir()
+    hidden.run(['icacls', str(shared), '/grant', '*S-1-1-0:(OI)(CI)R'], capture_output=True, check=True)     # everyone may read
+    video = shared / 'video.mp4'
+    video.write_bytes(b'original')
+    before = rights(video)
+    with guard.workspace('Convert') as work:
+        (work / 'x').write_bytes(b'new')
+        made = guard.publish_beside(work / 'x', video, 'video.mp4')
+    assert made.parent == shared and made.read_bytes() == b'new' and video.read_bytes() == b'original'
+    assert rights(made) == before == rights(video)
 
 
 @pytest.mark.skipif(os.name != 'nt', reason='Windows only: whole paths have 259 characters at most')
