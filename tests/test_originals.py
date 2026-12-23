@@ -6,6 +6,7 @@ import json
 import os
 import stat
 import sys
+import time
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -483,3 +484,118 @@ def test_the_contents_are_on_the_drive_before_they_take_a_name(tmp_path, monkeyp
         finally:
             os.chmod(own, stat.S_IREAD | stat.S_IWRITE)
     assert steps[:2] == ['y', 'replace'] and own.read_bytes() == b'v2'
+
+
+# ---------- a new file beside an original on another drive ----------
+@pytest.fixture
+def other_drive(setup, monkeypatch):
+    """The video's folder is on another drive: no file gets there by a second name or a rename."""
+    guard, video, _ = setup
+    link, rename = os.link, os.rename
+
+    def only_within(real):
+        def act(source, target):
+            if Path(source).parent != Path(target).parent:
+                raise OSError(18, 'another drive')
+            return real(source, target)
+        return act
+    monkeypatch.setattr(safety.os, 'link', only_within(link))
+    monkeypatch.setattr(safety.os, 'rename', only_within(rename))
+    return guard, video
+
+
+def beside(guard, video, cancel=None):
+    with guard.workspace('Convert') as workspace:
+        (workspace / 'x').write_bytes(b'converted')
+        return guard.publish_beside(workspace / 'x', video, 'video.mp4', kind='convert', cancel=cancel)
+
+
+def test_on_another_drive_the_name_appears_only_when_the_file_is_whole(other_drive, monkeypatch):
+    guard, video = other_drive
+    (video.parent / 'video.mp4').write_bytes(b'already here')
+    real, copied = OutputGuard._exclusive_copy, []
+
+    def watched(temp, target, cancel):
+        copied.append(Path(target).name)
+        return real(temp, target, cancel)
+    monkeypatch.setattr(OutputGuard, '_exclusive_copy', staticmethod(watched))
+    made = beside(guard, video)
+    assert made.name == 'video (1).mp4' and made.read_bytes() == b'converted'
+    assert len(copied) == 1 and copied[0].startswith(safety.WORKSPACE_PREFIX)
+    assert sorted(p.name for p in video.parent.iterdir()) == ['video (1).mp4', 'video.mkv', 'video.mp4']
+    assert (video.parent / 'video.mp4').read_bytes() == b'already here' and video.read_bytes() == b'old version'
+    assert [entry['path'] for entry in guard.changes()] == [str(made)]
+
+
+@pytest.mark.parametrize('trouble', ['full', 'cancelled', 'damaged'])
+def test_on_another_drive_nothing_is_left_when_the_copy_fails(other_drive, monkeypatch, trouble):
+    guard, video = other_drive
+    real = OutputGuard._exclusive_copy
+
+    def copy(temp, target, cancel):
+        real(temp, target, None)
+        if trouble == 'damaged':
+            Path(target).write_bytes(b'converteX')
+            return
+        Path(target).unlink()
+        raise Cancelled() if trouble == 'cancelled' else OSError(28, 'full')
+    monkeypatch.setattr(OutputGuard, '_exclusive_copy', staticmethod(copy))
+    with pytest.raises(Cancelled if trouble == 'cancelled' else FileProblem):
+        beside(guard, video)
+    assert [p.name for p in video.parent.iterdir()] == ['video.mkv'] and video.read_bytes() == b'old version'
+    assert guard.changes() == []
+
+
+def test_a_hidden_copy_left_by_a_crash_on_another_drive_is_swept(other_drive, monkeypatch):
+    guard, video = other_drive
+
+    class PowerCut(BaseException):
+        pass
+
+    def cut(staged):
+        raise PowerCut()
+    monkeypatch.setattr(safety, '_remove_staged', cut)
+    with pytest.raises(PowerCut):
+        beside(guard, video)
+    monkeypatch.undo()
+    assert len(list(video.parent.glob(f'{safety.WORKSPACE_PREFIX}*'))) == 1
+    guard.sweep_workspaces(max_age=0, now=time.time() + 5)
+    assert sorted(p.name for p in video.parent.iterdir()) == ['video.mkv', 'video.mp4']
+    assert video.read_bytes() == b'old version'
+
+
+def test_a_read_only_original_gets_its_neighbour_and_stays_read_only(other_drive):
+    guard, video = other_drive
+    os.chmod(video, stat.S_IREAD)
+    try:
+        made = beside(guard, video)
+        assert os.access(made, os.W_OK) and not os.access(video, os.W_OK)
+        assert not list(video.parent.glob(f'{safety.WORKSPACE_PREFIX}*'))
+    finally:
+        os.chmod(video, stat.S_IREAD | stat.S_IWRITE)
+
+
+def test_whether_a_folder_takes_files_is_known_before_the_work(setup, monkeypatch):
+    guard, video, _ = setup
+    guard.check_beside(video)
+    assert [p.name for p in video.parent.iterdir()] == ['video.mkv']
+    real = open
+
+    def refuse(path, mode='r', *a, **k):
+        if 'x' in mode:
+            raise PermissionError(13, 'no', str(path))
+        return real(path, mode, *a, **k)
+    monkeypatch.setattr(safety, 'open', refuse, raising=False)
+    with pytest.raises(FileProblem):
+        guard.check_beside(video)
+
+
+def test_room_is_looked_at_on_the_drive_it_is_needed_on(setup, monkeypatch):
+    guard, video, _ = setup
+    asked = []
+    monkeypatch.setattr(safety.shutil, 'disk_usage', lambda place: asked.append(Path(place)) or
+                        type('Usage', (), {'free': 10 if Path(place) == video.parent else 10**12})())
+    guard.check_room(1000)
+    with pytest.raises(FileProblem):
+        guard.check_room(1000, video.parent)
+    assert asked[-1] == video.parent != asked[0]

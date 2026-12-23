@@ -56,6 +56,13 @@ GRAPHICS_CARD = 'Usar la tarjeta gráfica'
 GRAPHICS_CARD_TIP = 'Varias veces más rápido. Con el mismo tamaño, la imagen queda un poco menos bien.'
 GRAPHICS_CARD_NONE = 'No se encontró una tarjeta gráfica que pueda hacer este tipo de video.'
 GRAPHICS_CARD_LOOKING = 'Revisando si la tarjeta gráfica puede hacerlo…'
+BESIDE = 'Guardar junto a los originales'
+BESIDE_TIP = ('Cada video nuevo va a la carpeta de su original, no a la carpeta de salida. El original se queda y no se reemplaza '
+              'nada: si el nombre ya existe, se agrega “ (1)”.')
+BESIDE_ON = 'Los videos nuevos van junto a los originales'
+BESIDE_CANNOT = 'Su carpeta no acepta archivos. Apaga “Guardar junto a los originales”.'
+BESIDE_NO_ROOM = 'No hay espacio suficiente en la unidad del original.'
+BESIDE_NOT = 'El video nuevo está en la carpeta de salida, porque no se pudo guardar junto al original.'
 
 # ----- the list -----
 COUNT = Plural('{count} video, {size}', '{count} videos, {size}')
@@ -96,3 +103,5 @@ STATUS_ONE = 'Convirtiendo.'
 STATUS_MANY = 'Convirtiendo {number} de {count}.'
 SUMMARY = Plural('{count} video convertido.', '{count} videos convertidos.')
 SUMMARY_FAILED = '{done} convertidos, {failed} con error. La lista dice por qué.'
+SUMMARY_ELSEWHERE = Plural('{count} quedó en la carpeta de salida, no junto a su original.',
+                           '{count} quedaron en la carpeta de salida, no junto a sus originales.')

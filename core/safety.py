@@ -432,9 +432,10 @@ class OutputGuard:
                     removed.append(path)
         return removed
 
-    def check_room(self, size: int):
-        """FileProblem when the output folder's drive has less than ``size`` bytes free: better now than after an hour."""
-        place = self.root
+    def check_room(self, size: int, place: Path | None = None):
+        """FileProblem when the output folder's drive (or the one of ``place``) has less than ``size`` bytes free: better now
+        than after an hour."""
+        place = self.root if place is None else place
         while not place.exists() and place != place.parent:       # the folder may not have been made yet
             place = place.parent
         try:
@@ -455,9 +456,10 @@ class OutputGuard:
         self._remember(target, sha, source=source, kind=kind)       # the file is there: from here on nothing fails
         return target
 
-    def _publish_unique(self, temp: Path, folder: Path, filename: str, cancel) -> Path:
+    def _publish_unique(self, temp: Path, folder: Path, filename: str, cancel, *, copy: bool = True) -> Path:
         """Put ``temp`` in ``folder`` as ``filename``, or "name (1).ext"… if taken: whole from its first moment, so nobody
-        ever sees half a file under its real name. ``temp`` may be gone afterwards."""
+        ever sees half a file under its real name. ``temp`` may be gone afterwards. ``copy=False``: an OSError where only
+        copying under the real name is left (another drive)."""
         try:
             _file_to_disk(temp)
         except OSError as error:            # another program reads it: no reason not to save it
@@ -482,6 +484,8 @@ class OutputGuard:
                 except FileExistsError:
                     number += 1
                 except OSError:             # last resort; exclusive create never clobbers either
+                    if not copy:
+                        raise
                     try:
                         self._exclusive_copy(temp, target, cancel)
                         break
@@ -777,7 +781,8 @@ class OutputGuard:
             raise FileProblem(texts.ORIGINAL_READ_ONLY.format(name=original.name))
         try:
             try:
-                shutil.copymode(original, staged)
+                if os.access(original, os.W_OK):        # read-only, it could not be removed or edited later
+                    shutil.copymode(original, staged)
             except OSError:
                 pass                        # the permissions stay the folder's default
             if file_sha256(staged, cancel) != sha:
@@ -806,16 +811,34 @@ class OutputGuard:
         except OSError as error:
             raise FileProblem(texts.OLD_VERSION_AT.format(name=original.name, where=backup)) from error
 
+    def check_beside(self, original):
+        """FileProblem when no new file can be put into the folder of the user's file ``original`` (read-only, no permission):
+        better now than after an hour. Found out by making an empty hidden file there and removing it."""
+        folder = self._check_original(original).parent
+        with _plain_errors():
+            trial = folder / f'{WORKSPACE_PREFIX}{os.urandom(4).hex()}'
+            with open(trial, 'xb'):
+                pass
+            _patiently(lambda: trial.unlink(missing_ok=True))
+
     def publish_beside(self, temp, original, filename: str, *, kind: str = '', cancel=None) -> Path:
         """A new file (a conversion, say) in the same folder as the user's file ``original``: "name.ext", or
-        "name (1).ext"… when taken. Nothing there is ever replaced."""
+        "name (1).ext"… when taken. Nothing there is ever replaced. On another drive than ``temp`` it is copied there under a
+        hidden name first, so a half file never stands under its real name; one left by a crash is swept later."""
         temp = self.check(temp)
         original = self._check_original(original)
         if self.contains(original):
             self._refuse_damaged_list()
         with _plain_errors():
             sha = file_sha256(temp, cancel)
-            target = self._publish_unique(temp, original.parent, filename, cancel)
+            try:
+                target = self._publish_unique(temp, original.parent, filename, cancel, copy=False)
+            except OSError:
+                staged = self._stage_beside(temp, original, sha, cancel, os.urandom(6).hex())
+                try:
+                    target = self._publish_unique(staged, original.parent, filename, cancel, copy=False)
+                finally:
+                    _remove_staged(staged)
         # The file is in its place: from here on nothing fails and Cancel comes too late.
         if self.contains(target):           # the original lives inside the output folder: list it as the app's
             self._remember(target, sha, source=original, kind=kind)

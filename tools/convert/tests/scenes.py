@@ -66,4 +66,29 @@ def options(window, temp):
         page.command.toggle_more()
 
 
-SCENES = {'convert-empty': empty, 'convert-ready': ready, 'convert-working': working, 'convert-options': options}
+def beside(window, temp):
+    """Next to the originals, with the options open."""
+    options(window, temp)
+    window.tool_widgets['convert'].command.beside.setChecked(True)
+
+
+def beside_working(window, temp):
+    """The same with the options folded in: one that ended in the output folder after all, one refused, one at work."""
+    from core.errors import FileProblem
+    from tools.convert import texts
+    page, (first, second, third, *others) = _filled(window, temp)
+    page.command.beside.setChecked(True)
+    if not page.command.under.isHidden():
+        page.command.toggle_more()
+    first.set_state('done', percent=100, made=SimpleNamespace(path=first.path, size=round(first.clip.size * 0.12),
+                                                              notes=(texts.BESIDE_NOT,)))
+    second.fail(FileProblem(texts.BESIDE_CANNOT))
+    third.set_state('working')
+    third.moved(62, 19)
+    for row in others:
+        row.set_state('waiting')
+    page.command.show_working(True)
+
+
+SCENES = {'convert-empty': empty, 'convert-ready': ready, 'convert-working': working, 'convert-options': options, 'convert-beside': beside,
+          'convert-beside-working': beside_working}

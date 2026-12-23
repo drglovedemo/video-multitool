@@ -8,12 +8,16 @@
 - `guard.workspace(output)`: a hidden temporary folder; work happens there. Gone afterwards, also after a crash (swept later).
 - `guard.finalize(temp, guard.folder(output), name, source=..., kind=...)`: gives a finished file its name. A taken name gets
   " (1)": nothing is ever replaced. A long name is shortened where Windows' limit for whole paths asks for it.
-- `guard.check_room(bytes)`: raises `FileProblem` when the drive has too little room for the job (`encode.make` calls it).
+- `guard.check_room(bytes, place=None)`: raises `FileProblem` when the drive (of the output folder, or of `place`) has too little
+  room for the job (`encode.make` calls it).
+- `guard.publish_beside(temp, original, name, kind=...)`: a new file in the folder of one of the user's files, for Convert's "Save
+  next to the originals". Same naming as `finalize`, never in place of anything. On another drive it is copied under a hidden name
+  first (swept after a crash) and gets its name when it is whole. It stands in the change log, not in the list of created files.
+- `guard.check_beside(original)`: raises `FileProblem` when that folder takes no new files; ask before long work.
 - `guard.replace_original(temp, stamp, ..., expected=None)`: puts a finished file in the place of the user's own and keeps the old
   version. `expected`: the SHA-256 that was proven; anything else is refused. **Pages do not call it: details are saved through
   `core.tags.save`, which proves first that picture and sound are unchanged ([tags.md](tags.md)).**
 - `guard.forget_backup(backup, original)`: removes a copy from `Originals backup` once the original holds exactly the same again.
-- `guard.publish_beside(...)`: exists for a later page; the same rule holds.
 
 `output` is the page's `ToolSpec.output`. **Owns** the list of created files (`.videomultitool-manifest.json`) in the output
 folder. The list holds names, because overwrite protection needs it; the log never does.

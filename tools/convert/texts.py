@@ -56,6 +56,13 @@ GRAPHICS_CARD = 'Use the graphics card'
 GRAPHICS_CARD_TIP = 'Several times faster. At the same size the picture is a little less good.'
 GRAPHICS_CARD_NONE = 'No graphics card that can make this kind of video was found.'
 GRAPHICS_CARD_LOOKING = 'Looking whether the graphics card can do this…'
+BESIDE = 'Save next to the originals'
+BESIDE_TIP = ('Each new video goes into the folder of its original, not into the output folder. The original stays, and nothing is '
+              'replaced: a name that is taken gets “ (1)”.')
+BESIDE_ON = 'New videos go next to the originals'
+BESIDE_CANNOT = 'Its folder takes no new files. Switch off “Save next to the originals”.'
+BESIDE_NO_ROOM = 'Too little free space on the drive of the original.'
+BESIDE_NOT = 'The new video is in the output folder, because it could not be saved next to the original.'
 
 # ----- the list -----
 COUNT = Plural('{count} video, {size}', '{count} videos, {size}')
@@ -96,5 +103,7 @@ STATUS_ONE = 'Converting.'
 STATUS_MANY = 'Converting {number} of {count}.'
 SUMMARY = Plural('{count} video converted.', '{count} videos converted.')
 SUMMARY_FAILED = '{done} converted, {failed} failed. The list says why.'
+SUMMARY_ELSEWHERE = Plural('{count} is in the output folder, not next to its original.',
+                           '{count} are in the output folder, not next to their originals.')
 
 language.register(__name__)
