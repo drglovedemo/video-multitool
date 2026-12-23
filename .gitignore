@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Secrets and local settings
+.env
+*.local.json
+
+# System junk
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Made on this computer
+*.lnk
+*.app/
+*.ico
+build/
+dist/
+
+# Reference pictures that belong to other people (sources are named in docs/design-references.md)
+design/references/
+
+# Openly licensed footage used by the look samples (sources in ASSETS.md; design/get_footage.py fetches it again)
+design/footage/
+
+# Videos never go in git
+*.mp4
+*.mkv
+*.mov
+*.webm
