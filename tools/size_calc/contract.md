@@ -1,16 +1,20 @@
-# Size calculator (`tools/size_calc/`): planned, not built yet
+# Size calculator (`tools/size_calc/`)
 
 `ToolSpec`: `id='size_calc'`, `order=50`, `section=EXTRAS`, `output=''`, `accepts=()`.
 
 **Offers**
 
-- How long a video can be under a given size, or how big it gets, for a chosen quality.
+- How long a video can be under a given size (Discord's limits, or a number of MB), or how big a length gets; for each of
+  Convert's three qualities, with the picture, frame rate, codec and sound chosen.
+- "At the very most": the longest video Convert would still accept under that size.
 
-**Needs** `core.encode.limits` for the sizes of Discord and others.
+**Needs** `core.encode.limits`, `core.encode.fit`, `core.encode.plan._BITS` (the figures Convert uses), `core.words`,
+`core.stepper`, `core.widgets`.
 
-**Announces** its line in the bottom bar (`ctx.bus.status`) while it works. **Owns** its settings section `size_calc`.
+**Announces** nothing: every answer is there at once. **Owns** the settings section `size_calc` (`ui.DEFAULTS`).
 
-**Rule** Writes no files and starts no program.
+**Files** `logic.py` the arithmetic (no Qt), `ui.py` the page.
 
-How a page is built and what the window calls: `docs/contracts/pages.md`. A folder without `__init__.py` is not a page yet, so the
-app does not show it.
+**Rules** Writes no files and starts no program. The figures are estimates and the page says so.
+
+How a page is built and what the window calls: `docs/contracts/pages.md`.
