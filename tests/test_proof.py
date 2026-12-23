@@ -229,6 +229,60 @@ def test_a_list_of_places_the_app_does_not_know_stops_a_move_but_not_a_save_in_p
     assert look(in_front, longer, 'mov', {'title'}) == 'build'
 
 
+def test_where_ffprobe_keeps_its_things_in_memory_is_no_difference():
+    """Windows writes "@ 000001f3a2b4c5d0", a Mac "@ 0x600003b04a80"; everything else in a complaint counts."""
+    line = 'Invalid NAL unit size (0x1f > 3449) @ 0x20.'
+    for address in ('000001f3a2b4c5d0', '0000020b11e0ff40', '0x600003b04a80', '0x13f704a80'):
+        assert seen._complaint(f'[h264 @ {address}] {line}') == f'[h264] {line}'
+        assert seen._complaint(f'[mov,mp4 @ {address}] [h264 @ {address}] {line}') == f'[mov,mp4] [h264] {line}'
+    assert seen._complaint(line) == line and seen._complaint('[aac] 0x12') == '[aac] 0x12'
+
+
+@pytest.fixture
+def complaining(files, monkeypatch):
+    """ffprobe reads both files of a good pair and complains as told: {file name: lines}, with a Mac's changing addresses."""
+    source, said, count = files[1]['mkv'], {}, iter(range(0x600003b00000, 0x600003c00000, 64))
+    new = tags.write(source, files[0] / f'complained{len(list(files[0].iterdir()))}.mkv', {'title': 'Other'})
+    real = seen.proc.stream
+
+    def stream(command, *, on_stderr, **options):
+        code = real(command, on_stderr=on_stderr, **options)
+        for text in said.get('old' if str(source) in command else 'new', ()):
+            on_stderr(f'[h264 @ {next(count):#x}] {text}')
+        return code
+    monkeypatch.setattr(seen.proc, 'stream', stream)
+    return source, new, said
+
+
+def test_the_same_complaints_on_a_mac_are_the_same(complaining):
+    source, new, said = complaining
+    said['old'] = said['new'] = ['missing picture', 'Invalid NAL unit size (7 > 5).', 'missing picture']
+    seen.same(source, new, frozenset({'title'}))
+
+
+@pytest.mark.parametrize('after, told', [
+    (['a', 'b'], '3 lines before, 2 after; only before: [h264] b; only after: nothing'),            # one less, or one more
+    (['a', 'b', 'b', 'c 0x2'], '3 lines before, 4 after; only before: nothing; only after: [h264] c 0x2'),
+    (['b', 'a', 'b'], 'the same 3 lines in another order, from line 1: [h264] a | [h264] b'),
+    ([], '3 lines before, 0 after; only before: [h264] a | [h264] b | [h264] b; only after: nothing')])
+def test_other_complaints_are_refused_and_told(complaining, after, told):
+    source, new, said = complaining
+    said.update(old=['a', 'b', 'b'], new=after)
+    with pytest.raises(Unproven) as refused:
+        seen.same(source, new, frozenset({'title'}))
+    assert refused.value.what == 'reading' and refused.value.why.endswith(told)
+    assert refused.value.__notes__ == [f'Not proven: {refused.value.why}']                          # shown by a failing test
+
+
+def test_what_is_told_of_complaints_names_no_file(complaining):
+    source, new, said = complaining
+    said['new'] = [f'{new}: broken', f'cannot follow {new.name}', *'defgh']
+    with pytest.raises(Unproven) as refused:
+        seen.same(source, new, frozenset({'title'}))
+    assert new.name not in refused.value.why and str(new.parent) not in refused.value.why
+    assert '<file>: broken' in refused.value.why and 'and 4 more' in refused.value.why
+
+
 def test_data_hidden_in_empty_room_is_not_lost(files):
     parts = boxes(files[1]['mov'].read_bytes())
     old = rebox([*parts, (b'free', b'secret')])

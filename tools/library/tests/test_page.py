@@ -56,6 +56,17 @@ def filled(qtbot, page, *paths):
     return page
 
 
+def renamed(qtbot, folder, name):
+    """Windows allows it only when nobody reads a file in there, and a picture may still be loading."""
+    def tried():
+        try:
+            folder.rename(name)
+        except PermissionError:
+            return False
+        return True
+    qtbot.waitUntil(tried, timeout=20000)
+
+
 def choose(qtbot, page, name):
     page.list.choose(next(video.key for video in page.list.model().shown if video.path.name == name))
     settled(qtbot, page)
@@ -123,7 +134,7 @@ def test_an_empty_folder_says_so(qtbot, page, tmp_path):
 
 def test_a_missing_folder_is_said_and_its_videos_stay(qtbot, page, videos, tmp_path):
     filled(qtbot, page, videos)
-    videos.rename(tmp_path / 'Unplugged')
+    renamed(qtbot, videos, tmp_path / 'Unplugged')
     page.look()
     settled(qtbot, page)
     assert page.missing_box.isVisible() and videos.name in page.missing_words.words.text()
@@ -335,3 +346,40 @@ def test_nothing_offers_to_change_an_original_while_that_is_switched_off(qtbot, 
     form.show()
     assert save.TO_ORIGINALS is False
     assert not form.save_original.isVisibleTo(form) and form.save_copy.isVisibleTo(form)
+
+
+@pytest.mark.parametrize('kind', ['copy', 'original'])
+def test_the_log_says_why_the_proof_refused_and_names_no_file(qtbot, page, videos, monkeypatch, kind):
+    from core import applog
+    from core.proof import Unproven
+    logged = []
+    monkeypatch.setattr(applog, 'write', logged.append)
+
+    def refuse(*args, **options):
+        raise Unproven('reading', 'ffprobe complains differently')
+    monkeypatch.setattr(save, f'to_{kind}', refuse)
+    filled(qtbot, page, videos)
+    form = edit(qtbot, page, 'Tides.mkv', title='Other')
+    getattr(form, kind).emit()
+    settled(qtbot, page)
+    assert any('Refused: ffprobe complains differently' in line for line in logged)
+    assert not any('Tides' in line for line in logged)
+
+
+def test_the_form_says_that_all_cover_pictures_go_before_saving(qtbot, page, videos, tmp_path):
+    from tests.tag_help import picture, with_pictures
+    for name in ('cover.jpg', 'cover_land.jpg', 'small_cover.jpg'):
+        picture(tmp_path, name)
+    picture(tmp_path, 'new.jpg', 'blue')
+    with_pictures(videos / 'Tides.mkv', videos / 'three.mkv', *(tmp_path / name for name in ('cover.jpg', 'cover_land.jpg', 'small_cover.jpg')))
+    filled(qtbot, page, videos)
+    form = edit(qtbot, page, 'three.mkv', title='Other')
+    assert not form.heed.isVisible()                                    # the cover stays as it is
+    form.take_cover(tmp_path / 'new.jpg')
+    assert form.heed.isVisible() and form.heed.words.text() == texts.COVERS_REPLACED.format(count=3)
+    form.take_out.click()
+    assert form.heed.words.text() == texts.COVERS_OUT.format(count=3)
+    choose(qtbot, page, 'beach.mp4')
+    page.edit()
+    form.take_cover(tmp_path / 'new.jpg')
+    assert not form.heed.isVisible()

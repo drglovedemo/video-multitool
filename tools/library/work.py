@@ -6,6 +6,7 @@ from pathlib import Path
 
 from core import media, tags
 from core.errors import Cancelled
+from core.proof import Unproven
 from core.tags import save
 
 from . import logic
@@ -24,6 +25,7 @@ class Opened:
     holds: frozenset
     change: dict | None             # this app's last change to it, while its old version is still there
     cover: object = None            # QImage
+    pictures: int = 0               # cover pictures in it, which all go when the cover is changed
 
     @property
     def path(self) -> Path:
@@ -35,7 +37,8 @@ def open_video(video, guard, picture, cancel=None) -> Opened:
     clip = media.read(video.path, cancel=cancel)
     details = logic.details_of(clip)[0]
     kind = tags.family(video.path)
-    return Opened(video, clip, details, kind, tags.stores(kind), save.change_of(guard, video.path), picture(details.cover))
+    return Opened(video, clip, details, kind, tags.stores(kind), save.change_of(guard, video.path), picture(details.cover),
+                  tags.cover_pictures(clip))
 
 
 @dataclass
@@ -50,8 +53,17 @@ class Outcome:
         return isinstance(self.problem, Cancelled)
 
 
-def run(kind: str, path, given, guard, *, cancel, moved):
-    """``given``: the changes, or for BACK the change to take back."""
+def run(kind: str, path, given, guard, *, cancel, moved, log=lambda text: None):
+    """``given``: the changes, or for BACK the change to take back. ``log`` gets the technical reason of a refusal."""
+    try:
+        return _run(kind, path, given, guard, cancel, moved)
+    except (Unproven, tags.Unusual) as error:
+        if error.why:
+            log(f'Refused: {error.why}')
+        raise
+
+
+def _run(kind: str, path, given, guard, cancel, moved):
     if kind == COPY:
         return save.to_copy(path, given, guard, OUTPUT, cancel=cancel, moved=moved)
     if kind == ORIGINAL:

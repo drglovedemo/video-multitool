@@ -26,6 +26,19 @@ def picture(folder: Path, name='cover.jpg', colour='red', size='60x90') -> tags.
     return tags.read_cover(path)
 
 
+def with_pictures(source: Path, target: Path, *pictures: Path) -> Path:
+    """``source`` with these pictures in it, each under its own name (MKV) or as one more cover (MP4)."""
+    if target.suffix == '.mkv':
+        attached = [part for number, path in enumerate(pictures) for part in (
+            '-attach', path, f'-metadata:s:t:{number}', 'mimetype=image/jpeg', f'-metadata:s:t:{number}', f'filename={path.name}')]
+        ffmpeg('-i', source, '-map', '0:v:0', '-map', '0:a', '-c', 'copy', *attached, target)
+    else:
+        ffmpeg('-i', source, *(part for path in pictures for part in ('-i', path)), '-map', '0:v:0', '-map', '0:a',
+               *(part for number in range(len(pictures)) for part in ('-map', f'{number + 1}:v')), '-c', 'copy',
+               *(part for number in range(len(pictures)) for part in (f'-disposition:v:{number + 1}', 'attached_pic')), target)
+    return target
+
+
 def rich(folder: Path) -> dict[str, Path]:
     """One file per kind, each with all that kind can hold."""
     (folder / 'a.srt').write_text('1\n00:00:00,100 --> 00:00:00,900\nHello\n\n2\n00:00:01,000 --> 00:00:01,800\nBye\n', 'utf-8')

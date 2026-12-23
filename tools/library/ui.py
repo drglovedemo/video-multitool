@@ -492,9 +492,9 @@ class LibraryPage(QWidget):
 
         def work_on(job):
             saving.job = job
-            saved = work.run(kind, saving.path, given, guard(root), cancel=job.token, moved=moved)
+            saved = work.run(kind, saving.path, given, guard(root), cancel=job.token, moved=moved, log=job.log)
             saving.result = saved, None if kind == work.COPY else logic.read_video(saving.path)
-        saving.job = self.ctx.jobs.submit(title.format(name=video.path.name), texts.TITLE, work_on, on_done=lambda _result: self._saved(),
+        saving.job = self.ctx.jobs.submit(title, texts.TITLE, work_on, on_done=lambda _result: self._saved(),
                                           start=False)
         saving.job.start()
         self._moved(0.0)

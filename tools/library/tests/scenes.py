@@ -174,6 +174,15 @@ def edit(window, temp):
     page.panel.form.boxes['title'].setText('Tides and storms')
 
 
+def edit_covers(window, temp):
+    """A new cover for a file with several cover pictures."""
+    from tests.tag_help import picture
+    edit(window, temp)
+    form = window.tool_widgets['library'].panel.form
+    form._pictures = 3
+    form.set_cover(picture(temp, 'new-cover.jpg', 'teal'))
+
+
 def edit_few(window, temp):
     page = _choose(_back(_page(window, temp)), 'VID_2026')
     page.edit()
@@ -229,4 +238,5 @@ def failed(window, temp):
 SCENES = {'library-empty': empty, 'library-list': listed, 'library-plain': plain, 'library-long-name': long_name,
           'library-no-place': no_place, 'library-broken': broken, 'library-nothing-found': nothing_found, 'library-reading': reading,
           'library-missing': missing, 'library-many': many, 'library-edit': edit, 'library-edit-few': edit_few,
+          'library-edit-covers': edit_covers,
           'library-edit-wrong': edit_wrong, 'library-working': working, 'library-done': done, 'library-failed': failed}

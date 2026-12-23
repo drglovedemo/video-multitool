@@ -1,5 +1,5 @@
-"""What the parts of the proof share. Nothing here comes from the code that writes the files (``core.tags``) except the names of
-the details: a mistake in the writer's own reading of a file must not be repeated by the check."""
+"""What the parts of the proof share. Nothing here comes from the code that writes the files (``core.tags``) except lists of
+names and numbers (see ``core.proof``): a mistake in the writer's own reading of a file must not be repeated by the check."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -17,6 +17,8 @@ class Unproven(MultitoolError):
     def __init__(self, what: str, why: str = ''):
         super().__init__(texts.NOT_PROVEN.format(what=texts.DIFFERS[what]))
         self.what, self.why = what, why
+        if why:
+            self.add_note(f'Not proven: {why}')         # a failing test shows it under the error
 
 
 @dataclass(frozen=True)

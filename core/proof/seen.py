@@ -6,13 +6,17 @@ import hashlib
 import json
 import os
 import re
+from collections import Counter
 
-from .. import proc
+from .. import applog, proc
 from ..tags import ALSO
 from ..tags.matroska import COVERS
 from .common import Unproven, need
 
-_ADDRESS = re.compile(r'0x[0-9a-fA-F]+|@ [0-9a-fA-F]+')
+# "[mov,mp4 @ 000001f3a2b4c5d0]" on Windows, "[mov,mp4 @ 0x600003b04a80]" on a Mac: a place in memory, another one in every run.
+# Only there: a number in the complaint itself counts.
+_WHO = re.compile(r'^(?:\[[^\]@]* @ (?:0x)?[0-9a-fA-F]+\] ?)+')
+_ADDRESS = re.compile(r' @ [0-9a-fA-Fx]+\]')
 # About the file as a whole and following from its size or its details, not from picture and sound.
 _FOLLOWS = ('filename', 'size', 'bit_rate', 'nb_streams')
 _MORE = {'show': ('media_type',)}
@@ -37,6 +41,29 @@ def _command(path, *args) -> list:
     return [proc.exe('ffprobe'), '-v', 'error', '-protocol_whitelist', 'file,pipe', '-show_data_hash', 'sha256', *args, str(path)]
 
 
+def _complaint(line: str) -> str:
+    return _WHO.sub(lambda who: _ADDRESS.sub(']', who[0]), line)
+
+
+def _same_complaints(before: list[str], after: list[str], when: str, *paths):
+    """Unproven, saying what differs (without the files' names), unless ffprobe says the same about both, in the same order."""
+    if before == after:
+        return
+
+    def few(lines) -> str:
+        return ' | '.join(lines[:3])[:400] + (f' | and {len(lines) - 3} more' if len(lines) > 3 else '') if lines else 'nothing'
+    old, new = Counter(before), Counter(after)
+    if old == new:
+        at = next(number for number, (a, b) in enumerate(zip(before, after)) if a != b)
+        text = f'the same {len(before)} lines in another order, from line {at + 1}: {before[at]} | {after[at]}'
+    else:
+        text = (f'{len(before)} lines before, {len(after)} after; only before: {few(list((old - new).elements()))}; '
+                f'only after: {few(list((new - old).elements()))}')
+    for path in paths:
+        text = text.replace(str(path), '<file>').replace(os.path.basename(path), '<file>')
+    raise Unproven('reading', f'ffprobe complains differently while reading {when}: {applog.without_paths(text)}')
+
+
 def _about(path, changed, cancel) -> tuple[dict, dict[int, int], list[str]]:
     """What the file holds without the edited details, {ffprobe's number of a track: its place}, and the complaints."""
     result = proc.run(_command(path, '-show_format', '-show_streams', '-show_chapters', '-show_programs', '-of', 'json'),
@@ -53,7 +80,7 @@ def _about(path, changed, cancel) -> tuple[dict, dict[int, int], list[str]]:
         places[stream.pop('index')] = len(tracks)
         tracks.append(stream)
     programs = [{name: value for name, value in program.items() if name != 'streams'} for program in found.get('programs', [])]
-    complaints = [_ADDRESS.sub('', line) for line in result.stderr.splitlines()]
+    complaints = [_complaint(line) for line in result.stderr.splitlines()]
     return {'format': about, 'tracks': tracks, 'chapters': found.get('chapters', []), 'programs': programs}, places, complaints
 
 
@@ -91,7 +118,7 @@ def _packets(path, places, cancel, told):
     code = proc.stream(_command(path, '-show_entries', 'packet=stream_index,pts,dts,duration,size,flags,data_hash:packet_side_data',
                                 '-of', 'compact=nk=0'), on_stdout=line, on_stderr=complaints.append, cancel=cancel, gentle=True)
     need(code == 0, 'reading', 'ffprobe cannot read all of it')
-    return found.result(), [_ADDRESS.sub('', text) for text in complaints]
+    return found.result(), [_complaint(text) for text in complaints]
 
 
 def same(old, new, changed, *, cancel=None, told=lambda packets: None):
@@ -114,4 +141,5 @@ def same(old, new, changed, *, cancel=None, told=lambda packets: None):
     for place in left:
         need(left[place][0] == right[place][0] and left[place][2] == right[place][2], 'data', f'packets of track {place}')
         need(left[place][1] == right[place][1], 'times', f'times of track {place}')
-    need(complaints == more and said == said_more, 'reading', 'ffprobe complains about only one of them')
+    _same_complaints(complaints, more, 'what is inside', old, new)
+    _same_complaints(said, said_more, 'the packets', old, new)

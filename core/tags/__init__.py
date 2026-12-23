@@ -16,7 +16,7 @@ from . import avi, matroska, mp4, texts
 from .model import FIELDS, NUMBERS, BadDetail, Cover, Details, checked, given, read_cover
 from .pieces import Unusual, assemble
 
-__all__ = ['FIELDS', 'NUMBERS', 'BadDetail', 'CannotHold', 'Cover', 'Details', 'Unusual', 'checked', 'check_kind', 'family', 'from_clip', 'given', 'read',
+__all__ = ['FIELDS', 'NUMBERS', 'BadDetail', 'CannotHold', 'Cover', 'Details', 'Unusual', 'checked', 'check_kind', 'cover_pictures', 'family', 'from_clip', 'given', 'read',
            'read_cover', 'stores', 'write']
 
 # What each kind of file can hold, by what is in the file and not by its name.
@@ -83,6 +83,18 @@ def from_clip(clip) -> Details:
         else:
             found[field] = text
     return Details(**found)
+
+
+def cover_pictures(clip) -> int:
+    """How many pictures of the file ``write`` takes out when the cover changes: in MP4 all covers, in MKV those with a cover's name."""
+    kind = family(clip.path)
+    if 'cover' not in stores(kind):
+        return 0
+    if kind == 'mp4':
+        return len(clip.covers)
+    names = [str(value) for stream in clip.info.get('streams', []) if stream['index'] in clip.covers
+             for key, value in (stream.get('tags') or {}).items() if key.lower() == 'filename']
+    return sum(os.path.splitext(name.lower())[0] in matroska.COVERS for name in names)
 
 
 def check_kind(path, changes: dict):
