@@ -72,7 +72,6 @@ STOP = 'Stop'
 STOPPING = 'Stopping…'
 SHOW_FILE = 'Show file'
 SAVED = 'Saved {name}.'
-NO_PREVIEW = 'This picture cannot be shown: {reason}'
 
 # ----- the picture and the strip -----
 PICTURE = 'Picture of the result'

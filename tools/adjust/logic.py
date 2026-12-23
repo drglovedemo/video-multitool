@@ -89,6 +89,35 @@ def turn_crop(crop: Crop, size: tuple[int, int], turn: int) -> Crop:
     return crop
 
 
+def move_crop(crop: Crop, dx: int, dy: int, size: tuple[int, int]) -> Crop:
+    return clamp_crop(Crop(crop.x + dx, crop.y + dy, crop.width, crop.height), size)
+
+
+def stretch_crop(anchor: tuple[float, float], point: tuple[float, float], size: tuple[int, int],
+                 shape: tuple[int, int] | None) -> Crop:
+    """A crop from the corner ``anchor``, which stays, towards ``point``, inside the picture and of ``shape`` if given."""
+    ax, ay = anchor
+    right, down = point[0] >= ax, point[1] >= ay
+    room_w, room_h = (size[0] - ax if right else ax), (size[1] - ay if down else ay)
+    w, h = max(SMALLEST, abs(point[0] - ax)), max(SMALLEST, abs(point[1] - ay))
+    if shape is None:
+        w, h = min(w, room_w), min(h, room_h)
+    else:
+        ratio = shape[0] / shape[1]
+        w = min(max(w, h * ratio), room_w, room_h * ratio)
+        h = w / ratio
+    w, h = round(w) // 2 * 2, round(h) // 2 * 2
+    return clamp_crop(Crop(round(ax if right else ax - w), round(ay if down else ay - h), w, h), size)
+
+
+def turned_shape(key: str) -> str:
+    """The name of this crop shape after a quarter turn."""
+    if key in ('off', 'free'):
+        return key
+    across, down = SHAPES[key]
+    return next((name for name, shape in SHAPES.items() if shape == (down, across)), 'free')
+
+
 def real_crop(clip: Clip, choices: Choices) -> Crop | None:
     """The crop that really cuts something off, fitted into the picture; None: the whole picture."""
     if choices.crop is None:

@@ -218,6 +218,28 @@ def test_chapters_and_subtitles_move_with_the_speed(tmp_path, guard):
     assert '00:00:01,000 --> 00:00:01,500' in text and 'Hello' in text
 
 
+def test_an_interlaced_video(tmp_path, guard):
+    path = tmp_path / 'tape.mp4'
+    helpers.numbered(path, seconds=2, filters=',pad=160:92', extra=('-flags', '+ildct+ilme', '-field_order', 'tt'))
+    clip = media.read(path)
+    assert clip.video.interlaced
+    result = made(clip, logic.Choices(speed=2.0), guard)
+    assert result.seconds == pytest.approx(1, abs=0.1)
+    assert streams(result.path, 'video')[0].get('field_order', 'progressive') == 'progressive'
+
+
+def test_a_tv_recording_keeps_picture_and_sound_together(tmp_path, guard):
+    helpers.numbered(tmp_path / 'plain.mp4', seconds=4, sound=helpers.tone(4, beep=(2.0, 2.5)))
+    ffmpeg('-i', tmp_path / 'plain.mp4', '-c', 'copy', '-output_ts_offset', 50, tmp_path / 'tv.ts')
+    clip = media.read(tmp_path / 'tv.ts')
+    result = made(clip, logic.Choices(speed=2.0), guard)
+    assert result.path.suffix == '.mp4' and result.seconds == pytest.approx(2, abs=0.15)
+    begin, _ = helpers.heard(helpers.samples(result.path))
+    assert begin == pytest.approx(1.0, abs=0.08)
+    frames = pictures(result.path)
+    assert helpers.number(frames[30], (160, 90)) == pytest.approx(60, abs=3)
+
+
 # ----- the sound -----
 
 def two_tracks(tmp_path):

@@ -37,7 +37,7 @@ SECOND_ON = 'Un segundo adelante'
 # ----- the choices -----
 TURN = 'Girar'
 TURN_TIPS = {0: 'Como está', 90: 'Un cuarto de vuelta a la derecha', 180: 'De cabeza', 270: 'Un cuarto de vuelta a la izquierda'}
-CROP = 'Recortar el cuadro'
+CROP = 'Encuadre'
 CROP_OFF = 'No'
 CROP_ANY = 'Cualquier forma'
 CROP_PLACE = '{width}×{height}, a {x} de la izquierda y {y} de arriba'
@@ -71,7 +71,6 @@ STOP = 'Detener'
 STOPPING = 'Deteniendo…'
 SHOW_FILE = 'Mostrar archivo'
 SAVED = '{name} se guardó.'
-NO_PREVIEW = 'No se puede mostrar esta imagen: {reason}'
 
 # ----- the picture and the strip -----
 PICTURE = 'Imagen del resultado'
