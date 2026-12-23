@@ -22,6 +22,7 @@ RATE = 16000                        # what Whisper listens to
 THREADS = max(1, min(6, (os.cpu_count() or 4) - 2))
 AGAIN = 4                           # times a piece with a gap is heard again, in ever smaller parts
 SOUND_SHARE, DETECT_SHARE = 6, 10   # percent of the bar, before Whisper begins
+FIRST_SHARE = 80                    # and when it has heard everything once; each time it hears something again takes half of the rest
 _SEGMENT = re.compile(r'^Speech segment \d+: start = ([\d.]+), end = ([\d.]+)')
 _SAVED = re.compile(r"saving output to '.*\.json'")
 _PERCENT = re.compile(r'progress =\s*(\d+)%')
@@ -48,8 +49,8 @@ def write(clip, model: str, folder: Path, *, language: str = '', detector: bool 
         else:
             pieces, files = None, [sound]
         language = language or _language(programs, files, cancel)
-        listened = _listen(programs, files, language, lambda percent, left=None: tell(min(percent, 99.0), left), cancel)
-        said = _placed(programs, sound, pieces, listened, language, cancel) if pieces else [listened[0]]
+        listened = _listen(programs, files, language, tell, cancel, DETECT_SHARE, FIRST_SHARE if pieces else 99)
+        said = _placed(programs, sound, pieces, listened, language, tell, cancel) if pieces else [listened[0]]
     except OSError as error:
         raise any_file_problem(error) from error
     found = heard.lines([word for words in said for word in words])
@@ -71,21 +72,23 @@ class _Heard:
         return parts if heard.letters(parts) > heard.letters(self.words) else self.words
 
 
-def _placed(programs, sound: Path, pieces, listened, language: str, cancel) -> list:
+def _placed(programs, sound: Path, pieces, listened, language: str, tell, cancel) -> list:
     """The words of every piece in the seconds of the video. Whisper sometimes stops in the middle of a piece, mostly after something that
     sounds like a goodbye. The detector knows that somebody still speaks there: such a piece is heard again in two parts, and
     these too if need be, also when the first division gave nothing more (Whisper may stop at the same words again)."""
     whole = look = [_Heard(piece, words) for piece, words in zip(pieces, listened)]
+    begin = FIRST_SHARE
     for turn in range(AGAIN):
         gaps = [(one, heard.gap(one.piece, one.words)) for one in look if len(one.piece) > 1]
         halves = [(one, half) for one, at in gaps if at is not None for half in heard.divide(one.piece, at)]
         if not halves:
             break
         files = _cut(sound, [half for _, half in halves], sound.parent, f'again{turn}-', cancel)
-        look = []
-        for (one, half), words in zip(halves, _listen(programs, files, language, lambda percent, left=None: None, cancel)):
+        look, end = [], (begin + 100) / 2
+        for (one, half), words in zip(halves, _listen(programs, files, language, tell, cancel, begin, end)):
             one.parts.append(_Heard(half, words))
             look.append(one.parts[-1])
+        begin = end
     return [one.best() for one in whole]
 
 
@@ -161,11 +164,15 @@ def _language(programs, files, cancel) -> str:
     return max(found, key=found.count)
 
 
-def _listen(programs, files, language: str, tell, cancel) -> list:
-    """The words of every file, in its own seconds. The model is loaded once for all of them."""
+def _listen(programs, files, language: str, tell, cancel, begin: float, end: float) -> list:
+    """The words of every file, in its own seconds. The model is loaded once for all of them. ``begin``, ``end``: its part of the bar;
+    the time left counts the rest of the bar in."""
     done, exact = 0, ['-nfa', '-dtw', programs.exact] if programs.exact else []
-    share = (100 - DETECT_SHARE) / 100
-    listened = Meter(lambda percent, left: tell(DETECT_SHARE + percent * share, left)).step(0)     # (time left: this part is nearly all of it)
+
+    def report(percent, left):
+        at = begin + percent * (end - begin) / 100
+        tell(at, left * (100 - at) / (end - at) if left is not None and at < end else None)
+    listened = Meter(report).step(0)
 
     def hear(line):
         nonlocal done
