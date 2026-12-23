@@ -1,0 +1,419 @@
+"""The Join page: a sentence that says what is made, what happens to the clips and why, and the clips in their order."""
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QLabel, QMenu, QVBoxLayout, QWidget
+
+from core import icons, media, parallel, safety, sendto, theme, words
+from core.errors import Cancelled, MultitoolError, any_file_problem
+from core.jobs import CANCELLED
+from core.widgets import MenuButton, button, label, page, set_role, show_file
+
+from . import plan, texts, work
+from .rows import Row, Rows
+
+AT_ONCE = 4             # files read at the same time when they are added
+
+
+class _Told(QObject):
+    """Brings news from the working threads to the window's thread."""
+    found = Signal(list)                    # paths, in order
+    read = Signal(object, object)           # Row's key, plan.Look or MultitoolError
+    moved = Signal(float, object)
+
+
+class SizePick(MenuButton):
+    """The picture sizes to choose from; ``picked(size or None)``: None is the usual one."""
+    picked = Signal(object)
+
+    def __init__(self):
+        super().__init__('', role='menu')
+        self.setProperty('words', 'false')
+        self.setToolTip(texts.PICTURE)
+        self.sizes: list = []
+
+    def offer(self, sizes: list, usual, chosen):
+        words_of = {None: texts.SIZE_USUAL.format(width=usual[0], height=usual[1]),
+                    **{size: texts.SIZE.format(width=size[0], height=size[1]) for size in sizes if size != usual}}
+        if list(words_of.items()) != self.sizes:
+            self.sizes = list(words_of.items())
+            self.menu.clear()
+            for size, text in self.sizes:
+                self.add_action(text, lambda _checked=False, size=size: self.picked.emit(size)).setCheckable(True)
+        for action, (size, _text) in zip(self.menu.actions(), self.sizes):
+            action.setChecked(size == chosen)
+        shown = chosen or usual
+        self.setText(texts.SIZE.format(width=shown[0], height=shown[1]))
+        self.setAccessibleName(f'{texts.PICTURE}: {self.text()}')
+
+
+class JoinPage(QWidget):
+    def __init__(self, ctx, parent=None):
+        super().__init__(parent)
+        page(self)
+        self.ctx = ctx
+        self.size: tuple[int, int] | None = None        # None: the usual one
+        self.may_copy = True
+        self.decision: plan.Decision | None = None
+        self.job = self.made = None
+        self.said = ('', '')                    # what the last try ended with: (sign, words)
+        self._waiting: dict[int, Row] = {}      # rows whose file is being read
+        self._next = 1
+        self._soon = QTimer(self)               # many clips are read at once: the page is brought up to date for several together
+        self._soon.setSingleShot(True)
+        self._soon.setInterval(40)
+        self._soon.timeout.connect(self._changed)
+        self.told = _Told(self)
+        self.told.found.connect(self._add_rows)
+        self.told.read.connect(self._read)
+        self.told.moved.connect(self._moved)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(self._command())
+        layout.addWidget(self._tools())
+        layout.addWidget(self._drop_area(), 1)
+        self.list = Rows()
+        self.list.order_changed.connect(self._changed)
+        self.list.off.connect(self.take_off)
+        self.list.menu_wanted.connect(self._menu)
+        layout.addWidget(self.list, 1)
+        theme.bind(self, self._refresh)
+
+    # ----- the parts -----
+    def _command(self) -> QWidget:
+        self.command = QWidget()
+        line = QHBoxLayout(self.command)
+        line.setContentsMargins(theme.SIDE, 16, theme.SIDE, 8)
+        line.setSpacing(0)
+        self.whole = label('')
+        self.whole.setProperty('kind', 'strong')
+        self.word_as = label(texts.AS, 'dim')
+        self.pick = SizePick()
+        self.pick.picked.connect(self.choose_size)
+        self.one_size = label('', 'data')
+        self.main = button(texts.JOIN, self.press, 'main')
+        for widget, space in ((self.whole, 8), (self.word_as, 8), (self.pick, 0), (self.one_size, 0)):
+            line.addWidget(widget)
+            line.addSpacing(space)
+        line.addStretch(1)
+        line.addWidget(self.main)
+        return self.command
+
+    def _tools(self) -> QWidget:
+        """What happens and why, or how the last try ended; beside it what changes the list."""
+        self.tools = QWidget()
+        self.tools.setMinimumHeight(38)         # the list stays where it is when the buttons go
+        line = QHBoxLayout(self.tools)
+        line.setContentsMargins(theme.SIDE, 0, theme.SIDE - 9, 10)
+        line.setSpacing(0)
+        self.sign = QLabel()
+        self.sign.setFixedWidth(21)
+        self.percent = label('')
+        self.percent.setProperty('kind', 'percent')
+        self.say = label('', 'dim', wrap=True)
+        self.show_made = button(texts.SHOW_FILE, lambda: show_file(self.made.path, self), 'outlined')
+        self.send_made = MenuButton(texts.SEND_TO, role='outlined')
+        self.adders = QWidget()
+        adders = QHBoxLayout(self.adders)
+        adders.setContentsMargins(12, 0, 0, 0)
+        adders.setSpacing(0)
+        adders.addWidget(button(texts.ADD_FILES, self.choose_files))
+        adders.addWidget(button(texts.ADD_FOLDER, self.choose_folder))
+        adders.addWidget(button(texts.CLEAR, self.clear_list, tip=texts.CLEAR_TIP))
+        line.addWidget(self.sign)
+        line.addWidget(self.percent)
+        line.addWidget(self.say, 1)
+        line.addWidget(self.show_made)
+        line.addSpacing(8)
+        line.addWidget(self.send_made)
+        line.addWidget(self.adders)
+        return self.tools
+
+    def _drop_area(self) -> QWidget:
+        self.empty = QWidget()
+        around = QVBoxLayout(self.empty)
+        around.setContentsMargins(theme.SIDE, 8, theme.SIDE, theme.SIDE)
+        area = QFrame()
+        area.setProperty('role', 'drop')
+        line = QHBoxLayout()
+        line.setSpacing(8)
+        line.addWidget(label(texts.DROP_HERE, 'big_title'))
+        line.addSpacing(16)
+        line.addWidget(button(texts.CHOOSE_FILES, self.choose_files, 'line'))
+        line.addWidget(button(texts.CHOOSE_FOLDER, self.choose_folder, 'line'))
+        line.addStretch(1)
+        inside = QVBoxLayout(area)
+        inside.setContentsMargins(28, 26, 28, 0)
+        inside.setSpacing(6)
+        inside.addLayout(line)
+        inside.addWidget(label(texts.DROP_ORDER, 'dim'))
+        inside.addStretch(1)
+        around.addWidget(area)
+        return self.empty
+
+    # ----- adding clips -----
+    def choose_files(self):
+        kinds = ' '.join(f'*{suffix}' for suffix in sorted(media.suffixes_of(('video',))))
+        chosen, _ = QFileDialog.getOpenFileNames(self, texts.CHOOSE_TITLE, '', f'{texts.VIDEO_FILES} ({kinds});;{texts.ALL_FILES} (*)')
+        if chosen:
+            self.accept_files(chosen)
+
+    def choose_folder(self):
+        chosen = QFileDialog.getExistingDirectory(self, texts.CHOOSE_FOLDER_TITLE)
+        if chosen:
+            self.accept_files([chosen])
+
+    def accept_files(self, paths) -> str | None:
+        """Files and folders for the end of the list. A clip may be in it more than once."""
+        if self.working():
+            return texts.BUSY
+
+        def find(job):
+            found, skipped = media.collect(paths)
+            self.told.found.emit(found)
+            return len(found), len(skipped)
+
+        def over(result):
+            if result is not None and not result[0]:
+                from core.bus import intake_note
+                self.ctx.bus.message.emit(intake_note(0, 0, result[1]))
+        self.ctx.jobs.submit(texts.JOB_ADD, texts.TITLE, find, on_done=over, ask_before_close=False)
+        return None
+
+    def _add_rows(self, paths: list):
+        if self.working():                      # the joining began in the meantime
+            self.ctx.bus.message.emit(texts.BUSY)
+            return
+        self._look_at([self.list.add(path) for path in paths])
+
+    def _look_at(self, rows: list):
+        if not rows:
+            return
+        todo = {}
+        for row in rows:
+            todo[self._next] = row.path
+            self._waiting[self._next] = row
+            self._next += 1
+
+        def read(job):
+            def one(_number, item):
+                key, path = item
+                job.token.check()
+                try:
+                    self.told.read.emit(key, plan.look(path, cancel=job.token))
+                except Cancelled:
+                    raise
+                except MultitoolError as error:
+                    self.told.read.emit(key, error)
+                except OSError as error:
+                    self.told.read.emit(key, any_file_problem(error))
+            parallel.run_all(one, list(todo.items()), workers=AT_ONCE, cancel=job.token)
+            return True
+
+        def over(result):
+            for key in todo:                    # stopped before their turn: off the list, so they can be added again
+                if (row := self._waiting.pop(key, None)) is not None and result is None and row in self.list.rows:
+                    self.take_off(row)
+        self.ctx.jobs.submit(texts.JOB_ADD, texts.TITLE, read, on_done=over, ask_before_close=False)
+        self._changed()
+
+    def _read(self, key, outcome):
+        row = self._waiting.pop(key, None)
+        if row is None or row not in self.list.rows:
+            return
+        if isinstance(outcome, Exception):
+            row.fail(outcome)
+        else:
+            row.set_look(outcome)
+        if not self._soon.isActive():
+            self._soon.start()
+
+    # ----- the list -----
+    def take_off(self, row):
+        if self.working():
+            return
+        self.list.take(row)
+        self._changed()
+
+    def clear_list(self):
+        if self.working():
+            return
+        for row in list(self.list.rows):
+            self.list.take(row)
+        self.size = None
+        self._changed()
+
+    def add_again(self, row):
+        fresh = self.list.add(row.path, self.list.rows.index(row) + 1)
+        fresh.set_look(row.look)
+        self._changed()
+
+    def _menu(self, row, spot):
+        menu = QMenu(self)
+        menu.aboutToHide.connect(menu.deleteLater)
+        if row.ready and not self.working():
+            menu.addAction(texts.TWICE, lambda: self.add_again(row))
+        menu.addAction(texts.SHOW_ORIGINAL, lambda: show_file(row.path, self))
+        sendto.add_send_menu(menu, self.ctx.bus, 'join', lambda target: self._send(target, row.path))
+        if not self.working():
+            menu.addSeparator()
+            menu.addAction(texts.TAKE_OFF, lambda: self.take_off(row))
+        menu.popup(spot)
+        return menu
+
+    def _send(self, target, path):
+        self.ctx.bus.message.emit(sendto.send_files(self.ctx.bus, target, [path]))
+
+    def choose_size(self, size):
+        self.size = size
+        self._changed()
+
+    # ----- joining -----
+    def working(self) -> bool:
+        return self.job is not None and self.job.active
+
+    def press(self):
+        if self.working():
+            self.job.cancel()
+            self._refresh()
+        elif self.decision is not None and self.main.isEnabled():
+            self._start()
+
+    def _start(self):
+        looks, decision, root = [row.look for row in self.list.rows], self.decision, safety.output_folder()
+        name = texts.FILE.format(name=Path(looks[0].clip.path).stem)
+        self.made, self.said = None, ('', '')
+
+        def make(job):
+            def progress(percent, left=None):
+                self.told.moved.emit(percent, left)
+                job.report(min(99.0, percent))
+            made = work.join(looks, decision, self.ctx.guard(root), work.FOLDER, name, progress=progress, cancel=job.token, log=job.log)
+            job.report(message=texts.SUMMARY.format(count=len(looks)))
+            return made
+        self.job = self.ctx.jobs.submit(texts.JOB_JOIN.format(count=len(looks)), texts.TITLE, make, on_done=lambda _made: self._over())
+        self.ctx.bus.status.emit('join', texts.STATUS.format(count=len(looks)))
+        self._refresh()
+        self._moved(0.0, None)
+
+    def _moved(self, percent: float, left):
+        """The whole is shown on the clips: those before the place that is reached are done."""
+        if not self.working():
+            return
+        reached = percent / 100 * work.seconds_of([row.look for row in self.list.rows])
+        for row in self.list.rows:
+            share = min(1.0, max(0.0, reached / (row.look.seconds or 1.0)))
+            row.strip.set_done(share, 'done' if share >= 1 else 'working' if reached > 0 or row.number == 1 else 'waiting')
+            reached -= row.look.seconds
+        if not self.job.token.cancelled:
+            self.percent.setText(f'{texts.PERCENT.format(percent=int(percent))}  ')
+            self.say.setText(words.short_left(left))
+            count = len(self.list.rows)
+            self.ctx.bus.status.emit('join', f'{texts.STATUS.format(count=count)} {words.about_left(left)}'.rstrip())
+
+    def _over(self):
+        self.ctx.bus.status.emit('join', '')
+        job, problem = self.job, getattr(self.job, 'problem', None)
+        for row in self.list.rows:
+            row.strip.set_done(0.0, 'waiting')
+        if job.state == CANCELLED:
+            self.said = ('', texts.STOPPED)
+        elif job.result is not None:
+            self.made = job.result
+            for row in self.list.rows:
+                row.strip.set_done(1.0, 'done')
+            notes = ' '.join(self.made.notes)
+            facts = f'{words.size(self.made.size)}, {words.clock(self.made.seconds)}'
+            self.said = ('check', f'{texts.SAVED.format(name=self.made.path.name, facts=facts)} {notes}'.rstrip())
+        elif isinstance(problem, plan.ClipProblem) and problem.number < len(self.list.rows):
+            row = self.list.rows[problem.number]
+            row.fail(problem, min(0.99, (problem.at or 0.0) / (row.look.seconds or 1.0)))
+            self.said = ('warning', texts.PROBLEM_AT.format(number=problem.number + 1, problem=problem))
+        else:
+            self.said = ('warning', str(problem or job.error))
+            if isinstance(problem, work.NotTheSame):
+                self.may_copy = False
+        self._refresh()
+
+    # ----- the page as a whole -----
+    def _changed(self):
+        """Another list, order or size: what was said about the last try is over."""
+        self._soon.stop()
+        self.said, self.made, self.may_copy = ('', ''), None, True
+        for row in self.list.rows:
+            row.forget_error()
+            if row.ready:
+                row.strip.set_done(0.0, 'waiting')
+        self._refresh()
+
+    def _refresh(self):
+        rows = self.list.rows
+        looks = [row.look for row in rows if row.ready]
+        clips = [look.clip for look in looks]
+        complete = len(looks) == len(rows)
+        if self.size is not None and self.size not in plan.sizes(clips):
+            self.size = None
+        self.decision = plan.decide(looks, self.size, may_copy=self.may_copy) if complete and len(rows) > 1 else None
+        working, stopping = self.working(), self.working() and self.job.token.cancelled
+        self.tools.setVisible(bool(rows))
+        self.list.setVisible(bool(rows))
+        self.empty.setVisible(not rows)
+        self.whole.setText(texts.WHOLE.format(count=len(rows), length=words.clock(work.seconds_of(looks))) if rows else texts.JOIN_WORDS)
+        set_role(self.whole, None if rows else 'dim')
+        self._show_size(clips, working)
+        self._show_main(working, stopping, complete)
+        self._show_said(working, stopping, complete)
+        self.list.fixed = working
+        for number, row in enumerate(rows, 1):
+            row.set_place(number, len(rows), self.decision.changes[number - 1] if self.decision else '', working)
+
+    def _show_size(self, clips, working: bool):
+        several = len(plan.sizes(clips)) > 1 and self.decision is not None
+        self.word_as.setVisible(bool(clips))
+        self.pick.setVisible(several)
+        self.pick.setEnabled(not working)
+        self.one_size.setVisible(bool(clips) and not several)
+        if clips:
+            usual = plan.usual_size(clips)
+            self.one_size.setText(texts.SIZE.format(width=usual[0], height=usual[1]))
+            if several:
+                self.pick.offer(plan.sizes(clips), usual, self.size)
+
+    def _show_main(self, working: bool, stopping: bool, complete: bool):
+        rows = self.list.rows
+        why = (texts.ADD_TWO if len(rows) < 2 else '' if complete else
+               texts.NOT_READABLE if any(row.error for row in rows if not row.ready) else texts.STILL_READING)
+        self.main.setText(texts.STOPPING if stopping else texts.STOP if working else texts.JOIN)
+        set_role(self.main, 'line' if working else 'main')
+        self.main.setEnabled(not stopping if working else not why)
+        self.main.setToolTip('' if working else why)
+
+    def _show_said(self, working: bool, stopping: bool, complete: bool):
+        sign, text = self.said
+        if working:
+            sign, text = '', texts.STOPPING if stopping else ''
+        elif not text and self.decision is not None:
+            text = ' '.join((self.decision.why, *self.decision.notes))
+        elif not text:
+            text = self.main.toolTip()
+        self.percent.setVisible(working and not stopping)
+        self.say.setText(text)
+        set_role(self.say, 'warning' if sign == 'warning' else None if sign or working else 'dim')
+        self.sign.setVisible(bool(sign))
+        if sign:
+            self.sign.setPixmap(icons.line_icon(sign, theme.PALETTE['warning' if sign == 'warning' else 'text'], 16))
+        self.adders.setVisible(not working)
+        self.show_made.setVisible(self.made is not None and not working)
+        self.send_made.setVisible(self.made is not None and not working)
+        if self.made is not None:
+            self.send_made.menu.clear()
+            for spec in self.ctx.bus.tools:
+                if spec.id != 'join' and 'video' in spec.accepts and self.ctx.bus.offers(spec.id):
+                    self.send_made.add_action(spec.title, lambda _checked=False, target=spec.id: self._send(target, self.made.path))
+
+    def shutdown(self):
+        for row in self.list.rows:
+            row.release()
