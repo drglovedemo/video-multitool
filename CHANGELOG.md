@@ -11,6 +11,8 @@ breaking change raises MINOR.
 - **Subtitles:** *Write from speech* writes down what is said in a video. It works on your computer: no video and no sound leaves it. The first time it
   fetches Whisper (200 MB or more) and asks before.
 - **Subtitles:** every line can be corrected: other words, earlier or later, split, deleted, and each step taken back.
+- **Subtitles:** an arrow among the words is no longer counted as a line that could not be read, and *Burn in* names one of its own fonts for every
+  line of an ASS file, also when the file's styles are missing or broken.
 
 ## v.0.3.0 — 2026-12-23
 
