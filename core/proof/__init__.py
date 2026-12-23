@@ -1,9 +1,13 @@
 """The proof that a new file is the old one but for the edited details: strong enough to let it take an original's place.
 
 Two independent looks, and both must agree:
-1. the file's own structure, read by code that shares nothing with the code that wrote it: every byte of both files is either the
-   same in both, or belongs to an edited detail, to empty room, or to a table that says where things stand, which must be right;
+1. the file's own structure, read by code of its own: every byte of both files is either the same in both, or belongs to an edited
+   detail, to empty room, or to a table that says where things stand, which must be right;
 2. ffprobe's view of both files: tracks, chapters, attached files, and every packet with its bytes, times and marks.
+
+It shares no reading or writing code with ``core.tags``, but it does take some lists from there: the kinds of files, the names under
+which a detail or a cover is stored, and the numbers of MKV's elements. A wrong name in those lists would be wrong here too: they
+say which details may differ. ffprobe, which compares picture, sound and times once more, knows none of them.
 
 Anything unknown, odd or merely unclear is "not proven". No Qt. Contract: docs/contracts/tags.md.
 """

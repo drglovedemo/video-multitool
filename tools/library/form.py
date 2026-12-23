@@ -33,7 +33,7 @@ class Form(QWidget):
     def __init__(self):
         super().__init__()
         self._first: dict[str, str] = {}        # what each box said at the start
-        self._cover, self._new_cover, self._cover_changed = None, None, False
+        self._cover, self._new_cover, self._cover_changed, self._pictures = None, None, False, 0
         self._filling = False
         inside = QWidget()
         column = QVBoxLayout(inside)
@@ -49,8 +49,12 @@ class Form(QWidget):
         around.setSpacing(0)
         around.addWidget(scrolled(inside), 1)
         self.problem = Sign()                   # below the boxes, not among them: it must be seen in a small window too
-        said = QHBoxLayout()
+        self.heed = Sign(None)                  # what saving does that one would not expect
+        self.heed.hide()
+        said = QVBoxLayout()
+        said.setSpacing(8)
         said.setContentsMargins(theme.SIDE, 8, theme.SIDE, 0)
+        said.addWidget(self.heed)
         said.addWidget(self.problem)
         around.addLayout(said)
         around.addLayout(self._keys())
@@ -124,7 +128,7 @@ class Form(QWidget):
             box.setToolTip('' if can else texts.CANNOT_HOLD.format(kind=kind))
         self._cover, self._cover_changed = details.cover, 'cover' in draft
         self._new_cover = draft.get('cover', details.cover)
-        self._shown_cover = opened.cover
+        self._shown_cover, self._pictures = opened.cover, opened.pictures
         self.choose.setEnabled('cover' in opened.holds)
         self.choose.setToolTip('' if 'cover' in opened.holds else texts.CANNOT_HOLD.format(kind=kind))
         self.note.setVisible(len(opened.holds) < len(tags.FIELDS))
@@ -167,6 +171,10 @@ class Form(QWidget):
         self.cover.show_image(self._shown_cover if unchanged else fitted(self._new_cover, COVER_SIDE * 2),
                               texts.FIELDS['cover'] if self._new_cover else texts.NO_COVER_YET)
         self.take_out.setVisible(self._new_cover is not None and self.choose.isEnabled())
+        several = self._cover_changed and self._pictures > 1            # a wide or small one would still show the old picture
+        self.heed.setVisible(several)
+        if several:
+            self.heed.say((texts.COVERS_REPLACED if self._new_cover else texts.COVERS_OUT).format(count=self._pictures), 'info')
 
     # ----- what it holds -----
     def draft(self) -> dict:

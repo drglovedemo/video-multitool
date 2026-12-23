@@ -21,7 +21,8 @@ Title, year, show, season, episode and cover: read, written, and proven to be th
 | AVI | title, year |
 | TS, WMV, FLV, MPG and others | nothing |
 
-**The proof** is two looks that share no code with the writing. The first takes both files apart and compares every part byte for
+**The proof** is two looks that share no reading or writing code with `core.tags`, only its lists: kinds of files, names of details
+and covers, numbers of MKV's elements. A wrong one would be wrong in both. ffprobe, which looks at picture, sound and times once more, knows none of them. The first takes both files apart and compares every part byte for
 byte: stored picture and sound, times, order and number of tracks, languages, flags, chapters, attachments, subtitles, rotation, colour
 and HDR data, and every place in the file that something points to. The second asks ffprobe for every packet and every fact. Only
 the edited details may differ, and room that is empty. What is not known is refused, never assumed.
@@ -39,8 +40,11 @@ over a whole MKV, more inside an edited MKV tag than its text, AVI without room 
 
 **Good to know**
 
+- ffprobe's complaints have to be the same for both files too, in the same order; only where it keeps its things in memory is left
+  out. `Unproven.why` says what differs, without file names: a failing test shows it, and Library writes it to the log.
 - `prove` does not check that the new details say what was asked: `save` reads them back.
 - In MKV only pictures with a cover's name (cover, small_cover, cover_land, …) are the cover; other attached pictures stay. All of a
-  file's cover pictures are replaced together, in MP4 too.
+  file's cover pictures go together when the cover is changed or taken out, in MP4 too: a wide or small one left behind would still
+  show the old picture. `cover_pictures(clip)` counts them, and Library's form says so before saving.
 - ffprobe tells seasons and episodes above 255 wrongly in MP4 (it reads one byte); the file holds the right number.
 - A large file is read several times over, and saving to the original needs free room for about two more copies of it.

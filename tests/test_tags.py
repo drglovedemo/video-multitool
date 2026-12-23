@@ -6,7 +6,7 @@ import pytest
 
 from conftest import ffmpeg, make_clip
 from core import media, tags
-from tests.tag_help import KINDS, LONG, box, boxes, changes_for, ebml, in_moov, picture, rebox, rich
+from tests.tag_help import KINDS, LONG, box, boxes, changes_for, ebml, in_moov, picture, rebox, rich, with_pictures
 
 
 @pytest.fixture(scope='module')
@@ -144,6 +144,30 @@ def test_the_cover_of_an_mkv_is_replaced_and_other_attached_files_stay(files, tm
     clip = media.read(new)
     attached = [Path(s['tags'].get('filename')).name for s in clip.info['streams'] if s['codec_type'] == 'attachment' or s['index'] in clip.covers]
     assert tags.read(new).cover == other and sorted(attached) == ['cover.png', 'letters.ttf']
+
+
+@pytest.mark.parametrize('kind, covers', [('mkv', ['cover.jpg', 'cover_land.jpg', 'small_cover.jpg']), ('mp4', ['cover.jpg', 'wide.jpg'])])
+def test_all_cover_pictures_go_together_and_are_counted_before(files, tmp_path, kind, covers):
+    """One left behind would still show the old picture. What is counted is what goes: nobody is surprised."""
+    others = ['holiday.jpg'] if kind == 'mkv' else []
+    for name, colour in zip([*covers, *others], ('red', 'green', 'yellow', 'white')):
+        picture(tmp_path, name, colour)
+    source = with_pictures(files[1][kind], tmp_path / f'covers.{kind}', *(tmp_path / name for name in [*covers, *others]))
+    before, count = source.read_bytes(), len(media.read(source).covers)
+    assert count == len(covers) + len(others) and tags.cover_pictures(media.read(source)) == len(covers)
+    blue = picture(tmp_path, 'other.png', 'blue')
+    new = tags.write(source, tmp_path / f'new.{kind}', {'cover': blue})
+    assert tags.read(new).cover == blue and tags.cover_pictures(media.read(new)) == 1
+    assert len(media.read(new).covers) == count - len(covers) + 1
+    out = tags.write(source, tmp_path / f'out.{kind}', {'cover': None})
+    assert tags.cover_pictures(media.read(out)) == 0 and len(media.read(out).covers) == len(others)
+    title = tags.write(source, tmp_path / f'title.{kind}', {'title': 'Only the title'})
+    assert tags.cover_pictures(media.read(title)) == len(covers) and source.read_bytes() == before
+
+
+def test_a_file_without_a_place_for_a_cover_counts_none(files):
+    assert [tags.cover_pictures(media.read(files[1][kind])) for kind in ('mov', 'webm', 'avi')] == [0, 0, 0]
+    assert tags.cover_pictures(media.read(files[1]['mkv'])) == 1
 
 
 def test_an_mkv_without_free_room_is_refused_and_with_it_moves_nothing(files, tmp_path):
