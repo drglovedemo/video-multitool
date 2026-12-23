@@ -8,10 +8,10 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
 
 from core import icons, theme
+from core.shortlabel import ShortLabel
 from core.widgets import button, label, set_icon, set_role
 
 from . import languages, texts
-from .controls import ShortLabel
 
 READING, READY, FAILED = STATES = ('reading', 'ready', 'failed')
 HEIGHT = 34

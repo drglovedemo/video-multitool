@@ -20,7 +20,7 @@ from . import launch
 
 PACKAGES = ('app', 'core', 'tools')
 # Imported only when needed (never at start-up), so a packaging mistake would only show when that part is used.
-LATER = ('PySide6.QtMultimedia',)
+LATER = ('PySide6.QtMultimedia', 'pillow_heif')
 PICTURE_KINDS = {'png', 'jpg', 'webp', 'gif', 'bmp', 'svg'}
 
 
@@ -66,7 +66,8 @@ def picture_kinds() -> int:
 
 def fonts() -> int:
     from PySide6.QtGui import QFontDatabase
-    files = sorted((launch.ROOT / 'assets' / 'fonts').rglob('*.ttf'))
+    files = [file for folder in (launch.ROOT / 'assets' / 'fonts', *sorted((launch.ROOT / 'tools').glob('*/fonts')))
+             for file in sorted(folder.rglob('*.ttf'))]
     return _all_good(files, lambda path: QFontDatabase.addApplicationFont(str(path)) >= 0)
 
 

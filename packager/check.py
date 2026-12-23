@@ -63,6 +63,10 @@ def problems(data: dict) -> list[str]:
         found.append('parts of the app missing from this copy: ' + ', '.join(missing))
     if data.get('tool_errors'):
         found.append(f'{data["tool_errors"]} page(s) show "could not be loaded"')
+    for kind, ending in (('fonts', '.ttf'), ('icons', '.svg')):
+        there, wanted = data.get('work', {}).get(kind), sum(source.endswith(ending) for source, _folder in recipe.asset_datas())
+        if there is not None and there != wanted:
+            found.append(f'{there} {kind} in this copy, {wanted} in the source')
     if data.get('work', {}).get('https_certificates') == 0:
         found.append('no trusted web certificates: the setup window could not download programs')
     if data.get('version') != recipe.version():

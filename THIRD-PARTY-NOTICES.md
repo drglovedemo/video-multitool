@@ -12,6 +12,7 @@ The packaged app (the zip on GitHub's Releases page) contains these programs and
 | PySide6 / Qt 6 (`PySide6_Essentials`, `PySide6_Addons`, `shiboken6`) | the windows, and playing videos | used under GPL-3.0 (offered by Qt as LGPL-3.0, GPL-2.0 or GPL-3.0) |
 | FFmpeg libraries, as shipped inside Qt Multimedia | playing videos | LGPL-2.1-or-later (text in `licenses/LGPL-2.1.txt`) |
 | Spline Sans, Spline Sans Mono (fonts, in `assets/fonts`) | every word and figure of the app | SIL Open Font License 1.1 (texts beside the fonts) |
+| Noto Sans, seven fonts for different scripts (in `tools/subtitles/fonts`) | the letters of subtitles that are burned into a video | SIL Open Font License 1.1 (text beside the fonts) |
 | Phosphor Icons, weight regular (in `assets/icons/regular`) | every icon | MIT License (Copyright (c) 2023 Phosphor Icons; text in `assets/icons/PHOSPHOR-LICENSE.txt`) |
 | PyInstaller (build tool, its small start-up program is in the app) | makes the packaged app | GPL-2.0-or-later with an exception that allows any licence for the app |
 | segno | draws QR codes | BSD-3-Clause (Copyright (c) 2016-2025 Lars Heuer) |
@@ -21,7 +22,7 @@ The packaged app (the zip on GitHub's Releases page) contains these programs and
 
 Exact versions: `requirements-lock.txt`. Each library's own licence text is in its `*.dist-info` folder inside the
 app (Windows: `_internal`; Mac: `Contents/Resources`): `PySide6_Essentials`, `PySide6_Addons`, `shiboken6`,
-`pyinstaller`, `segno`, `zxing_cpp` and `pillow`. Python's own licence is `licenses/python/LICENSE.txt` in the same place. The Qt packages carry at most
+`pyinstaller`, `segno`, `zxing_cpp`, `pillow` and `pillow_heif`. Python's own licence is `licenses/python/LICENSE.txt` in the same place. The Qt packages carry at most
 Qt's commercial-licence placeholder: Qt is used here under the GPL-3.0, whose text is `LICENSE`. The build stops if any
 of these texts is missing (`packager/recipe.py`, `packager/build.py`).
 
@@ -108,5 +109,5 @@ the GPL-3.0 (`LICENSE`). Its own `*.dist-info/licenses` folder has the list it s
 | MinGW-w64 runtime, Windows only: `libgcc`, `libstdc++` | GPL-3.0 with the GCC Runtime Library Exception | https://gcc.gnu.org |
 | MinGW-w64 runtime, Windows only: `libwinpthread` | MIT and BSD-style | https://sourceforge.net/p/mingw-w64/mingw-w64/ci/master/tree/COPYING |
 
-The LGPL-3.0 is the GPL-3.0 (`LICENSE`) with the extra permissions at https://www.gnu.org/licenses/lgpl-3.0.txt. These
+The LGPL-3.0 is the GPL-3.0 (`LICENSE`) with the extra permissions in `licenses/LGPL-3.0.txt`. These
 libraries are separate files inside the app, so another build of them can be put in their place.

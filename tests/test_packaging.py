@@ -219,6 +219,13 @@ def test_the_start_check_misses_no_kind_of_picture(qapp, monkeypatch):
         startcheck.picture_kinds()
 
 
+def test_a_copy_with_fewer_fonts_than_the_source_is_noticed():
+    fonts, icons = (sum(source.endswith(ending) for source, _ in recipe.asset_datas()) for ending in ('.ttf', '.svg'))
+    whole = {'imported': recipe.app_modules(), 'version': recipe.version(), 'work': {'fonts': fonts, 'icons': icons}}
+    assert check.problems(whole) == []
+    assert len(check.problems({**whole, 'work': {'fonts': fonts - 7, 'icons': icons}})) == 1
+
+
 def test_settings_stay_in_the_same_place_when_packaged(packaged, monkeypatch):
     monkeypatch.delenv(identity.ENV_CONFIG, raising=False)
     assert settings.config_path() == system.app_data_dir('Video Multitool') / 'settings.json'
@@ -247,7 +254,8 @@ def test_the_licence_files_exist_and_go_into_the_packaged_app():
     assert 'GNU GENERAL PUBLIC LICENSE' in text and 'Version 3, 29 June 2007' in text
     datas = recipe.licence_datas()
     shipped = {(Path(folder) / Path(source).name).as_posix() for source, folder in datas}
-    assert {'LICENSE', 'THIRD-PARTY-NOTICES.md', 'licenses/LGPL-2.1.txt'} == set(recipe.LICENCE_FILES) <= shipped
+    assert {'LICENSE', 'THIRD-PARTY-NOTICES.md', 'licenses/LGPL-2.1.txt', 'licenses/LGPL-3.0.txt'} == set(recipe.LICENCE_FILES) <= shipped
+    assert {f'tools/subtitles/fonts/{name}' for name in ('NotoSans-Medium.ttf', 'NotoSans-OFL.txt')} <= shipped     # a page's own fonts
     assert 'GPL-3.0' in (recipe.ROOT / 'THIRD-PARTY-NOTICES.md').read_text(encoding='utf-8')
     assert 'datas=recipe.licence_datas()' in (recipe.ROOT / 'packager' / 'video_multitool.spec').read_text('utf-8')
 
@@ -258,7 +266,9 @@ def test_the_notices_name_the_source_of_what_is_shipped():
     lgpl = (ROOT / 'licenses' / 'LGPL-2.1.txt').read_text(encoding='utf-8')
     assert 'GNU LESSER GENERAL PUBLIC LICENSE' in lgpl and 'Version 2.1, February 1999' in lgpl and 'END OF TERMS AND CONDITIONS' in lgpl
     notices = (ROOT / 'THIRD-PARTY-NOTICES.md').read_text(encoding='utf-8')
-    assert 'licenses/LGPL-2.1.txt' in notices
+    newer = (ROOT / 'licenses' / 'LGPL-3.0.txt').read_text(encoding='utf-8')
+    assert 'GNU LESSER GENERAL PUBLIC LICENSE' in newer and 'Version 3, 29 June 2007' in newer
+    assert 'licenses/LGPL-2.1.txt' in notices and 'licenses/LGPL-3.0.txt' in notices
     pins = {canonicalize_name(r.name): r for r in map(Requirement, requirement_lines(ROOT / 'requirements-lock.txt'))}
     (qt,) = pins['pyside6-essentials'].specifier
     assert f'qt-everywhere-src-{qt.version}.tar.xz' in notices and f'pyside-setup-everywhere-src-{qt.version}.tar.xz' in notices

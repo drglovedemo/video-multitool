@@ -13,10 +13,11 @@ from core.bus import busy_note
 from core.errors import Cancelled, MediaError, MultitoolError, any_file_problem
 from core.identity import PREFIX
 from core.playback.errands import Errands
+from core.shortlabel import ShortLabel
 from core.widgets import Segmented, button, label, page, set_role, show_file, style_table
 
 from . import cues, drawn, entries, fonts, maker, texts
-from .controls import Pick, ShortLabel
+from .controls import Pick
 from .lines import Lines, Still
 
 STILL = 1280, 1280                      # the largest picture that is drawn for the page

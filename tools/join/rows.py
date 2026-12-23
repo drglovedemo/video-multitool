@@ -3,11 +3,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter
-from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QScrollArea, QSizePolicy, QToolTip, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
 from core import icons, strip, theme, words
+from core.shortlabel import ShortLabel
 from core.widgets import button, chevron_icon, label, set_icon, set_role
 
 from . import texts
@@ -16,46 +17,6 @@ CAPTION = 26
 BELOW = 14              # px between two clips
 NUMBER = 30             # px: "200"
 _EDGE, _SPEED = 40, 12  # px from the list's edge where a dragged row makes it scroll, and how far each time
-
-
-class ShortLabel(QLabel):
-    """Words that give way when the room ends, whole in the tooltip. Only what is painted is shortened."""
-
-    def __init__(self, role: str | None = None, where=Qt.TextElideMode.ElideMiddle):
-        super().__init__()
-        self.where = where
-        set_role(self, role)
-        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
-        self.setTextFormat(Qt.TextFormat.PlainText)
-
-    def set_words(self, text: str):
-        self.setText(' '.join(text.split()))
-        self.setAccessibleName(self.text())
-
-    def shown_text(self) -> str:
-        return self.fontMetrics().elidedText(self.text(), self.where, self.contentsRect().width())
-
-    def is_cut(self) -> bool:
-        return self.shown_text() != self.text()
-
-    def sizeHint(self):         # noqa: N802 (Qt's name)
-        return QSize(self.fontMetrics().horizontalAdvance(self.text()) + 4, super().sizeHint().height())
-
-    def minimumSizeHint(self):  # noqa: N802
-        return QSize(40, super().minimumSizeHint().height())
-
-    def event(self, event):
-        if event.type() == QEvent.Type.ToolTip:
-            if self.is_cut():
-                QToolTip.showText(event.globalPos(), self.text(), self)
-            return True
-        return super().event(event)
-
-    def paintEvent(self, _event):       # noqa: N802
-        painter = QPainter(self)
-        self.style().drawItemText(painter, self.contentsRect(), int(self.alignment()), self.palette(), self.isEnabled(),
-                                  self.shown_text(), self.foregroundRole())
-        painter.end()
 
 
 class StripView(QWidget):

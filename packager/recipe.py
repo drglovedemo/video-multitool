@@ -29,12 +29,12 @@ PACKAGES = ('app', 'core', 'tools')
 EXCLUDES = ['tkinter', '_tkinter', 'pytest', '_pytest', 'pytestqt', 'packager', 'design', 'conftest']
 
 # Licence texts shipped inside the app (GPL: the licence travels with every copy); checked by tests/test_packaging.py.
-# LGPL-2.1: Qt's FFmpeg libraries.
-LICENCE_FILES = ('LICENSE', 'THIRD-PARTY-NOTICES.md', 'licenses/LGPL-2.1.txt')
+# LGPL-2.1: Qt's FFmpeg libraries. LGPL-3.0: the HEIC libraries.
+LICENCE_FILES = ('LICENSE', 'THIRD-PARTY-NOTICES.md', 'licenses/LGPL-2.1.txt', 'licenses/LGPL-3.0.txt')
 
 # Libraries inside the packaged app whose own licence text must travel with it (BSD, GPL and Qt's terms all ask for it).
 # Names as pip knows them. PyInstaller is the build tool, but its start-up program is in every build.
-LICENCE_LIBRARIES = ('PySide6_Essentials', 'PySide6_Addons', 'shiboken6', 'segno', 'zxing-cpp', 'pillow', 'pyinstaller')
+LICENCE_LIBRARIES = ('PySide6_Essentials', 'PySide6_Addons', 'shiboken6', 'segno', 'zxing-cpp', 'pillow', 'pillow-heif', 'pyinstaller')
 # What counts as a licence text in a package's ``*.dist-info`` folder (anything inside ``licenses/`` counts too).
 _LICENCE_NAME = re.compile(r'^(licen[cs]e|copying|notice|authors)', re.IGNORECASE)
 _METADATA_FILES = ('METADATA',)    # names the package's licence in one line; small, so it goes along
@@ -122,9 +122,10 @@ def built_licence_problems(folder: Path) -> list[str]:
 
 
 def asset_datas() -> list[tuple[str, str]]:
-    """The fonts and the icons with their licences, each in the same folder as in the project."""
-    files = [path for folder in (FONTS, ICONS_FOLDER) for path in sorted(folder.rglob('*'))
-             if path.suffix in ('.ttf', '.svg', '.txt')]
+    """The fonts and the icons with their licences, each in the same folder as in the project. A page can have fonts of its own
+    in ``tools/<id>/fonts``."""
+    folders = (FONTS, ICONS_FOLDER, *sorted((ROOT / 'tools').glob('*/fonts')))
+    files = [path for folder in folders for path in sorted(folder.rglob('*')) if path.suffix in ('.ttf', '.svg', '.txt')]
     return [(str(path), path.parent.relative_to(ROOT).as_posix()) for path in files]
 
 
