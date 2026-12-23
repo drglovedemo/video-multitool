@@ -1,3 +1,82 @@
 # Video Multitool
 
-0.1.0 setup in progress.
+One app for everyday work on video files, on Windows and Mac. Two pages so far:
+
+- **Convert:** make videos smaller, change their format, fit them under a size, or get them ready for a phone, Discord or a TV.
+  Many at once if you like.
+- **Trim:** watch a video, mark one or more parts, save each part. *Exact* cuts right at your marks; *Lossless* keeps the original quality and
+  shows where each part can really start.
+
+Everything happens on your computer. **Your original files are never changed**: results go into their own folder, and nothing that exists is
+overwritten. The app is in English and Spanish (Mexico), light and dark. It works on files you already have; it does not download videos.
+
+## Get it
+
+On the [Releases page](https://github.com/drglovedemo/video-multitool/releases/latest), download the zip for your computer and unpack it.
+
+- **Windows 10 or 11:** open the folder and double-click `Video Multitool.exe`. Windows may show "Windows protected your PC", because the app is
+  not signed: **More info → Run anyway**.
+- **Mac with Apple silicon:** drag `Video Multitool.app` into Applications and open it. The first time, macOS refuses because the app is not
+  signed: open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+
+The first time it starts, the app offers to install **ffmpeg**, the program that does the video work (a free download from its publisher,
+checked before use). New versions: **Settings → Updates → Check for updates**.
+
+## Use it
+
+**Convert:** drop videos or folders on the page, pick what they are for, press **Convert**. "Fit under" accepts any size you type. *More options*
+has the picture size, frames per second, codec, sound and the graphics card. If a video cannot look acceptable under your size, the app says so and
+names a size that works.
+
+**Trim:** drop a video, go to a place, press **Start part here** and **End part here**. Drag the edges on the strip to correct them. Press
+**Save**. Exact cuts make the picture anew, in high quality; lossless cuts copy it.
+
+| Keys on Trim | |
+|---|---|
+| Space | play, pause |
+| Left, Right | one frame back or on (with Shift: one second) |
+| Up, Down | previous or next mark |
+| I, O | start or end the part here |
+| Delete | remove the part you are in |
+
+F1 lists all shortcuts.
+
+## Good to know
+
+- Results are in `Videos/Video Multitool` (Mac: `Movies/Video Multitool`). Change the folder at the bottom of the window.
+- Size limits of other services, such as Discord's, can change. The date they were looked up shows when you point at them.
+- HDR videos keep their HDR in H.265 and get normal colors in H.264, which plays everywhere.
+- Something went wrong? **Activity**, at the bottom right, has every job with its messages.
+
+## Run it from the source
+
+You need [Python 3.15](https://www.python.org/downloads/).
+
+Windows:
+
+```
+git clone https://github.com/drglovedemo/video-multitool
+cd video-multitool
+py -m venv .venv
+.venv\Scripts\python -m pip install -r requirements-lock.txt
+.venv\Scripts\python -m app.shortcut --desktop
+```
+
+Then double-click **Video Multitool** on the desktop.
+
+Mac:
+
+```
+git clone https://github.com/drglovedemo/video-multitool
+cd video-multitool
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-lock.txt
+.venv/bin/python run.pyw
+```
+
+Tests: **Settings → Advanced → Run tests**, or `python -m pytest -q`. How the code is built: [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Licence
+
+Copyright (C) 2026 drglovedemo. Free software under the GNU General Public License, version 3 or later: see [LICENSE](LICENSE). What the app
+contains from others: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

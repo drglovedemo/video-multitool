@@ -1,0 +1,127 @@
+# How Video Multitool is built
+
+The map of the code, for anyone who changes it. Contracts between the parts: `docs/contracts/`. The look: `DESIGN.md`. The packaged
+app, setup and updates: `docs/packaging.md`. Read those only when the work touches them. Keep this file under 300 lines and change it in
+the same commit as what it describes.
+
+## 1. What it is
+
+A desktop app (Windows and macOS) that works on video files on this computer. Python 3.15, Qt 6 (PySide6), ffmpeg and ffprobe as
+separate programs. It never downloads videos. Version 0.1.0 has two pages, Convert and Trim; the folders in `tools/` that hold only a
+`contract.md` are pages that are planned.
+
+## 2. Ground rules
+
+1. **Source files are only read.** Every file the app writes goes through `core.safety.OutputGuard`: only inside the output folder, never
+   over an existing file, under its final name only once it is complete and checked.
+2. **One folder per page.** Adding a page is adding `tools/<id>/`; no list is edited. Pages never import each other. `core/` never imports
+   from `app/` or `tools/`. A page that fails to load shows its error in its own place; the rest keeps working.
+3. **Work code has no Qt** (`logic.py`, `core/encode/`, `core/media.py`, `core/frames.py`...). Qt code never waits for a program or a slow
+   disk: that happens in a job (`core.jobs`) or a thread.
+4. **Every program is started through `core.proc`**: no shell, no console window, UTF-8, stops its whole process tree on Cancel.
+5. **Colours and sizes only from `core/theme.py`**, controls only from `core/widgets.py`, frame strips only from `core/strip.py`.
+6. **Texts** people read stand in a `texts.py` (English) with a twin `texts_es_mx.py` (Spanish, Mexico): same names, same `{fields}`. A test
+   compares them. Counts use `Plural`.
+7. **Fast start:** nothing slow before the window is up. QtMultimedia loads when the first video is opened, a page when it is first shown.
+8. **Logs hold no file names.** Error messages say what happened and what to do, in everyday words.
+9. **Every code change gets a new version** (`core/__init__.py`, `CHANGELOG.md`); `tests/test_version.py` checks it.
+
+## 3. How a start goes
+
+`run.pyw` → `app/handover.py` (a second start only hands its files to the running copy) → `app/main.py` (language, fonts, style, window) →
+`app/window.py`. `app/registry.py` finds the pages in `tools/`; `app/navigator.py` builds the bar at the top from them. After the window is up:
+the setup window if ffmpeg or ffprobe is missing (`app/setup/`), the once-a-day look for a new version (`app/update/`), a check for files left
+behind by a crash. If the start fails, `app/startfail.py` writes a log and says so in a small window.
+
+## 4. How a video is made
+
+`media.read(path)` gives a `Clip` (what ffprobe found). A page hands the clip and an `encode.Settings` to `encode.make`:
+
+1. `plan.py` decides without starting anything: tracks, picture size, frame rate, colours (HDR is kept in HEVC or turned into normal
+   colours), encoder, bit rate. "Fit under" works out the bit rate from the length and shrinks the picture when there are too few bits
+   for it (`fit.py`); below what looks acceptable it refuses and says which size would work.
+2. `safety.check_room` checks the free space. ffmpeg writes into a hidden workspace in the output folder (two runs for "Fit under").
+3. `checks.py` reads the result back and decodes it: length, picture, sound, size limit. A damaged source is found here (`damage.py`).
+4. `guard.finalize` gives it its name, with " (2)" and so on if that is taken.
+
+`encode/cut.py` makes lossless cuts: starts at a key frame, copies the stored pictures, and compares every one with the source before
+the file gets its name. Size limits of other services are in one place: `encode/limits.py`.
+
+## 5. Frames and playback
+
+`core/frames.py` asks ffmpeg for small pictures or for the exact frame at a moment. `core/strip.py` keeps a clip's small pictures in memory
+(`Frames.of(clip)`, shared by all pages, 256 MB at most) and draws the row of frames that stands for a video. Painting is what loads them,
+so rows out of sight cost nothing. `core/playback/` plays with Qt and takes the exact still from ffmpeg when paused, so that stepping
+and marks are right to the frame.
+
+## 6. Files
+
+**Root:** `run.pyw` start · `conftest.py` shared test helpers · `pytest.ini` · `requirements.txt`, `requirements-lock.txt` (exact versions) ·
+`.python-version` · `LICENSE`, `THIRD-PARTY-NOTICES.md`.
+
+**`core/`: shared by everything**
+
+| File | What it does |
+|---|---|
+| `identity.py` | every name the app goes by: folders, ids, addresses |
+| `settings.py` | settings as JSON; `section(name, defaults)` per page |
+| `safety.py` | `OutputGuard`: workspaces, final names, free space, clean-up after a crash |
+| `media.py` | finding videos, reading them (`Clip`), key frames and packets |
+| `encode/` | making videos (section 4): `engine` what this ffmpeg can do, `presets`, `settings`, `limits`, `plan`, `fit`, `picture`, `codecs`, `tracks`, `make`, `cut`, `checks`, `damage`, `run`, `progress`, `problems` |
+| `frames.py`, `strip.py` | pictures out of a video; the strip of frames |
+| `playback/` | `Player`, `Picture` |
+| `jobs.py`, `parallel.py` | background jobs with progress and Cancel; one step for many files |
+| `proc.py`, `winjob.py`, `programs.py` | starting programs, ending them, finding ffmpeg |
+| `theme.py`, `style.py`, `fonts.py`, `icons.py`, `motion.py` | the look: the tokens and the style sheet, fonts, icons, animation |
+| `widgets.py`, `stepper.py`, `flow.py`, `columns.py`, `details.py` | shared controls |
+| `toolkit.py`, `bus.py`, `sendto.py`, `intake.py` | what a page declares and gets; news and files between pages; words for adding files |
+| `words.py` | sizes, times and time left, written the same everywhere |
+| `language.py` | English or Spanish; `Plural` |
+| `errors.py`, `applog.py`, `startlog.py`, `system.py`, `folders.py` | errors, logs, Windows/macOS differences, sorting |
+
+**`app/`: the window around the pages**
+
+| File | What it does |
+|---|---|
+| `main.py`, `window.py` | start; the main window |
+| `navigator.py`, `titlebar.py`, `activity.py` | the pages' names at the top; the window's own top bar; the bottom bar and Activity |
+| `registry.py` | finds the pages |
+| `settings_page.py`, `selftest.py`, `keys_window.py`, `parts.py` | Settings; Run tests; the list of shortcuts; small parts |
+| `single.py`, `handover.py`, `focus.py`, `launch.py` | one running copy; files handed to it; what starts it |
+| `tray.py`, `autostart.py`, `fileassoc.py`, `shortcut.py`, `placement.py` | tray, start with Windows, "Open with", shortcut, window place |
+| `lostfiles.py`, `startcheck.py`, `startfail.py` | originals left out of place; the packaged app's own check; a start that failed |
+| `setup/`, `update/` | installing ffmpeg; the app's own updates (`docs/packaging.md`) |
+
+**`tools/<id>/`: the pages.** `tool.py` what the app must know, `contract.md`, `logic.py` the work, `ui.py` the page, `texts*.py`, `tests/`
+(`tests/scenes.py`: its pictures).
+
+- `convert/`: `options.py` the command line (presets, "Fit under", More options), `rows.py` a video's row, `logic.py` the presets' settings and
+  `Queue`, which converts one after the other and accepts more while it works.
+- `trim/`: `cutstrip.py` the strip with the parts, `logic.py` `Parts` (never overlapping), the real start of a lossless cut, saving.
+
+**`design/`:** `shots_qt.py` hidden pictures of every screen, `scenes.py` the window's scenes, `clips.py` sample videos, `contact_sheet.py`.
+**`packager/`:** the packaged app and its release. **`tests/`:** tests of `core/` and `app/`. **`assets/`:** fonts, icons, the app icon.
+
+## 7. Where data is kept
+
+- Settings, logs, the installed ffmpeg: `%APPDATA%\Video Multitool` (Windows), `~/Library/Application Support/Video Multitool` (Mac).
+- Results: `Videos/Video Multitool` (Mac: `Movies`) by default, one folder per page: `Converted`, `Trimmed`.
+- The environment variable `VIDEO_MULTITOOL_CONFIG` puts the settings somewhere else (tests do this).
+
+## 8. Running, testing, pictures
+
+```
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements-lock.txt      (Mac: .venv/bin/python)
+.venv\Scripts\python run.pyw
+.venv\Scripts\python -m pytest -q
+.venv\Scripts\python design\shots_qt.py --out pictures --lang es --mode light --size 960x600
+```
+
+Tests open no window and no sound device, use small videos made with ffmpeg on the spot, never touch the real settings, and use the
+internet only with `--online`. GitHub runs them on Windows and macOS for every push. In the app: Settings → Advanced → Run tests.
+
+## 9. Adding a page
+
+Read `docs/contracts/pages.md` and `DESIGN.md`, then fill the folder: `__init__.py`, `tool.py`, `logic.py`, `ui.py`, both `texts` files, `tests/`
+with its scenes. It appears in the menu, "Send to", "Open with" and the shared tests by itself.
