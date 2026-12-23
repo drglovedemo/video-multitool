@@ -6,7 +6,7 @@ from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QImage
 
 from conftest import ffmpeg
-from core import media
+from core import jobs, media
 from core.errors import FileProblem
 from tools.adjust import logic, texts, ui
 from tools.adjust.tool import TOOL
@@ -267,3 +267,11 @@ def test_a_choice_made_while_the_sound_is_read_stays(qtbot, clip, tmp_path, made
     qtbot.waitUntil(lambda: not page.sound_job.active, timeout=20000)
     qtbot.waitUntil(lambda: page.choices.new_sound is not None, timeout=5000)
     assert page.choices.sound == 'mute' and page.other.clip is None
+
+
+def test_a_job_that_ends_at_once_is_heard(tmp_path, made_page, monkeypatch):
+    page = made_page(None)
+    monkeypatch.setattr(jobs.Job, 'start', lambda job: job._run())      # over before start() returns
+    page.accept_files([tmp_path / 'nothing here'])
+    assert page.empty_words.text() == texts.DROP_HERE and page.empty_problem.text()
+
