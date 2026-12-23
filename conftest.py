@@ -1,14 +1,15 @@
 """Shared test fixtures.
 
-Audio fixtures are generated with ffmpeg in a temporary folder. The user's own
-sample songs (a folder video-multitool-samples beside the project) are only ever *copied* into a
-temporary folder. Tests never touch the real settings, library or output folder.
+The clips are made with ffmpeg in a temporary folder: tiny, and with a picture that changes every second, so a test can
+tell which part of a clip it got. Tests never touch the real settings or output folder, never open a window or a sound
+device, and never use the internet (except those marked ``online``, with ``--online``).
 """
 from __future__ import annotations
 
 import hashlib
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -19,42 +20,14 @@ import pytest
 # Tests never show windows or take over the mouse/keyboard.
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 # No animations in tests (core.motion): layout and timing tests stay exact. Animation tests switch them on.
-os.environ.setdefault('VIDEO_MULTITOOL_MOTION', 'off')
+os.environ.setdefault('VIDEO_MULTITOOL_MOTION', 'off')        # core.identity.ENV_MOTION
 
 ROOT = Path(__file__).resolve().parent
 # Stand-in programs (a few bytes named ffprobe.exe) are started by the pages' own checks: Windows must hand that error
 # back instead of opening a box on the screen and holding the test. Importing core.proc does it.
 sys.path.insert(0, str(ROOT))
 import core.proc  # noqa: E402,F401
-SAMPLES = ROOT.parent / 'video-multitool-samples'
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
-
-FORMATS = {
-    'mp3': ['-c:a', 'libmp3lame', '-q:a', '4'],
-    'm4a': ['-c:a', 'aac', '-b:a', '128k'],
-    'flac': ['-c:a', 'flac'],
-    'wav': ['-c:a', 'pcm_s16le'],
-    'ogg': ['-c:a', 'libvorbis'],      # see _ogg_fallback: some ffmpeg builds (Homebrew) lack libvorbis
-    'opus': ['-c:a', 'libopus'],
-    'wma': ['-c:a', 'wmav2'],
-    'aiff': ['-c:a', 'pcm_s16be'],
-    'aac': ['-c:a', 'aac', '-f', 'adts'],
-}
-
-
-def _ogg_fallback():
-    """Homebrew's ffmpeg has no libvorbis; ffmpeg's own (experimental) Vorbis encoder makes the test file."""
-    ffmpeg_path = shutil.which('ffmpeg')
-    if not ffmpeg_path:
-        return
-    listing = subprocess.run([ffmpeg_path, '-hide_banner', '-encoders'], capture_output=True, text=True,
-                             creationflags=NO_WINDOW).stdout
-    if 'libvorbis' not in listing:
-        FORMATS['ogg'] = ['-c:a', 'vorbis', '-strict', '-2']
-
-
-_ogg_fallback()
-
 
 if os.name == 'nt' and os.environ.get('GITHUB_ACTIONS'):
     # GitHub's machines switch crash dumps off for the programs they start; tests.yml prints a dump's stack. No boxes (1).
@@ -75,8 +48,8 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip)
 
 
-WINDOW_THREADS = ('job:', 'check-programs', 'sweep-temp-folders', 'save-settings',      # these send signals to a window
-                  'player-list')
+# these send signals to a window
+WINDOW_THREADS = ('job:', 'check-programs', 'sweep-temp-folders', 'save-settings', 'frames')
 
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)
@@ -140,8 +113,6 @@ def fake_run_registry(monkeypatch):
     from app import autostart
     fake = FakeRegistry()
     monkeypatch.setattr(autostart, 'default_registry', lambda: fake)
-    from app import rightclick                   # right-click → Add to queue: the same fake registry
-    monkeypatch.setattr(rightclick, 'default_registry', lambda: fake)
     return fake
 
 
@@ -152,6 +123,7 @@ def isolated_settings(tmp_path, monkeypatch):
     from core import language, settings
     monkeypatch.setenv('VIDEO_MULTITOOL_CONFIG', str(tmp_path / 'settings' / 'settings.json'))
     settings.reset()
+    assert settings.config_path().is_relative_to(tmp_path), 'tests would write into the real settings'
     settings.current().set('output_root', str(tmp_path / 'Output'))
     settings.current().set(language.SETTING, language.ENGLISH)
     yield settings.current()
@@ -160,7 +132,21 @@ def isolated_settings(tmp_path, monkeypatch):
         language.use(language.ENGLISH)
 
 
-def two_look_alikes(folder: Path, content: bytes, suffix='.mp3') -> list[Path]:
+@pytest.fixture(autouse=True)
+def no_internet(request, monkeypatch):
+    """A test that reaches for the internet fails (only this computer itself may be asked)."""
+    if 'online' in request.keywords:
+        return
+    real = socket.getaddrinfo
+
+    def local_only(host, *args, **kwargs):
+        if host not in (None, '', 'localhost', '127.0.0.1', '::1', b'localhost'):
+            raise OSError(f'no internet in tests: {host}')
+        return real(host, *args, **kwargs)
+    monkeypatch.setattr(socket, 'getaddrinfo', local_only)
+
+
+def two_look_alikes(folder: Path, content: bytes, suffix='.mp4') -> list[Path]:
     """Masse and Maße as two files. A Mac's usual drive takes these names for one and the same file: then there is
     nothing to tell apart, and the test is skipped."""
     folder.mkdir(exist_ok=True)
@@ -173,46 +159,55 @@ def two_look_alikes(folder: Path, content: bytes, suffix='.mp3') -> list[Path]:
 
 
 def ffmpeg(*args):
-    subprocess.run([shutil.which('ffmpeg'), '-hide_banner', '-v', 'error', '-nostdin', '-y', *map(str, args)],
-                   check=True, capture_output=True, creationflags=NO_WINDOW)
+    program = shutil.which('ffmpeg')
+    if program is None:
+        pytest.fail('These tests need ffmpeg and ffprobe on PATH (see README.md).')
+    done = subprocess.run([program, '-hide_banner', '-v', 'error', '-nostdin', '-y', *map(str, args)],
+                          capture_output=True, creationflags=NO_WINDOW)
+    if done.returncode:
+        raise RuntimeError(f'ffmpeg {args}: {done.stderr.decode("utf-8", "replace")[-1500:]}')
 
 
-def make_tone(path: Path, *, seconds=2.0, rate=44100, channels=2, frequency=440, extra=(), metadata=None):
-    fmt = path.suffix.lstrip('.')
-    meta = []
-    for key, value in (metadata or {}).items():
-        meta += ['-metadata', f'{key}={value}']
-    ffmpeg('-f', 'lavfi', '-i', f'sine=frequency={frequency}:sample_rate={rate}:duration={seconds}',
-           '-ac', channels, *meta, *FORMATS.get(fmt, []), *extra, path)
+CODECS = {
+    '.mp4': ['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac'],
+    '.mov': ['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac'],
+    '.mkv': ['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac'],
+    '.webm': ['-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-c:a', 'libopus'],
+    '.avi': ['-c:v', 'mpeg4', '-c:a', 'mp3'],
+}
+# The picture's colour in each second of a test clip (then again from the start): which second is this frame from?
+SECOND_COLOURS = ('red', 'lime', 'blue', 'yellow', 'magenta', 'cyan', 'white', 'gray')
+
+
+def make_clip(path: Path, *, seconds=2, size=(160, 90), fps=10, sound=True, key_every=1.0, extra=()) -> Path:
+    """A small clip: one plain colour per second (``SECOND_COLOURS``), a 440 Hz tone, a key frame every ``key_every`` s.
+    ``extra``: more output options, placed last."""
+    whole = int(-(-seconds // 1))
+    inputs = []
+    for second in range(whole):
+        colour = SECOND_COLOURS[second % len(SECOND_COLOURS)]
+        inputs += ['-f', 'lavfi', '-i', f'color=c={colour}:s={size[0]}x{size[1]}:r={fps}:d=1']
+    joined = ''.join(f'[{number}:v]' for number in range(whole)) + f'concat=n={whole}:v=1[v]'
+    if sound:
+        inputs += ['-f', 'lavfi', '-i', f'sine=frequency=440:sample_rate=48000:duration={seconds}']
+    ffmpeg(*inputs, '-filter_complex', joined, '-map', '[v]', *(['-map', f'{whole}:a'] if sound else []),
+           '-t', seconds, *CODECS[path.suffix.lower()], '-g', max(1, round(fps * key_every)), *extra, path)
     return path
 
 
 @pytest.fixture(scope='session')
 def fixture_dir(tmp_path_factory):
     folder = tmp_path_factory.mktemp('fixtures')
-    meta = {'title': 'Fixture Title', 'artist': 'Fixture Artist', 'album': 'Fixture Album', 'track': '3/12'}
-    for fmt in FORMATS:
-        make_tone(folder / f'tone.{fmt}', metadata=meta)
-    ffmpeg('-f', 'lavfi', '-i', 'color=c=red:s=64x64', '-frames:v', 1, folder / 'red.jpg')
-    ffmpeg('-f', 'lavfi', '-i', 'color=c=blue:s=48x32', '-frames:v', 1, folder / 'blue.png')
+    for suffix in CODECS:
+        make_clip(folder / f'clip{suffix}')
     return folder
 
 
 @pytest.fixture
 def sources(fixture_dir, tmp_path):
-    """A private copy of every fixture for one test (the test's 'library')."""
-    target = tmp_path / 'Library'
+    """A private copy of one small clip per file type (clip.mp4, clip.mov, clip.mkv, clip.webm, clip.avi)."""
+    target = tmp_path / 'Clips'
     shutil.copytree(fixture_dir, target)
-    return target
-
-
-@pytest.fixture
-def samples(tmp_path):
-    """Copies of the user's real test samples, if they exist on this machine."""
-    if not SAMPLES.is_dir():
-        pytest.skip('no video-multitool-samples folder beside the project')
-    target = tmp_path / 'Samples'
-    shutil.copytree(SAMPLES, target)
     return target
 
 
