@@ -95,6 +95,21 @@ def pytest_runtest_teardown(item):
     return result
 
 
+_held: list = []
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_pyfunc_call(pyfuncitem):
+    """Hold the test's windows from its last line on, as the app holds its own, until the next test has ended. pytest-qt remembers them only
+    weakly: Python could take one apart while Qt was drawing it, and the whole run ended without a message."""
+    try:
+        return (yield)
+    finally:
+        widgets = sys.modules.get('PySide6.QtWidgets')
+        if widgets is not None and widgets.QApplication.instance() is not None:
+            _held[:] = widgets.QApplication.topLevelWidgets()
+
+
 def _delete_closed_windows():
     """pytest-qt closes a test's windows and asks Qt to delete them, but Qt waits for the next event loop. Until then each
     one is styled again with every theme switch, which made later tests several times slower."""

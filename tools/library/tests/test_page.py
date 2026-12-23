@@ -192,8 +192,11 @@ def test_what_is_inside_and_convert(qtbot, page, videos):
     page._send = sent.append
     filled(qtbot, page, videos)
     panel = choose(qtbot, page, 'Tides.mkv')
-    words = ' '.join(label.text() for label in panel.look.findChildren(page_module.label('').__class__) if label.isVisible())
-    assert 'Coast, season 1, episode 2' in words and texts.MAY_NOT_PLAY['phone'] in words and texts.PLAYS['tv'] in words
+
+    def said():
+        words = ' '.join(label.text() for label in panel.look.findChildren(page_module.label('').__class__) if label.isVisible())
+        assert 'Coast, season 1, episode 2' in words and texts.MAY_NOT_PLAY['phone'] in words and texts.PLAYS['tv'] in words
+    qtbot.waitUntil(said, timeout=5000)         # Qt shows new parts one turn later
     panel.look.convert.emit()
     assert sent == ['convert']
 
