@@ -14,6 +14,9 @@ The packaged app (the zip on GitHub's Releases page) contains these programs and
 | Spline Sans, Spline Sans Mono (fonts, in `assets/fonts`) | every word and figure of the app | SIL Open Font License 1.1 (texts beside the fonts) |
 | Phosphor Icons, weight regular (in `assets/icons/regular`) | every icon | MIT License (Copyright (c) 2023 Phosphor Icons; text in `assets/icons/PHOSPHOR-LICENSE.txt`) |
 | PyInstaller (build tool, its small start-up program is in the app) | makes the packaged app | GPL-2.0-or-later with an exception that allows any licence for the app |
+| segno | draws QR codes | BSD-3-Clause (Copyright (c) 2016-2025 Lars Heuer) |
+| zxing-cpp | reads every QR code back before it is saved | Apache-2.0; the parts compiled into it are listed below |
+| Pillow | the logo in a QR code, and PNG files | MIT-CMU; the libraries inside it are listed below |
 
 Exact versions: `requirements-lock.txt`. Each library's own licence text is in its `*.dist-info` folder inside the
 app (Windows: `_internal`; Mac: `Contents/Resources`): `PySide6_Essentials`, `PySide6_Addons`, `shiboken6` and
@@ -24,3 +27,60 @@ of these texts is missing (`packager/recipe.py`, `packager/build.py`).
 **Not part of the app.** The programs `ffmpeg` and `ffprobe` are not in the zip. On first start the app downloads them from
 their publishers into its own folder (`docs/packaging.md`); they stay under their own licence (GPL-3.0-or-later for those
 builds).
+
+## Inside the QR code libraries
+
+The licence texts of `segno`, `zxing_cpp` and `pillow` are in their `*.dist-info` folders, in the same place as the
+others. Some of what is compiled into them is not named there, so it is named here.
+
+**Inside Pillow.** Its licence file has the texts for brotli, FreeType, HarfBuzz, Little CMS, libavif, libjpeg-turbo,
+libpng, libtiff, libwebp, OpenJPEG, xz and zlib-ng. This software is based in part on the work of the Independent JPEG
+Group. Portions of this software are copyright (c) The FreeType Project (www.freetype.org). All rights reserved. It also
+holds raqm (MIT; Copyright (c) 2015 Information Technology Authority, Copyright (c) 2016-2025 Khaled Hosny).
+
+**Inside zxing-cpp.**
+
+| Part | Licence | Copyright |
+|---|---|---|
+| libzint | BSD-3-Clause | (c) 2008-2026 Robin Stuart |
+| libzueci | BSD-3-Clause | (c) 2022 gitlost |
+| the UTF-8 decoder inside libzueci | MIT | (c) 2008-2009 Bjoern Hoehrmann |
+| nanobind | BSD-3-Clause | (c) 2022 Wenzel Jakob |
+| robin-map, inside nanobind | MIT | (c) 2017 Thibaut Goetghebuer-Planchon |
+
+On Windows it also brings Microsoft's Visual C++ runtime (`msvcp140`), under Microsoft's terms for redistributing it.
+
+### BSD-3-Clause (libzint, libzueci, nanobind; copyright lines above)
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
+following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following
+   disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following
+   disclaimer in the documentation and/or other materials provided with the distribution.
+3. Neither the name of the copyright holder or project nor the names of its contributors may be used to endorse or
+   promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+### MIT (raqm, the UTF-8 decoder, robin-map; copyright lines above)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
