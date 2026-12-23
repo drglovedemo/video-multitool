@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from pathlib import Path
 
@@ -244,6 +244,8 @@ TEXT_SUBTITLES = frozenset('subrip srt ass ssa webvtt mov_text text microdvd sub
                            'vplayer jacosub pjs stl'.split())
 _HDR = {'smpte2084': 'pq', 'arib-std-b67': 'hlg'}
 _SAME_RATE = 0.005          # two readings of the frame rate this close (as a share) are one steady rate
+_BARE_STREAMS = 'mpegvideo', 'm4v', 'h264', 'hevc'       # ffprobe's names for pictures with no file around them
+_TAIL = 10.0                # s; how much of an MPEG stream's end is read for its picture's length
 _LIKELY_FPS = 1000          # above this the "rate" is only the clock the file counts in
 
 
@@ -319,6 +321,12 @@ class Clip:
             return False
 
     @property
+    def jumps(self) -> bool:
+        """Whether ffmpeg can go to a moment in it. A bare picture stream (.m2v) keeps no times: a jump lands far from
+        the wanted place, so such a file is always read from its start."""
+        return self.container not in _BARE_STREAMS
+
+    @property
     def sound(self) -> AudioTrack | None:
         """The track a player starts with."""
         return next((track for track in self.audio if track.default), self.audio[0] if self.audio else None)
@@ -335,16 +343,30 @@ def read(path, *, cancel=None) -> Clip:
     moving = [s for s in streams if s.get('codec_type') == 'video' and s['index'] not in covers and s.get('width')]
     moving.sort(key=lambda stream: not _is_default(stream))         # the default one, else the first
     video = _video_track(moving[0], zero) if moving else None
+    container = about.get('format_name', '')
     audio = tuple(_audio_track(stream, zero) for stream in audio_streams(info))
     if video is None and not audio:
         raise MediaError(texts.MEDIA_NOT_MEDIA.format(name=path.name))
     seconds = None if _GUESSED in stderr.lower() else _number(about.get('duration'))
     if not seconds or seconds <= 0:
-        seconds = _measure(path, video.index if video else audio[0].index, video.fps if video else None, cancel)
-    return Clip(path=path, size=signature[0], seconds=seconds, container=about.get('format_name', ''), video=video,
+        seconds = _measure(path, video.index if video else audio[0].index, video.fps if video else None, cancel,
+                           bare=container in _BARE_STREAMS)
+    if video and video.seconds is not None and container == 'mpeg':
+        video = replace(video, seconds=_picture_length(path, video, zero, seconds, cancel))
+    return Clip(path=path, size=signature[0], seconds=seconds, container=container, video=video,
                 audio=audio, subtitles=tuple(_subtitle_track(s) for s in streams if s.get('codec_type') == 'subtitle'),
                 covers=covers, chapters=len(info.get('chapters', [])), tags=dict(about.get('tags') or {}), info=info,
                 signature=signature)
+
+
+def _picture_length(path, video: VideoTrack, zero: float, seconds: float | None, cancel) -> float:
+    """An MPEG program stream (.mpg, DVD) does not state its picture's length: ffprobe guesses it from the end of the
+    file and can come out some pictures short. The last pictures stored say it."""
+    end = zero + (seconds or 0.0)
+    found = packets(path, video.index, around=(end - _TAIL if end - zero > _TAIL else None, end + 60), cancel=cancel)
+    last = max((packet.time + packet.seconds for packet in found if packet.time is not None), default=0.0)
+    # Times that jump (pieces of a DVD put together) say nothing about the length: then the guess stays.
+    return last - video.start if video.seconds < last - video.start <= (seconds or 0.0) + 1 else video.seconds
 
 
 def clip_zero(info: dict) -> float:
@@ -491,8 +513,10 @@ def keyframes(path, index: int, *, cancel=None) -> list[float]:
                    if packet.key and not packet.hidden and packet.time is not None and packet.time >= 0})
 
 
-def _measure(path, index: int, fps: Fraction | None, cancel) -> float | None:
+def _measure(path, index: int, fps: Fraction | None, cancel, *, bare: bool = False) -> float | None:
     found = packets(path, index, cancel=cancel)
+    if bare and fps:            # its times are only made up, and begin a picture late
+        return float(len(found) / fps)
     ends = [packet.time + packet.seconds for packet in found if packet.time is not None]
     if len(ends) < len(found) / 2:                  # a raw stream has no times: count the pictures
         return float(len(found) / fps) if fps and found else None

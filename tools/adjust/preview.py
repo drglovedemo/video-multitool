@@ -62,7 +62,7 @@ def _aim(clip: media.Clip, at: float, cancel) -> float:
 def _one(clip: media.Clip, at: float, chain: list[str], cancel) -> bytes:
     aim = _aim(clip, at, cancel)
     run_up = _RUN_UP_TV if clip.container in ('mpegts', 'mpeg') else _RUN_UP
-    begin = max(0.0, aim - run_up)
+    begin = max(0.0, aim - run_up) if clip.jumps else 0.0
     video = clip.video
     before = ['bwdif=mode=send_frame:parity=auto:deint=interlaced'] if video.interlaced else []
     filters = ','.join([*before, f'trim=start={aim + media.clip_zero(clip.info):.6f}', *chain])

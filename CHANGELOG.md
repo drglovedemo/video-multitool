@@ -24,6 +24,9 @@ Eight new pages: four for videos, four in Extras.
 - **Sound:** the newest ffmpeg can get stuck for good while making AAC sound, where complete silence turns into a voice. The app now uses ffmpeg's
   earlier way, which does not.
 - **GIFs & frames** and **Trim:** the message about a file that could not be opened goes away while the next one opens.
+- **MPG and MPEG files:** the preview reaches the very end, and joined clips no longer stand still for a moment between them.
+- **M2V files:** the preview and pictures show the moment you ask for; they could be seconds off.
+- **Old phone videos (3G2 with H.263):** a lossless cut works now; it is saved as a MOV file.
 
 ## v.0.2.0 — 2026-12-23
 

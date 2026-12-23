@@ -209,7 +209,7 @@ class Player(QObject):
         self.frame = self._qt.QVideoFrame(frame)
         if self._target is not None:            # the user is further already
             self._send()
-        elif sent is not None and not self._playing and not (self._steady and self._shows(sent)):
+        elif sent is not None and not self._playing and not (self._steady and self.clip.jumps and self._shows(sent)):
             self._settle.start()                # beside the frame (TV recordings), or Qt cannot say which one it is
         if self.still is not None and not self._settle.isActive():
             self.still = None
@@ -293,6 +293,8 @@ class Player(QObject):
             begin, _ = self._frame_span()
             if abs(begin - position) < 1:       # what is seen is where it is, not where the sound has got to
                 self._position = min(self.seconds, max(0.0, begin))
+        if self.clip is not None and self.clip.video is not None and not self.clip.jumps:
+            self._settle.start()                # Qt counts such a file one picture apart from ffmpeg, which saves it
         self.moved.emit(self._position)
         self.picture_changed.emit()
 
