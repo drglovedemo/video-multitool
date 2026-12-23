@@ -45,6 +45,16 @@ def test_words_go_back_to_where_they_were_said():
     assert heard.place([], piece) == [] and heard.place(words, ()) == []
 
 
+def test_a_stretch_without_words_is_noticed():
+    piece = heard.pack([Stretch(10, 12), Stretch(20, 23), Stretch(30, 30.5), Stretch(40, 42)])[0]
+    placed = [Word(10, 12, ' Hello there, how are you?'), Word(40, 42, ' And now something else.')]
+    assert heard.gap(piece, placed) == 1 and heard.gap(piece, [*placed, Word(20, 23, ' This was said too.')]) is None
+    assert heard.gap(piece, []) == 0
+    first, second = heard.divide(piece, 1)
+    assert [s.start for s in first] == [10] and [(s.start, round(s.at, 2)) for s in second] == [(20, 0), (30, 3.4), (40, 4.3)]
+    assert [len(part) for part in heard.divide(piece, 0)] == [1, 3]
+
+
 def test_a_line_ends_with_a_sentence_and_at_a_pause():
     lines = heard.lines([*said('This is the first sentence. This one is the second'), *said('and it goes on', 8)])
     assert [line.text for line in lines] == ['This is the first sentence.', 'This one is the second', 'and it goes on']

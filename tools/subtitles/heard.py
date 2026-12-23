@@ -3,7 +3,8 @@
 The silence detector knows to a few hundredths of a second when somebody speaks, but no words. Whisper knows the words, but its
 times drift, most of all around pauses. So the stretches of speech are put close together into pieces of at most half a minute
 (``pack``), Whisper listens to those, and every word goes back to the stretch it was said in (``place``). A line then begins and
-ends with its stretch.
+ends with its stretch. Where somebody speaks but hardly a word was heard, Whisper stopped too early (``gap``): it hears that piece
+again, in two parts.
 """
 from __future__ import annotations
 
@@ -20,6 +21,8 @@ LETTERS, ROWS = 42, 2           # of a line, and the lines that are up together
 LONGEST, SHORTEST = 6.0, 1.0    # seconds a line is up
 PAUSE = 0.7                     # a pause that ends a line
 LINGER, APART = 0.4, 0.08       # a line stays up a little after the last word, but not into the next line
+
+SPOKEN, SLOWEST = 0.6, 3.0      # this many seconds of speech have at least so many letters a second (people say about 14)
 
 _SENTENCE = re.compile(r'[.?!…。？！]["\'”’»)\]]*$')
 _CLAUSE = re.compile(r'[,;:，、；：–—]["\'”’»)\]]*$')
@@ -120,6 +123,26 @@ def place(words, piece) -> list[Word]:
         end = stretch.end if last else min(max(word.end - stretch.at + stretch.start, start), stretch.end)
         placed.append(Word(start, end, word.text))
     return placed
+
+
+def letters(words) -> int:
+    return sum(len(word.text.strip()) for word in words)
+
+
+def gap(piece, placed) -> int | None:
+    """The first stretch of the piece with next to no words, though somebody speaks there."""
+    for number, stretch in enumerate(piece):
+        length = stretch.end - stretch.start
+        said = letters(word for word in placed if stretch.start <= (word.start + word.end) / 2 <= stretch.end)
+        if length >= SPOKEN and said < SLOWEST * length:
+            return number
+    return None
+
+
+def divide(piece, at: int) -> list[tuple[Stretch, ...]]:
+    """The piece in two, the second beginning with stretch ``at`` (or the one after it, when that is the first of all)."""
+    at = at or 1
+    return [pack(part, float('inf'))[0] for part in (piece[:at], piece[at:]) if part]
 
 
 # ----- lines -----

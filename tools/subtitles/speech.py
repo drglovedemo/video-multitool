@@ -20,6 +20,7 @@ from .heard import Stretch
 
 RATE = 16000                        # what Whisper listens to
 THREADS = max(1, min(6, (os.cpu_count() or 4) - 2))
+AGAIN = 4                           # times a piece with a gap is heard again, in ever smaller parts
 SOUND_SHARE, DETECT_SHARE = 6, 10   # percent of the bar, before Whisper begins
 _SEGMENT = re.compile(r'^Speech segment \d+: start = ([\d.]+), end = ([\d.]+)')
 _SAVED = re.compile(r"saving output to '.*\.json'")
@@ -30,7 +31,7 @@ _LANGUAGE = re.compile(r'auto-detected language: (\w+)')
 def write(clip, model: str, folder: Path, *, language: str = '', detector: bool = True, progress=None, cancel=None,
           log=None) -> tuple[Words, str]:
     """The lines of what is said in ``clip`` and the language ('en'). ``language``: '' lets Whisper find out. ``detector``: look for
-    speech first. ``folder``: a workspace for the sound; an hour takes about 120 MB there while this runs."""
+    speech first. ``folder``: a workspace for the sound; an hour takes about 200 MB there while this runs."""
     if not clip.audio:
         raise MediaError(texts.NO_SOUND)
     tell = progress or (lambda percent, left=None: None)
@@ -43,20 +44,49 @@ def write(clip, model: str, folder: Path, *, language: str = '', detector: bool 
                 raise MediaError(texts.NOBODY_SPEAKS)
             tell(DETECT_SHARE)
             pieces = heard.pack(stretches)
-            files = _cut(sound, pieces, folder, cancel)
+            files = _cut(sound, pieces, folder, 'piece', cancel)
         else:
             pieces, files = None, [sound]
         language = language or _language(programs, files, cancel)
-        listened = _listen(programs, files, language, tell, cancel)
+        listened = _listen(programs, files, language, lambda percent, left=None: tell(min(percent, 99.0), left), cancel)
+        said = _placed(programs, sound, pieces, listened, language, cancel) if pieces else [listened[0]]
     except OSError as error:
         raise any_file_problem(error) from error
-    said = []
-    for number, words in enumerate(listened):
-        said += heard.place(words, pieces[number]) if pieces else words
-    found = heard.lines(said)
+    found = heard.lines([word for words in said for word in words])
     if not found:
         raise MediaError(texts.NOBODY_SPEAKS)
+    tell(100)
     return Words('srt', found), language
+
+
+class _Heard:
+    """A piece, its words in the seconds of the video, and the two parts it was heard again in."""
+
+    def __init__(self, piece, words):
+        self.piece, self.words, self.parts = piece, heard.place(words, piece), []
+
+    def best(self) -> list:
+        """What gives more words: the piece as a whole, or its parts."""
+        parts = [word for part in self.parts for word in part.best()]
+        return parts if heard.letters(parts) > heard.letters(self.words) else self.words
+
+
+def _placed(programs, sound: Path, pieces, listened, language: str, cancel) -> list:
+    """The words of every piece in the seconds of the video. Whisper sometimes stops in the middle of a piece, mostly after something that
+    sounds like a goodbye. The detector knows that somebody still speaks there: such a piece is heard again in two parts, and
+    these too if need be, also when the first division gave nothing more (Whisper may stop at the same words again)."""
+    whole = look = [_Heard(piece, words) for piece, words in zip(pieces, listened)]
+    for turn in range(AGAIN):
+        gaps = [(one, heard.gap(one.piece, one.words)) for one in look if len(one.piece) > 1]
+        halves = [(one, half) for one, at in gaps if at is not None for half in heard.divide(one.piece, at)]
+        if not halves:
+            break
+        files = _cut(sound, [half for _, half in halves], sound.parent, f'again{turn}-', cancel)
+        look = []
+        for (one, half), words in zip(halves, _listen(programs, files, language, lambda percent, left=None: None, cancel)):
+            one.parts.append(_Heard(half, words))
+            look.append(one.parts[-1])
+    return [one.best() for one in whole]
 
 
 def _sound(clip, folder: Path, progress, cancel, log) -> Path:
@@ -97,7 +127,7 @@ def find(programs, sound: Path, cancel=None) -> list[Stretch]:
     return found
 
 
-def _cut(sound: Path, pieces, folder: Path, cancel) -> list[Path]:
+def _cut(sound: Path, pieces, folder: Path, name: str, cancel) -> list[Path]:
     """One small sound file per piece."""
     files = []
     with wave.open(str(sound), 'rb') as whole:
@@ -105,7 +135,7 @@ def _cut(sound: Path, pieces, folder: Path, cancel) -> list[Path]:
         for number, piece in enumerate(pieces):
             if cancel:
                 cancel.check()
-            file = folder / f'piece{number}.wav'
+            file = folder / f'{name}{number}.wav'
             with wave.open(str(file), 'wb') as out:
                 out.setnchannels(1)
                 out.setsampwidth(2)

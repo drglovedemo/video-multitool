@@ -54,6 +54,7 @@ output folder, the fonts in `tools/subtitles/fonts`, and the folder `speech` bes
 - whisper.cpp runs as its own hidden programs below normal priority, on the processor only, with at most six threads, so Stop really ends it.
 - Times come from the silence detector, words from Whisper. Whisper's own times drift by seconds around pauses; the detector's do not.
   Whisper hears only the stretches where somebody speaks, packed into pieces of at most 28 s, so it has no silence to invent words for.
+- Whisper sometimes stops in the middle of a piece. A stretch of speech with next to no words shows it: that piece is heard again in two parts.
 - A row has at most 42 letters, a line two rows and six seconds. A line ends with a sentence or a pause of 0.7 s.
 - What the computer wrote is marked "Written by the computer, check it" until the video is closed.
 - Corrections change no file. They are in the page until the lines are put in, burned in or saved; closing asks. A corrected ASS file loses

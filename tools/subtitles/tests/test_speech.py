@@ -9,7 +9,7 @@ from conftest import ffmpeg
 from core import media
 from core.errors import Cancelled, ConversionError, MediaError
 from core.proc import CancelToken
-from tools.subtitles import engine, speech, texts
+from tools.subtitles import engine, heard, speech, texts
 
 PROGRAMS = engine.Programs(Path('whisper'), Path('detector'), Path('model'), Path('silence'), 'small')
 
@@ -38,14 +38,15 @@ def programs(monkeypatch):
         if '-dl' in args:
             return [f'whisper: auto-detected language: {code} (p = 0.9)' for code in ('es', 'en', 'es')][:max(1, len(names))]
         for name in names:
-            tokens = [{'text': text, 'offsets': {'from': 0, 'to': 0}, 't_dtw': at} for text, at in run.words]
+            words = run.words if name.startswith('piece') or run.again is None else run.again.pop(0)
+            tokens = [{'text': text, 'offsets': {'from': 0, 'to': 0}, 't_dtw': at} for text, at in words]
             (folder / f'{name}.json').write_text(json.dumps({'transcription': [{'tokens': tokens}]}))
             hear('whisper_print_progress_callback: progress =  50%')
             hear(f"output_json: saving output to '{name}.json'")
         return []
     run.speech = ['Speech segment 0: start = 500.00, end = 700.00', 'Speech segment 1: start = 3000.00, end = 3200.00', 'noise']
     run.words = [(' Hello', 0), (' there', 60), ('.', 90), (' And', 240), (' again.', 300)]
-    run.asked = asked
+    run.asked, run.again = asked, None
     monkeypatch.setattr(speech, '_run', run)
     monkeypatch.setattr(engine, 'ready', lambda model: PROGRAMS)
     return run
@@ -58,6 +59,33 @@ def test_lines_begin_where_somebody_speaks(film, programs, tmp_path):
     assert told == sorted(told) and told[-1] == 100
     with wave.open(str(tmp_path / 'piece0.wav')) as piece:
         assert piece.getnframes() == round(4.4 * speech.RATE) and piece.getframerate() == speech.RATE and piece.getnchannels() == 1
+
+
+def test_what_whisper_left_out_is_heard_again(film, programs, tmp_path):
+    programs.words = [(' Goodbye.', 0)]
+    programs.again = [[(' Goodbye, my friend.', 0)], [(' Hello', 0), (' again, you.', 60)]]
+    words, _ = speech.write(film, 'small', tmp_path, language='en')
+    assert [(cue.start, cue.text) for cue in words.cues] == [(5, 'Goodbye, my friend.'), (30, 'Hello again, you.')]
+    programs.again = [[(' Bye.', 0)], []]                       # nothing better: the first answer stays, and it ends there
+    words, _ = speech.write(film, 'small', tmp_path, language='en')
+    assert [cue.text for cue in words.cues] == ['Goodbye.'] and programs.again == []
+
+
+def test_it_goes_on_dividing_when_whisper_stops_at_the_same_words_again(monkeypatch, tmp_path):
+    piece = heard.pack([heard.Stretch(at, at + 2) for at in (0, 10, 20, 30)])[0]
+    said = {0: ' This is the first one.', 10: ' Then goodbye to you.', 20: ' Hello again, my friends.', 30: ' And this is the last.'}
+    asked = []
+
+    def words(part, most):
+        return [heard.Word(one.at + 0.5, one.at + 1, said[one.start]) for one in part[:most]]
+
+    def listen(programs, parts, *rest):
+        asked.append([len(part) for part in parts])
+        return [words(part, 1 if len(part) > 1 else 9) for part in parts]       # it stops after the first sentence, every time
+    monkeypatch.setattr(speech, '_cut', lambda sound, parts, *rest: parts)
+    monkeypatch.setattr(speech, '_listen', listen)
+    placed, = speech._placed(None, tmp_path / 'sound.wav', [piece], [words(piece, 1)], 'en', None)
+    assert [word.text for word in placed] == list(said.values()) and asked == [[1, 3], [1, 2], [1, 1]]
 
 
 def test_a_chosen_language_is_not_looked_for(film, programs, tmp_path):
