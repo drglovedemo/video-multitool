@@ -73,6 +73,16 @@ class Sign(QWidget):
         self.words.setText(text)
         self._drawn = sign, colour
         self._draw()
+        self._keep_height()
+
+    def resizeEvent(self, event):       # noqa: N802 (Qt's name)
+        super().resizeEvent(event)
+        self._keep_height()
+
+    def _keep_height(self):
+        """All its lines, always: in a small window Qt may take the room from words that wrap, before anything that scrolls."""
+        wide = self.width() - self.sign.width() - self.layout().spacing()
+        self.setMinimumHeight(max(self.sign.height(), self.words.heightForWidth(wide)))
 
     def _draw(self):
         sign, colour = self._drawn

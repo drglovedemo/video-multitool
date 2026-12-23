@@ -26,7 +26,6 @@ def scrolled(inside: QWidget) -> QScrollArea:
 
 class Form(QWidget):
     changed = Signal()              # something was typed or chosen
-    cancelled = Signal()
     copy = Signal()
     original = Signal()
 

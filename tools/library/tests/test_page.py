@@ -4,7 +4,7 @@ import shutil
 import time
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, Qt
 
 from conftest import make_clip, snapshot
 from core import media, safety, tags
@@ -312,3 +312,16 @@ def test_a_cover_is_chosen_and_taken_out(qtbot, page, videos, tmp_path):
     (tmp_path / 'bad.jpg').write_bytes(b'no picture')
     form.take_cover(tmp_path / 'bad.jpg')
     assert form.problem.isVisible()
+
+
+def test_what_went_wrong_has_room_for_all_its_lines_at_once(qtbot, app_look):
+    from tools.library.form import Form
+    form = Form()
+    qtbot.addWidget(form)
+    form.resize(350, 150)                   # far too low: what scrolls gives way, not these words
+    form.show()
+    qtbot.waitExposed(form)
+    form.say('The app could not prove that picture and sound stay the same, so the original was left alone. ' * 2)
+    QCoreApplication.processEvents()
+    words = form.problem.words
+    assert words.height() >= words.heightForWidth(words.width()) > 40

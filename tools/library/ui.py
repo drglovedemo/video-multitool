@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QLineEdit, QMenu, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QLineEdit, QMenu, QToolButton, QVBoxLayout, QWidget
 
 from core import icons, media, safety, sendto, theme, words
 from core.bus import intake_note
@@ -116,6 +116,8 @@ class LibraryPage(QWidget):
         self.search.textChanged.connect(lambda _text: self._typing.start())
         self.clear = self.search.addAction(icons.icon('close', theme.PALETTE['muted'], 14), QLineEdit.ActionPosition.TrailingPosition)
         self.clear.setToolTip(texts.CLEAR_SEARCH)
+        for key in self.search.findChildren(QToolButton):      # the button Qt makes for it: the app's look for one in a box
+            key.setProperty('fieldbutton', True)
         self.clear.triggered.connect(self.search.clear)
         self.clear.setVisible(False)
         theme.bind(self.search, lambda: self.clear.setIcon(icons.icon('close', theme.PALETTE['muted'], 14)))
