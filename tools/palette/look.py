@@ -4,7 +4,7 @@ from __future__ import annotations
 from PIL import Image
 from PySide6.QtCore import QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPen
-from PySide6.QtWidgets import (QAbstractButton, QFrame, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from core import theme
 from core.icons import line_icon
@@ -77,8 +77,9 @@ class Stage(QFrame):
         super().mouseReleaseEvent(event)
 
 
-class Swatch(QAbstractButton):
-    """One colour: a block of it, its code and its share. A click copies the code."""
+class Swatch(QPushButton):
+    """One colour: a block of it, its code and its share. A click copies the code. A push button, as every button of
+    the app is, but it paints itself."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
