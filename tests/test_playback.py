@@ -668,3 +668,82 @@ def test_a_closed_way_can_be_closed_again(qtbot, clip):
     path.close()
     assert path not in sound._open
     player.close()
+
+
+def test_a_seek_qt_does_not_answer_shows_its_picture_soon(player, qtbot, clip, monkeypatch):
+    """With some graphics cards Qt leaves a seek without an answer now and then."""
+    opened(player, qtbot, clip)
+    seen = player.frame
+    monkeypatch.setattr(player, '_media', Deaf(player._media))
+    player.seek(1.0)
+    qtbot.waitUntil(lambda: not player.busy, timeout=10000)
+    assert player._sent == pytest.approx(1.0, abs=0.05)                 # before Qt's time to answer was over
+    assert player.still is not None and player.frame is seen
+    first = player.still
+    qtbot.waitUntil(lambda: player._sent is None, timeout=5000)         # it is given up: the picture stays, and is not drawn again
+    qtbot.wait(300)
+    assert player.still is first and not player.busy
+    monkeypatch.undo()
+    player.seek(0.2)
+    assert player.busy
+    qtbot.waitUntil(lambda: not player.busy, timeout=10000)
+    assert player.still is None and player.frame is not seen            # Qt answers again
+
+
+def test_an_answer_that_comes_after_all_ends_the_drawing(player, qtbot, clip, monkeypatch):
+    opened(player, qtbot, clip)
+    ended = []
+
+    def takes_long(*_args, cancel, **_options):
+        while not cancel.cancelled:
+            time.sleep(0.01)
+        ended.append(True)
+    monkeypatch.setattr('core.frames.still', takes_long)
+    media_of_qt = player._media
+    player._media = Deaf(media_of_qt)
+    player.seek(1.0)
+    qtbot.waitUntil(lambda: player._meanwhile, timeout=10000)
+    player._media = media_of_qt
+    media_of_qt.setPosition(player._to_qt(player._sent))
+    qtbot.waitUntil(lambda: player._sent is None, timeout=10000)
+    assert not player.busy and player.still is None and player._shows(1.0)
+    qtbot.waitUntil(lambda: bool(ended), timeout=5000)
+
+
+def test_the_first_picture_does_not_wait_for_qt_either(player, qtbot, clip, monkeypatch):
+    monkeypatch.setattr(player, '_arrived', lambda _frame: None)
+    failed = []
+    player.failed.connect(failed.append)
+    player.open(clip)
+    qtbot.waitUntil(lambda: player._sent is not None, timeout=10000)
+    qtbot.waitUntil(lambda: player.still is not None, timeout=10000)
+    assert player._sent is not None and not failed                      # Qt keeps its time to answer
+    qtbot.waitUntil(lambda: bool(failed), timeout=10000)                # it never did: ffmpeg can, Qt cannot
+
+
+def test_a_late_answer_beside_the_frame_does_not_replace_the_right_picture(player, qtbot, clip):
+    opened(player, qtbot, clip)
+    beside = player.frame                                               # the first one
+    player._media.blockSignals(True)
+    player.seek(1.0)
+    player._sink.blockSignals(True)
+    qtbot.waitUntil(lambda: player._drawn, timeout=10000)
+    player._sent = 1.0
+    right = player.still
+    player._arrived(beside)
+    assert player.still is right and not player.busy
+    player._sink.blockSignals(False)
+    player._media.blockSignals(False)
+
+
+class Deaf:
+    """Qt's player, but seeks do not reach it."""
+
+    def __init__(self, media):
+        self._media = media
+
+    def __getattr__(self, name):
+        return getattr(self._media, name)
+
+    def setPosition(self, _position):       # noqa: N802 (Qt's name)
+        pass

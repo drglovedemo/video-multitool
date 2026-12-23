@@ -30,6 +30,7 @@ Rules:
 - Seeks aim at the middle of a frame. Where Qt lands beside it (TV recordings, varying frame rates), and with `exact=True` (cut
   points), ffmpeg draws the frame and it is put on top.
 - Nothing plays while its page is hidden (`Picture` pauses its player).
+- When Qt leaves a paused seek unanswered for 1.2 s, ffmpeg draws the frame meanwhile; `busy` ends with whichever comes first.
 - If Qt cannot play a file, `failed` says so, `play` does nothing, and `seek` and `step` go on working with ffmpeg's pictures.
 - Turning a large picture into colours takes the window's own time, so while playing it rests as long after each one: 4K shows
   fewer pictures a second (about 15), and the app stays quick. A thread for it does not help: PySide keeps Python's lock during

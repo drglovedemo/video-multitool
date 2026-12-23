@@ -27,6 +27,7 @@ from .errands import Errands
 
 _TICK = 33                      # ms between two ``moved`` while playing
 _NO_FRAME = 2500                # ms without an answer to a seek before the next one is sent
+_SLOW = 1200                    # ms without an answer before ffmpeg draws the frame meanwhile (a busy computer needs up to 1000)
 _SETTLED = 70                   # ms without another seek before ffmpeg is asked for the exact frame
 _EARLY = 0.002                  # seconds a frame's stated start may be off
 _LOOK_AHEAD = (2, 60, 3600)     # seconds searched for the next frame: a screen recording can stand still for minutes
@@ -86,6 +87,7 @@ class Player(QObject):
         self._errands = Errands()
         self._tick = QTimer(self, interval=_TICK, timeout=self._report)
         self._late = QTimer(self, interval=_NO_FRAME, singleShot=True, timeout=self._no_answer)
+        self._slow = QTimer(self, interval=_SLOW, singleShot=True, timeout=self._draw_meanwhile)
         self._settle = QTimer(self, interval=_SETTLED, singleShot=True, timeout=self._ask_still)
         self._forget()
         QCoreApplication.instance().aboutToQuit.connect(self.close)
@@ -96,6 +98,8 @@ class Player(QObject):
         self._steady = True                     # every frame lasts as long as the others
         self._target: float | None = None       # where the next seek goes (the middle of a frame)
         self._sent: float | None = None         # the seek Qt is working on
+        self._drawn = False                     # ``still`` is the frame of the newest position
+        self._meanwhile = False                 # ffmpeg was asked for it because Qt is slow
         self._blind = False                     # Qt has not shown one picture of this file in good time
         self._steps = 0                         # steps waiting for the frames' times
         self._times: list[float] = []           # when the frames around the position start (varying frame rate)
@@ -151,7 +155,7 @@ class Player(QObject):
     def close(self):
         """Let go of the file. ``open`` may follow at once."""
         was_playing = self._playing
-        for timer in (self._tick, self._late, self._settle, self._hold, self._ending):
+        for timer in (self._tick, self._late, self._slow, self._settle, self._hold, self._ending):
             timer.stop()
         self._held.clear()
         if self._by_path:
@@ -208,6 +212,7 @@ class Player(QObject):
         self._broken, self._loaded = True, False
         self._stop_playing()
         self._late.stop()
+        self._slow.stop()
         self._sent = self._target = None
         gone = not os.path.exists(self.clip.path)
         self.failed.emit((texts.GONE if gone else texts.CANNOT_PLAY).format(name=os.path.basename(self.clip.path)))
@@ -247,8 +252,16 @@ class Player(QObject):
         self.frame = self._qt.QVideoFrame(frame)
         if self._target is not None:            # the user is further already
             self._send()
-        elif sent is not None and not self._playing and not (self._steady and self._shows(sent)):
-            self._settle.start()                # beside the frame (TV recordings), or Qt cannot say which one it is
+        else:
+            self._slow.stop()
+            if sent is not None and not self._playing:
+                if self._steady and self._shows(sent):
+                    if self._meanwhile:         # not needed any more
+                        self._errands.forget('still')
+                elif self._drawn:               # beside the frame, and the right one is shown already
+                    return
+                elif not (self._meanwhile and self._errands.busy()):
+                    self._settle.start()        # beside the frame (TV recordings), or Qt cannot say which one it is
         if self.still is not None and not self._settle.isActive():
             self.still = None
         self.picture_changed.emit()
@@ -285,7 +298,7 @@ class Player(QObject):
         self._blind = self.frame is None
         if self._target is not None:
             self._send()
-        else:
+        elif not self._drawn or self._blind:
             self._settle.start()
 
     # ----- playing -----
@@ -313,6 +326,8 @@ class Player(QObject):
     @property
     def busy(self) -> bool:
         """The picture of the newest position is still on its way."""
+        if self._drawn and not self._steps:
+            return False
         return (self._sent is not None or self._target is not None or self._settle.isActive() or self._errands.busy())
 
     def play(self):
@@ -328,6 +343,8 @@ class Player(QObject):
 
     def _start(self):
         self._settle.stop()
+        self._slow.stop()
+        self._drawn = False
         self._errands.forget_all()
         if self._at_end:                        # it stopped by itself, and plays from the start unless told otherwise
             self._at_end = False
@@ -509,8 +526,10 @@ class Player(QObject):
         self._position = seconds
         self._target = None if self._broken else self._middle(seconds)
         self._errands.forget('still')
+        self._drawn = self._meanwhile = False
         self._settle.stop()
         self._ending.stop()
+        self._slow.start()
         if self._by_path:
             self._from = seconds
             self._held.clear()
@@ -532,6 +551,8 @@ class Player(QObject):
             self._sent = None
         else:
             self._late.start()
+            if not self._slow.isActive():
+                self._slow.start()
 
     def _to_qt(self, seconds: float) -> int:
         return max(0, round((seconds + self._offset()) * 1000))
@@ -591,6 +612,12 @@ class Player(QObject):
 
     # ----- exact frames -----
 
+    def _draw_meanwhile(self):
+        """Qt is slow with this seek, or will never answer it: the user need not wait for that."""
+        if self._loaded and not (self._drawn or self._settle.isActive() or self._errands.busy()):
+            self._meanwhile = True
+            self._ask_still()
+
     def _ask_still(self):
         if self.clip is None or self.clip.video is None or self._playing:
             return
@@ -602,7 +629,7 @@ class Player(QObject):
 
     def _still_drawn(self, picture: QImage | None):
         if picture is not None and not self._playing:
-            self.still = picture
+            self.still, self._drawn = picture, True
             self.picture_changed.emit()
             if self._blind and self.frame is None and not self._broken:     # ffmpeg can, Qt cannot
                 self._break()
