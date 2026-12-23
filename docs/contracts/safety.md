@@ -9,8 +9,11 @@
 - `guard.finalize(temp, guard.folder(output), name, source=..., kind=...)`: gives a finished file its name. A taken name gets
   " (1)": nothing is ever replaced. A long name is shortened where Windows' limit for whole paths asks for it.
 - `guard.check_room(bytes)`: raises `FileProblem` when the drive has too little room for the job (`encode.make` calls it).
-- `guard.replace_original(...)`, `publish_beside(...)`: exist for later pages. **No page may use them until the app can prove that
-  picture and sound are unchanged.**
+- `guard.replace_original(temp, stamp, ..., expected=None)`: puts a finished file in the place of the user's own and keeps the old
+  version. `expected`: the SHA-256 that was proven; anything else is refused. **Pages do not call it: details are saved through
+  `core.tags.save`, which proves first that picture and sound are unchanged ([tags.md](tags.md)).**
+- `guard.forget_backup(backup, original)`: removes a copy from `Originals backup` once the original holds exactly the same again.
+- `guard.publish_beside(...)`: exists for a later page; the same rule holds.
 
 `output` is the page's `ToolSpec.output`. **Owns** the list of created files (`.videomultitool-manifest.json`) in the output
 folder. The list holds names, because overwrite protection needs it; the log never does.

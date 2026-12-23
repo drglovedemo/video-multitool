@@ -1,18 +1,27 @@
-# Library (`tools/library/`): planned, not built yet
+# Library (`tools/library/`)
 
-`ToolSpec`: `id='library'`, `order=60`, `section=VIDEO`, `output='Library'`, `accepts=('video',)`.
+**Offers** `accept_files(paths)`: folders are added to the list; a single video too, and it is chosen.
 
-**Offers**
-
-- Folders of videos as a list: title, year, show, season, episode, cover, length, codec, size.
+- Folders of videos as a list: title, year, show, season, episode, cover, length, codec, size (file name and folder on request).
 - Details: what is inside a file and why it may not play on a phone or TV, with one click to Convert.
-- Edits details into a copy, or into the original through "Save to original".
+- Edits title, year, show, season, episode and cover, into a copy or into the original ("Save to original", switched off for now:
+  `core.tags.save.TO_ORIGINALS`).
 
-**Needs** `core.media`, `core.safety`. "Save to original" and publishing beside originals stay switched off until picture and sound are proven unchanged (`core.media.stream_hashes` of every track, before and after).
+**Needs** `core.media`, `core.tags` (reading, writing, `save`), `core.strip`, `core.sendto`, `core.columns`.
 
-**Announces** its line in the bottom bar (`ctx.bus.status`) while it works. **Owns** its settings section `library` and the folder `Library` in the output folder.
+**Announces** its line in the bottom bar (`ctx.bus.status`) while it reads the folders or saves.
 
-**Rule** The only page that may use `guard.replace_original`. Its list is kept in its own file next to the settings.
+**Owns**
 
-How a page is built and what the window calls: `docs/contracts/pages.md`. A folder without `__init__.py` is not a page yet, so the
-app does not show it.
+- The settings section `library`: `places` (the folders) and the hidden columns.
+- `library.json` beside the settings: what was read from each file, so that the list is there at once. Only a memory; without it
+  everything is read again.
+- The folder `Library` in the output folder.
+
+**Rules**
+
+- The only page that may change an original, and only through `core.tags.save`, after a question. See `docs/contracts/tags.md`.
+- One file is saved at a time. While it is saved nothing else on the page reads it.
+- What was typed stays until it is saved or cancelled, also while another video is looked at or after a failure.
+- The videos of a folder that is not there stay in the list as they were last seen.
+- Which formats hold which details is asked from `core.tags.stores`, never decided here.

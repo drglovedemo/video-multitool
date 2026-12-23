@@ -1,0 +1,227 @@
+"""The list of videos: one line per file, drawn from ``logic.Video``. Thousands of lines cost nothing until they are seen."""
+from __future__ import annotations
+
+from PySide6.QtCore import QAbstractTableModel, QItemSelectionModel, QModelIndex, QRectF, Qt, Signal
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QAbstractItemView, QTableView
+
+from core import theme, words
+from core.columns import Columns
+from core.strip import draw_frame
+from core.widgets import ALIGN_RIGHT, RowDelegate, style_table
+
+from . import logic, texts
+from .parts import LIST_PICTURE, Pictures, paint_whole
+from .plays import codec_name
+
+COLUMNS = ('cover', 'title', 'year', 'show', 'season', 'episode', 'length', 'codec', 'size', 'file', 'folder')
+FIGURES = {'year', 'season', 'episode', 'length', 'size'}
+ROW = 48                        # px
+VIDEO = Qt.ItemDataRole.UserRole
+
+
+def year_of(video) -> str:
+    """The year of a whole date, "2024-05-01"."""
+    return video.year[:4] if video.year[:4].isdecimal() else video.year
+
+
+class Model(QAbstractTableModel):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.videos: dict[str, logic.Video] = {}
+        self.shown: list[logic.Video] = []
+        self.wanted, self.column, self.down = '', '', False
+        self._figures = theme.font(theme.SMALL, mono=True)
+
+    # ----- what Qt asks -----
+    def rowCount(self, parent=QModelIndex()):       # noqa: N802, B008 (Qt's)
+        return 0 if parent.isValid() else len(self.shown)
+
+    def columnCount(self, parent=QModelIndex()):    # noqa: N802, B008 (Qt's)
+        return 0 if parent.isValid() else len(COLUMNS)
+
+    def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):       # noqa: N802 (Qt's name)
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
+            return texts.COLUMNS[COLUMNS[section]]
+        return None
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid():
+            return None
+        video, column = self.shown[index.row()], COLUMNS[index.column()]
+        if role == VIDEO:
+            return video
+        if role == Qt.ItemDataRole.DisplayRole:
+            return self.text(video, column)
+        if role == Qt.ItemDataRole.TextAlignmentRole:
+            return ALIGN_RIGHT if column in FIGURES else None
+        if role == Qt.ItemDataRole.FontRole:
+            return self._figures if column in FIGURES else None
+        if role == Qt.ItemDataRole.ForegroundRole:
+            if video.problem and column == 'codec':
+                return QColor(theme.PALETTE['warning'])
+            quiet = video.away or video.problem or column not in ('title', 'cover') or not video.title
+            return QColor(theme.PALETTE['muted' if quiet else 'text'])
+        if role == Qt.ItemDataRole.ToolTipRole:
+            return self._tip(video, column)
+        if role == Qt.ItemDataRole.AccessibleTextRole and column == 'cover':
+            return texts.HAS_COVER if video.cover else texts.NO_COVER
+        return None
+
+    @staticmethod
+    def text(video, column: str) -> str:
+        if column == 'cover':
+            return ''
+        if column == 'codec':
+            return texts.NOT_READ if video.problem else texts.AWAY if video.away else codec_name(video.codec) if video.codec else ''
+        if column == 'length':
+            return words.clock(video.seconds) if video.seconds else ''
+        if column in ('season', 'episode'):
+            value = getattr(video, column)
+            return '' if value is None else str(value)
+        return {'title': video.name, 'year': year_of(video), 'show': video.show, 'size': words.size(video.size),
+                'file': video.path.name, 'folder': str(video.path.parent)}[column]
+
+    def _tip(self, video, column: str) -> str | None:
+        if video.problem and column in ('codec', 'title', 'cover'):
+            return video.problem
+        if video.away and column in ('codec', 'title', 'cover'):
+            return f'{video.path}\n{texts.AWAY_TIP}'
+        if column == 'cover':
+            return (texts.HAS_COVER if video.cover else texts.NO_COVER) if video.ready else None
+        if column == 'title':
+            return str(video.path) if video.title else f'{video.path}\n{texts.FROM_NAME}'
+        return self.text(video, column) if column in ('show', 'file', 'folder') else None
+
+    # ----- what the page does -----
+    def arrange(self):
+        self.beginResetModel()
+        self.shown = logic.arranged(self.videos.values(), self.wanted, self.column, self.down)
+        self.endResetModel()
+
+    def replace_many(self, videos):
+        """Files were read anew. The page arranges the list again when it is time."""
+        if not videos:
+            return
+        fresh = {video.key: video for video in videos if video.key in self.videos}
+        self.videos.update(fresh)
+        self.shown = [fresh.get(video.key, video) for video in self.shown]
+        if self.shown:
+            self.dataChanged.emit(self.index(0, 0), self.index(len(self.shown) - 1, len(COLUMNS) - 1))
+
+
+class _Delegate(RowDelegate):
+    """The first column is a picture: a cover whole, a frame of the video filling its place under the veil."""
+
+    def __init__(self, view, pictures: Pictures):
+        super().__init__(view, ROW)
+        self.pictures = pictures
+
+    def paint(self, painter, option, index):
+        super().paint(painter, option, index)
+        if COLUMNS[index.column()] != 'cover':
+            return
+        video = index.data(VIDEO)
+        wide, high = LIST_PICTURE
+        place = QRectF(option.rect.x() + 8, option.rect.y() + (option.rect.height() - high) / 2, wide, high)
+        image, is_cover = self.pictures.of(video)
+        if image is None:
+            painter.fillRect(place, QColor(theme.PALETTE['raised']))
+        elif is_cover:
+            paint_whole(painter, image, place)
+        else:
+            draw_frame(painter, image, place)
+
+
+class List(QTableView):
+    """``chosen`` tells when other videos are chosen; ``opened`` when one is double-clicked or Enter is pressed on it."""
+    chosen = Signal()
+    opened = Signal()
+
+    def __init__(self, pictures: Pictures):
+        super().__init__()
+        self.setModel(Model(self))
+        style_table(self, ROW)
+        self.setItemDelegate(_Delegate(self, pictures))
+        self.setAccessibleName(texts.LIST_NAME)
+        self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.setTabKeyNavigation(False)
+        self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.verticalScrollBar().setSingleStep(ROW)
+        at = {name: number for number, name in enumerate(COLUMNS)}
+        self.horizontalHeader().setSortIndicatorShown(True)
+        self.columns = Columns(
+            self, [texts.COLUMNS[name] for name in COLUMNS], keys=list(COLUMNS), key=('library', 'hidden_columns'), sorts=True,
+            widths={at['cover']: 80, at['year']: 56, at['season']: 72, at['episode']: 76, at['length']: 76, at['codec']: 92,
+                    at['size']: 92, at['file']: 160, at['folder']: 200},
+            identity=(at['title'], at['show']), weights={at['title']: 2.2, at['show']: 1.0}, min_identity=120,
+            hidden=(at['file'], at['folder']), locked=(at['title'],), fixed=(at['cover'],),
+            right=[at[name] for name in FIGURES],
+            aside={at['show']: 640, at['season']: 760, at['episode']: 760, at['year']: 470, at['codec']: 540})
+        header = self.horizontalHeader()
+        header.sortIndicatorChanged.connect(lambda column, order: self._sort(column, order))
+        model = self.model()
+        section, order = header.sortIndicatorSection(), header.sortIndicatorOrder()
+        model.column = COLUMNS[section] if 0 <= section < len(COLUMNS) else ''
+        model.down = order == Qt.SortOrder.DescendingOrder
+        self.selectionModel().selectionChanged.connect(lambda *_: self.chosen.emit())
+        self.doubleClicked.connect(lambda _index: self.opened.emit())
+
+    def _sort(self, column: int, order):
+        model = self.model()
+        model.column = COLUMNS[column] if 0 <= column < len(COLUMNS) else ''
+        model.down = order == Qt.SortOrder.DescendingOrder
+        self.arrange()
+
+    def videos(self) -> list[logic.Video]:
+        """The chosen ones, in the list's order."""
+        return [self.model().shown[index.row()] for index in sorted(self.selectionModel().selectedRows(), key=lambda index: index.row())]
+
+    def arrange(self, choose: str | None = None):
+        """Search and sort again; the same videos stay chosen (or ``choose``, a key) and the list stays where it is."""
+        model, bar = self.model(), self.verticalScrollBar()
+        keys = {choose} if choose else {video.key for video in self.videos()}
+        current = self.currentIndex()
+        now = choose or (model.shown[current.row()].key if current.isValid() and current.row() < len(model.shown) else '')
+        spot, quiet = bar.value(), self.selectionModel().blockSignals(True)
+        try:
+            model.arrange()
+            chosen = self.selectionModel()
+            for row, video in enumerate(model.shown):
+                if video.key == now:
+                    chosen.setCurrentIndex(model.index(row, 1), QItemSelectionModel.SelectionFlag.NoUpdate)
+                if video.key in keys:
+                    chosen.select(model.index(row, 0), QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
+        finally:
+            self.selectionModel().blockSignals(quiet)
+        bar.setValue(spot)
+        if choose:
+            self.reveal(choose)
+        self.viewport().update()
+        self.chosen.emit()
+
+    def choose(self, key: str):
+        for row, video in enumerate(self.model().shown):
+            if video.key == key:
+                self.selectRow(row)
+                self.reveal(key)
+                return
+
+    def reveal(self, key: str):
+        for row, video in enumerate(self.model().shown):
+            if video.key == key:
+                self.scrollTo(self.model().index(row, 1))
+
+    def seen(self) -> set[str]:
+        """The videos on the screen now."""
+        shown = self.model().shown
+        first, last = self.rowAt(0), self.rowAt(self.viewport().height() - 1)
+        return {video.key for video in shown[max(0, first):(last if last >= 0 else len(shown) - 1) + 1]}
+
+    def keyPressEvent(self, event):     # noqa: N802 (Qt's name)
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.currentIndex().isValid():
+            self.opened.emit()
+            return
+        super().keyPressEvent(event)
