@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ROOT, ffmpeg, snapshot
+from conftest import ROOT, ffmpeg, make_clip, snapshot
 from core import hidden, media, proof, safety, tags
 from core.errors import Cancelled, FileProblem
 from core.proc import CancelToken
@@ -95,6 +95,15 @@ def test_a_file_built_in_an_unusual_way_gets_a_copy_put_together_anew(videos, gu
     assert saved.rebuilt and saved.details.title == 'New title'
     assert list(media.stream_hashes(saved.path).values()) == list(media.stream_hashes(odd).values())
     untouched(odd.parent, before, guard)
+
+
+@pytest.mark.parametrize('kind', KINDS)
+def test_the_longest_title_there_can_be_fits_into_a_copy_of_every_kind(guard, tmp_path, kind):
+    """MKV and AVI have little empty room for details: put together anew they get more. And that says how far it is."""
+    source, title, shares = make_clip(tmp_path / f'plain.{kind}'), '🌊' * 1000, []
+    saved = save.to_copy(source, tags.checked({'title': title}), guard, 'Library', moved=shares.append)
+    assert tags.read(saved.path).title == title == media.read(saved.path).tags.get('title', title)
+    assert saved.rebuilt == (kind in ('mkv', 'webm', 'avi')) and shares == sorted(shares) and shares[-1] == 1.0
 
 
 def test_a_kind_of_file_without_details_says_what_to_do(videos, guard, tmp_path):
