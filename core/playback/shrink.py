@@ -12,7 +12,7 @@ import threading
 from functools import cache
 
 import shiboken6
-from PySide6.QtCore import QRect, QSize, Qt
+from PySide6.QtCore import QPoint, QRect, QSize, Qt
 from PySide6.QtGui import QImage
 
 from .equalizer import libraries
@@ -23,6 +23,9 @@ _AREA = 0x20                    # libswscale/swscale.h: every pixel counts, so t
 # one into colours; as P010 it is the same picture in another order.
 _FORMATS = {'Format_NV12': ('Format_NV12', b'nv12', b'nv12'), 'Format_P010': ('Format_P010', b'p010le', b'p010le'),
             'Format_YUV420P': ('Format_YUV420P', b'yuv420p', b'yuv420p'), 'Format_YUV420P10': ('Format_P010', b'yuv420p10le', b'p010le')}
+# libswscale paints whole blocks of pixels: a picture that is not made smaller gets up to 14 pixels more at the end of a line than it is
+# wide. After the last line that is memory of something else, and writing there ends the program. So each line gets this much more.
+_SPARE = 32                     # pixels
 KEEP = Qt.AspectRatioMode.KeepAspectRatio
 # Qt's names for how a video stores its colours -> libswscale's numbers (SWS_CS_...). Others, and HDR, are for Qt.
 _COLOURS = {'ColorSpace_BT601': 5, 'ColorSpace_BT709': 1, 'ColorSpace_BT2020': 9}
@@ -66,7 +69,7 @@ def coloured(frame, goal: QSize) -> QImage | None:
         context = _context(size.width(), size.height(), goal.width(), goal.height(), names[1], b'bgra')
         if not context:
             return None
-        library, picture = _library(), QImage(goal, QImage.Format.Format_RGB32)
+        library, picture = _library(), QImage(goal.width() + _SPARE, goal.height(), QImage.Format.Format_RGB32)
         table = library.sws_getCoefficients(_COLOURS[space])
         library.sws_setColorspaceDetails(context, table, kind.colorRange().name == 'ColorRange_Full', table, 1, 0, 1 << 16, 1 << 16)
         if not frame.map(type(frame).MapMode.ReadOnly):
@@ -76,7 +79,7 @@ def coloured(frame, goal: QSize) -> QImage | None:
                                       _Planes(int(shiboken6.VoidPtr(picture.bits()))), _Lengths(picture.bytesPerLine()))
         finally:
             frame.unmap()
-        return picture if lines == goal.height() else None
+        return picture.copy(QRect(QPoint(0, 0), goal)) if lines == goal.height() else None
     except (OSError, AttributeError):                   # this Qt comes without the library
         return None
 

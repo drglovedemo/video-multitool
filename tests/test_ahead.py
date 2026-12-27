@@ -2,12 +2,15 @@
 of the page itself, and go into the picture of the page (core/live.py)."""
 from __future__ import annotations
 
+import ctypes
 import threading
 import time
 
 import pytest
+import shiboken6
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QImage
+from PySide6.QtMultimedia import QVideoFrame, QVideoFrameFormat
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from conftest import ffmpeg
@@ -68,6 +71,46 @@ def test_its_colours_are_those_of_the_page(player):
     qts = player.frame.toImage().scaled(640, 360, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
     assert picture.size() == QSize(640, 360) and different(qts, picture) <= 4
     assert shrink.coloured(player.frame, QSize(4000, 4000)).size() == QSize(1280, 720)       # never larger than it is
+
+
+class _Guarded:
+    """libswscale, painting into memory of its own that is watched: what comes after the picture must stay as it was."""
+    ROOM = 4096
+
+    def __init__(self, library, height):
+        self.library, self.height, self.past = library, height, []
+
+    def __getattr__(self, name):
+        return getattr(self.library, name)
+
+    def sws_scale(self, context, planes, lengths, first, lines, goal, goal_lengths):
+        size = goal_lengths[0] * self.height
+        memory = (ctypes.c_ubyte * (size + self.ROOM))()
+        ctypes.memset(memory, 0xAA, len(memory))
+        made = self.library.sws_scale(context, planes, lengths, first, lines, type(goal)(ctypes.addressof(memory)), goal_lengths)
+        self.past.append(len(bytes(memory[size:]).rstrip(b'\xaa')))
+        ctypes.memmove(goal[0], memory, size)
+        return made
+
+
+@pytest.mark.parametrize('stored', ['Format_YUV420P', 'Format_NV12', 'Format_YUV420P10', 'Format_P010'])
+def test_nothing_is_written_behind_the_picture(qapp, monkeypatch, stored):
+    """libswscale paints up to 14 pixels more than a line is wide when the picture is not made smaller: that ended the program."""
+    library = shrink._library()
+    for width in (*range(176, 210, 2), 360, 426, 568, 854):
+        kind = QVideoFrameFormat(QSize(width, 48), getattr(QVideoFrameFormat.PixelFormat, stored))
+        frame = QVideoFrame(kind)
+        assert frame.map(QVideoFrame.MapMode.WriteOnly)
+        for plane in range(frame.planeCount()):
+            ctypes.memset(int(shiboken6.VoidPtr(frame.bits(plane))), 100, frame.mappedBytes(plane))
+        frame.unmap()
+        for goal in (QSize(width, 48), QSize(width - 30, 40)):
+            watched = _Guarded(library, goal.height())
+            with monkeypatch.context() as change:
+                change.setattr(shrink, '_library', lambda: watched)
+                picture = shrink.coloured(frame, goal)
+            assert picture.size() == goal and watched.past == [0], (width, goal.width())
+            assert picture.pixelColor(goal.width() - 1, goal.height() - 1) == picture.pixelColor(0, 0)      # all of it is there
 
 
 def test_each_new_frame_comes_from_the_other_thread(player, qtbot, monkeypatch):
