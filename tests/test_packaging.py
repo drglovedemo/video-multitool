@@ -4,6 +4,7 @@ import re
 import shutil
 import sys
 import zipfile
+from importlib.util import find_spec
 from pathlib import Path
 
 import pytest
@@ -265,7 +266,8 @@ def test_the_licence_files_exist_and_go_into_the_packaged_app():
     assert 'GNU GENERAL PUBLIC LICENSE' in text and 'Version 3, 29 June 2007' in text
     datas = recipe.licence_datas()
     shipped = {(Path(folder) / Path(source).name).as_posix() for source, folder in datas}
-    assert {'LICENSE', 'THIRD-PARTY-NOTICES.md', 'licenses/LGPL-2.1.txt', 'licenses/LGPL-3.0.txt'} == set(recipe.LICENCE_FILES) <= shipped
+    assert {'LICENSE', 'THIRD-PARTY-NOTICES.md', 'licenses/LGPL-2.1.txt', 'licenses/LGPL-3.0.txt',
+            'licenses/MESA-LLVM.txt'} == set(recipe.LICENCE_FILES) <= shipped
     assert {f'tools/subtitles/fonts/{name}' for name in ('NotoSans-Medium.ttf', 'NotoSans-OFL.txt')} <= shipped     # a page's own fonts
     assert 'GPL-3.0' in (recipe.ROOT / 'THIRD-PARTY-NOTICES.md').read_text(encoding='utf-8')
     assert 'datas=recipe.licence_datas()' in (recipe.ROOT / 'packager' / 'video_multitool.spec').read_text('utf-8')
@@ -286,6 +288,13 @@ def test_the_notices_name_the_source_of_what_is_shipped():
     library = next(Path(source) for source, _ in recipe.media_binaries() if 'avutil' in Path(source).name)
     (ffmpeg,) = set(re.findall(rb'FFmpeg version (\d+(?:\.\d+)+)', library.read_bytes()))
     assert f'https://ffmpeg.org/releases/ffmpeg-{ffmpeg.decode()}.tar.xz' in notices
+    drawing = Path(find_spec('PySide6').origin).with_name('opengl32sw.dll')
+    if drawing.is_file():                                       # Windows; a new Qt can bring other versions
+        inside, text = drawing.read_bytes(), (ROOT / 'licenses' / 'MESA-LLVM.txt').read_text(encoding='utf-8')
+        for name in ('Mesa', 'LLVM'):
+            (version,) = set(re.findall(rf'{name} (\d+(?:\.\d+)+)'.encode(), inside))
+            assert f'{name} {version.decode()}' in text
+    assert 'OpenSSL' in notices and 'licenses/MESA-LLVM.txt' in notices
 
 
 def test_the_fonts_the_icons_and_their_licences_go_into_the_packaged_app():
@@ -375,3 +384,7 @@ def test_a_finished_build_is_checked_for_its_licence_files(tmp_path):
     (folder / 'pyside6_addons-1.2.3.dist-info').mkdir()
     (folder / 'pyside6_addons-1.2.3.dist-info' / 'METADATA').write_bytes(b'x')
     assert recipe.built_licence_problems(folder) == []
+    # a part that was to be left out is in there after all
+    (folder / 'setuptools').mkdir()
+    (problem,) = recipe.built_licence_problems(folder)
+    assert 'setuptools' in problem

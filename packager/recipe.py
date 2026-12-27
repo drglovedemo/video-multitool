@@ -26,11 +26,12 @@ DIST = ROOT / 'dist'                      # the finished app (not in git)
 ICONS = BUILD / 'icons'
 PACKAGES = ('app', 'core', 'tools')
 # Never needed by the app; left out even if a library mentions them.
-EXCLUDES = ['tkinter', '_tkinter', 'pytest', '_pytest', 'pytestqt', 'packager', 'design', 'conftest']
+EXCLUDES = ['tkinter', '_tkinter', 'pytest', '_pytest', 'pytestqt', 'packager', 'design', 'conftest',
+            'setuptools', '_distutils_hack', 'pkg_resources', 'importlib_metadata']   # segno asks for the last; Python has its own
 
 # Licence texts shipped inside the app (GPL: the licence travels with every copy); checked by tests/test_packaging.py.
-# LGPL-2.1: Qt's FFmpeg libraries. LGPL-3.0: the HEIC libraries.
-LICENCE_FILES = ('LICENSE', 'THIRD-PARTY-NOTICES.md', 'licenses/LGPL-2.1.txt', 'licenses/LGPL-3.0.txt')
+# LGPL-2.1: Qt's FFmpeg libraries. LGPL-3.0: the HEIC libraries. MESA-LLVM: Qt's opengl32sw.dll on Windows.
+LICENCE_FILES = ('LICENSE', 'THIRD-PARTY-NOTICES.md', 'licenses/LGPL-2.1.txt', 'licenses/LGPL-3.0.txt', 'licenses/MESA-LLVM.txt')
 
 # Libraries inside the packaged app whose own licence text must travel with it (BSD, GPL and Qt's terms all ask for it).
 # Names as pip knows them. PyInstaller is the build tool, but its start-up program is in every build.
@@ -118,6 +119,8 @@ def built_licence_problems(folder: Path) -> list[str]:
         elif not any(f.is_file() and (_LICENCE_NAME.match(f.name) or 'licenses' in f.relative_to(d).parts)
                      for d in infos for f in d.rglob('*')):
             missing.append(f'{name} (no licence text in its *.dist-info folder)')
+    # what the notices do not name must not be in there
+    missing += [f'the notices do not name {name}, which should have been left out' for name in EXCLUDES if (folder / name).exists()]
     return missing
 
 

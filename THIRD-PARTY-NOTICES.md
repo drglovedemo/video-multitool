@@ -11,6 +11,8 @@ The packaged app (the zip on GitHub's Releases page) contains these programs and
 | Python | runs the app | Python Software Foundation License |
 | PySide6 / Qt 6 (`PySide6_Essentials`, `PySide6_Addons`, `shiboken6`) | the windows, and playing videos | used under GPL-3.0 (offered by Qt as LGPL-3.0, GPL-2.0 or GPL-3.0) |
 | FFmpeg libraries, as shipped inside Qt Multimedia | playing videos | LGPL-2.1-or-later (text in `licenses/LGPL-2.1.txt`) |
+| Mesa 11.2.2 with LLVM 3.6.2, as shipped with Qt (`opengl32sw.dll`; Windows app only) | drawing on a computer without a graphics driver | MIT; LLVM: University of Illinois/NCSA (texts in `licenses/MESA-LLVM.txt`) |
+| OpenSSL 3 | secure downloads | Apache-2.0 (Copyright (c) The OpenSSL Project Authors; the licence text is in the `zxing_cpp-*.dist-info` folder) |
 | Spline Sans, Spline Sans Mono (fonts, in `assets/fonts`) | every word and figure of the app | SIL Open Font License 1.1 (texts beside the fonts) |
 | Noto Sans, seven fonts for different scripts (in `tools/subtitles/fonts`) | the letters of subtitles that are burned into a video | SIL Open Font License 1.1 (text beside the fonts) |
 | Phosphor Icons, weight regular (in `assets/icons/regular`) | every icon | MIT License (Copyright (c) 2023 Phosphor Icons; text in `assets/icons/PHOSPHOR-LICENSE.txt`) |

@@ -3,6 +3,11 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.4.3 — 2026-12-26
+
+- The notices about other people's work in the app are complete: OpenSSL and Mesa were missing. A part the app does not need was left out.
+- The README explains every page under Extras.
+
 ## v.0.4.2 — 2026-12-23
 
 - **Player**, **Trim** and other pages with a preview: 4K videos play much more smoothly there. **Adjust** is as before.

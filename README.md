@@ -28,11 +28,11 @@ On the [Releases page](https://github.com/drglovedemo/video-multitool/releases/l
 
 - **Windows 10 or 11:** open the folder and double-click `Video Multitool.exe`. Windows may show "Windows protected your PC", because the app is
   not signed: **More info → Run anyway**.
-- **Mac with Apple silicon:** drag `Video Multitool.app` into Applications and open it. The first time, macOS refuses because the app is not
+- **Mac with Apple silicon, macOS 14 or newer:** drag `Video Multitool.app` into Applications and open it. The first time, macOS refuses because the app is not
   signed: open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
 The first time it starts, the app offers to install **ffmpeg**, the program that does the video work (a free download from its publisher,
-checked before use). New versions: **Settings → Updates → Check for updates**.
+about 265 MB on Windows, checked before use). New versions: **Settings → Updates → Check for updates**.
 
 ## Use it
 
@@ -62,7 +62,13 @@ you change it. Press **Save**.
 part of the picture; *Take out* saves subtitles of the video as a file. *Write from speech* makes them from what is said; the first time it fetches
 **Whisper** (200 MB or more) and asks before. Double-click a line to correct it.
 
-**QR codes:** type what the code should hold and press **Save code**. Try it with your phone before you print many.
+The pages under **Extras**:
+
+- **QR codes:** type what the code should hold and press **Save code**. Try it with your phone before you print many.
+- **Image converter:** drop pictures or folders, choose the kind of file, and a side length or a largest file size if you like. Press **Convert**.
+- **Remove private info:** drop a picture, video or sound file. The page lists what it tells about you; **Save a clean copy** leaves that out.
+- **Colour palette:** drop a picture or a video. Click a colour to copy its code, or press **Save palette**.
+- **Size calculator:** type a size to see how long a video can be, or a length to see how big it gets.
 
 | Keys on Trim | |
 |---|---|
@@ -80,7 +86,7 @@ F1 lists all shortcuts.
 - Size and length limits of other services, such as Discord's or Instagram's, can change. The date they were looked up shows when you point at them.
 - HDR videos keep their HDR in H.265 and get normal colours in H.264, which plays everywhere.
 - In AVI files, the preview and an exact cut can be one or two pictures away from the mark. Other kinds of files are exact.
-- 4K videos play less smoothly in the preview on Trim (about 15 pictures a second). Saved files are not affected.
+- 4K videos play less smoothly in the preview on Adjust. Saved files are not affected.
 - Burned-in subtitles can have Latin, Greek, Cyrillic, Arabic, Hebrew, Thai and Hindi letters and common signs, but not Chinese, Japanese, Korean or
   emoji. The page names letters it cannot draw. Subtitles that are put in have no such limit.
 - *Remove private info* finds what is stored beside the picture and sound. It does not look inside them: not for what can be seen or heard, such as
