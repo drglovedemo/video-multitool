@@ -11,6 +11,7 @@ breaking change raises MINOR.
 - **Activity** slides over the page in one movement, and a video that plays goes on playing.
 - **The mouse wheel** takes pages and lists along instead of jumping. It goes as far as before; touchpads are as they were.
 - *Next video* with very large (4K) videos is still a little uneven.
+- Phone videos that are stored turned, and HDR videos, show one still picture during such a movement; the sound goes on.
 - **Repaired:** closing Activity after leaving Player's full screen could end in an error.
 - A copy run from the project folder shows a new logo by itself.
 - As before, **Settings, App, Animations** switches all movements off.

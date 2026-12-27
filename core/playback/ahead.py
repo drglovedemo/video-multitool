@@ -6,6 +6,9 @@ the window's thread longer than one picture of the movement may take.
     ahead.end()
 
 It is for the moment only: at rest, ``Picture`` makes its own pictures.
+
+Qt itself never turns a frame into a picture on that thread, for Python's other threads stand still meanwhile and Qt may wait for one of them.
+What only Qt can do (turned and mirrored videos, HDR) keeps its first picture until the movement is over.
 """
 from __future__ import annotations
 
@@ -36,7 +39,7 @@ class Ahead:
         if self._player.still is not None or frame is None:
             return self._player.still or self._made
         if self._made is None:
-            self._asked, self._made = frame, self._of(frame)
+            self._asked, self._made = frame, self._of(frame, by_qt=True)
         elif frame is not self._asked and not self._busy and not self._over and time.perf_counter() >= self._rests:
             self._asked = frame
             with self._turn:
@@ -47,13 +50,15 @@ class Ahead:
                 self._thread.start()
         return self._made
 
-    def _of(self, frame) -> QImage | None:
+    def _of(self, frame, by_qt: bool = False) -> QImage | None:
         shape = frame.surfaceFormat().frameSize()
         if (frame.rotation().value + frame.surfaceFormat().rotation().value) % 180:
             shape.transpose()
         fitted = shape.scaled(self.size, shrink.KEEP)
-        picture = shrink.coloured(frame, fitted) or shrink.small(frame, fitted.width(), fitted.height()) or frame.toImage()
-        return self._made if picture.isNull() else picture
+        picture = shrink.coloured(frame, fitted)
+        if picture is None and by_qt:
+            picture = shrink.small(frame, fitted.width(), fitted.height()) or frame.toImage()
+        return self._made if picture is None or picture.isNull() else picture
 
     def _work(self):
         while True:

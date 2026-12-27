@@ -131,6 +131,20 @@ def test_each_new_frame_comes_from_the_other_thread(player, qtbot, monkeypatch):
     assert not thread.is_alive() and ahead._made is None and ahead._asked is None and ahead._next is None     # no frame is held
 
 
+def test_qt_makes_no_picture_on_the_other_thread(player, qtbot, monkeypatch):
+    """A turned video: only Qt can draw it, and that is for the window's thread alone. It keeps its first picture."""
+    asked, by_qt = [], []
+    monkeypatch.setattr(shrink, 'coloured', lambda *_given: asked.append(threading.current_thread()))
+    monkeypatch.setattr(shrink, 'small', lambda *_given: by_qt.append(threading.current_thread()))
+    ahead = Ahead(player, QSize(320, 320))
+    first = ahead.picture()
+    assert first.size() == QSize(1280, 720) and by_qt == [threading.main_thread()]
+    player.play()
+    qtbot.waitUntil(lambda: ahead.picture() is not None and len(asked) > 3, timeout=5000)
+    assert ahead.picture() is first and len(by_qt) == 1 and threading.main_thread() not in asked[1:]
+    ahead.end()
+
+
 def test_it_rests_as_long_as_a_slow_picture_took(player, qtbot, monkeypatch):
     times, real = [], shrink.coloured
 
@@ -197,11 +211,11 @@ def test_a_picture_that_cannot_be_made_does_not_stop_the_ones_after_it(player, q
     said, asked, real = [], [], Ahead._of
     monkeypatch.setattr(ahead_module.applog, 'write', said.append)
 
-    def of(self, frame):
+    def of(self, frame, **how):
         asked.append(1)
         if len(asked) in (2, 3):
             raise ValueError('made up')
-        return real(self, frame)
+        return real(self, frame, **how)
     monkeypatch.setattr(Ahead, '_of', of)
     ahead = Ahead(player, QSize(320, 180))
     first = ahead.picture()
