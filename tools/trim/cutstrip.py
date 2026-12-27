@@ -155,7 +155,7 @@ class CutStrip(QWidget):
         for number, (x, whole) in enumerate(self._label_places()):
             self._label(painter, number, x, whole)
         now = self.x_of(self.now)
-        painter.fillRect(QRectF(now - 1.5, TOP - 5, 3, TALL + 10), QColor(colours['live']))
+        strip.playhead(painter, now, TOP - 5, TALL + 10)
 
     def _shown_starts(self) -> list[float]:
         return [part.start if start is None else start for part, start in zip(self.parts, self.starts)]

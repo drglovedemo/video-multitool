@@ -107,7 +107,7 @@ def open_window(app, incoming, files: list[str], *, hidden: bool) -> int:
 
     from core import fonts
     from core.style import AppStyle
-    from core import settings, theme
+    from core import looks, settings, theme
     from core.theme import app_icon
     from .window import MainWindow, install_excepthook
     startlog.note('window code loaded')
@@ -117,7 +117,7 @@ def open_window(app, incoming, files: list[str], *, hidden: bool) -> int:
     fonts.load()                     # the app's own fonts (core/fonts.py), before the style sheet names them
     app.setStyle(AppStyle())         # Fusion with painted check boxes and drop-down lists (core/style.py)
     # light, dark or the computer's own
-    theme.apply(settings.current().get('appearance') or 'system')
+    theme.apply(settings.current().get('appearance') or 'system', look=settings.current().get(looks.SETTING))
     theme.follow_system(lambda: settings.current().get('appearance') or 'system')
     startlog.note('style set')
     window = MainWindow(lazy=True)      # only the page shown first is built before the window appears

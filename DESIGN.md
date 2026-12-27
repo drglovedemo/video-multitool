@@ -1,6 +1,8 @@
 # DESIGN.md: "Monitors"
 
 Read this before touching a screen. Values live in one file, `core/theme.py`; this file says how they are used and why.
+Everything here is about the default look. A second look, "Monochrome", is at the end: it changes the look of the parts, not
+what they do, where they stand or what they say.
 The look is settled: fix defects (cut-off words, contrast, long Spanish words, small windows), don't restyle.
 
 ## Brief
@@ -85,3 +87,37 @@ read: the pages' names, the page, Activity, the bottom bar. State is never colou
 `python design/shots_qt.py --out shots` takes pictures of the real app without showing a window: `--mode light|dark`,
 `--lang en|es`, `--size 960x600`, `--scale 1.5`, `--all-pages`. A page brings its own scenes in `tools/<id>/tests/scenes.py`.
 `python design/contact_sheet.py shots` joins them into one sheet.
+
+## The second look: "Monochrome" (soft keys)
+
+**Picked on 2026-12-26**, both from pictures: the look (soft keys) and its bar at the top (tabs). It is chosen in Settings,
+Look; "Monitors" stays the default. Changing it works at once, without a restart.
+
+- **Direction:** black, white and grey, and every control a soft, filled key with round corners and a thin rim. References:
+  cobalt (one tray with a white chosen part), Blender and DaVinci Resolve (tools as a row of tabs that belong to the page
+  under them), Zed (a thin line does the work of a box), WinUI 3 and Apple's guidelines (focus, sizes, contrast).
+- **Signature:** the tray: a choice is one rim with its parts inside, the chosen part a white key (black in light).
+- **No red.** What is being worked on has a white frame (black in light) and its percentage; where a strip plays, a line with a
+  round head and darker sides. Amber still means "needs attention", always with a sign or a word.
+- **Edges:** every key, field, box and tray has a rim (`edge`) with 3:1 against the window in both modes. The fill alone is not
+  enough: in light it is nearly the colour of the window.
+- **Keyboard:** 2 px in the colour of the words, in place of the rim, or as a ring inside a white key. A control never changes
+  its size or place when it gets the focus.
+- **The bar at the top:** the pages are tabs with their pictures. The open tab has the window's own ground and is open towards
+  its page; one line runs along the bar and over that tab. Pictures give way first when the room ends, then the last pages.
+- **Corners:** key 9, the page's one action and a tray 11, menu 11 with items 7, list 12, drop area 16, check box 5. Pictures and
+  frames keep square corners: they are the video, not a control.
+- **Icons:** Phosphor regular, and the filled weight for the open page only (`assets/icons/fill/`).
+- **Never:** shadows, gradients, glass, a second grey for the same job, round corners on pictures.
+
+### How it is built
+
+- `core/looks.py` says what a look consists of; `core/monochrome.py` holds **all** values of this one: both palettes, corners and
+  the rules that go after the style sheet of Monitors. `core/theme.py` puts a look on (`theme.apply(mode, look=...)`).
+- **No page asks which look is on.** A page takes colours from `theme.PALETTE`, draws boxes with `theme.box` and `theme.fill`, and
+  gets the rest from the parts in `core/widgets.py`. `tests/test_monochrome.py` fails when a page asks or holds a value.
+- A new part: build it in Monitors, then look at it in both looks. It needs a rule in `core/monochrome.py` only when it has a box
+  of its own. A widget that paints itself or keeps a coloured picture needs `retheme()`.
+- **The bar at the top** stands in `app/bars.py`, one kind per look: its measures, and for the tabs also how they are painted.
+  Two other bars were tried and left out: large names and tiles.
+- Pictures: `python design/shots_qt.py --look monochrome`.

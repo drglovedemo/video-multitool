@@ -136,7 +136,7 @@ class Entry(QWidget):
     def paintEvent(self, _event):           # noqa: N802
         painter = QPainter(self)
         if self.open:
-            painter.fillRect(self.rect(), QColor(theme.PALETTE['selection']))
+            theme.fill(painter, self.rect(), theme.PALETTE['selection'])
         if self.hasFocus():
             painter.setPen(QPen(QColor(theme.PALETTE['text']), 2))
-            painter.drawRect(self.rect().adjusted(1, 1, -1, -1))
+            theme.box(painter, self.rect().adjusted(1, 1, -1, -1))

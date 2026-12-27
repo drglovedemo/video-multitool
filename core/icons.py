@@ -1,4 +1,5 @@
-"""Every icon of the app: Phosphor icons, weight regular (MIT; ``assets/icons/regular``), drawn in one colour.
+"""Every icon of the app: Phosphor icons, weight regular (MIT; ``assets/icons/regular``), drawn in one colour. The same
+pictures filled (``assets/icons/fill``) mark the open page in a look whose bar shows icons.
 
 ``line_icon(key, colour, size)`` and ``icon`` (which adds the look of a switched-off button) are the only calls the rest of
 the app needs. A key is a word of ours from ``NAMES`` or an icon's own name. To add one, put its file in the folder.
@@ -12,6 +13,7 @@ from PySide6.QtCore import QByteArray, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 
 FOLDER = Path(__file__).resolve().parent.parent / 'assets' / 'icons' / 'regular'
+FILLED = FOLDER.parent / 'fill'
 # what it means here -> the file: a meaning keeps one icon everywhere
 NAMES = {'close': 'x', 'remove': 'x', 'less': 'minus', 'clear': 'trash', 'error': 'warning-circle',
          'folder_open': 'folder-open', 'open_window': 'arrow-square-out', 'external': 'arrow-square-out',
@@ -21,16 +23,16 @@ NAMES = {'close': 'x', 'remove': 'x', 'less': 'minus', 'clear': 'trash', 'error'
 
 
 @lru_cache(maxsize=None)
-def _source(key: str) -> bytes | None:
+def _source(key: str, filled: bool = False) -> bytes | None:
     try:
-        return (FOLDER / f'{NAMES.get(key, key)}.svg').read_bytes()
+        return ((FILLED if filled else FOLDER) / f'{NAMES.get(key, key)}.svg').read_bytes()
     except OSError:
         return None
 
 
 @lru_cache(maxsize=512)
-def _render(key: str, colour: str, size: int, ratio: int, gap: int) -> QPixmap | None:
-    source = _source(key)
+def _render(key: str, colour: str, size: int, ratio: int, gap: int, filled: bool = False) -> QPixmap | None:
+    source = _source(key, filled)
     if source is None:
         return None
     from PySide6.QtSvg import QSvgRenderer          # only when the first icon is drawn
@@ -44,10 +46,10 @@ def _render(key: str, colour: str, size: int, ratio: int, gap: int) -> QPixmap |
     return pixmap
 
 
-def line_icon(key: str, colour: str, size: int = 18, gap: int = 0) -> QPixmap | None:
+def line_icon(key: str, colour: str, size: int = 18, gap: int = 0, filled: bool = False) -> QPixmap | None:
     """The icon for ``key`` in one colour, sharp on high-resolution screens (None if there is no such icon). ``gap``:
     empty px added on its right."""
-    return _render(key, QColor(colour).name(), size, 2, gap)
+    return _render(key, QColor(colour).name(), size, 2, gap, filled)
 
 
 def icon(key: str, colour: str, size: int = 16, disabled: str | None = None, checked: str | None = None,

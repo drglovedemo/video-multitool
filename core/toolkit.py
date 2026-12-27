@@ -23,6 +23,7 @@ class ToolSpec:
     section: str = VIDEO
     output: str = ''            # the page's folder inside the output folder; '' when it writes no files
     accepts: tuple[str, ...] = ()       # kinds of files its ``accept_files`` takes: puts it in "Send to"
+    icon: str = ''              # its picture in the bar of a look that shows icons (core/icons.py; regular and fill)
 
 
 @dataclass

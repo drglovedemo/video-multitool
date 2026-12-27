@@ -290,15 +290,17 @@ def ctx(isolated_settings):
 
 
 @pytest.fixture
-def app_look(qapp):
-    """The app's own fonts, sizes and colours, for tests that measure. Switched back afterwards."""
-    from core import fonts, theme
+def app_look(qapp, request):
+    """The app's own fonts, sizes and colours, for tests that measure. Switched back afterwards. In "Monitors", or in the look
+    given with ``pytest.mark.parametrize('app_look', [...], indirect=True)``."""
+    from core import fonts, looks, theme
     from core.style import AppStyle
     font, sheet, style = qapp.font(), qapp.styleSheet(), qapp.style().objectName()
     fonts.load()
     qapp.setStyle(AppStyle())
-    theme.apply('dark')
-    yield
+    theme.apply('dark', look=getattr(request, 'param', looks.DEFAULT))
+    yield theme.look()
+    theme.apply('dark', look=looks.DEFAULT, restyle=False)
     qapp.setStyleSheet(sheet)
     qapp.setFont(font)
     qapp.setStyle(style or 'fusion')

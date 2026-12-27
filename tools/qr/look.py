@@ -107,9 +107,10 @@ def swatch(colour: str) -> QIcon:
     pixmap.setDevicePixelRatio(2)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
-    painter.fillRect(QRectF(0, 0, SWATCH, SWATCH), QColor(colour))
+    corner = min(4, theme.look().corner)
+    theme.fill(painter, QRectF(0, 0, SWATCH, SWATCH), colour, corner)
     painter.setPen(QPen(QColor(theme.PALETTE['edge']), 1))
-    painter.drawRect(QRectF(0.5, 0.5, SWATCH - 1, SWATCH - 1))
+    theme.box(painter, QRectF(0.5, 0.5, SWATCH - 1, SWATCH - 1), corner)
     painter.end()
     return QIcon(pixmap)
 

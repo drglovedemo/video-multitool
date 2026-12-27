@@ -18,7 +18,8 @@ tools/<id>/
 
 `core.toolkit.ToolSpec`: `id` (= folder name), `title` and `description` (from the page's texts), `order` (10, 20, 30...: leave
 gaps), `widget` ('tools.<id>.ui:Page'), `section` (`VIDEO` or `EXTRAS`), `output` (its folder in the output folder), `accepts`
-(kinds of files `accept_files` takes: 'video', 'audio', 'image').
+(kinds of files `accept_files` takes: 'video', 'audio', 'image'), `icon` (the page's
+picture in the bar of a look that shows pictures: a name in both `assets/icons/regular` and `assets/icons/fill`; pages under Extras need none).
 
 | Order | Page | id | Order | Extras | id |
 |---|---|---|---|---|---|

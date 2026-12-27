@@ -107,10 +107,10 @@ class Swatch(QPushButton):
             return
         painter = QPainter(self)
         block = QRectF(0.5, 0.5, self.width() - 1, BLOCK_HIGH - 1)
-        painter.fillRect(block, QColor(*self.colour.rgb))
+        theme.fill(painter, block, QColor(*self.colour.rgb).name())
         ringed = self.hasFocus() or self.underMouse()
         painter.setPen(QPen(QColor(theme.PALETTE['text' if ringed else 'edge']), 2 if self.hasFocus() else 1))
-        painter.drawRect(block)
+        theme.box(painter, block)
         painter.setFont(theme.font(theme.SMALL, mono=True))
         painter.setPen(QColor(theme.PALETTE['text']))
         painter.drawText(QRect(0, BLOCK_HIGH + 6, self.width(), 18), Qt.AlignmentFlag.AlignLeft, self.colour.code)

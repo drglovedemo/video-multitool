@@ -9,7 +9,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLineEdit,
                                QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from core import language, motion, parallel, proc, programs, safety, system, theme
+from core import language, looks, motion, parallel, proc, programs, safety, system, theme
 from core.details import job_text, show_details
 from core.errors import MultitoolError, ToolNotFound
 from core.jobs import CANCELLED
@@ -225,6 +225,14 @@ class SettingsPage(QWidget):
         self.appearance.setAccessibleName(texts.APPEARANCE)
         self.appearance.currentIndexChanged.connect(lambda: self.set_appearance(self.appearance.currentData()))
         app_group.add(SettingRow(texts.APPEARANCE, texts.APPEARANCE_NOTE, self.appearance, buddy=self.appearance))
+        # The look: applied at once too (core.looks)
+        self.look = QComboBox()
+        for key in looks.KEYS:
+            self.look.addItem(texts.LOOK_CHOICES[key], key)
+        self.look.setCurrentIndex(self.look.findData(looks.usable(ctx.settings.get(looks.SETTING))))
+        self.look.setAccessibleName(texts.LOOK)
+        self.look.currentIndexChanged.connect(lambda: self.set_look(self.look.currentData()))
+        app_group.add(SettingRow(texts.LOOK, texts.LOOK_NOTE, self.look, buddy=self.look))
         # Animations
         self.animations = Switch(checked=ctx.settings.get(motion.SETTING) is not False)
         self.animations.setAccessibleName(texts.ANIMATIONS_NAME)
@@ -475,9 +483,14 @@ class SettingsPage(QWidget):
         return self.setup_window
 
     def set_appearance(self, mode: str):
-        """Save the look chosen here and switch the whole app to it now (no restart)."""
+        """Save light, dark or the computer's own and switch the whole app to it now (no restart)."""
         self.ctx.settings.set('appearance', mode)
         theme.apply(mode)
+
+    def set_look(self, key: str):
+        """Save the look chosen here and switch the whole app to it now (no restart); light or dark stays as it is."""
+        self.ctx.settings.set(looks.SETTING, key)
+        theme.apply(self.ctx.settings.get('appearance') or 'system', look=key)
 
     # ----- language -----
     def set_language(self, code: str):

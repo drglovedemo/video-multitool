@@ -20,7 +20,7 @@ One app for everyday work on video files, on Windows and Mac. The pages so far:
   colours of a picture, and a calculator for how long a video can be under a given size.
 
 Everything happens on your computer. **Your original files are never changed**: results are new files, in a folder of their own unless you
-choose otherwise, and nothing that exists is overwritten. The app is in English and Spanish (Mexico), light and dark. It works on files you already have; it does not download videos.
+choose otherwise, and nothing that exists is overwritten. The app is in English and Spanish (Mexico), light and dark, with two looks (**Settings → App → Look**). It works on files you already have; it does not download videos.
 
 ## Get it
 

@@ -14,7 +14,7 @@ from PySide6.QtCore import QObject, QRectF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QGuiApplication, QIcon, QImage, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import QApplication
 
-from . import fonts, hidden, system
+from . import fonts, hidden, looks, monochrome, system
 
 
 # ---------- colours ----------
@@ -54,7 +54,8 @@ LIGHT = {
 }
 VEIL = 0.5                      # how strongly the veil covers a frame that is not done
 
-PALETTES = {'light': LIGHT, 'dark': DARK}
+PALETTES = {'light': LIGHT, 'dark': DARK}         # Monitors'; the look in use: look().palette(mode)
+LOOKS = {looks.MONITORS: looks.Look(looks.MONITORS, LIGHT, DARK), looks.MONOCHROME: monochrome.LOOK}     # core/looks.py
 MODES = ('system', 'light', 'dark')
 
 # The ONE palette the app reads: a dict that ``apply`` refills in place, so every module that holds PALETTE sees the new
@@ -62,6 +63,7 @@ MODES = ('system', 'light', 'dark')
 PALETTE = dict(LIGHT)
 _forced = [False]       # whether the platform was told an explicit scheme (and must be released for 'system')
 _state = {'mode': 'light',      # the palette now in use ('light' or 'dark')
+          'look': looks.DEFAULT,        # the look now in use (core/looks.py)
           'font': False}        # whether apply has made the body font the application's font (hold_font)
 
 
@@ -156,6 +158,11 @@ def hover_steps(p: dict) -> str:
         *((kind, {'border-color': (p['edge'], p['text'])})
           for kind in ('QLineEdit', 'QComboBox', 'QSpinBox', 'QDoubleSpinBox')),
     ]
+    return fade_rules(kinds)
+
+
+def fade_rules(kinds: list) -> str:
+    """The style-sheet rules of ``hover_steps`` for these kinds of buttons and boxes."""
     rules = []
     for selector, colours in kinds:
         for step in (1, 2):
@@ -327,7 +334,8 @@ QMessageBox QLabel#qt_msgboxex_icon_label, QMessageBox QLabel#qt_msgbox_label {{
 
 
 def current_qss() -> str:
-    return build_qss(PALETTE)
+    own = look().sheet
+    return build_qss(PALETTE) + (own(PALETTE) if own else '')
 
 
 # ---------- switching ----------
@@ -356,13 +364,18 @@ def current() -> str:
     return _state['mode']
 
 
+def look() -> looks.Look:
+    """The look in use: its corners and what else the painted parts need."""
+    return LOOKS[_state['look']]
+
+
 def is_dark() -> bool:
     return _state['mode'] == 'dark'
 
 
-def apply(mode: str = 'system', *, restyle: bool = True) -> str:
-    """Use the palette for ``mode`` ('system', 'light' or 'dark'): refill PALETTE in place, set the app's style sheet
-    and tell every widget that has a ``retheme()`` method (icons made from the old colours). Returns the one now in use."""
+def apply(mode: str = 'system', *, look: str | None = None, restyle: bool = True) -> str:
+    """Use the palette for ``mode`` ('system', 'light' or 'dark') of ``look`` (None: the one in use): refill PALETTE in
+    place, set the app's style sheet and tell every widget that has a ``retheme()`` method (icons made from the old colours). Returns the one now in use."""
     guard = QGuiApplication.instance()
     if guard is not None and hasattr(guard.styleHints(), 'setColorScheme'):
         # Qt 6.8+: an explicit choice also tells the platform (title bar, native dialogs); 'system' lets go again
@@ -374,8 +387,10 @@ def apply(mode: str = 'system', *, restyle: bool = True) -> str:
             guard.styleHints().setColorScheme(Qt.ColorScheme.Unknown)
     name = resolve(mode)
     before = dict(PALETTE)
+    if look is not None:
+        _state['look'] = looks.usable(look)
     PALETTE.clear()
-    PALETTE.update(PALETTES[name])
+    PALETTE.update(LOOKS[_state['look']].palette(name))
     _state['mode'] = name
     if restyle:
         app = QApplication.instance()
@@ -383,6 +398,38 @@ def apply(mode: str = 'system', *, restyle: bool = True) -> str:
             _restyle(app, before)
         signals.changed.emit(name)
     return name
+
+
+def shown() -> str:
+    """The key of the look the open app really has on, for its start check; 'none' when no look's style sheet is on."""
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance()
+    return look().key if app is not None and app.styleSheet() == current_qss() else 'none'
+
+
+def box(painter, place, corner: float | None = None) -> None:
+    """A box with the painter's own pen and brush, with the look's corners (``corner``: others than its usual ones)."""
+    corner = look().corner if corner is None else corner
+    if not corner:
+        painter.drawRect(place)
+        return
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.drawRoundedRect(place, corner, corner)
+    painter.restore()
+
+
+def fill(painter, place, colour: str, corner: float | None = None) -> None:
+    """A filled area with the look's corners: a chosen row, a swatch, a handle."""
+    corner = look().corner if corner is None else corner
+    if not corner:
+        painter.fillRect(place, QColor(colour))
+        return
+    painter.save()
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(colour))
+    box(painter, place, corner)
+    painter.restore()
 
 
 def _restyle(app, before: dict) -> None:

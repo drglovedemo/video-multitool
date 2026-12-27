@@ -157,14 +157,18 @@ class SeekStrip(QWidget):
         if self.frames is not None:
             strip.paint(painter, place, self.frames, done=(x - place.x()) / max(1.0, place.width()),
                         state='working' if playing else 'paused', gives=strip.bar_room(self))
-            painter.fillRect(QRectF(x - 1, place.y() - theme.FRAME, 2, place.height() + 2 * theme.FRAME),
-                             QColor(theme.PALETTE['live' if playing else 'text']))
+            if theme.look().playhead:
+                strip.playhead(painter, x, 1, self.height() - 1)
+            else:
+                painter.fillRect(QRectF(x - 1, place.y() - theme.FRAME, 2, place.height() + 2 * theme.FRAME),
+                                 QColor(theme.PALETTE['live' if playing else 'text']))
             return
         middle = place.center().y()
         painter.fillRect(QRectF(place.x(), middle - 1, place.width(), 2), QColor(theme.PALETTE['edge']))
         if self.session.clip is not None:
             painter.fillRect(QRectF(place.x(), middle - 1, x - place.x(), 2), QColor(theme.PALETTE['text']))
-            painter.fillRect(QRectF(x - 2, middle - 8, 4, 16), QColor(theme.PALETTE['live' if playing else 'text']))
+            knob = QRectF(x - 7, middle - 7, 14, 14) if theme.look().corner else QRectF(x - 2, middle - 8, 4, 16)
+            theme.fill(painter, knob, theme.PALETTE['live' if playing else 'text'], min(7, theme.look().corner))
 
 
 class Keys(QWidget):

@@ -3,14 +3,13 @@ how far that is."""
 from __future__ import annotations
 
 from PySide6.QtCore import QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from core import strip, theme
 
 from . import texts
 
-_LINE = 3               # px
 _OVER = 5               # px the line reaches past the frames
 
 
@@ -74,7 +73,7 @@ class Timeline(QWidget):
             return                              # the working frame's border is the only red then
         strip.paint(painter, row, self.frames, done=1.0, state='done')
         x = row.x() + min(1.0, self.now / self.clip.seconds) * row.width()
-        painter.fillRect(QRectF(x - _LINE / 2, 0, _LINE, row.height() + 2 * _OVER), QColor(theme.PALETTE['live']))
+        strip.playhead(painter, x, 0, row.height() + 2 * _OVER)
 
     def _go(self, x: float):
         if self.clip is not None:

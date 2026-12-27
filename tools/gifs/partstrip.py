@@ -121,7 +121,7 @@ class PartStrip(QWidget):
                              QColor(colours['text']))
         self._label(painter, colours)
         now = self.x_of(self.now)
-        painter.fillRect(QRectF(now - 1.5, TOP - 5, 3, TALL + 10), QColor(colours['live']))
+        strip.playhead(painter, now, TOP - 5, TALL + 10)
 
     def _ruler(self, painter, colours):
         painter.setFont(theme.font(theme.TINY, mono=True))

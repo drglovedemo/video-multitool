@@ -22,7 +22,7 @@ from pathlib import Path
 
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from core import hidden, identity  # noqa: E402
+from core import hidden, identity, looks  # noqa: E402
 from packager import recipe  # noqa: E402
 
 TIMEOUT_S = 180
@@ -37,11 +37,12 @@ def command(program: str | None) -> list[str]:
     return [str(path)]
 
 
-def run_once(args: list[str], timeout: float = TIMEOUT_S) -> tuple[dict, float]:
-    """Start the app once; return its report and the seconds from starting it to its window being up."""
+def run_once(args: list[str], timeout: float = TIMEOUT_S, saved: dict | None = None) -> tuple[dict, float]:
+    """Start the app once (with these settings saved before); return its report and the seconds from starting it to its window
+    being up."""
     with tempfile.TemporaryDirectory(prefix=f'{identity.SLUG}-check-') as folder:
         work = Path(folder)
-        (work / 'settings.json').write_bytes(json.dumps({'output_root': str(work / 'Output')}).encode())
+        (work / 'settings.json').write_bytes(json.dumps({'output_root': str(work / 'Output'), **(saved or {})}).encode())
         report = work / 'report.json'
         env = {**os.environ, identity.ENV_CONFIG: str(work / 'settings.json'), identity.ENV_CHECK: str(report),
                identity.ENV_INSTANCE: f'{identity.APP_ID}Check-{uuid.uuid4().hex[:8]}', identity.ENV_MOTION: 'off'}
@@ -74,6 +75,16 @@ def problems(data: dict) -> list[str]:
     return found
 
 
+def look_problems(args: list[str], first: dict) -> list[str]:
+    """Without a saved look (a first start, or settings of a version before v.0.5.0: ``first``) the app opens in the default
+    one, and a saved look is there again after a start."""
+    opened = {looks.DEFAULT: first.get('look')}
+    for key in looks.KEYS:
+        if key != looks.DEFAULT:
+            opened[key] = run_once(args, saved={looks.SETTING: key})[0].get('look')
+    return [f'the app opened in the look {found}, not {key}' for key, found in opened.items() if found != key]
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog='python packager/check.py')
     parser.add_argument('program', nargs='?', help='a built app (Windows .exe or Mac .app); none = the source version')
@@ -83,7 +94,7 @@ def main(argv=None) -> int:
     for _ in range(max(1, args.times)):
         data, took = run_once(command(args.program))
         seconds.append(took)
-    found = problems(data)
+    found = problems(data) + look_problems(command(args.program), data)
     kind = 'packaged' if data.get('packaged') else 'source'
     print(f'{kind} copy, version {data.get("version")}, Python {data.get("python")}: '
           f'{len(data.get("imported", []))} modules, pages {", ".join(data.get("tools", []))}; '

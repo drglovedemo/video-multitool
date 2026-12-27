@@ -31,6 +31,8 @@ DEFAULTS = {
     'animations': True,
     # Look of the window (core.theme): 'system' (follow Windows/macOS), 'light' or 'dark'.
     'appearance': 'system',
+    # Its look: one of core.looks.KEYS.
+    'look': 'monitors',
     # Self-update of the packaged app (app/update): when GitHub was last asked (seconds since 1970; at most once
     # a day at start-up), and the newer release found then (None: none).
     'update_checked': 0,

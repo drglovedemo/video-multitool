@@ -8,15 +8,15 @@ from types import SimpleNamespace
 
 LONG = ('Kayak weekend on the Soča, part 1, both cameras, colour corrected, final version (with the good sound from Sunday), full '
         'length for the club evening')
-# name, picture, sound, what it says of itself, cover colour
+# (every ``seed`` is fixed: the pictures come out the same each time) name, picture, sound, what it says of itself, cover colour
 MADE = [
     ('Films/Harbour at night.mp4', 'mandelbrot=s=640x360:r=24', 'aac', {'title': 'Harbour at night', 'year': '2024'}, '0x24526b'),
-    ('Films/The long way home.mkv', 'gradients=s=640x272:r=24:c0=0x7a2f1d:c1=0xe0b070:x0=0:x1=640', 'ac3', {'title': 'The long way home', 'year': '2019'}, '0x8a3b22'),
+    ('Films/The long way home.mkv', 'gradients=s=640x272:r=24:c0=0x7a2f1d:c1=0xe0b070:x0=0:x1=640:seed=1', 'ac3', {'title': 'The long way home', 'year': '2019'}, '0x8a3b22'),
     ('Films/VID_20260217_213044.mov', 'testsrc2=s=360x640:r=30', 'aac', {}, ''),
-    (f'Films/{LONG}.mp4', 'cellauto=s=640x360:r=24:rule=110', 'aac', {}, ''),
-    ('Series/Coastlines S01E01.mkv', 'life=s=640x360:r=24:mold=20:death_color=0x203040:life_color=0x60a0c0', 'aac', {'title': 'North', 'year': '2023', 'show': 'Coastlines', 'season': 1, 'episode': 1}, '0x3c6e71'),
-    ('Series/Coastlines S01E02.mkv', 'gradients=s=640x360:r=24:c0=0x204060:c1=0x90c0d0', 'aac', {'title': 'Tides', 'year': '2023', 'show': 'Coastlines', 'season': 1, 'episode': 2}, '0x3c6e71'),
-    ('Series/Coastlines S01E10.mkv', 'gradients=s=640x360:r=24:c0=0x406030:c1=0xd0d090', 'dts', {'title': 'The lighthouse keepers', 'year': '2023', 'show': 'Coastlines', 'season': 1, 'episode': 10}, '0x3c6e71'),
+    (f'Films/{LONG}.mp4', 'cellauto=s=640x360:r=24:rule=110:seed=1', 'aac', {}, ''),
+    ('Series/Coastlines S01E01.mkv', 'life=s=640x360:r=24:mold=20:death_color=0x203040:life_color=0x60a0c0:seed=1', 'aac', {'title': 'North', 'year': '2023', 'show': 'Coastlines', 'season': 1, 'episode': 1}, '0x3c6e71'),
+    ('Series/Coastlines S01E02.mkv', 'gradients=s=640x360:r=24:c0=0x204060:c1=0x90c0d0:seed=1', 'aac', {'title': 'Tides', 'year': '2023', 'show': 'Coastlines', 'season': 1, 'episode': 2}, '0x3c6e71'),
+    ('Series/Coastlines S01E10.mkv', 'gradients=s=640x360:r=24:c0=0x406030:c1=0xd0d090:seed=1', 'dts', {'title': 'The lighthouse keepers', 'year': '2023', 'show': 'Coastlines', 'season': 1, 'episode': 10}, '0x3c6e71'),
     ('Series/old tape.avi', 'smptehdbars=s=640x480:r=25', 'mp3', {'title': 'Old tape'}, ''),
     ('Series/recording.ts', 'rgbtestsrc=s=640x360:r=25', 'aac', {}, ''),
 ]

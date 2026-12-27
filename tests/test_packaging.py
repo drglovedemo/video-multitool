@@ -256,6 +256,8 @@ def test_the_start_check_finds_every_part_of_the_app(qtbot):
 def test_the_source_version_passes_the_start_check():
     data, seconds = check.run_once(check.command(None))
     assert check.problems(data) == [] and 0 < seconds < check.TIMEOUT_S
+    assert check.look_problems(check.command(None), data) == []         # the default look first; a saved one after a start
+    assert check.look_problems(check.command(None), {**data, 'look': 'none'}) == ['the app opened in the look none, not monitors']
 
 
 def test_the_licence_files_exist_and_go_into_the_packaged_app():

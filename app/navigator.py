@@ -8,19 +8,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from PySide6.QtCore import QEvent, QSize, Qt, Signal
-from PySide6.QtGui import QCursor
+from PySide6.QtCore import QEvent, QPoint, QSize, Qt, Signal
+from PySide6.QtGui import QCursor, QPainter
 from PySide6.QtWidgets import QApplication, QMenu, QPushButton, QScrollArea, QStackedWidget, QWidget
 
 from core import motion, theme
 from core.toolkit import EXTRAS, VIDEO
-from core.widgets import SteadyButton, chevron_icon, label, tab_focus
+from core.widgets import SteadyButton, chevron_icon, label, on_keyboard, tab_focus
 
+from . import bars
 from . import window_texts as texts
 
 SETTINGS = 'settings'           # the third place a page can stand: at the end of the line
-LEFT = theme.SIDE - 9           # px: the first name's words then start at the page's margin
-BEFORE_EXTRAS = 14
 
 
 class Pages(QStackedWidget):
@@ -60,6 +59,35 @@ class _Page:
     button: QPushButton | None = None       # pages in the Extras menu have none
 
 
+class PageButton(SteadyButton):
+    """A page's name in the bar. The style sheet draws it, or the bar of the look in use (``app/bars.py``)."""
+
+    def __init__(self, text: str, parent: QWidget, icon_key: str = '', opens_menu: bool = False):
+        super().__init__(text, parent)
+        self.icon_key, self.opens_menu = icon_key, opens_menu
+        self.with_icon = False              # there is room for the pages' pictures
+
+    def words(self) -> str:
+        return self.text().replace('&&', '&')
+
+    def has_keyboard(self) -> bool:
+        return self.hasFocus() and on_keyboard()
+
+    def sizeHint(self) -> QSize:        # noqa: N802 (Qt's name)
+        bar = bars.now()
+        return QSize(bar.width(self, self.with_icon), bar.key) if bar.paints else super().sizeHint()
+
+    def paintEvent(self, event):        # noqa: N802
+        bar = bars.now()
+        if not bar.paints:
+            super().paintEvent(event)
+            return
+        painter = QPainter(self)
+        painter.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
+        bar.page(painter, self, self.with_icon)
+        painter.end()
+
+
 class Navigator(QWidget):
     """``before_open`` (optional) is called with a page's number before it shows (the window builds waiting pages there)."""
     changed = Signal(int)
@@ -69,16 +97,16 @@ class Navigator(QWidget):
         self.stack = stack
         self.pages: list[_Page] = []
         self.before_open = None
-        self.more = self._menu_button(texts.MORE, texts.MORE_TIP)
-        self.extras = self._menu_button(texts.EXTRAS, '')
+        self.more = self._menu_button(texts.MORE, texts.MORE_TIP, 'dots-three')
+        self.extras = self._menu_button(texts.EXTRAS, '', 'toolbox')
         self.more.clicked.connect(lambda: self.open_menu(self.more))
         self.extras.clicked.connect(lambda: self.open_menu(self.extras))
         self.brand = label('Video Multitool', 'brand')
         self.brand.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         self.brand.setParent(self)
 
-    def _button(self, text: str, tip: str) -> QPushButton:
-        button = SteadyButton(text.replace('&', '&&'), self)
+    def _button(self, text: str, tip: str, icon: str = '', opens_menu: bool = False) -> PageButton:
+        button = PageButton(text.replace('&', '&&'), self, icon, opens_menu)
         button.setProperty('role', 'page')
         button.setCheckable(True)
         button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -87,8 +115,8 @@ class Navigator(QWidget):
         tab_focus(button)
         return button
 
-    def _menu_button(self, text: str, tip: str) -> QPushButton:
-        button = self._button(text, tip)
+    def _menu_button(self, text: str, tip: str, icon: str) -> PageButton:
+        button = self._button(text, tip, icon, True)
         button.setLayoutDirection(Qt.LayoutDirection.RightToLeft)       # the arrow after the words
         button.setIconSize(QSize(theme.ARROW, theme.ARROW))
 
@@ -100,11 +128,11 @@ class Navigator(QWidget):
         return button
 
     # ----- pages -----
-    def add_page(self, widget: QWidget, title: str, section: str = VIDEO, tip: str = '') -> int:
+    def add_page(self, widget: QWidget, title: str, section: str = VIDEO, tip: str = '', icon: str = '') -> int:
         index = self.stack.addWidget(widget)
         page = _Page(title, section, tip)
         if section != EXTRAS:
-            page.button = self._button(title, tip)
+            page.button = self._button(title, tip, icon)
             page.button.clicked.connect(lambda: self.open(index))
             page.button.show()
         self.pages.append(page)
@@ -166,7 +194,7 @@ class Navigator(QWidget):
             action = menu.addAction(page.title.replace('&', '&&'))
             action.setToolTip(page.tip)
             action.triggered.connect(lambda _checked=False, number=number: self.open(number))
-        menu.popup(button.mapToGlobal(button.rect().bottomLeft()))
+        menu.popup(button.mapToGlobal(button.rect().bottomLeft()) + QPoint(0, theme.look().menu_gap))
         return menu
 
     # ----- where everything stands -----
@@ -177,47 +205,92 @@ class Navigator(QWidget):
         button.setAccessibleName(text)
         button.setChecked(here in inside)
 
+    def lit(self) -> PageButton | None:
+        """The button of the open page, or of the menu it stands in."""
+        return next((button for group in self.groups() for button in group if button.isChecked()), None)
+
+    def groups(self) -> tuple[list, list]:
+        """The buttons in the bar now: the pages (and More), then Extras and Settings."""
+        pages = [page.button for page in self.pages if page.section == VIDEO and not page.button.isHidden()]
+        return (pages + ([] if self.more.isHidden() else [self.more]),
+                ([] if self.extras.isHidden() else [self.extras]) + [page.button for page in self.pages if page.section == SETTINGS])
+
     def _place(self):
-        """Put the names side by side; what does not fit goes into More, from the right."""
+        """Put the names side by side, by the measures of the look's bar. What gives way when the room ends: the pages'
+        pictures, the app's name, then the last pages, which go into More."""
+        bar = bars.now()
         videos = [page for page in self.pages if page.section == VIDEO]
         settings = [page.button for page in self.pages if page.section == SETTINGS]
         self._say(self.extras, texts.EXTRAS, self.menu_pages(self.extras))
         has_extras = bool(self.menu_pages(self.extras))
-
-        def wide(buttons) -> int:
-            return sum(button.sizeHint().width() for button in buttons)
         ends = ([self.extras] if has_extras else []) + settings
-        room = self.width() - LEFT - BEFORE_EXTRAS - wide(ends)
+        for button in settings:
+            tip = button.toolTip().removeprefix(button.words()).strip()         # its shortcut (window.py)
+            button.setToolTip(f'{button.words()}\n{tip}'.strip() if bar.settings_icon else tip)
+        pictures = bar.icons
+        left = bar.left
+
+        def wide(buttons, gap: int = bar.gap) -> int:
+            buttons = list(buttons)
+            return sum(bar.width(button, pictures) for button in buttons) + gap * max(0, len(buttons) - 1)
+
+        def room() -> int:
+            return self.width() - left - bar.before_ends - wide(ends, bar.ends_gap) - (bar.end if bar.ends_right else 0)
+        names = [page.button for page in videos]
+        brand = self.brand.sizeHint().width()
+        spare = 0           # what Extras may grow by: opening a page there must not make pictures or the app's name go
+        if has_extras and bar.paints:
+            titles = [self.pages[number].title for number in self.menu_pages(self.extras)]
+            spare = max(self._menu_width(self.extras, title, pictures) for title in titles) - bar.width(self.extras, pictures)
+        if pictures and wide(names) + spare > room():
+            pictures = False
         fits = len(videos)
-        if wide(page.button for page in videos) > room:
-            longest = max(self._menu_width(page.title) for page in videos)
-            while fits and wide(page.button for page in videos[:fits]) + longest > room:
+        if wide(names) > room():
+            longest = max(self._menu_width(self.more, page.title, pictures) for page in videos) + bar.gap
+            while fits and wide(names[:fits]) + longest > room():
                 fits -= 1
-        for number, page in enumerate(videos):
-            page.button.setVisible(number < fits)
-        self._say(self.more, texts.MORE, self.menu_pages(self.more))
+        for number, button in enumerate(names):
+            button.setVisible(number < fits)
+        inside = self.menu_pages(self.more)
+        self._say(self.more, texts.MORE, inside)
+        here = self.current()               # with the open page's name comes its picture
+        self.more.icon_key = self.pages[here].button.icon_key if here in inside else 'dots-three'
         self.more.setVisible(fits < len(videos))
         self.extras.setVisible(has_extras)
-        x, top = LEFT, (self.height() - theme.PAGE_KEY) // 2
-        line = [page.button for page in videos[:fits]] + ([self.more] if fits < len(videos) else []) + [None] + ends
-        for button in line:
-            if button is None:
-                x += BEFORE_EXTRAS
-                continue
-            button.setGeometry(x, top, button.sizeHint().width(), theme.PAGE_KEY)
-            x += button.width()
-        brand = self.brand.sizeHint()
-        left = self.width() - brand.width() - 10
-        self.brand.setGeometry(left, 0, brand.width(), self.height())
-        self.brand.setVisible(left > x + theme.SIDE)
+        top = bar.top(self.height())
 
-    def _menu_width(self, title: str) -> int:
-        """How wide the More button is when it shows this title (or its own word)."""
-        kept = self.more.text()
-        self.more.setText(title.replace('&', '&&'))
-        width = self.more.sizeHint().width()
-        self.more.setText(kept)
+        def stand(buttons, x: int, gap: int = bar.gap) -> int:
+            for button in buttons:
+                button.with_icon = pictures
+                button.setGeometry(x, top, bar.width(button, pictures), bar.key)
+                button.update()
+                x += button.width() + gap
+            return x - (gap if buttons else 0)
+        x = stand(names[:fits] + ([self.more] if fits < len(videos) else []), left)
+        if bar.ends_right:
+            until = self.width() - bar.end - wide(ends, bar.ends_gap)
+            stand(ends, until, bar.ends_gap)
+        else:
+            x = stand(ends, x + bar.before_ends, bar.ends_gap)
+            until = self.width()
+        at = until - brand - 10
+        self.brand.setGeometry(at, 0, brand, self.height())
+        self.brand.setVisible(bar.brand and at > x + theme.SIDE)
+        if bar.paints and self.parentWidget() is not None:
+            self.parentWidget().update()            # the bar under the names is painted by where they stand
+
+    @staticmethod
+    def _menu_width(button: PageButton, title: str, pictures: bool) -> int:
+        """How wide this menu's button is when it shows the title of a page in it."""
+        kept = button.text()
+        button.setText(title.replace('&', '&&'))
+        width = bars.now().width(button, pictures)
+        button.setText(kept)
         return width
+
+    def retheme(self):
+        """Another look: its bar has other measures."""
+        self._place()
 
     def resizeEvent(self, event):       # noqa: N802 (Qt's name)
         super().resizeEvent(event)
@@ -229,7 +302,7 @@ class Navigator(QWidget):
             self._place()
 
     def sizeHint(self) -> QSize:        # noqa: N802
-        return QSize(400, theme.BAR)
+        return QSize(400, bars.now().height)
 
     def minimumSizeHint(self) -> QSize:     # noqa: N802 (never keeps the window wide)
-        return QSize(200, theme.BAR)
+        return QSize(200, bars.now().height)

@@ -94,7 +94,7 @@ class SongStrip(QWidget):
             painter.fillRect(QRectF(x, TOP - line, edge, WHOLE + 2 * line), frame)
         for y in (TOP - line, TOP + WHOLE):
             painter.fillRect(QRectF(a - line, y, b - a + 2 * line, line), frame)
-        painter.fillRect(QRectF(self.x_of(self.now) - 1.5, TOP - 5, 3, WHOLE + 10), QColor(colours['live']))
+        strip.playhead(painter, self.x_of(self.now), TOP - 5, WHOLE + 10)
 
     def _ruler(self, painter):
         colour, right = QColor(theme.PALETTE['muted']), theme.SIDE + self._inside()

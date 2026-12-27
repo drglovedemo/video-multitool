@@ -1,0 +1,305 @@
+"""The second look, Monochrome (DESIGN.md): it is chosen in Settings, saved, and put on at once; nothing of the other look stays
+behind; every control shows where the keyboard is; and its values stand in one file."""
+import json
+import re
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import QPoint, QRect, Qt
+from PySide6.QtGui import QColor, QImage, QRegion
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit, QPushButton, QSlider, QSpinBox, QVBoxLayout, QWidget
+
+from app import bars, registry, texts, texts_es_mx
+from app.window import MainWindow
+from core import icons, looks, settings, theme, widgets
+from core.toolkit import VIDEO
+
+pytestmark = pytest.mark.gui
+ROOT = Path(__file__).resolve().parent.parent
+MODES = ['light', 'dark']
+
+
+def contrast(a: str, b: str) -> float:
+    def light(colour):
+        parts = [int(colour[at:at + 2], 16) / 255 for at in (1, 3, 5)]
+        red, green, blue = (part / 12.92 if part <= 0.03928 else ((part + 0.055) / 1.055) ** 2.4 for part in parts)
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    high, low = sorted((light(a), light(b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+@pytest.fixture
+def window(qtbot, app_look):
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.resize(1280, 800)
+    win.show()
+    qtbot.waitExposed(win)
+    return win
+
+
+def choose(window, key: str):
+    """As a person does: the list in Settings."""
+    box = window.settings_page.look
+    box.setCurrentIndex(box.findData(key))
+    QApplication.processEvents()
+
+
+# ---------- the choice ----------
+
+def test_the_look_is_monitors_until_another_is_chosen(window):
+    box = window.settings_page.look
+    assert settings.DEFAULTS[looks.SETTING] == looks.DEFAULT == 'monitors' and box.currentData() == 'monitors'
+    assert [box.itemData(at) for at in range(box.count())] == list(looks.KEYS)
+    assert set(texts.LOOK_CHOICES) == set(texts_es_mx.LOOK_CHOICES) == set(looks.KEYS) == set(theme.LOOKS)
+
+
+def test_choosing_a_look_saves_it_and_puts_it_on_at_once(window):
+    window.settings.set('appearance', 'dark')
+    choose(window, 'monochrome')
+    assert theme.look().key == 'monochrome' and theme.PALETTE == theme.LOOKS['monochrome'].dark
+    assert QApplication.instance().styleSheet() == theme.current_qss() and '/* ---------- Monochrome' in theme.current_qss()
+    assert json.loads(Path(window.settings.path).read_text('utf-8'))['look'] == 'monochrome'
+    again = settings.Settings(window.settings.path)             # the next start
+    again.load()
+    assert again.get(looks.SETTING) == 'monochrome'
+
+
+def test_light_and_dark_change_inside_the_look(window):
+    choose(window, 'monochrome')
+    window.settings_page.set_appearance('light')
+    assert theme.look().key == 'monochrome' and theme.PALETTE == theme.LOOKS['monochrome'].light
+    window.settings_page.set_appearance('dark')
+    assert theme.look().key == 'monochrome' and theme.PALETTE == theme.LOOKS['monochrome'].dark
+
+
+@pytest.mark.parametrize('saved', ['banana', None, 3, ['monochrome'], {'look': 1}])
+def test_a_saved_look_that_does_not_exist_is_monitors(qapp, app_look, saved):
+    assert looks.usable(saved) == 'monitors'
+
+
+# ---------- there and back ----------
+
+def pictures(window) -> dict[str, QImage]:
+    """Every page as it opens, Settings too, without the keyboard's ring (where it stands is not the look's doing)."""
+    found = {}
+    for number in range(len(window.tabs.pages)):
+        window.tabs.open(number)
+        for _ in range(3):
+            QTest.qWait(20)
+        if focused := QApplication.focusWidget():
+            focused.clearFocus()
+        found[window.tabs.title(number)] = window.grab().toImage().convertToFormat(QImage.Format.Format_RGB32)
+    return found
+
+
+def colours(image: QImage) -> dict[int, int]:
+    """How many points have each colour (every second line and column)."""
+    count: dict[int, int] = {}
+    small = image.scaled(image.width() // 2, image.height() // 2, mode=Qt.TransformationMode.FastTransformation)
+    for value in memoryview(small.constBits()).cast('I'):
+        count[value & 0xffffff] = count.get(value & 0xffffff, 0) + 1
+    return count
+
+
+@pytest.mark.parametrize('mode', MODES)
+def test_no_page_keeps_anything_of_the_look_before(window, mode):
+    """Switched while every page is open: no area in a colour of the other look, on any page (a few points of
+    that shade are the soft edges of letters); and back again every page is exactly as before."""
+    window.settings_page.set_appearance(mode)
+    window.settings_page.look.setCurrentIndex(0)
+    pictures(window)                                                # every page has been open once: nothing is still loading
+    before = pictures(window)
+    old, new = theme.LOOKS['monitors'].palette(mode), theme.LOOKS['monochrome'].palette(mode)
+    choose(window, 'monochrome')
+    for title, image in pictures(window).items():
+        seen = colours(image)
+        for role in ('ground', 'raised', 'field', 'live'):
+            if old[role] not in new.values():
+                assert seen.get(int(old[role][1:], 16), 0) < 120, f'{title}: {role} of Monitors'
+        assert seen.get(int(new['ground'][1:], 16), 0) > 1000, title
+    choose(window, 'monitors')
+    after = pictures(window)
+    settings_page = window.tabs.title(len(window.tabs.pages) - 1)
+    assert [title for title in before if before[title] != after[title] and title != settings_page] == []
+
+
+def test_the_looks_values_stand_in_its_own_file():
+    """No page and no part of the app asks which look is on: they take what they need from theme.PALETTE and theme.look()."""
+    asks = re.compile(r"""MONOCHROME|['"]monochrome['"]|look\(\)\.key""")
+    own = {'core/looks.py', 'core/monochrome.py', 'core/theme.py', 'app/texts.py', 'app/texts_es_mx.py', 'app/bars.py'}
+    found = [path.relative_to(ROOT).as_posix() for folder in ('core', 'app', 'tools') for path in (ROOT / folder).rglob('*.py')
+             if 'tests' not in path.parts and asks.search(path.read_text('utf-8'))]
+    assert set(found) <= own
+
+
+@pytest.mark.parametrize('mode', MODES)
+def test_nothing_is_red(mode):
+    """Greys only; amber for problems is the one colour."""
+    palette = theme.LOOKS['monochrome'].palette(mode)
+    assert all(colour[1:3] == colour[3:5] == colour[5:7] for role, colour in palette.items() if role != 'warning')
+
+
+# ---------- edges and the keyboard ----------
+
+def picture(host, control) -> QImage:
+    """The control on the window's own ground, as in the app."""
+    image = QImage(control.size(), QImage.Format.Format_RGB32)
+    image.fill(QColor(theme.PALETTE['ground']))
+    host.render(image, QPoint(0, 0), QRegion(QRect(control.mapTo(host, QPoint(0, 0)), control.size())))
+    return image
+
+
+def _button(role):
+    return lambda: widgets.button('Choose files', None, role)
+
+
+def _filled(maker, add):
+    def make():
+        widget = maker()
+        add(widget)
+        return widget
+    return make
+
+
+CONTROLS = {
+    'outlined': _button('outlined'), 'line': _button('line'), 'words': _button('words'), 'plain': _button(None),
+    'icon': lambda: widgets.button('', None, 'icon', icon='close'), 'menu': lambda: widgets.MenuButton('MP4', 'menu'),
+    'primary': _button('primary'), 'main': _button('main'), 'text box': QLineEdit, 'number': QSpinBox,
+    'list': _filled(QComboBox, lambda box: box.addItems(['One', 'Two'])), 'check box': lambda: QCheckBox('Keep the date'),
+    'choice': lambda: widgets.Segmented([('a', 'One'), ('b', 'Two')], 'a'), 'switch': widgets.Switch, 'slider': lambda: QSlider(Qt.Orientation.Horizontal),
+}
+
+
+@pytest.mark.parametrize('app_look', ['monochrome'], indirect=True)
+@pytest.mark.parametrize('mode', MODES)
+@pytest.mark.parametrize('kind', CONTROLS)
+def test_every_control_shows_the_keyboard(qtbot, app_look, mode, kind):
+    """With the focus from the Tab key a control looks different: a line of at least 60 points that stands out 3:1."""
+    theme.apply(mode)
+    host = QWidget()
+    layout = QVBoxLayout(host)
+    first, control = QPushButton('First'), CONTROLS[kind]()
+    layout.addWidget(first)
+    layout.addWidget(control)
+    control = control.buttons['a'] if kind == 'choice' else control
+    qtbot.addWidget(host)
+    host.show()
+    host.activateWindow()
+    qtbot.waitExposed(host)
+    qtbot.waitUntil(lambda: bool(host.windowHandle().property('_key_guard')), timeout=2000)
+    control.setFocusPolicy(control.focusPolicy() | Qt.FocusPolicy.TabFocus)     # (a Mac leaves buttons out)
+    first.setFocus()
+    QApplication.processEvents()
+    size, rest = control.size(), picture(host, control)
+    QTest.keyClick(host.windowHandle(), Qt.Key.Key_Tab)
+    QApplication.processEvents()
+    assert QApplication.focusWidget() is control
+    shown = picture(host, control)
+    changed = [(x, y) for x in range(rest.width()) for y in range(rest.height()) if rest.pixel(x, y) != shown.pixel(x, y)]
+    strong = [at for at in changed if contrast(rest.pixelColor(*at).name(), shown.pixelColor(*at).name()) >= 3]
+    assert control.size() == size, 'it must not move'
+    assert len(strong) >= 60, len(strong)
+
+
+@pytest.mark.parametrize('app_look', ['monochrome'], indirect=True)
+@pytest.mark.parametrize('mode', MODES)
+@pytest.mark.parametrize('kind', ['outlined', 'line', 'menu', 'text box', 'number', 'list'])
+def test_every_key_has_an_edge_that_can_be_seen(qtbot, app_look, mode, kind):
+    theme.apply(mode)
+    host = QWidget()
+    QVBoxLayout(host).addWidget(control := CONTROLS[kind]())
+    qtbot.addWidget(host)
+    host.show()
+    qtbot.waitExposed(host)
+    control.clearFocus()
+    QApplication.processEvents()
+    image, place = host.grab().toImage(), control.geometry()
+    ground = theme.PALETTE['ground']
+    middle = place.center()
+    edges = [image.pixelColor(place.left(), middle.y()), image.pixelColor(place.right(), middle.y()),
+             image.pixelColor(middle.x(), place.top()), image.pixelColor(middle.x(), place.bottom())]
+    assert all(contrast(edge.name(), ground) >= 3 for edge in edges), [edge.name() for edge in edges]
+
+
+@pytest.mark.parametrize('app_look', ['monochrome'], indirect=True)
+@pytest.mark.parametrize('mode', MODES)
+@pytest.mark.parametrize('kind', ['outlined', 'line'])
+def test_a_key_that_stays_in_looks_so(qtbot, app_look, mode, kind):
+    """The Player's Equalizer key: open and closed must not look the same."""
+    theme.apply(mode)
+    host = QWidget()
+    QVBoxLayout(host).addWidget(control := CONTROLS[kind]())
+    control.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    qtbot.addWidget(host)
+    host.show()
+    qtbot.waitExposed(host)
+    control.setCheckable(True)
+
+    def edge_and_face():
+        QApplication.processEvents()
+        image, place = host.grab().toImage(), control.geometry()
+        return [image.pixelColor(place.left() + inside, place.center().y()).name() for inside in (0, 4)]
+    out = edge_and_face()
+    control.setChecked(True)
+    assert edge_and_face() == [theme.PALETTE['text'], theme.PALETTE['pressed']] and out[0] != theme.PALETTE['text']
+
+
+# ---------- the bar at the top ----------
+
+@pytest.mark.parametrize('wide', [960, 1280, 1900])
+def test_the_tabs_hold_every_page(qtbot, window, wide):
+    """Nothing overlaps or is cut, the open page is lit also when it stands in a menu, and nothing else moves when a page of
+    Extras opens."""
+    choose(window, 'monochrome')
+    window.resize(wide, 700)
+    first = None
+    for number, page in enumerate(window.tabs.pages):
+        window.tabs.open(number)
+        QApplication.processEvents()
+        pages, ends = window.tabs.groups()
+        buttons = pages + ends
+        places = [button.geometry() for button in buttons]
+        assert all(a.right() < b.left() for a, b in zip(places, places[1:])), page.title
+        assert window.tabs.rect().contains(places[0]) and window.tabs.rect().contains(places[-1]), page.title
+        assert all(button.width() >= bars.now().width(button, button.with_icon) for button in buttons)
+        lit = window.tabs.lit()
+        assert lit is not None and lit.words() == page.title and sum(button.isChecked() for button in buttons) == 1
+        first = first or (pages[0].with_icon, places[0], places[-1])
+        assert (pages[0].with_icon, places[0], places[-1]) == first, 'the bar must not jump'
+
+
+def test_every_page_in_the_bar_has_its_own_picture():
+    """A wrong name would show a stand-in without a word."""
+    names = [page.spec.icon for page in registry.discover() if page.spec is not None and page.spec.section == VIDEO]
+    assert len(set(names)) == len(names) and all(names)
+    for name in [*names, 'gear', 'toolbox', 'warning-circle']:
+        assert icons.line_icon(name, '#000000') is not None and icons.line_icon(name, '#000000', filled=True) is not None, name
+
+
+def test_a_page_that_is_only_a_picture_says_its_name(window):
+    choose(window, 'monochrome')
+    gear = window.tabs.pages[-1].button
+    assert bars.now().settings_icon and gear.toolTip().startswith(gear.words()) and gear.accessibleName() == gear.words()
+    choose(window, 'monitors')
+    assert not gear.toolTip().startswith(gear.words())
+
+
+@pytest.mark.parametrize('app_look', looks.KEYS, indirect=True)
+def test_nothing_square_shows_behind_an_open_list(qtbot, app_look):
+    """An open drop-down list is a see-through window: round in Monochrome, its corner a corner of the frame in Monitors."""
+    from core.style import round_popup
+    box = QComboBox()
+    qtbot.addWidget(box)
+    box.addItems(['One', 'Two'])
+    box.show()
+    round_popup(box)
+    box.showPopup()
+    opened = box.view().window()
+    image = QImage(opened.size(), QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.transparent)
+    opened.render(image, QPoint(0, 0), QRegion(), QWidget.RenderFlag.DrawChildren)
+    box.hidePopup()
+    assert (image.pixelColor(0, 0).alpha() == 0) == (app_look.key == 'monochrome')
+    assert image.pixelColor(image.width() // 2, 0).alpha() == 255

@@ -34,6 +34,7 @@ def main(argv=None) -> int:
     parser.add_argument('--size', default='1280x800')
     parser.add_argument('--scale', default='1', help='the display scale: 1, 1.5, 2')
     parser.add_argument('--mode', default='dark', choices=('light', 'dark'))
+    parser.add_argument('--look', default='monitors', help='monitors or monochrome')
     parser.add_argument('--lang', default='en', choices=('en', 'es'))
     parser.add_argument('--only', default='', help='comma-separated scene names')
     parser.add_argument('--all-pages', action='store_true', help='stand-ins for every planned page')
@@ -57,7 +58,9 @@ def main(argv=None) -> int:
     use_language(app)
     fonts.load()
     app.setStyle(AppStyle())
-    theme.apply(args.mode)
+    settings.current().set('appearance', args.mode)
+    settings.current().set('look', args.look)
+    theme.apply(args.mode, look=args.look)
     from app.window import MainWindow
     if args.all_pages:
         from design import scenes

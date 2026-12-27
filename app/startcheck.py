@@ -107,7 +107,8 @@ def https_certificates() -> int:
 
 def report(window) -> dict:
     """What loaded: the time the window was up, every module (and failures), the pages, a little real work."""
-    shown_at = time.time()
+    from core import theme
+    shown_at, opened_in = time.time(), theme.shown()
     failed = {}
     names = module_names()
     for name in names + list(LATER):
@@ -137,7 +138,7 @@ def report(window) -> dict:
     for tool in registry.discover():
         if tool.spec is not None and tool.spec.id not in window.tool_widgets:
             failed[f'page {tool.name}'] = 'the page was not built'
-    return {'shown_at': shown_at, 'version': __version__, 'packaged': launch.packaged(),
+    return {'shown_at': shown_at, 'version': __version__, 'packaged': launch.packaged(), 'look': opened_in,
             'python': sys.version.split()[0], 'imported': names, 'failed': failed, 'work': work,
             'tools': sorted(window.tool_widgets), 'tool_errors': len(window.findChildren(ToolError))}
 

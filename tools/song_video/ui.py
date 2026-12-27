@@ -1,7 +1,7 @@
 """The Song to video page: a command line, the picture as it will be saved beside the list of songs, and the open song's strip."""
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMenu, QScrollArea, QStackedWidget, QVBoxLayout,
                                QWidget)
@@ -280,9 +280,11 @@ class SongVideoPage(QWidget):
         self.colour.setText(texts.COLOURS.get(colour, colour))
         self.colour.setAccessibleName(f'{texts.COLOUR}: {self.colour.text()}')
         square = QPixmap(18, 18)
-        square.fill(QColor(theme.PALETTE['edge']))
+        square.fill(Qt.GlobalColor.transparent)
         painter = QPainter(square)
-        painter.fillRect(1, 1, 16, 16, QColor(colour))
+        corner = min(4, theme.look().corner)
+        theme.fill(painter, QRect(0, 0, 18, 18), theme.PALETTE['edge'], corner)
+        theme.fill(painter, QRect(1, 1, 16, 16), colour, corner and corner - 1)
         painter.end()
         self.swatch.setPixmap(square)
 

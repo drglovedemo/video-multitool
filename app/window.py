@@ -169,7 +169,7 @@ class MainWindow(QMainWindow):
         startlog.note('pages loaded')
         self.settings_page = self._build_page(SettingsPage)
         startlog.note('Settings page')
-        self.tabs.add_page(self.settings_page, texts.SETTINGS, navigator.SETTINGS)
+        self.tabs.add_page(self.settings_page, texts.SETTINGS, navigator.SETTINGS, icon='gear')
         self.bottom_bar.change_output.connect(self.settings_page.pick_output)
         self.show_output()
         first = self.tool_widgets.get(self._first) if self._first else None
@@ -218,7 +218,7 @@ class MainWindow(QMainWindow):
         for loaded in registry.discover():
             spec = loaded.spec
             if spec is None:
-                self.tabs.add_page(ToolError(loaded.name, loaded.error, self.stack), loaded.name)
+                self.tabs.add_page(ToolError(loaded.name, loaded.error, self.stack), loaded.name, icon='warning-circle')
                 self.sink.write(f'The page {loaded.name} failed to load:\n{loaded.error}')
                 continue
             self.bus.tools.append(spec)
@@ -228,7 +228,7 @@ class MainWindow(QMainWindow):
                 self._waiting[spec.id] = (spec, widget)
             else:
                 widget = self._make_tool(spec)
-            self.tabs.add_page(widget, spec.title, spec.section, spec.description)
+            self.tabs.add_page(widget, spec.title, spec.section, spec.description, spec.icon)
 
     def _waiting_allowed(self, tool_id: str) -> bool:
         """In a lazy start, every page waits but the one shown first (``first``, else the first tool found)."""

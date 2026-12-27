@@ -23,6 +23,7 @@ HEIGHT = 74                         # a wide frame, about: its width is fitted s
 WIDE, UPRIGHT = 16 / 9, 9 / 16      # the two shapes of a frame
 FEWEST = 4
 _SHARPEST = 2.5                     # beyond this many pixels per point a strip gains nothing
+HEAD = 11                       # px: the round head of a playhead (``playhead``)
 MOST_MEMORY = 256 * 1024 * 1024     # all pictures of all clips together
 _COARSE = 4                         # every fourth picture first, so that something shows quickly
 
@@ -311,6 +312,25 @@ def paint(painter: QPainter, rect: QRectF, frames: Frames, *, done: float, state
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawRect(QRectF(rect.x() + number * (wide + theme.GAP), rect.y(), wide, high).adjusted(-1, -1, 1, 1))
         painter.restore()
+
+
+def playhead(painter: QPainter, x: float, top: float, high: float):
+    """Where the clip is now, over a row of frames: a red line. In a look without red its shape says it: a line with dark
+    sides and a round head, which no frame or edge has."""
+    colours = theme.PALETTE
+    line = QRectF(x - 1.5, top, 3, high)
+    if not theme.look().playhead:
+        painter.fillRect(line, QColor(colours['live']))
+        return
+    head = QRectF(x - HEAD / 2, top - 1, HEAD, HEAD)
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    for colour, more in (('ground', 2), ('live', 0)):
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(colours[colour]))
+        painter.drawRoundedRect(line.adjusted(-more, 0, more, 0), 1.5 + more, 1.5 + more)
+        painter.drawEllipse(head.adjusted(-more, -more, more, more))
+    painter.restore()
 
 
 def _one(painter: QPainter, place: QRectF, pair: tuple[QImage, QImage] | None, lit: float):

@@ -3,6 +3,12 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.5.0 — 2026-12-27
+
+- **Settings, App, Look:** the app can look different now. *Monochrome* is black, white and grey, with round keys and the pages as tabs with small
+  pictures. It works in light and dark and is put on at once, without a restart. *Monitors*, the look so far, stays as it is, and the app keeps it
+  until you choose the other one.
+
 ## v.0.4.3 — 2026-12-26
 
 - The notices about other people's work in the app are complete: OpenSSL and Mesa were missing. A part the app does not need was left out.

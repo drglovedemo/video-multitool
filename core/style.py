@@ -34,6 +34,7 @@ from .widgets import BOX_ICON, BOX_SIGNS, CELL_PAD
 BOX = 16            # px: the check box (its size is set in the style sheet: a Python pixelMetric
                     # here would be asked thousands of times while the window is built, costing start-up time)
 CHECK_MS = 100      # the box fills and the mark draws in
+_LIST_PANEL = QStyle.PrimitiveElement.PE_PanelMenu, QStyle.PrimitiveElement.PE_FrameMenu
 _BOX_SIGNS = {QStyle.StandardPixmap[f'SP_MessageBox{kind.title()}']: sign for kind, sign in BOX_SIGNS.items()}
 MARK = ((0.22, 0.52), (0.42, 0.72), (0.79, 0.29))      # the check mark's three points, as parts of the box
 
@@ -71,7 +72,7 @@ def paint_check(painter: QPainter, rect: QRectF, amount: float, *, hover=False, 
         mark = p['on_inverse']
     painter.setPen(QPen(QColor(border), 1))
     painter.setBrush(QColor(fill))
-    painter.drawRect(box)
+    theme.box(painter, box, theme.look().corner_check)
     inner = box.adjusted(box.width() * 0.08, box.height() * 0.08, -box.width() * 0.08, -box.height() * 0.08)
     if partial:            # "some of them": a short line
         painter.setPen(QPen(QColor(mark), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
@@ -137,6 +138,8 @@ class AppStyle(QProxyStyle):
     # ---- check boxes ----
 
     def drawPrimitive(self, element, option, painter, widget=None):
+        if element in _LIST_PANEL and widget is not None and widget.inherits('QComboBoxPrivateContainer'):
+            return          # Qt's own square panel behind an open drop-down list: it would show round the list's corners
         if element in (QStyle.PrimitiveElement.PE_IndicatorCheckBox,
                        QStyle.PrimitiveElement.PE_IndicatorItemViewItemCheck):
             state = option.state

@@ -22,7 +22,7 @@ Join, Subtitles and, in the menu Extras, QR codes, Image converter, Remove priva
    disk: that happens in a job (`core.jobs`) or a thread.
 4. **Every program is started through `core.hidden`**, also by tests and tools: no shell, no console window (`tests/test_hidden.py` fails otherwise).
    ffmpeg and ffprobe through `core.proc`: UTF-8, Cancel ends the whole process tree, and they end with the app however it ends.
-5. **Colours and sizes only from `core/theme.py`**, controls only from `core/widgets.py`, frame strips only from `core/strip.py`.
+5. **Colours and sizes only from `core/theme.py`** (a second look's from its own file; a page never asks which look is on), controls only from `core/widgets.py`, frame strips only from `core/strip.py`.
 6. **Texts** people read stand in a `texts.py` (English) with a twin `texts_es_mx.py` (Spanish, Mexico): same names, same `{fields}`. A test
    compares them. Counts use `Plural`.
 7. **Fast start:** nothing slow before the window is up. QtMultimedia loads when the first video is opened, a page when it is first shown.
@@ -81,6 +81,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | `jobs.py`, `parallel.py` | background jobs with progress and Cancel; one step for many files |
 | `hidden.py`, `proc.py`, `winjob.py`, `programs.py` | starting programs without a window; running and ending ffmpeg; finding it |
 | `theme.py`, `style.py`, `fonts.py`, `icons.py`, `motion.py` | the look: the tokens and the style sheet, fonts, icons, animation |
+| `looks.py`, `monochrome.py` | what a look consists of and the list of looks; all values of the second look. `theme.apply(mode, look=...)` puts one on |
 | `widgets.py`, `shortlabel.py`, `stepper.py`, `flow.py`, `columns.py`, `details.py` | shared controls |
 | `toolkit.py`, `bus.py`, `sendto.py`, `intake.py` | what a page declares and gets; news and files between pages; words for adding files |
 | `words.py` | sizes, times and time left, written the same everywhere |
@@ -93,6 +94,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 |---|---|
 | `main.py`, `window.py` | start; the main window |
 | `navigator.py`, `titlebar.py`, `activity.py` | the pages' names at the top; the window's own top bar; the bottom bar and Activity |
+| `bars.py` | how the bar at the top is measured and painted, one kind per look |
 | `registry.py` | finds the pages |
 | `settings_page.py`, `selftest.py`, `keys_window.py`, `parts.py` | Settings; Run tests; the list of shortcuts; small parts |
 | `single.py`, `handover.py`, `focus.py`, `launch.py` | one running copy; files handed to it; what starts it |
@@ -127,7 +129,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
   that nothing private stayed. `palette/`: `colours.py`, `source.py`, `save.py`. `size_calc/`: `logic.py`, with the figures Convert uses.
 
 **`design/`:** `shots_qt.py` hidden pictures of every screen, `scenes.py` the window's scenes, `clips.py` sample videos, `contact_sheet.py`.
-**`packager/`:** the packaged app and its release; `whisper_mac.py` builds whisper.cpp for the Mac app. **`tests/`:** tests of `core/` and `app/`. **`assets/`:** fonts, icons, the app icon.
+**`packager/`:** the packaged app and its release; `whisper_mac.py` builds whisper.cpp for the Mac app. **`tests/`:** tests of `core/` and `app/`. **`assets/`:** fonts, icons (`regular`; `fill` for the open page in Monochrome), the app icon.
 
 ## 7. Where data is kept
 

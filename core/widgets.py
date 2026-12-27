@@ -5,8 +5,8 @@ import os
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QModelIndex, QObject, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QKeySequence, QPainter, QShortcut, QWindow
+from PySide6.QtCore import QEvent, QModelIndex, QObject, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QShortcut, QWindow
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSlider, QAbstractSpinBox, QApplication, QComboBox, QFrame, QHeaderView, QLabel,
                                QMessageBox, QPushButton, QSizePolicy, QStyledItemDelegate, QTabBar,
                                QTreeView, QWidget)
@@ -50,6 +50,11 @@ def theme_palette() -> dict:
     return theme.PALETTE
 
 
+def theme_look():
+    from . import theme
+    return theme.look()
+
+
 ICON_GAP = 4         # px added between a button's icon and its words: with Qt's own 2 it is 6 (spacing scale 4/6/8)
 
 
@@ -87,6 +92,11 @@ def tab_focus(widget: QWidget):
     ``core.theme``) appears only for people using the keyboard, never as a leftover after a click."""
     widget.setFocusPolicy(Qt.FocusPolicy.TabFocus)
     _key_guard()                                    # it puts the ring on a filled button (``_KeyGuard``)
+
+
+def on_keyboard() -> bool:
+    """Is the person getting about with the keyboard now (not with the mouse)?"""
+    return _guard is not None and _guard.by_key()
 
 
 def shortcut_text(keys: str | QKeySequence) -> str:
@@ -176,6 +186,8 @@ def _is_filled(widget) -> bool:
     if not isinstance(widget, QPushButton):
         return False
     role = widget.property('role')
+    if role == 'page' and theme_look().bar != 'monitors':
+        return False                        # that bar paints its pages and their ring itself (app/bars.py)
     return role in ('main', 'primary') or role in ('page', 'segment') and widget.isChecked()
 
 
@@ -183,10 +195,17 @@ def _paint_ring(button: QPushButton):
     """The keyboard focus of a filled button: 2 px in the colour of its words, inside its edge. (The style sheet's line
     on the edge has, in dark, the window's colour.) A low button has its ring 1 px further out, clear of its words."""
     from . import theme
-    inset = 4 if button.height() >= theme.SMALL_KEY else 3
+    usual, low, corner = theme.look().ring
+    inset = usual if button.height() >= theme.SMALL_KEY else low
     colour = QColor(theme.PALETTE['on_inverse'])
     outer = button.rect().adjusted(inset, inset, -inset, -inset)
     painter = QPainter(button)
+    if corner:
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(colour, 2))
+        painter.drawRoundedRect(QRectF(outer).adjusted(1, 1, -1, -1), corner, corner)
+        painter.end()
+        return
     for edge in (outer.adjusted(0, 0, 0, 2 - outer.height()), outer.adjusted(0, outer.height() - 2, 0, 0),
                  outer.adjusted(0, 2, 2 - outer.width(), -2), outer.adjusted(outer.width() - 2, 2, 0, -2)):
         painter.fillRect(edge, colour)
@@ -246,6 +265,9 @@ class _KeyGuard(QObject):
             new.installEventFilter(self)            # installing twice is harmless: Qt keeps one
             self._focus = new
         self._watch_windows()
+
+    def by_key(self) -> bool:
+        return self._by_key
 
     def _use_keys(self, keys: bool):
         changed, self._by_key = keys != self._by_key, keys
@@ -789,19 +811,22 @@ class Switch(QAbstractButton):
             thumb = theme.mix(rest, p['on_inverse'], amount)
             words = p['text']
         painter = QPainter(self)
-        rect = self.track_rect()
+        rect, corner = self.track_rect(), theme.look().corner_switch
+        if corner:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         if self.hasFocus():
-            painter.setPen(QPen(QColor(p['text']), 1))
+            painter.setPen(QPen(QColor(p['text']), 2 if corner else 1))
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRect(rect.adjusted(-3.5, -3.5, 3.5, 3.5))
+            theme.box(painter, rect.adjusted(-3.5, -3.5, 3.5, 3.5), corner and corner + 3)
         painter.setPen(QPen(QColor(edge), 1))
         painter.setBrush(QColor(track))
-        painter.drawRect(rect.adjusted(0.5, 0.5, -0.5, -0.5))
+        theme.box(painter, rect.adjusted(0.5, 0.5, -0.5, -0.5), corner)
         inset = (self.TRACK_H - self.THUMB) / 2
         travel = self.TRACK_W - 2 * inset - self.THUMB
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(thumb))
-        painter.drawRect(QRectF(rect.left() + inset + travel * amount, rect.top() + inset, self.THUMB, self.THUMB))
+        theme.box(painter, QRectF(rect.left() + inset + travel * amount, rect.top() + inset, self.THUMB, self.THUMB),
+                  min(corner, self.THUMB / 2))
         if self.text():
             painter.setPen(QColor(words))
             left = int(rect.right()) + self.GAP
@@ -860,10 +885,10 @@ class FoldButton(QPushButton):
         self.setIcon(chevron_icon(self._angle, theme.PALETTE['muted'], self.SIZE))
 
 
-def chevron_icon(angle: float, colour: str, size: int = 14):
+def chevron_icon(angle: float, colour: str, size: int = 14, gap: int = 0):
     """The small arrow of a fold-out or a menu, pointing right and turned by ``angle`` degrees (90 points down).
-    Switched off, it takes the muted colour like the button's words."""
-    from PySide6.QtGui import QIcon, QTransform
+    Switched off, it takes the muted colour like the button's words. ``gap``: that many px stay free left of it."""
+    from PySide6.QtGui import QIcon, QPainter, QPixmap, QTransform
     from . import icons, theme
 
     def draw(shade: str):
@@ -873,7 +898,15 @@ def chevron_icon(angle: float, colour: str, size: int = 14):
         side = round(size * 2 * ratio)          # turned half-way it is wider: keep the middle
         middle = turned.copy((turned.width() - side) // 2, (turned.height() - side) // 2, side, side)
         middle.setDevicePixelRatio(ratio * 2)
-        return middle
+        if not gap:
+            return middle
+        whole = QPixmap(side + round(gap * 2 * ratio), side)
+        whole.setDevicePixelRatio(ratio * 2)
+        whole.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(whole)
+        painter.drawPixmap(gap, 0, middle)
+        painter.end()
+        return whole
     icon = QIcon(draw(colour))
     icon.addPixmap(draw(theme.PALETTE['muted']), QIcon.Mode.Disabled)
     return icon
@@ -897,14 +930,26 @@ class MenuButton(QPushButton):
         self.setAccessibleDescription(texts.OPENS_MENU)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)      # the ▾ after the words
-        theme.bind(self, lambda: self.setIcon(chevron_icon(
-            90, theme.PALETTE['on_inverse' if role in ('primary', 'main') else 'text'], theme.ARROW)))
-        self.setIconSize(QSize(theme.ARROW, theme.ARROW))
+        self._arrow_colour = 'on_inverse' if role in ('primary', 'main') else 'text'
+        theme.bind(self, self._draw_arrow)
         tab_focus(self)
         self.up, self.align = up, align
         self.menu = QMenu(self)
         self.menu.setToolTipsVisible(True)
         self.clicked.connect(self.show_menu)
+
+    def _draw_arrow(self):
+        """The arrow in the look's colour, as far from the words as the look wants."""
+        from . import theme
+        gap = theme.look().arrow_gap if self.text() else 0
+        self.setIcon(chevron_icon(90, theme.PALETTE[self._arrow_colour], theme.ARROW, gap))
+        self.setIconSize(QSize(theme.ARROW + gap, theme.ARROW))
+
+    def setText(self, text: str):       # noqa: N802 (Qt's name)
+        had = bool(self.text())
+        super().setText(text)
+        if had != bool(text):
+            self._draw_arrow()
 
     def add_action(self, text: str, slot, tip: str = ''):
         from PySide6.QtGui import QAction

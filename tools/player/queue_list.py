@@ -75,7 +75,7 @@ class Row(QStyledItemDelegate):
         selected = option.state & QStyle.StateFlag.State_Selected
         hovered = option.state & QStyle.StateFlag.State_MouseOver
         if selected or hovered:
-            painter.fillRect(rect, QColor(colours['selection' if selected else 'hover']))
+            theme.fill(painter, rect, colours['selection' if selected else 'hover'])
         place = QRect(rect.x() + LEFT, rect.y() + (HIGH - PICTURE.height()) // 2, PICTURE.width(), PICTURE.height())
         picture = self.session.pictures.get(entry)
         if picture is None:
@@ -109,7 +109,7 @@ class Row(QStyledItemDelegate):
                    colours['warning' if bad else 'text'])
         if option.state & QStyle.StateFlag.State_HasFocus and self.parent().shows_focus():
             painter.setPen(QPen(QColor(colours['text']), 1))
-            painter.drawRect(rect.adjusted(0, 0, -1, -1))
+            theme.box(painter, rect.adjusted(0, 0, -1, -1))
 
     @staticmethod
     def _line(painter, place: QRect, text: str, font, colour: str, cut=Qt.TextElideMode.ElideRight):

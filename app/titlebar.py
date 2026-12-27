@@ -5,20 +5,39 @@ from collections.abc import Callable
 from functools import cache
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QSize, Qt, QTimer
+from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSlider, QApplication, QComboBox, QHBoxLayout, QLineEdit,
                                QMainWindow, QPushButton, QWidget)
 
 from core import icons, motion, system, theme
 
+from . import bars
 from . import window_texts as texts
 
 IS_WINDOWS, IS_MAC = system.IS_WINDOWS, system.IS_MAC
 ACTIVE = IS_WINDOWS or IS_MAC       # the app draws its own top strip
-BUTTON_WIDTH = 38                   # px
 GLYPH = 12                          # px: the buttons' symbols
 MAC_BUTTONS = 78                    # px kept free at the left for the Mac's three coloured buttons
 RESIZE = 5                          # px at the top edge that resize the window (Windows)
 INTERACTIVE = (QAbstractButton, QAbstractSlider, QLineEdit, QComboBox)
+
+
+class CaptionButton(QPushButton):
+    """Minimize, maximize or close. The style sheet draws it, or the bar of the look in use."""
+
+    def __init__(self, sign: str):
+        super().__init__()
+        self.sign = sign                    # its picture (core/icons.py)
+
+    def paintEvent(self, event):        # noqa: N802 (Qt's name)
+        bar = bars.now()
+        if not bar.paints:
+            super().paintEvent(event)
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        bar.window_button(painter, self)
+        painter.end()
 
 
 class TitleBar(QWidget):
@@ -35,26 +54,41 @@ class TitleBar(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         # The custom buttons occupy the area Qt normally reserves for its own caption.
         self.setAttribute(Qt.WidgetAttribute.WA_ContentsMarginsRespectsSafeArea, False)
-        self.setFixedHeight(theme.BAR)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(MAC_BUTTONS if IS_MAC else 0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(pages, 1)
+        self.pages = pages
         self.buttons: dict[str, QPushButton] = {}
         if IS_WINDOWS:
             for key, text, slot in (('minimize', texts.MINIMIZE, self.minimize),
                                     ('maximize', texts.MAXIMIZE, self.toggle_maximized),
                                     ('close', texts.CLOSE, close)):
-                widget = QPushButton()
+                widget = CaptionButton(key)
                 widget.setProperty('role', 'caption_close' if key == 'close' else 'caption')
-                widget.setFixedSize(BUTTON_WIDTH, theme.BAR)
                 widget.setIconSize(QSize(GLYPH, GLYPH))
                 widget.setFocusPolicy(Qt.FocusPolicy.NoFocus)     # the keyboard has Alt+Space and Alt+F4
                 widget.clicked.connect(slot)
                 layout.addWidget(widget)
                 self.buttons[key] = widget
                 self._label(key, text)
+        self.retheme()
         self.refresh()
+
+    def retheme(self):
+        """The measures of the bar of the look in use."""
+        bar = bars.now()
+        self.setFixedHeight(bar.height)
+        for button in self.buttons.values():
+            button.setFixedSize(bar.caption, bar.height)
+
+    def paintEvent(self, event):        # noqa: N802 (Qt's name; the style sheet has drawn the bar's colour before)
+        super().paintEvent(event)
+        bar = bars.now()
+        if bar.paints:
+            painter = QPainter(self)
+            bar.ground(painter, self, self.pages)
+            painter.end()
 
     def refresh(self):
         """The maximize button's sign; in fullscreen the bar keeps the pages but not the window buttons."""
@@ -107,6 +141,7 @@ class TitleBar(QWidget):
     def _label(self, key: str, text: str):
         """Symbol, tooltip and spoken name; ``restore`` is the maximize button while the window is maximized."""
         widget = self.buttons.get(key) or self.buttons['maximize']
+        widget.sign = key
         theme.bind(widget, lambda: widget.setIcon(icons.line_icon(key, theme.PALETTE['text'], GLYPH)))
         widget.setIconSize(QSize(GLYPH, GLYPH))
         widget.setToolTip(text)

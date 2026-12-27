@@ -7,7 +7,7 @@ Hidden or off-screen windows only; nothing waits for an answer.
 import pytest
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QPlainTextEdit
 
-from app import parts, titlebar
+from app import bars, parts, titlebar
 from app.window import MainWindow, ToolError
 from core import jobs, programs, theme
 
@@ -90,7 +90,7 @@ def test_the_bottom_bar_says_where_the_open_page_saves(window):
 def test_window_buttons_fill_the_bar_and_have_a_sign_in_the_colour_of_the_words(qtbot, window, app_look):
     bar = window.title_bar
     assert bar.height() == theme.BAR
-    assert {(key.width(), key.height()) for key in bar.buttons.values()} == {(titlebar.BUTTON_WIDTH, theme.BAR)}
+    assert {(key.width(), key.height()) for key in bar.buttons.values()} == {(bars.now().caption, theme.BAR)}
     signs = {}
     for mode in ('light', 'dark'):
         theme.apply(mode)

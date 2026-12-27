@@ -61,10 +61,11 @@ class Band(QSlider):
         painter.fillRect(QRectF(middle - 5, zero - 0.5, 10, 1), QColor(colours['edge']))
         ink = QColor(colours['text' if self.isEnabled() else 'muted'])
         painter.fillRect(QRectF(middle - 1, min(y, zero), 2, abs(y - zero)), ink)
-        painter.fillRect(HANDLE.translated(middle - HANDLE.width() / 2, y - HANDLE.height() / 2), ink)
+        theme.fill(painter, HANDLE.translated(middle - HANDLE.width() / 2, y - HANDLE.height() / 2), ink.name(),
+                   min(HANDLE.height() / 2, theme.look().corner))
         if self.hasFocus():
             painter.setPen(QPen(QColor(colours['text']), 1))
-            painter.drawRect(self.rect().adjusted(0, 0, -1, -1))
+            theme.box(painter, self.rect().adjusted(0, 0, -1, -1))
 
 
 class EqualizerPanel(QWidget):
