@@ -582,50 +582,56 @@ def rescheme(get_mode) -> None:
 
 # ---------- the app icon ----------
 
-# Four screens on black: two done (white), one being worked on (the red frame), one still to come. Drawn on a 128-unit grid.
-SMALL_ICON = 24                 # up to this size: thicker gaps and frame, so it still reads in a taskbar
+# Four frames on a black square with round corners: two done (white), one being worked on (an outline), one still to come
+# (grey). The same picture everywhere: both looks, light and dark, Windows and Mac. Measured on a 128-unit grid.
+LOGO_GROUND, LOGO_WHITE, LOGO_GREY = '#000000', '#f2f2f2', '#8c8c8c'
+LOGO_CORNER, FRAME_CORNER = 28, 6
 MAC_ICON_MARGIN = 0.1           # macOS draws icons about 80 % of the canvas, with empty space round them
-MAC_CORNER = 28                 # and with round corners; elsewhere it is square like the app
 
 
-def _draw_icon(size: int, margin: float = 0.0, corner: float = 0.0) -> QImage:
-    """The app icon, the same in light and dark. ``margin`` leaves that share of the canvas empty on every side."""
-    p = DARK
+def _logo_measures(wide: int) -> tuple[int, int, int, int]:
+    """In whole pixels, so that every edge is sharp: from the edge to the frames, a frame's side, the gap between two, the
+    outline. Small logos get a wider gap and larger frames than the grid says, so the frames can be told apart in a taskbar."""
+    gap = max(2, 2 * round(wide / 32))
+    side = -(-(wide - gap) * 3 // 10)               # rounded up
+    return (wide - gap - 2 * side) // 2, side, gap, max(1, round(wide * 7 / 128))
+
+
+def _draw_icon(size: int, margin: float = 0.0) -> QImage:
+    """The app icon. ``margin`` leaves that share of the canvas empty on every side."""
     image = QImage(size, size, QImage.Format.Format_ARGB32)
     image.fill(Qt.GlobalColor.transparent)
     painter = QPainter(image)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.translate(size * margin, size * margin)
-    unit = size * (1 - 2 * margin) / 128
-    painter.scale(unit, unit)
     painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QColor(p['ground']))
-    painter.drawRoundedRect(QRectF(0, 0, 128, 128), corner, corner)
-    small = size <= SMALL_ICON
-    edge, gap, frame = (16, 16, 12) if small else (20, 12, 7)
-    side = (128 - 2 * edge - gap) / 2
-    for number, colour in enumerate(('text', 'text', None, 'edge')):
+    empty = round(size * margin)
+    painter.translate(empty, empty)
+    wide = size - 2 * empty
+    edge, side, gap, line = _logo_measures(wide)
+
+    def fill(place: QRectF, colour: str, corner: float):
+        painter.setBrush(QColor(colour))
+        painter.drawRoundedRect(place, corner, corner)
+    fill(QRectF(0, 0, wide, wide), LOGO_GROUND, wide * LOGO_CORNER / 128)
+    for number, colour in enumerate((LOGO_WHITE, LOGO_WHITE, LOGO_WHITE, LOGO_GREY)):
         place = QRectF(edge + (number % 2) * (side + gap), edge + (number // 2) * (side + gap), side, side)
-        if colour:
-            painter.fillRect(place, QColor(p[colour]))
-        else:
-            painter.fillRect(place, QColor(p['live']))
-            painter.fillRect(place.adjusted(frame, frame, -frame, -frame), QColor(p['ground']))
+        fill(place, colour, max(1, wide * FRAME_CORNER / 128))
+        if number == 2:
+            fill(place.adjusted(line, line, -line, -line), LOGO_GROUND, 0)
     painter.end()
     return image
+
+
+ICO_SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)         # 20 and 40: a tray and taskbar at 125 %
 
 
 @cache
 def app_icon() -> QIcon:
     """Drawn once, then reused (it is asked for several times while the window starts)."""
     icon = QIcon()
-    look = (MAC_ICON_MARGIN, MAC_CORNER) if system.IS_MAC else ()
-    for size in (16, 24, 32, 48, 64, 128, 256):
-        icon.addPixmap(QPixmap.fromImage(_draw_icon(size, *look)))
+    for size in ICO_SIZES:
+        icon.addPixmap(QPixmap.fromImage(_draw_icon(size, MAC_ICON_MARGIN if system.IS_MAC else 0)))
     return icon
-
-
-ICO_SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
 
 
 def save_ico(path) -> bool:
@@ -645,9 +651,11 @@ def save_ico(path) -> bool:
             continue
         # small sizes as classic bitmaps, which every part of Windows can read
         rows = [bytes(image.constScanLine(y))[:size * 4] for y in range(size - 1, -1, -1)]
-        mask_row = b'\x00' * (((size + 31) // 32) * 4)
+        # the mask, for parts that know no half-transparent pixels: 1 where nothing is drawn (the corners)
+        mask = [''.join('0' if image.pixelColor(x, y).alpha() else '1' for x in range(size)) for y in range(size - 1, -1, -1)]
+        width = (size + 31) // 32 * 32
         dib = struct.pack('<IiiHHIIiiII', 40, size, size * 2, 1, 32, 0, 0, 0, 0, 0, 0)
-        images.append((size, dib + b''.join(rows) + mask_row * size))
+        images.append((size, dib + b''.join(rows) + b''.join(int(row.ljust(width, '0'), 2).to_bytes(width // 8, 'big') for row in mask)))
     header = struct.pack('<HHH', 0, 1, len(images))
     offset = 6 + 16 * len(images)
     entries, blobs = b'', b''
@@ -673,7 +681,7 @@ def save_icns(path) -> bool:
         for size in (16, 32, 128, 256, 512):
             for scale in (1, 2):
                 name = f'icon_{size}x{size}{"@2x" if scale == 2 else ""}.png'
-                if not _draw_icon(size * scale, MAC_ICON_MARGIN, MAC_CORNER).save(str(iconset / name), 'PNG'):
+                if not _draw_icon(size * scale, MAC_ICON_MARGIN).save(str(iconset / name), 'PNG'):
                     return False
         result = hidden.run(['iconutil', '-c', 'icns', str(iconset), '-o', str(path)], capture_output=True)
         return result.returncode == 0
