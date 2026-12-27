@@ -153,7 +153,7 @@ class WindowsRegistry:
 
 
 def notify_shell():
-    """Tell Explorer the associations changed (SHChangeNotify with SHCNE_ASSOCCHANGED), so menus update now."""
+    """Tell Explorer the associations changed (SHChangeNotify with SHCNE_ASSOCCHANGED), so menus and icons update now."""
     import ctypes
     ctypes.windll.shell32.SHChangeNotify(0x08000000, 0x0000, None, None)
 

@@ -875,7 +875,10 @@ def test_a_long_look_at_the_closing_question_gives_the_finishing_step_a_new_star
 
 
 @pytest.mark.gui
-def test_after_an_update_the_new_version_confirms_and_says_so(qtbot, isolated_settings, installed, window, tmp_path):
+def test_after_an_update_the_new_version_confirms_and_says_so(qtbot, isolated_settings, installed, window, tmp_path, monkeypatch):
+    from app import fileassoc
+    told = []
+    monkeypatch.setattr(fileassoc, 'notify_shell', lambda: told.append(1))
     marker = tmp_path / 'started'
     (swap.state_folder() / swap.RUNNING).write_bytes(json.dumps({'from': '0.0.9', 'to': __version__,
                                                                  'marker': str(marker)}).encode())
@@ -884,6 +887,10 @@ def test_after_an_update_the_new_version_confirms_and_says_so(qtbot, isolated_se
     assert marker.read_text() == __version__
     assert window.bottom_bar.note.text() == texts.NOTE_UPDATED.format(version=shown_version())
     assert window.settings_page.updates_box.status.text() == texts.STATUS_UPDATED.format(old='0.0.9', new=__version__)
+    assert len(told) == system.IS_WINDOWS       # Explorer shows the new version's icon; an ordinary start does not bother it
+    (swap.state_folder() / swap.RUNNING).unlink()           # as the helper does once it is confirmed
+    updates.after_update()
+    assert len(told) == system.IS_WINDOWS
 
 
 @pytest.mark.gui

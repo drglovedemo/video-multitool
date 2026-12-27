@@ -16,7 +16,7 @@ import traceback
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from core import __version__, shown_version
+from core import __version__, shown_version, system
 from core.errors import MultitoolError
 from core.jobs import CANCELLED, DONE, Job
 from core.toolkit import Context
@@ -81,6 +81,9 @@ class Updates(QObject):
             self.message_role = 'ok'
             self._set_note(texts.NOTE_UPDATED.format(version=shown_version()))
             self.ctx.log(self.message)
+            if system.IS_WINDOWS:       # the program has the same path as before: Explorer would keep showing its old picture
+                from .. import fileassoc
+                fileassoc.notify_shell()
         result = swap.take_result()
         if result is not None:
             self.ctx.log(texts.LOG_RESULT.format(old=result.old_version, new=result.new_version,

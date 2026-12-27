@@ -8,6 +8,7 @@ breaking change raises MINOR.
 - **Settings, App, Look:** the app can look different now. *Monochrome* is black, white and grey, with round keys and the pages as tabs with small
   pictures. It works in light and dark and is put on at once, without a restart. *Monitors*, the look so far, stays as it is, and the app keeps it
   until you choose the other one.
+- **A new logo:** the four frames are black, white and grey now, on a square with round corners. Windows may show the old one for a while.
 
 ## v.0.4.3 — 2026-12-26
 
