@@ -175,6 +175,7 @@ QPushButton[role="menu"][words="true"] {{ font-family: {sans}; }}
 QPushButton[role="primary"] {{ background: {p['inverse']}; color: {p['on_inverse']}; padding: 0 13px; font-weight: 500; }}
 QPushButton[role="main"] {{ background: {p['inverse']}; color: {p['on_inverse']}; padding: 0 25px;
     min-height: {MAIN_KEY - 2}px; font-size: {STRONG}px; font-weight: 600; }}
+QPushButton[strong="true"] {{ font-size: {STRONG}px; font-weight: 600; }}     /* "Stop" in the place of the main action */
 QPushButton[role="primary"]:hover, QPushButton[role="main"]:hover {{ background: {main}; }}
 QPushButton[role="primary"]:pressed, QPushButton[role="main"]:pressed {{ background: {p['muted']}; }}
 QPushButton[role="icon"] {{ padding: 0; min-width: 28px; }}
@@ -230,6 +231,7 @@ QLineEdit[error="true"] {{ border-color: {p['warning']}; }}
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled {{ color: {p['muted']}; border-color: {p['line']}; }}
 QComboBox::drop-down {{ border: none; width: 24px; }}
 QComboBox::down-arrow {{ image: url("{ICON_FOLDER}/caret-{arrow}.svg"); width: {ARROW}px; height: {ARROW}px; }}
+QComboBox::down-arrow:disabled {{ image: url("{ICON_FOLDER}/caret-{arrow}-off.svg"); }}
 QComboBoxPrivateContainer {{ background: transparent; border: none; }}
 QComboBox QAbstractItemView {{ background: {p['raised']}; border: 1px solid {p['edge']}; padding: 0; outline: 0; }}
 QComboBox QAbstractItemView::item {{ padding: 6px 10px 6px 28px; border: none; }}

@@ -237,6 +237,7 @@ class Volume(QWidget):
         if name != self.speaker.accessibleName():
             self.speaker.setToolTip(self.speaker.toolTip().replace(self.speaker.accessibleName(), name, 1))
             self.speaker.setAccessibleName(name)
+            set_icon(self.speaker, 'speaker-x' if muted else 'speaker-high', theme.ICON)
 
 
 class Choice(MenuButton):

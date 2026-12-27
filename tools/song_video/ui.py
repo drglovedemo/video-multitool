@@ -13,7 +13,7 @@ from core.errors import Cancelled, MultitoolError, any_file_problem
 from core.jobs import FAILED
 from core.playback import Player
 from core.shortlabel import ShortLabel
-from core.widgets import Segmented, add_shortcut, button, label, page, set_icon, set_role, show_file
+from core.widgets import Segmented, add_shortcut, button, label, page, set_action, set_icon, set_role, show_file
 
 from . import logic, maker, pictures, rows, sound, texts
 from .controls import Pick
@@ -732,8 +732,7 @@ class SongVideoPage(QWidget):
         stopping = working and self.job.token.cancelled
         todo = self._todo()
         reading = any(row.state == rows.READING for row in self.rows.values())
-        set_role(self.main, 'line' if working else 'main')
-        self.main.setFont(theme.font(theme.STRONG, 600))
+        set_action(self.main, working)
         self.main.setText(texts.STOPPING if stopping else texts.STOP if working else texts.MAKE.format(count=max(1, len(todo))))
         self.main.setAccessibleName(self.main.text())
         self.main.setEnabled(not stopping if working else bool(todo) and not reading)

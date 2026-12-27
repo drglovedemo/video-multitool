@@ -21,6 +21,7 @@ from . import bars
 from . import window_texts as texts
 
 SETTINGS = 'settings'           # the third place a page can stand: at the end of the line
+ICONS = 'toolbox', 'gear', 'warning-circle'     # beside the pages' own: Extras, Settings, a page that could not be loaded
 
 
 class Pages(QStackedWidget):

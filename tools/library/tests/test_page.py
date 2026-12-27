@@ -5,16 +5,19 @@ import threading
 import time
 
 import pytest
-from PySide6.QtCore import QCoreApplication, Qt
+from PySide6.QtCore import QCoreApplication, QPoint, Qt
+from PySide6.QtGui import QColor, QImage, QRegion
+from PySide6.QtWidgets import QWidget
 from shiboken6 import delete, isValid
 
 from conftest import make_clip, snapshot
-from core import media, safety, tags
+from core import media, safety, tags, theme
 from core.errors import Cancelled, MultitoolError
 from core.tags import save
 from tests.test_originals import Bin
 from tools.library import logic, texts, work
 from tools.library import ui as page_module
+from tools.library.parts import CoverView
 
 
 @pytest.fixture(scope='module')
@@ -426,3 +429,16 @@ def test_a_page_that_is_gone_while_a_file_is_read_does_no_harm(qtbot, ctx, video
     job.thread.join(20)
     QCoreApplication.processEvents()
     assert not job.thread.is_alive() and isinstance(job.problem, (Cancelled, type(None))) and not unexpected
+
+
+@pytest.mark.parametrize('scale', [1, 1.25, 1.5, 1.75, 2])
+def test_the_empty_place_of_a_cover_has_all_four_edges(qtbot, app_look, scale):
+    view = CoverView(96)
+    qtbot.addWidget(view)
+    side = round(96 * scale)
+    image = QImage(side, side, QImage.Format.Format_RGB32)
+    image.setDevicePixelRatio(scale)
+    image.fill(QColor(theme.PALETTE['ground']))
+    view.render(image, QPoint(0, 0), QRegion(), QWidget.RenderFlag.DrawChildren)
+    middle, last = side // 2, side - 1
+    assert {image.pixelColor(*at).name() for at in ((0, middle), (last, middle), (middle, 0), (middle, last))} == {theme.PALETTE['line']}

@@ -58,6 +58,8 @@ def test_the_small_arrows_have_the_text_colour(mode):
     """Pictures in the style sheet cannot read the palette."""
     drawn = (ROOT / 'assets' / 'icons' / f'caret-{"light" if mode == "dark" else "dark"}.svg').read_text('utf-8')
     assert f'fill="{theme.PALETTES[mode]["text"]}"' in drawn
+    switched_off = (ROOT / 'assets' / 'icons' / f'caret-{"light" if mode == "dark" else "dark"}-off.svg').read_text('utf-8')
+    assert f'fill="{theme.PALETTES[mode]["muted"]}"' in switched_off
 
 
 @pytest.mark.parametrize('mode', MODES)

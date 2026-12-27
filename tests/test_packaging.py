@@ -253,6 +253,22 @@ def test_the_start_check_misses_no_kind_of_picture(qapp, monkeypatch):
         startcheck.picture_kinds()
 
 
+def test_the_start_check_misses_no_picture_of_the_bar(qapp, monkeypatch, tmp_path):
+    """The filled ones mark the open page: without them the app shows another picture, or none, and no error."""
+    whole = startcheck.icons()
+    assert whole > 2 * len(startcheck.bar_icons()) >= 20
+    copy = tmp_path / 'assets' / 'icons'
+    shutil.copytree(launch.ROOT / 'assets' / 'icons', copy)
+    monkeypatch.setattr(launch, 'ROOT', tmp_path)
+    assert startcheck.icons() == whole
+    (copy / 'fill' / 'gear.svg').unlink()
+    with pytest.raises(FileNotFoundError, match='fill/gear.svg'):
+        startcheck.icons()
+    shutil.rmtree(copy / 'fill')
+    with pytest.raises(FileNotFoundError, match='fill/toolbox.svg'):
+        startcheck.icons()
+
+
 def test_a_copy_with_fewer_fonts_than_the_source_is_noticed():
     fonts, icons = (sum(source.endswith(ending) for source, _ in recipe.asset_datas()) for ending in ('.ttf', '.svg'))
     whole = {'imported': recipe.app_modules(), 'version': recipe.version(), 'work': {'fonts': fonts, 'icons': icons}}

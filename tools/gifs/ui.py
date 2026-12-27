@@ -14,7 +14,7 @@ from core.bus import busy_note
 from core.errors import Cancelled, MediaError, MultitoolError
 from core.jobs import CANCELLED
 from core.playback import Picture, Player
-from core.widgets import add_shortcut, button, label, page, set_icon, set_role, show_file
+from core.widgets import add_shortcut, button, label, page, set_action, set_icon, set_role, show_file
 
 from . import animate, logic, stills, texts
 from .options import Options
@@ -505,8 +505,7 @@ class GifsPage(QWidget):
         if not working:
             self.strip.show_working(None)
         stopping = working and self.job.token.cancelled
-        set_role(self.make, 'line' if working else 'main')
-        self.make.setFont(theme.font(theme.STRONG, 600))
+        set_action(self.make, working)
         self.make.setText(texts.STOPPING if stopping else texts.STOP if working else self._action_words())
         self.make.setEnabled(not stopping if working else self.clip is not None and not wrong)
         self.make.setToolTip(wrong if wrong and not working else '')

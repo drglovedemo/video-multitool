@@ -128,7 +128,8 @@ Look; "Monitors" stays the default. Changing it works at once, without a restart
   round head and darker sides. Amber still means "needs attention", always with a sign or a word.
 - **Edges:** every key, field, box and tray has a rim (`edge`) with 3:1 against the window in both modes. The fill alone is not
   enough: in light it is nearly the colour of the window.
-- **Keyboard:** 2 px in the colour of the words, in place of the rim, or as a ring inside a white key. A control never changes
+- **Keyboard:** 2 px in the colour of the words, in place of the rim, or as a ring inside a white key; 1 px round a button of words alone,
+  which has no room beside its letters. A control never changes
   its size or place when it gets the focus.
 - **The bar at the top:** the pages are tabs with their pictures. The open tab has the window's own ground and is open towards
   its page; one line runs along the bar and over that tab. Pictures give way first when the room ends, then the last pages.

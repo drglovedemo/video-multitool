@@ -140,7 +140,13 @@ class AppStyle(QProxyStyle):
 
     def drawPrimitive(self, element, option, painter, widget=None):
         if element in _LIST_PANEL and widget is not None and widget.inherits('QComboBoxPrivateContainer'):
-            return          # Qt's own square panel behind an open drop-down list: it would show round the list's corners
+            if any(part.isVisible() for part in widget.children() if part.inherits('QComboBoxPrivateScroller')):
+                painter.save()          # a list too long for the screen: its two strips to scroll with need a ground
+                painter.setPen(QPen(QColor(theme.PALETTE['edge']), 1))
+                painter.setBrush(QColor(theme.PALETTE['raised']))
+                theme.box(painter, QRectF(widget.rect()).adjusted(0.5, 0.5, -0.5, -0.5))
+                painter.restore()
+            return          # else nothing: Qt's own square panel would show round the list's corners
         if element in (QStyle.PrimitiveElement.PE_IndicatorCheckBox,
                        QStyle.PrimitiveElement.PE_IndicatorItemViewItemCheck):
             state = option.state
@@ -301,10 +307,10 @@ class _HoverFade(QObject):
             button.update()
 
 
-def paint_button(button: QPushButton, checked: bool | None = None, inside: QRectF | None = None):
+def paint_button(button: QPushButton, checked: bool | None = None, inside: QRectF | None = None, focus: bool = True):
     """What a push button's own paintEvent does, except that ``underMouse`` alone says whether the mouse is on it: Qt adds
     whether the mouse has moved there yet, which nobody can change for the length of one picture. ``checked``: painted as if it were
-    chosen, or not; ``inside``: only this part of it."""
+    chosen, or not; ``inside``: only this part of it; ``focus=False``: as if the keyboard were elsewhere."""
     option = QStyleOptionButton()
     button.initStyleOption(option)
     if checked is not None:
@@ -313,6 +319,8 @@ def paint_button(button: QPushButton, checked: bool | None = None, inside: QRect
     option.state &= ~QStyle.StateFlag.State_MouseOver
     if button.underMouse() and button.isEnabled():
         option.state |= QStyle.StateFlag.State_MouseOver
+    if not focus:
+        option.state &= ~QStyle.StateFlag.State_HasFocus
     painter = QStylePainter(button)
     if inside is not None:
         painter.setClipRect(inside)

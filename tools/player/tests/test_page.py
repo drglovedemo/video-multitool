@@ -5,6 +5,7 @@ import pytest
 from PySide6.QtCore import QPoint, Qt
 
 from conftest import make_clip, snapshot
+from core import theme
 from tools.player import logic, texts
 from tools.player.queue_list import state_of
 from tools.player.session import track_names
@@ -471,3 +472,17 @@ def test_a_click_on_the_picture_plays_and_pauses(page, qtbot, videos):
     playing(page, qtbot)
     qtbot.mouseClick(page.picture, Qt.MouseButton.LeftButton)
     assert not page.player.playing
+
+
+def test_the_speaker_shows_that_the_sound_is_off(page):
+    """Its picture changes with its name, and comes back."""
+    key = page.volume.speaker
+
+    def looks():
+        return key.accessibleName(), key.icon().pixmap(theme.ICON, theme.ICON).toImage()
+    before = looks()
+    page.session.set_muted(True)
+    name, picture = looks()
+    assert name == texts.UNMUTE and picture != before[1] and not picture.isNull()
+    page.session.set_muted(False)
+    assert looks() == before

@@ -15,7 +15,7 @@ from core.errors import Cancelled, MediaError, MultitoolError, any_file_problem
 from core.identity import PREFIX
 from core.playback.errands import Errands
 from core.shortlabel import ShortLabel
-from core.widgets import Segmented, add_shortcut, button, confirm, keep_until_closed, label, page, set_role, show_file, style_table
+from core.widgets import Segmented, add_shortcut, button, confirm, keep_until_closed, label, page, set_action, set_role, show_file, style_table
 
 from . import cues, drawn, edit, engine, entries, fonts, maker, speech, texts
 from .controls import Pick
@@ -703,8 +703,7 @@ class SubtitlesPage(QWidget):
         self.stored.setVisible(own)
         self.none.setVisible(not self.entries)
         self.main.setText(texts.STOP if busy else texts.DO[how])
-        set_role(self.main, 'line' if busy else 'main')
-        self.main.setFont(theme.font(theme.STRONG, 600))
+        set_action(self.main, busy)
         self.main.setEnabled(busy or self._ready())
         self.main.setToolTip('' if busy or self._ready() else texts.OPEN_FIRST if self.clip is None else
                              '' if self.entry and self.entry.usable else texts.PICK_FIRST)

@@ -64,7 +64,7 @@ QPushButton[role="segment"]:hover {{ background: {p['pressed']}; }}
 QPushButton, QCheckBox, QComboBox, QSlider {{ outline: 0; }}
 QPushButton:focus {{ border: 2px solid {p['text']}; padding: 0 7px; min-height: {small - 4}px; }}
 QPushButton[role="icon"]:focus {{ padding: 0; min-width: 26px; }}
-QPushButton[role="words"]:focus {{ padding: 0; }}
+QPushButton[role="words"]:focus {{ border: 1px solid {p['text']}; padding: 0; min-height: {small - 2}px; }}    /* 2 px would touch its letters */
 QPushButton[low="true"]:focus {{ min-height: 18px; }}
 QPushButton[role="outlined"]:focus {{ padding: 0 10px; min-height: {small - 4}px; }}
 QPushButton[role="line"]:focus {{ padding: 0 15px; min-height: {key - 4}px; }}

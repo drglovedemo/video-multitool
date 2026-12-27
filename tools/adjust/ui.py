@@ -12,7 +12,7 @@ from core import media, motion, moves, safety, theme, words
 from core.bus import busy_note
 from core.errors import MediaError
 from core.playback import Player
-from core.widgets import add_shortcut, button, confirm, label, page, set_icon, set_role, show_file
+from core.widgets import add_shortcut, button, confirm, label, page, set_action, set_icon, set_role, show_file
 
 from . import logic, save, texts
 from .options import Name, Options
@@ -476,8 +476,7 @@ class AdjustPage(QWidget):
         stopping = saving and self.job.token.cancelled
         if not saving:
             self.timeline.show_progress(None)
-        set_role(self.save, 'line' if saving else 'main')
-        self.save.setFont(theme.font(theme.STRONG, 600))
+        set_action(self.save, saving)
         self.save.setText(texts.STOPPING if stopping else texts.STOP if saving else texts.SAVE)
         self.save.setEnabled(not stopping if saving else ready)
         waits = choices.sound == 'replace' and choices.new_sound is None

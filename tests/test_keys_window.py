@@ -9,7 +9,7 @@ from app import keys_window, registry, window_texts
 from app.window import MainWindow
 from core import texts as core_texts
 from core.toolkit import VIDEO
-from core.widgets import add_shortcut, shortcut_text
+from core.widgets import CELL_PAD, add_shortcut, shortcut_text
 
 pytestmark = pytest.mark.gui
 SPECS = [loaded.spec for loaded in registry.discover()]
@@ -89,3 +89,15 @@ def test_shortcuts_without_words_are_left_out(qtbot):
     holder = QWidget()
     qtbot.addWidget(holder)
     assert keys_window.rows([add_shortcut(holder, 'Ctrl+K', lambda: None)]) == []
+
+
+@pytest.mark.parametrize('keys', ['Space', 'Return / Enter / Ctrl+I'])
+def test_the_longest_key_name_is_not_cut(qtbot, app_look, keys):
+    """The column is as wide as its words with the empty room beside them."""
+    dialog = keys_window.ShortcutsDialog(None, [('Player', [(keys, 'Play or pause')])])
+    qtbot.addWidget(dialog)
+    dialog.show()
+    qtbot.waitExposed(dialog)
+    tree = dialog.tree
+    room = tree.header().sectionSize(1) - 2 * (CELL_PAD + 3)            # 3: Qt's own
+    assert room >= tree.fontMetrics().horizontalAdvance(keys)

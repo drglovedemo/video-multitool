@@ -5,6 +5,7 @@ import os
 import time
 from pathlib import Path
 
+import shiboken6
 from PySide6.QtCore import QEvent, QModelIndex, QObject, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QShortcut, QWindow
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSlider, QAbstractSpinBox, QApplication, QComboBox, QFrame, QHeaderView, QLabel,
@@ -221,7 +222,8 @@ class _KeyGuard(QObject):
        does not keep Space once the person is back on the mouse.
     3. A click that reaches the window twice is let through once (``DoubleClickFilter``).
     4. A filled button that has the focus gets a ring painted inside its edge (``_paint_ring``) while the person is on
-       the keyboard, and not when the focus got there by itself after a click.
+       the keyboard, and not when the focus got there by itself after a click. The style sheet's line on the edge of the other
+       buttons is left out in that case too.
     It never watches the whole application (every paint, layout and mouse move of every widget would go through
     Python: ~17,500 events while the window is built, ~170 ms on Windows). It watches only what it needs
     (``watch``): each window's own events (mouse presses and releases arrive there first) and the control that has
@@ -234,6 +236,8 @@ class _KeyGuard(QObject):
         self._echo_seen = -100.0                    # when an echo was last dropped (this computer sends them)
         self._made = None
         self._focus = None                          # the focused control this filter is on
+        self._had = None                            # the last control that had the focus
+        self._stray = False                         # the focus came to its control by itself
         self._by_key = False                        # the last thing used to get about was the keyboard
 
     def watch(self, app):
@@ -254,7 +258,15 @@ class _KeyGuard(QObject):
                 handle.setProperty('_key_guard', True)
                 handle.installEventFilter(self)
 
-    def _focus_moved(self, _old, new):
+    def _came_by_itself(self, was, new) -> bool:
+        """The control that had the focus is gone (another page opened, a text box was hidden), and Qt gives the focus to the next one
+        it finds. (On the way there nothing may have it for a moment.)"""
+        gone, self._had = was or self._had, new or was or self._had
+        return (isinstance(gone, QWidget) and isinstance(new, QWidget) and shiboken6.isValid(gone) and not gone.isVisible()
+                and gone.window() is new.window())
+
+    def _focus_moved(self, was, new):
+        self._stray = self._came_by_itself(was, new)
         old, self._focus = self._focus, None
         if old is not None and old is not new:
             try:
@@ -322,6 +334,11 @@ class _KeyGuard(QObject):
             obj.event(event)                        # the button as it is, then the ring over it
             _paint_ring(obj)
             return True
+        if (kind == QEvent.Type.Paint and self._stray and obj == self._focus and not self._by_key
+                and isinstance(obj, QPushButton) and type(obj).paintEvent is QPushButton.paintEvent):
+            from .style import paint_button
+            paint_button(obj, focus=False)          # a person on the mouse sees no ring that came from nowhere
+            return True
         if kind == QEvent.Type.KeyPress and event.key() in _MOVING:
             self._use_keys(True)                    # (before Qt moves the focus)
         if kind == QEvent.Type.ShortcutOverride:
@@ -378,6 +395,12 @@ def set_role(widget: QWidget, role: str | None):
     widget.setProperty('role', role)
     widget.style().unpolish(widget)
     widget.style().polish(widget)
+
+
+def set_action(widget: QPushButton, working: bool):
+    """The page's one action, or "Stop" in its place while it works: outlined, with letters as large as before."""
+    widget.setProperty('strong', True)
+    set_role(widget, 'line' if working else 'main')
 
 
 # ---------- showing a file or folder in Explorer (Windows) or Finder (Mac) ----------
@@ -532,7 +555,8 @@ def header_width(header, column: int) -> int:
 
 
 class RowDelegate(QStyledItemDelegate):
-    """Gives the rows of a tree the same height as the rows of a table."""
+    """Gives the rows of a tree the same height as the rows of a table, and counts the room beside a cell's words (``CELL_PAD``),
+    so that a column as wide as its contents does not cut them."""
 
     def __init__(self, parent=None, row_height: int = 30):
         super().__init__(parent)
@@ -540,7 +564,7 @@ class RowDelegate(QStyledItemDelegate):
 
     def sizeHint(self, option, index):
         size = super().sizeHint(option, index)
-        return QSize(size.width(), max(size.height(), self.row_height))
+        return QSize(size.width() + 2 * CELL_PAD, max(size.height(), self.row_height))
 
 
 CELL_PAD = 5         # px added on both sides of a list cell: with Qt's own 3 its words start 8 px in, like the header's

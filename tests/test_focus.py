@@ -5,11 +5,11 @@ import pytest
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QColor, QGuiApplication
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFileDialog, QLineEdit, QScrollArea, QTableWidget, QTableWidgetItem,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFileDialog, QLineEdit, QScrollArea, QStackedWidget, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
 from app.window import MainWindow
-from core import theme, widgets
+from core import looks, theme, widgets
 
 pytestmark = pytest.mark.gui
 
@@ -145,6 +145,33 @@ def test_no_ring_when_the_focus_moves_there_by_itself_after_a_click(qtbot, app_l
     QApplication.processEvents()
     assert QApplication.focusWidget() is button
     assert not ringed(picture(button), kind)
+
+
+@pytest.mark.parametrize('app_look', looks.KEYS, indirect=True)
+def test_no_ring_on_the_next_page_after_a_text_box_was_left_with_the_mouse(qtbot, app_look):
+    """Nor on a button that is not filled, whose ring the style sheet draws. The first key shows where the focus is."""
+    host, stack, button = QWidget(), QStackedWidget(), widgets.button('Choose file', None, 'line')
+    line, second = QLineEdit(), QWidget()
+    QVBoxLayout(host).addWidget(stack)
+    layout = QVBoxLayout(second)
+    layout.addWidget(button)
+    layout.addWidget(widgets.button('Another', None, 'line'))
+    stack.addWidget(line)
+    stack.addWidget(second)
+    shown(qtbot, host)
+    click(host, line)
+    assert QApplication.focusWidget() is line
+    stack.setCurrentIndex(1)
+    QApplication.processEvents()
+    assert QApplication.focusWidget() is button
+
+    def edge():
+        image = picture(button)
+        return image.pixelColor(image.width() // 2, 0).name()
+    assert edge() == theme.PALETTE['edge']
+    press_tab(host)
+    press_tab(host, back=True)
+    assert QApplication.focusWidget() is button and edge() == theme.PALETTE['text']
 
 
 def test_the_arrows_take_the_ring_along_a_choice(qtbot, app_look):

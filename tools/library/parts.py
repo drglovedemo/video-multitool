@@ -148,8 +148,9 @@ class CoverView(QWidget):
     def paintEvent(self, _event):       # noqa: N802 (Qt's name)
         painter = QPainter(self)
         if self.image is None:
-            painter.setPen(QColor(theme.PALETTE['line']))
-            painter.drawRect(self.rect().adjusted(0, 0, -1, -1))
+            line, (_, _, wide, high) = QColor(theme.PALETTE['line']), self.rect().getRect()     # four strips: an outline loses edges at 125 %
+            for strip in ((0, 0, wide, 1), (0, high - 1, wide, 1), (0, 1, 1, high - 2), (wide - 1, 1, 1, high - 2)):
+                painter.fillRect(*strip, line)
         else:
             paint_whole(painter, self.image, QRectF(self.rect()), top_left=True)
 

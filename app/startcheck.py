@@ -89,7 +89,21 @@ def fonts() -> int:
 def icons() -> int:
     from PySide6.QtSvg import QSvgRenderer
     files = sorted((launch.ROOT / 'assets' / 'icons').rglob('*.svg'))
+    missing = [f'{kind}/{name}.svg' for name in bar_icons() for kind in ('regular', 'fill')
+               if launch.ROOT / 'assets' / 'icons' / kind / f'{name}.svg' not in files]
+    if missing:
+        raise FileNotFoundError('not there: ' + ', '.join(missing))
     return _all_good(files, lambda path: QSvgRenderer(str(path)).isValid())
+
+
+def bar_icons() -> list[str]:
+    """The pictures in the bar at the top, each needed twice: also filled, for the open page. Where one is missing the app
+    shows another in its place, or none, and says nothing."""
+    from core.icons import NAMES
+
+    from . import navigator, registry
+    pages = [page.spec.icon for page in registry.discover() if page.spec is not None and page.spec.icon]
+    return sorted({NAMES.get(name, name) for name in [*pages, *navigator.ICONS]})
 
 
 def _all_good(files: list[Path], loads) -> int:

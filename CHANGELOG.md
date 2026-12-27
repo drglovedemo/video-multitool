@@ -5,6 +5,13 @@ breaking change raises MINOR.
 
 ## v.0.6.1 — 2026-12-27
 
+- **Stop** keeps the size of its letters when you change the look, or light and dark, while something is running.
+- **Player:** the speaker shows an x when the sound is off.
+- **Library:** the empty place for a cover has all four edges, also when Windows enlarges everything to 125 %.
+- **Keyboard shortcuts (F1):** the longest key names are no longer cut off.
+- **Keyboard:** changing the page with the mouse no longer leaves a ring round a button. In Monochrome the ring round plain words no longer
+  touches the letters.
+- The small arrow of a switched-off list is grey, like its words, and a list too long for the screen is no longer see-through at its two ends.
 - **Log:** the names and folders of your files no longer get into it after an unexpected error in the background, from network drives, or when a
   name has an apostrophe in it.
 - **Mac, run from the source:** making the starter on the desktop no longer replaces a downloaded app that lies there.

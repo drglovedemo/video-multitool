@@ -11,7 +11,7 @@ from core import encode, motion, moves, theme
 from core.encode import limits
 from core.errors import MultitoolError
 from core.flow import FlowRow
-from core.widgets import MenuButton, Segmented, Switch, button, label, set_role
+from core.widgets import MenuButton, Segmented, Switch, button, label, set_action
 
 from . import logic, texts
 
@@ -265,8 +265,7 @@ class CommandLine(QWidget):
         """"Convert" (switched off when there is nothing to do), "Stop" in its place while it works."""
         says = texts.STOPPING if stopping else texts.STOP if working else texts.CONVERT
         with moves.change(self, lambda: [self.main], duration=motion.QUICK) if says != self.main.text() else nullcontext():
-            set_role(self.main, 'line' if working else 'main')
-            self.main.setFont(theme.font(theme.STRONG, 600))
+            set_action(self.main, working)
             self.main.setText(says)
         self.main.setAccessibleName(self.main.text())
         self.main.setEnabled(not stopping if working else able)

@@ -12,7 +12,7 @@ from core.bus import busy_note
 from core.errors import Cancelled, MediaError, MultitoolError
 from core.playback import Picture, Player
 from core.proc import CancelToken
-from core.widgets import Segmented, add_shortcut, button, confirm, label, page, set_icon, set_role, show_file
+from core.widgets import Segmented, add_shortcut, button, confirm, label, page, set_action, set_icon, set_role, show_file
 
 from . import logic, texts
 from .cutstrip import CutStrip
@@ -406,8 +406,7 @@ class TrimPage(QWidget):
         if not saving:
             self.strip.show_working(None)
         stopping = saving and self.job.token.cancelled
-        set_role(self.save, 'line' if saving else 'main')
-        self.save.setFont(theme.font(theme.STRONG, 600))
+        set_action(self.save, saving)
         self.save.setText(texts.STOPPING if stopping else texts.STOP if saving else
                           texts.SAVE.format(count=count) if count else texts.SAVE_NONE)
         self.save.setEnabled(not stopping if saving else bool(count) and not looking and not nowhere)

@@ -323,3 +323,98 @@ def test_nothing_square_shows_behind_an_open_list(qtbot, app_look):
     box.hidePopup()
     assert (image.pixelColor(0, 0).alpha() == 0) == (app_look.key == 'monochrome')
     assert image.pixelColor(image.width() // 2, 0).alpha() == 255
+
+
+# ---------- the page's one action ----------
+
+@pytest.mark.parametrize('app_look', looks.KEYS, indirect=True)
+def test_stop_keeps_its_letters_when_the_look_changes_meanwhile(window, app_look):
+    """"Stop" stands in the place of the main action, in the same letters, also after light/dark or the look changes during a job."""
+    window.show_tool('convert')
+    options = window.tool_widgets['convert'].command
+    options.show_working(True)
+
+    def letters():
+        QApplication.processEvents()
+        font = options.main.font()
+        return options.main.property('role'), font.pixelSize(), int(font.weight()), font.families()
+    before = letters()
+    assert before[:2] == ('line', theme.STRONG)
+    other = next(key for key in looks.KEYS if key != app_look.key)
+    for mode, look in (('light', app_look.key), ('dark', app_look.key), ('dark', other), ('light', app_look.key)):
+        theme.apply(mode, look=look)
+        assert letters()[1] == theme.STRONG and (look == other or letters() == before), (mode, look)
+    options.show_working(False)
+    assert letters()[:3] == ('main', theme.STRONG, 600)
+
+
+def test_no_page_gives_a_control_a_font_by_hand():
+    """Such a font is lost at the next change of the look: the style sheet's roles say how letters are."""
+    found = [f'{path.relative_to(ROOT).as_posix()}: {line.strip()}' for path in (ROOT / 'tools').rglob('*.py') if 'tests' not in path.parts
+             for line in path.read_text('utf-8').splitlines() if re.search(r'\bself\.\w+\.setFont\(', line)]
+    assert found == []
+
+
+@pytest.mark.parametrize('app_look', looks.KEYS, indirect=True)
+def test_a_list_too_long_for_the_screen_has_a_ground_under_its_arrows(qtbot, app_look):
+    """Such a list gets a strip at its top and its bottom to scroll with: nothing behind the window may show through there."""
+    from core.style import round_popup
+    box = QComboBox()
+    qtbot.addWidget(box)
+    box.addItems([f'Entry {number}' for number in range(200)])
+    box.setCurrentIndex(100)
+    box.show()
+    round_popup(box)
+    box.showPopup()
+    opened = box.view().window()
+    strips = [part.geometry() for part in opened.children() if part.inherits('QComboBoxPrivateScroller') and part.isVisible()]
+    image = QImage(opened.size(), QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.transparent)
+    opened.render(image, QPoint(0, 0), QRegion(), QWidget.RenderFlag.DrawChildren)
+    box.hidePopup()
+    assert strips
+    for strip in strips:
+        at = strip.center() - QPoint(strip.width() // 4, 0)             # beside the arrow
+        assert image.pixelColor(at).name() == theme.PALETTE['raised'] and image.pixelColor(at).alpha() == 255
+
+
+@pytest.mark.parametrize('app_look', looks.KEYS, indirect=True)
+@pytest.mark.parametrize('mode', MODES)
+def test_the_arrow_of_a_switched_off_list_is_as_quiet_as_its_words(qtbot, app_look, mode):
+    theme.apply(mode)
+    host, box = QWidget(), QComboBox()
+    QVBoxLayout(host).addWidget(box)
+    qtbot.addWidget(host)
+    box.addItem('')                                                     # so the arrow is all there is to see
+    host.show()
+
+    def strongest() -> float:
+        QApplication.processEvents()
+        image = picture(host, box)
+        return max(contrast(image.pixelColor(x, y).name(), theme.PALETTE['ground']) for x in range(image.width() - 24, image.width() - 4)
+                   for y in range(6, image.height() - 6))
+    bright = strongest()
+    box.setEnabled(False)
+    quiet = contrast(theme.PALETTE['muted'], theme.PALETTE['ground'])
+    assert strongest() <= quiet + 0.1 < bright
+
+
+@pytest.mark.parametrize('app_look', ['monochrome'], indirect=True)
+def test_the_ring_of_a_button_of_words_does_not_touch_its_letters(qtbot, app_look):
+    host, control = QWidget(), widgets.button('Hello another HH', None, 'words')
+    layout = QVBoxLayout(host)
+    layout.addWidget(QPushButton('First'))
+    layout.addWidget(control, 0, Qt.AlignmentFlag.AlignLeft)
+    qtbot.addWidget(host)
+    host.show()
+    qtbot.waitExposed(host)
+    control.clearFocus()
+    QApplication.processEvents()
+    rest = picture(host, control)
+    control.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+    host.activateWindow()
+    control.setFocus(Qt.FocusReason.TabFocusReason)
+    QApplication.processEvents()
+    shown = picture(host, control)
+    inside = QRect(1, 4, rest.width() - 2, rest.height() - 8)           # (without the ring's round corners)
+    assert control.hasFocus() and shown != rest and shown.copy(inside) == rest.copy(inside), 'the line is on the edge alone; no letter moves'
