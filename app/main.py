@@ -10,7 +10,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 
-PLAYER_SECONDS = 5             # when the app closes: how long the preparation of Qt's player may still take
 TRY_PROGRAMS_MS = 3000         # after start-up, when programs whose file changed are tried (MainWindow.try_programs)
 SETUP_MS = 250                  # after start-up, when the setup window opens if a program is missing
 
@@ -52,13 +51,10 @@ def leave(code: int, window) -> int:
     hidden in the tray (closing the window already waited; then this returns at once). A job that is still running after
     that hangs, and Python would wait for its worker threads for ever: end the program without them."""
     ended = window.finish_work()
-    warm = sys.modules.get('core.playback.warm')                # not loaded: there is nothing to wait for
-    ready = warm is None or warm.ended(PLAYER_SECONDS)
     from core import applog
-    applog.write('Closed.' if ended and ready else 'Closed; a job that no longer answered was ended.' if ready else
-                 "Closed; the preparation of Qt's player, which no longer answered, was ended.")
+    applog.write('Closed.' if ended else 'Closed; a job that no longer answered was ended.')
     applog.stop()
-    if not ended or not ready:
+    if not ended:
         os._exit(code)
     return code
 

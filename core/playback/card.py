@@ -17,8 +17,7 @@ _asked = False
 
 
 def keep_ready():
-    """From the window's thread, some time before the first video is opened: whatever plays then waits for the driver (0.15 s). Does not
-    wait itself, and does it once."""
+    """From the window's thread, before the first video is opened. Does not wait, and does it once."""
     global _asked
     if _asked or os.name != 'nt' or os.environ.get('QT_FFMPEG_DECODING_HW_DEVICE_TYPES') == ',':    # ",": never the card
         return

@@ -19,16 +19,15 @@ from collections import deque
 from PySide6.QtCore import QCoreApplication, QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QGuiApplication, QImage
 
-from core import frames, media, motion
+from core import frames, media
 from core.strip import image
 
-from . import card, equalizer, sound, texts, warm
+from . import card, equalizer, sound, texts
 from .errands import Errands
 
 _TICK = 33                      # ms between two ``moved`` while playing
 _NO_FRAME = 2500                # ms without an answer to a seek before the next one is sent
 _SLOW = 1200                    # ms without an answer before ffmpeg draws the frame meanwhile (a busy computer needs up to 1000)
-_UNTIL_READY = 300              # ms after the page was built, Qt's player is prepared
 _SETTLED = 70                   # ms without another seek before ffmpeg is asked for the exact frame
 _EARLY = 0.002                  # seconds a frame's stated start may be off
 _LOOK_AHEAD = (2, 60, 3600)     # seconds searched for the next frame: a screen recording can stand still for minutes
@@ -70,8 +69,6 @@ class Player(QObject):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._prepares = QTimer(self, interval=_UNTIL_READY, singleShot=True, timeout=self._prepare)
-        self._prepares.start()
         self.clip = None
         self.frame = None               # the newest QVideoFrame
         self.still: QImage | None = None        # an exact frame that lies over it
@@ -94,14 +91,6 @@ class Player(QObject):
         self._settle = QTimer(self, interval=_SETTLED, singleShot=True, timeout=self._ask_still)
         self._forget()
         QCoreApplication.instance().aboutToQuit.connect(self.close)
-
-    def _prepare(self):
-        """Once the page is there and stands still: this takes the computer's time too."""
-        if motion.at_rest():
-            warm.prepare(_multimedia)
-            card.keep_ready()               # last: while Windows loads the driver no other thread can start
-        else:
-            self._prepares.start()
 
     def _forget(self):
         self._position = 0.0
