@@ -356,14 +356,6 @@ class OutputGuard:
         path.mkdir(parents=True, exist_ok=True)
         return path
 
-    def free_name(self, parent: Path, name: str) -> str:
-        """``name`` (made a valid folder name), or "name (1)", "name (2)"… if a folder or file has it."""
-        name = safe_filename(name, 'Untitled')
-        number = 0
-        while (parent / (f'{name} ({number})' if number else name)).exists():
-            number += 1
-        return f'{name} ({number})' if number else name
-
     def new_folder(self, *parts: str) -> Path:
         """A brand-new, empty folder: the last part gets " (1)", " (2)"… if that name is taken.
         Nothing already there is ever reused or changed."""
@@ -1259,12 +1251,6 @@ class OutputGuard:
             'kind': kind,
             'time': datetime.now().isoformat(timespec='seconds'),
         }})
-
-    def recorded_sources(self, folder) -> list[Path]:
-        """The sources of the files this app made inside ``folder`` (at any depth), as the list has them (``entries``)."""
-        inside = self._key(self.check(folder)) + os.sep
-        return [Path(entry['source']) for entry in self.entries()
-                if entry.get('source') and os.path.normcase(str(entry.get('path', ''))).startswith(inside)]
 
     def unchanged_since_recorded(self, path, cancel=None) -> bool:
         """True if the file is still exactly as the app recorded it (same SHA-256 as in the manifest)."""

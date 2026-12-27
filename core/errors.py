@@ -49,11 +49,6 @@ class MediaError(MultitoolError):
     names_files = True
 
 
-class TagError(MultitoolError):
-    """Tags could not be read or written."""
-    names_files = True
-
-
 class ConversionError(MultitoolError):
     """FFmpeg could not produce the requested output."""
     names_files = True

@@ -1,7 +1,6 @@
 """The work of Trim: the marked parts, the ruler, and saving. No Qt."""
 from __future__ import annotations
 
-from bisect import bisect_right
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -194,9 +193,3 @@ def line(number: int, count: int, left: float | None) -> str:
     """For the bottom bar."""
     text = texts.STATUS_ONE if count == 1 else texts.STATUS_MANY.format(number=number + 1, count=count)
     return f'{text} {words.about_left(left)}'.rstrip()
-
-
-def frame_after(times: list[float], seconds: float) -> float | None:
-    """The next frame's start in a list of frame times (clips with an uneven frame rate)."""
-    place = bisect_right(times, seconds + 1e-4)
-    return times[place] if place < len(times) else None

@@ -117,7 +117,7 @@ Mac:
 ```
 git clone https://github.com/drglovedemo/video-multitool
 cd video-multitool
-python3 -m venv .venv
+python3.15 -m venv .venv
 .venv/bin/python -m pip install -r requirements-lock.txt
 .venv/bin/python run.pyw
 ```

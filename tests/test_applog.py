@@ -71,6 +71,20 @@ def test_what_a_crash_left_is_in_the_log_of_the_next_start(tmp_path, monkeypatch
     assert (tmp_path / applog.CRASH).read_bytes() == b''
 
 
+@pytest.mark.parametrize('path', [r'D:\Videos\Summer trip.mp4', r"D:\Videos\It's Summer (2).mp4", r'\\nas\share\Summer trip.mp4',
+                                  r"\\nas\It's Summer\a.mp4", '/Users/me/Summer trip.mp4', "/Volumes/It's Summer/a.mp4"])
+def test_no_name_of_a_file_stays_in_an_error(path):
+    for text in (str(PermissionError(13, 'denied', path)), f'denied: "{path}": 5', f'denied: {path.replace("It's ", "")}: 5'):
+        cleaned = applog.without_paths(text)
+        assert 'Summer' not in cleaned and 'nas' not in cleaned and 'denied' in cleaned and '<file>' in cleaned
+
+
+def test_what_is_no_path_stays():
+    for text in ('a\\b', 'https://github.com/a/b', 'x \\\\ y', 'frame=3 time=00:00:01.20', 'line 5, in run'):
+        assert applog.without_paths(text) == text
+    assert applog.without_paths('File "C:\\It\'s here\\core\\jobs.py", line 5, in run') == 'File "jobs.py", line 5, in run'
+
+
 def test_nothing_is_written_until_the_app_starts_it(isolated_settings):
     applog.write('from a test')
     assert applog.file() is None and not list(isolated_settings.path.parent.glob('*.log'))
@@ -88,13 +102,14 @@ def test_the_window_and_jobs_write_to_it_and_background_errors_too(qtbot, log, m
     window.jobs.submit('Read', 'Convert', lambda job: job.log('one video'), ask_before_close=False).thread.join(5)
 
     def broken():
-        raise ValueError('nobody saw this before')
+        raise PermissionError(13, 'nobody saw this before', 'D:\\Videos\\Summer.mp4' if sys.platform == 'win32' else '/Users/me/Summer.mp4')
     thread = threading.Thread(target=broken, name='reader')
     thread.start()
     thread.join(5)
     assert log.flush(5)
     text = log.path.read_text('utf-8')
     assert '[Read] one video' in text and 'background (reader)' in text and 'nobody saw this before' in text
+    assert 'Summer' not in text and 'test_applog.py' in text        # no file names; of the program's own files they stay
     late = window.jobs.submit('Late', 'Convert', lambda job: None, start=False, ask_before_close=False)
     window.jobs.stop(1)
     late.log('said while closing')

@@ -873,7 +873,7 @@ def install_excepthook(window: MainWindow):
     def thread_hook(args):
         if args.exc_type is SystemExit:
             return
-        details = ''.join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback))
+        details = applog.without_paths(''.join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback)))
         try:
             window.sink.write(f'Unexpected error in the background ({args.thread.name if args.thread else "?"}):\n{details}')
         except RuntimeError:                    # the window is gone; the log file has it

@@ -3,6 +3,13 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.6.1 — 2026-12-27
+
+- **Log:** the names and folders of your files no longer get into it after an unexpected error in the background, from network drives, or when a
+  name has an apostrophe in it.
+- **Mac, run from the source:** making the starter on the desktop no longer replaces a downloaded app that lies there.
+- Correction to v.0.6.0: a few rare kinds of video and cropped ones also show one still picture while Activity or the full screen moves.
+
 ## v.0.6.0 — 2026-12-27
 
 - **Movements are smooth now**, as often as your screen shows a picture: up to 240 times a second instead of 60. That goes for buttons under the

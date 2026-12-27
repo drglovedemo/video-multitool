@@ -25,7 +25,9 @@ MAX_WAITING = 5000              # lines kept while the file cannot be written; t
 GATHER_S = 0.2                  # lines that come close together are written in one go
 CRASH_NOTE = 'Python\'s crash reporter left this during an earlier run:'
 
-_ANY_PATH = re.compile(r'(?:\b[A-Za-z]\\*:[\\/]+|(?<![\w/])/(?:Users|home|Volumes|private|tmp|var)/)[^\'":\n]*')
+# A drive, a network drive (\\server\share, its backslashes doubled in an error's own words) or one of the Mac's folders
+_PATH_BEGINS = r'(?:\b[A-Za-z]\\*:[\\/]+|(?<![\w\\])\\{2,4}[^\\/\s\'":]+\\+|(?<![\w/])/(?:Users|home|Volumes|private|tmp|var)/)'
+_ANY_PATH = re.compile(rf'(?<="){_PATH_BEGINS}[^"\n]*|{_PATH_BEGINS}[^\'":\n]*')     # in double quotes an apostrophe belongs to the name
 
 
 def without_paths(text: str) -> str:

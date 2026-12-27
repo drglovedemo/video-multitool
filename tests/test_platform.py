@@ -115,6 +115,23 @@ def test_mac_app_is_built(qapp, tmp_path):
     assert b'<string>Video Multitool</string>' in (bundle / 'Contents' / 'Info.plist').read_bytes()
 
 
+def test_only_its_own_mac_starter_is_replaced(qapp, tmp_path, monkeypatch, capsys):
+    """The downloaded app has the same name: putting a starter beside it must not delete it."""
+    from app import shortcut
+    from core import theme
+    from packager import recipe
+    monkeypatch.setattr(theme, 'save_icns', lambda path: path.write_bytes(b'icon'))
+    monkeypatch.setattr(shortcut, 'ROOT', tmp_path)
+    monkeypatch.setattr(shortcut.sys, 'platform', 'darwin')
+    assert shortcut.main([]) == 0 and shortcut.main([]) == 0            # its own one: made again
+    plist = tmp_path / 'Video Multitool.app' / 'Contents' / 'Info.plist'
+    for other in (plist.read_bytes().replace(shortcut.BUNDLE_ID.encode(), recipe.BUNDLE_ID.encode()), b'damaged'):
+        plist.write_bytes(other)
+        capsys.readouterr()
+        assert shortcut.main([]) == 1 and 'left as it is' in capsys.readouterr().out
+        assert plist.read_bytes() == other
+
+
 def test_mac_hidden_copies_are_not_videos(tmp_path):
     from core import media
     (tmp_path / 'a.mp4').write_bytes(b'x')

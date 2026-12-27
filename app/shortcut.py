@@ -123,6 +123,14 @@ def launcher_script(python: str) -> str:
             f'exec {quote(python)} {quote(ROOT / "run.pyw")} "$@" >> {quote(LOG_FILE)} 2>&1\n')
 
 
+def made_here(bundle: Path) -> bool:
+    """Is it a starter that ``create_mac`` made? The downloaded app has the same name and another identifier."""
+    try:
+        return plistlib.loads((bundle / 'Contents' / 'Info.plist').read_bytes()).get('CFBundleIdentifier') == BUNDLE_ID
+    except (OSError, ValueError, AttributeError, plistlib.InvalidFileException):
+        return False
+
+
 def create_mac(folder: Path) -> Path:
     from .fileassoc import document_types
     from PySide6.QtGui import QGuiApplication
@@ -130,6 +138,9 @@ def create_mac(folder: Path) -> Path:
     _app = QGuiApplication.instance() or QGuiApplication(['shortcut'])
     bundle = folder / f'{APP_NAME}.app'
     if bundle.exists():
+        if not made_here(bundle):
+            raise FileExistsError(f'There is already another "{bundle.name}" in {folder}, perhaps the downloaded app. '
+                                  'It was left as it is. Move it to another folder, or start that one.')
         shutil.rmtree(bundle)
     macos, resources = bundle / 'Contents' / 'MacOS', bundle / 'Contents' / 'Resources'
     macos.mkdir(parents=True)
@@ -160,9 +171,13 @@ def main(argv=None) -> int:
     else:
         print('Shortcuts can only be made on Windows and Mac.')
         return 1
-    print(f'created: {make(ROOT)}')
-    if args.desktop:
-        print(f'created: {make(desktop or desktop_folder())}')
+    try:
+        print(f'created: {make(ROOT)}')
+        if args.desktop:
+            print(f'created: {make(desktop or desktop_folder())}')
+    except FileExistsError as error:
+        print(error)
+        return 1
     return 0
 
 
