@@ -217,6 +217,26 @@ def test_a_new_picture_fades_in_over_what_stood_there(qtbot, clip, monkeypatch):
     assert strip.Frames.look(frames, 0.1).under is None
 
 
+@pytest.mark.parametrize('moves', ['on', 'off'])
+def test_a_picture_nobody_was_told_of_yet_is_not_seen_in_full(qtbot, clip, monkeypatch, moves):
+    """Painted just then it would flash: all of it at once, gone again, and then it would fade in."""
+    monkeypatch.setenv(motion.ENV, moves)
+    frames = strip.Frames.of(clip)
+    frames.want(4, False)
+    qtbot.waitUntil(lambda: motion.at_rest() and not frames._reel.waiting and not strip._queue._threads and not frames._reel.unseen, timeout=30000)
+    old, picture = frames.look(0.125), QImage(16, 9, QImage.Format.Format_RGB32)
+    picture.fill(QColor(200, 0, 0))
+    strip._queue._keep(frames._reel, 0.125, 4, frames._reel.cancel, picture)        # as the background thread does it
+    shown = frames.look(0.125)                                                      # its news still waits in the window's thread
+    assert shown.pair[0] is picture and shown.opacity == 0.0 and shown.under is old.pair
+    with qtbot.waitSignal(frames.ready, timeout=5000):
+        pass
+    shown = frames.look(0.125)
+    assert not frames._reel.unseen and (shown.under is old.pair if moves == 'on' else shown.opacity == 1)
+    qtbot.waitUntil(motion.at_rest, timeout=5000)
+    assert frames.look(0.125) == strip.Shown(shown.pair)
+
+
 def test_half_way_a_picture_is_half_there(qapp):
     red, blue, target = (QImage(16, 9, QImage.Format.Format_RGB32) for _ in range(3))
     red.fill(QColor(200, 0, 0))

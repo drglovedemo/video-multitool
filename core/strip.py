@@ -95,9 +95,11 @@ class Frames(QObject):
     def _comes(self, part: float, under):
         """One more picture is there: it fades in, over the one that stood there until now."""
         if not motion.enabled():
+            self._reel.unseen.pop(part, None)
             self.ready.emit()
             return
         self._came[part] = time.perf_counter(), under
+        self._reel.unseen.pop(part, None)
         motion.tween(self, 'come', 0.0, 1.0, self._fade, duration=motion.QUICK, done=self._all_there)
 
     def _fade(self, _part: float):
@@ -133,9 +135,13 @@ class Frames(QObject):
     def look(self, part: float) -> Shown | None:
         """``at``, on its way in."""
         pair = self.at(part)
-        came, under = self._came.get(part, (None, None))
-        if pair is None or came is None or pair is not self._reel.found.get(part):
+        if pair is None or pair is not self._reel.found.get(part):
             return None if pair is None else Shown(pair)
+        if part in self._reel.unseen:               # it came this moment: painted in full now, it would vanish again and then fade in
+            return Shown(pair, 0.0, self._reel.unseen.get(part))
+        came, under = self._came.get(part, (None, None))
+        if came is None:
+            return Shown(pair)
         return Shown(pair, min(1.0, (time.perf_counter() - came) * 1000 / motion.QUICK), under)
 
     def drop(self):
@@ -153,6 +159,7 @@ class _Reel:
         self.height = 0
         self.waiting: list[tuple[int, float]] = []          # (round, part of the clip)
         self.found: dict[float, tuple[QImage, QImage]] = {}
+        self.unseen: dict[float, tuple[QImage, QImage] | None] = {}     # found, but not told yet: part -> what stood there
         self.cancel = CancelToken()
         self.used = 0                                       # when it was last looked at: the oldest go first
         self.bytes = 0
@@ -270,6 +277,7 @@ class _Queue:
             if not reel.waiting:                # complete: those of another width are not needed any more
                 wanted = {(number + 0.5) / reel.count for number in range(reel.count)}
                 found = {other: pair for other, pair in found.items() if other in wanted}
+            reel.unseen[part] = under           # until the window's thread has heard of it (``Frames._comes``)
             reel.found = found                  # replaced, never changed: the window reads it without waiting
             reel.bytes = sum(one.sizeInBytes() for pair in found.values() for one in pair)
             self._make_room(reel)
