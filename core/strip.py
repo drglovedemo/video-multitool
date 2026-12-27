@@ -137,7 +137,7 @@ class Frames(QObject):
         pair = self.at(part)
         if pair is None or pair is not self._reel.found.get(part):
             return None if pair is None else Shown(pair)
-        if part in self._reel.unseen:               # it came this moment: painted in full now, it would vanish again and then fade in
+        if part in self._reel.unseen and motion.enabled():      # it came this moment: painted in full now, it would vanish again and fade in
             return Shown(pair, 0.0, self._reel.unseen.get(part))
         came, under = self._came.get(part, (None, None))
         if came is None:

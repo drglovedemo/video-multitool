@@ -200,7 +200,7 @@ def test_a_picture_fills_its_place_and_keeps_its_shape(qapp):
 def test_a_new_picture_fades_in_over_what_stood_there(qtbot, clip, monkeypatch):
     monkeypatch.setenv(motion.ENV, 'on')
     frames, seen, count = strip.Frames.of(clip), [], [4]
-    rested = lambda: motion.at_rest() and not frames._reel.waiting and not strip._queue._threads      # noqa: E731
+    rested = lambda: motion.at_rest() and not (frames._reel.waiting or strip._queue._threads or frames._reel.unseen)    # noqa: E731
     frames.ready.connect(lambda: seen.append([frames.look((number + 0.5) / count[0]) for number in range(count[0])]))
     frames.want(4, False)
     qtbot.waitUntil(rested, timeout=30000)
@@ -219,7 +219,7 @@ def test_a_new_picture_fades_in_over_what_stood_there(qtbot, clip, monkeypatch):
 
 @pytest.mark.parametrize('moves', ['on', 'off'])
 def test_a_picture_nobody_was_told_of_yet_is_not_seen_in_full(qtbot, clip, monkeypatch, moves):
-    """Painted just then it would flash: all of it at once, gone again, and then it would fade in."""
+    """Painted just then it would flash: all of it at once, gone again, and then it would fade in. Without movements it is simply there."""
     monkeypatch.setenv(motion.ENV, moves)
     frames = strip.Frames.of(clip)
     frames.want(4, False)
@@ -228,7 +228,8 @@ def test_a_picture_nobody_was_told_of_yet_is_not_seen_in_full(qtbot, clip, monke
     picture.fill(QColor(200, 0, 0))
     strip._queue._keep(frames._reel, 0.125, 4, frames._reel.cancel, picture)        # as the background thread does it
     shown = frames.look(0.125)                                                      # its news still waits in the window's thread
-    assert shown.pair[0] is picture and shown.opacity == 0.0 and shown.under is old.pair
+    assert shown.pair[0] is picture
+    assert (shown.opacity, shown.under) == ((0.0, old.pair) if moves == 'on' else (1.0, None))
     with qtbot.waitSignal(frames.ready, timeout=5000):
         pass
     shown = frames.look(0.125)
