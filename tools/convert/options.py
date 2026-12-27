@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import threading
+from contextlib import nullcontext
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QSpacerItem, QVBoxLayout, QWidget
 
-from core import encode, theme
+from core import encode, motion, moves, theme
 from core.encode import limits
 from core.errors import MultitoolError
 from core.flow import FlowRow
@@ -153,7 +154,8 @@ class CommandLine(QWidget):
         self.choice[key] = value
         if key in ('format', 'codec'):
             self.choice['codec'] = logic.codec_for(self.choice['format'], self.choice['codec'])
-        self._show()
+        with moves.around(self):
+            self._show()
         self.changed.emit()
 
     def _fit_typed(self):
@@ -252,18 +254,20 @@ class CommandLine(QWidget):
     # ----- the action -----
     def toggle_more(self):
         opened = self.under.isHidden()
-        self.under.setVisible(opened)
-        self.more.setText(texts.FEWER_OPTIONS if opened else texts.MORE_OPTIONS)
+        with moves.around(self):
+            self.under.setVisible(opened)
+            self.more.setText(texts.FEWER_OPTIONS if opened else texts.MORE_OPTIONS)
         self.more.setAccessibleName(self.more.text())
         if opened:
             self.ask_engine()
 
     def show_working(self, working: bool, stopping: bool = False, able: bool = True):
         """"Convert" (switched off when there is nothing to do), "Stop" in its place while it works."""
-        set_role(self.main, 'line' if working else 'main')
-        font = theme.font(theme.STRONG, 600)
-        self.main.setFont(font)
-        self.main.setText(texts.STOPPING if stopping else texts.STOP if working else texts.CONVERT)
+        says = texts.STOPPING if stopping else texts.STOP if working else texts.CONVERT
+        with moves.change(self, lambda: [self.main], duration=motion.QUICK) if says != self.main.text() else nullcontext():
+            set_role(self.main, 'line' if working else 'main')
+            self.main.setFont(theme.font(theme.STRONG, 600))
+            self.main.setText(says)
         self.main.setAccessibleName(self.main.text())
         self.main.setEnabled(not stopping if working else able)
         self.main.setToolTip('' if working or able else texts.NOTHING_TO_DO)

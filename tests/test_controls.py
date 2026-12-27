@@ -45,12 +45,6 @@ def test_buttons_text_boxes_and_drop_downs_share_one_height(qtbot, app_style):
         assert min(heights) >= 28
 
 
-def test_every_button_kind_has_two_in_between_hover_looks():
-    for selector in ('QPushButton', *(f'QPushButton[role="{role}"]' for role in ('primary', 'main', 'menu', 'page', 'segment'))):
-        for step in (1, 2):
-            assert f'{selector}[hin="{step}"]:hover, {selector}[hout="{step}"]' in theme.QSS
-
-
 # ---------- the switch ----------
 
 def test_a_switch_names_itself_and_jumps_without_motion(qtbot):
@@ -283,8 +277,8 @@ def test_tooltips_are_the_apps_own(qtbot, app_style):
 
 
 def test_text_drop_down_and_number_boxes_fade_their_hover_outline(qtbot, app_style, monkeypatch):
-    """The outline brightens (and dims again) in two in-between steps over 100 ms, sampled at each step and at
-    the end; never over a box with the keyboard focus; at once without motion."""
+    """The outline brightens (and dims again) over 100 ms, a little with each picture; never over a box with the keyboard focus; at once
+    without motion."""
     from PySide6.QtCore import QEvent
     from PySide6.QtWidgets import QHBoxLayout, QWidget
     monkeypatch.setenv(motion.ENV, 'on')
@@ -304,37 +298,92 @@ def test_text_drop_down_and_number_boxes_fade_their_hover_outline(qtbot, app_sty
     def outline(box):
         return QColor(box.grab().toImage().pixel(box.width() // 2, 0))
 
-    def step_colour(step):
-        return theme.mix(P['edge'], P['text'], step / 3)
+    def colour(part):
+        return theme.mix(P['edge'], P['text'], part)
+
+    def go(box, ms):
+        """This many ms into the fade: how far it is."""
+        motion.running(box, 'hover').setCurrentTime(ms)
+        return box.property('hover_at')
 
     fade = style._hover_fade()
     assert close(outline(edit), P['edge'], 3)
     edit.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, True)      # as if the mouse came
     fade.eventFilter(edit, QEvent(QEvent.Type.Enter))
-    animation = motion.running(edit, 'hover')
-    assert animation.duration() == motion.HOVER == 100 and edit.property('hin') == '1'
-    assert close(outline(edit), step_colour(1), 3)
-    animation.setCurrentTime(60)                                    # past half-way
-    assert edit.property('hin') == '2' and close(outline(edit), step_colour(2), 3)
-    animation.setCurrentTime(100)
-    assert edit.property('hin') is None and close(outline(edit), P['text'], 3)      # the style sheet's :hover
+    assert motion.running(edit, 'hover').duration() == motion.HOVER == 100
+    assert close(outline(edit), P['edge'], 3)                       # it begins where it was
+    seen = []
+    for ms in (10, 20, 40, 70):
+        seen.append(go(edit, ms))
+        assert close(outline(edit), colour(seen[-1]), 4)
+    assert seen == sorted(set(seen)) and 0 < seen[0] and seen[-1] < 1
+    motion.running(edit, 'hover').setCurrentTime(100)
+    assert edit.property('hover_at') is None and close(outline(edit), P['text'], 3)      # the style sheet's :hover
     edit.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, False)
     fade.eventFilter(edit, QEvent(QEvent.Type.Leave))
-    assert edit.property('hout') == '2' and close(outline(edit), step_colour(2), 3)
+    assert close(outline(edit), P['text'], 3)
+    at = go(edit, 30)
+    assert 0 < at < 1 and close(outline(edit), colour(at), 4)
     motion.running(edit, 'hover').setCurrentTime(100)
-    assert edit.property('hout') is None and close(outline(edit), P['edge'], 3)
-    for box in (combo, spin):                                       # the same steps for the other two kinds
+    assert edit.property('hover_at') is None and close(outline(edit), P['edge'], 3)
+    for box in (combo, spin):                                       # the same for the other two kinds
         fade.eventFilter(box, QEvent(QEvent.Type.Leave))
-        assert box.property('hout') == '2' and close(outline(box), step_colour(2), 3)
+        at = go(box, 30)
+        assert 0 < at < 1 and close(outline(box), colour(at), 4)
         fade.eventFilter(box, QEvent(QEvent.Type.FocusIn))         # clicked into: its own look at once
-        assert box.property('hout') is None and motion.running(box, 'hover') is None
+        assert box.property('hover_at') is None and motion.running(box, 'hover') is None
     edit.hasFocus = lambda: True                                    # typing in it: its own outline stays
     fade.eventFilter(edit, QEvent(QEvent.Type.Enter))
-    assert edit.property('hin') is None and motion.running(edit, 'hover') is None
+    assert edit.property('hover_at') is None and motion.running(edit, 'hover') is None
     del edit.hasFocus
     monkeypatch.setenv(motion.ENV, 'off')                           # no motion: no steps
     fade.eventFilter(combo, QEvent(QEvent.Type.Enter))
-    assert combo.property('hin') is None and motion.running(combo, 'hover') is None
+    assert combo.property('hover_at') is None and motion.running(combo, 'hover') is None
+
+
+@pytest.mark.parametrize('look', ['monitors', 'monochrome'])
+@pytest.mark.parametrize('role', ['line', 'outlined', 'menu', 'primary', 'main', 'segment', 'words'])
+def test_the_fade_begins_and_ends_with_the_very_look_of_the_button(qtbot, app_style, monkeypatch, look, role):
+    """Pixel by pixel, letters included, and in the middle nothing is lighter or darker than both looks."""
+    from PySide6.QtCore import QEvent, QPoint, QPointF
+    from PySide6.QtGui import QEnterEvent, QImage, QMouseEvent, QRegion
+    from PySide6.QtWidgets import QApplication, QPushButton, QWidget
+    before = theme.look().key
+    theme.apply('dark', look=look)
+    try:
+        holder = QWidget()
+        qtbot.addWidget(holder)
+        button = QPushButton('Add files…', holder)
+        button.setProperty('role', role)
+        holder.resize(200, 60)
+        button.move(20, 10)
+        holder.show()
+
+        def seen():
+            image = QImage(holder.size(), QImage.Format.Format_RGB32)
+            image.fill(QColor(P['ground']))
+            holder.render(image, QPoint(0, 0), QRegion(holder.rect()), QWidget.RenderFlag.DrawChildren)
+            return image
+        rest = seen()
+        monkeypatch.setenv(motion.ENV, 'off')
+        at, none = QPointF(12, 12), Qt.MouseButton.NoButton
+        QApplication.sendEvent(button, QEnterEvent(at, at, at))
+        QApplication.sendEvent(button, QMouseEvent(QEvent.Type.MouseMove, at, at, none, none, Qt.KeyboardModifier.NoModifier))
+        over = seen()                                   # as Qt itself paints it
+        assert over != rest
+        button.setProperty('hover_at', 0.0)
+        assert seen() == rest
+        button.setProperty('hover_at', 1.0)
+        assert seen() == over
+        button.setProperty('hover_at', 0.5)
+        half = seen()
+        assert button.underMouse()
+        for x in range(0, holder.width(), 3):
+            for y in range(0, holder.height(), 2):
+                a, b, c = (QColor(image.pixel(x, y)).red() for image in (rest, over, half))
+                assert min(a, b) - 1 <= c <= max(a, b) + 1 and abs(c - (a + b) / 2) <= 2
+    finally:
+        theme.apply('dark', look=before)
 
 
 def test_every_button_in_the_window_fades_its_hover_look(qtbot, app_style, monkeypatch):
@@ -358,7 +407,7 @@ def test_every_button_in_the_window_fades_its_hover_look(qtbot, app_style, monke
 
 
 def test_a_switch_fades_its_hover_colours(qtbot, app_style, monkeypatch):
-    from PySide6.QtCore import QPointF
+    from PySide6.QtCore import QEvent, QPoint, QPointF
     from PySide6.QtGui import QEnterEvent
     monkeypatch.setenv(motion.ENV, 'on')
     switch = widgets.Switch('Animations')

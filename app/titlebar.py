@@ -9,7 +9,8 @@ from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSlider, QApplication, QComboBox, QHBoxLayout, QLineEdit,
                                QMainWindow, QPushButton, QWidget)
 
-from core import icons, motion, system, theme
+from core import icons, style, system, theme
+from core.fullscreen import Flight
 
 from . import bars
 from . import window_texts as texts
@@ -29,10 +30,10 @@ class CaptionButton(QPushButton):
         super().__init__()
         self.sign = sign                    # its picture (core/icons.py)
 
-    def paintEvent(self, event):        # noqa: N802 (Qt's name)
+    def paintEvent(self, _event):       # noqa: N802 (Qt's name)
         bar = bars.now()
         if not bar.paints:
-            super().paintEvent(event)
+            style.paint_button(self)
             return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -47,6 +48,7 @@ class TitleBar(QWidget):
     def __init__(self, window: QMainWindow, pages: QWidget, close: Callable[[], None]):
         super().__init__(window)
         self.window_ = window
+        self.flight = Flight()              # between the window's place and the full screen
         self._windowed_placement = None
         self._was_maximized = False
         self.setObjectName('TitleBar')
@@ -110,6 +112,10 @@ class TitleBar(QWidget):
             self._window_command(SC_MAXIMIZE, self.window_.showMaximized)
 
     def toggle_fullscreen(self):
+        """Windows fullscreen and back: the window grows from its place, or returns to it (``core/fullscreen.py``)."""
+        self.flight.window(self.window_, self._switch_fullscreen)
+
+    def _switch_fullscreen(self):
         """Switch to Windows fullscreen or restore the prior window placement."""
         window = self.window_
         if window.isFullScreen():
@@ -125,7 +131,6 @@ class TitleBar(QWidget):
                     # A regular expanded client area still reserves frame pixels in Qt fullscreen.
                     window.windowHandle().setFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
             window.showFullScreen()
-        motion.fade_in(window.centralWidget(), key='fullscreen')
 
     def was_maximized(self) -> bool:
         """In fullscreen: whether the window behind it was maximized."""

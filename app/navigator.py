@@ -8,11 +8,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from PySide6.QtCore import QEvent, QPoint, QSize, Qt, Signal
-from PySide6.QtGui import QCursor, QPainter
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QCursor, QPainter
 from PySide6.QtWidgets import QApplication, QMenu, QPushButton, QScrollArea, QStackedWidget, QWidget
 
-from core import motion, theme
+from core import motion, style, theme
+from core.live import between
 from core.toolkit import EXTRAS, VIDEO
 from core.widgets import SteadyButton, chevron_icon, label, on_keyboard, tab_focus
 
@@ -73,14 +74,29 @@ class PageButton(SteadyButton):
     def has_keyboard(self) -> bool:
         return self.hasFocus() and on_keyboard()
 
+    def covered(self) -> QRectF:
+        """What of it the mark lies over."""
+        mark = self.parentWidget().mark()
+        return QRectF() if mark is None else mark.translated(QPointF(-self.pos())).intersected(QRectF(self.rect()))
+
+    def opened(self) -> float:
+        """How much of it the mark lies over: 1 for the open page at rest."""
+        return self.covered().width() / max(1, self.width()) if self.parentWidget().mark_moves() else float(self.isChecked())
+
     def sizeHint(self) -> QSize:        # noqa: N802 (Qt's name)
         bar = bars.now()
         return QSize(bar.width(self, self.with_icon), bar.key) if bar.paints else super().sizeHint()
 
-    def paintEvent(self, event):        # noqa: N802
-        bar = bars.now()
+    def paintEvent(self, _event):       # noqa: N802
+        bar, pages = bars.now(), self.parentWidget()
+        if not bar.paints and pages.mark_moves():
+            style.paint_button(self, checked=False)         # the mark slides over the names: under it they have the open page's look
+            covered = self.covered()
+            if not covered.isEmpty():
+                style.paint_button(self, checked=True, inside=covered)
+            return
         if not bar.paints:
-            super().paintEvent(event)
+            style.paint_button(self)
             return
         painter = QPainter(self)
         painter.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
@@ -151,11 +167,13 @@ class Navigator(QWidget):
             return
         if self.before_open is not None:
             self.before_open(index)
-        switched = index != self.stack.currentIndex()
+        switched, marked = index != self.stack.currentIndex(), self.mark()
         self.stack.setCurrentIndex(index)
         self._mark()
         self._clear_stale_hover()
         self.changed.emit(index)
+        if switched and marked is not None and self.isVisible():
+            self._slide_mark(marked)
         if switched and self.stack.isVisible():
             motion.page_in(self.stack.widget(index), owner=self.stack)
 
@@ -166,6 +184,43 @@ class Navigator(QWidget):
             if page.button is not None:
                 page.button.setChecked(number == here)
         self._place()
+
+    # ----- the mark under the open page's name -----
+    _mark_from, _mark_part = None, 1.0      # where it comes from while it slides, and how far it is
+
+    def mark_moves(self) -> bool:
+        return self._mark_from is not None
+
+    def mark(self) -> QRectF | None:
+        """Where the mark is seen now."""
+        lit = self.lit()
+        if lit is None:
+            return None
+        there = QRectF(lit.geometry())
+        return there if self._mark_from is None else between(self._mark_from, there, self._mark_part)
+
+    def _slide_mark(self, start: QRectF):
+        if self.lit() is None or start == QRectF(self.lit().geometry()) or not motion.enabled():
+            self._mark_rests()
+            return
+        self._mark_from, self._mark_part = start, 0.0
+        motion.tween(self, 'mark', 0.0, 1.0, self._mark_at, duration=motion.PAGE, done=self._mark_rests)
+
+    def _mark_at(self, part: float):
+        self._mark_part = part
+        (self.parentWidget() or self).update()
+
+    def _mark_rests(self):
+        motion.stop(self, 'mark')
+        self._mark_from = None
+        (self.parentWidget() or self).update()
+
+    def paintEvent(self, event):        # noqa: N802 (Qt's name)
+        super().paintEvent(event)
+        if self.mark_moves() and not bars.now().paints:         # between two groups of names the mark lies on the bar itself
+            painter = QPainter(self)
+            painter.fillRect(self.mark(), QColor(theme.PALETTE['inverse']))
+            painter.end()
 
     def _clear_stale_hover(self):
         """A button the mouse is no longer on must not keep its hover look: when the page changes fast, Windows can drop
@@ -290,10 +345,12 @@ class Navigator(QWidget):
 
     def retheme(self):
         """Another look: its bar has other measures."""
+        self._mark_rests()
         self._place()
 
     def resizeEvent(self, event):       # noqa: N802 (Qt's name)
         super().resizeEvent(event)
+        self._mark_rests()
         self._place()
 
     def changeEvent(self, event):       # noqa: N802

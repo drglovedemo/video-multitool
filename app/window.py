@@ -7,13 +7,14 @@ import threading
 import time
 import traceback
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
+import shiboken6
+from PySide6.QtCore import QObject, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QAccessible, QGuiApplication
 from PySide6.QtWidgets import (QApplication, QMainWindow, QPlainTextEdit, QSplitter, QVBoxLayout,
                                QWidget)
 
 import core
-from core import applog, language, media, motion, proc, programs, safety, settings, startlog, theme
+from core import applog, language, media, motion, moves, proc, programs, safety, settings, startlog, theme
 from core import texts as core_texts
 from core.bus import Bus
 from core.errors import MultitoolError, TooSlow
@@ -141,7 +142,11 @@ class MainWindow(QMainWindow):
         self.split.setChildrenCollapsible(False)
         self.page_area = navigator.PageArea(self.stack)
         self.split.addWidget(self.page_area)
-        content.addWidget(self.split, 1)
+        self.middle = QWidget()                 # holds it: what is laid over a splitter itself would become one more of its parts
+        middle = QVBoxLayout(self.middle)
+        middle.setContentsMargins(0, 0, 0, 0)
+        middle.addWidget(self.split)
+        content.addWidget(self.middle, 1)
         self.drawer = ActivityDrawer(self.jobs, self.log_view, open_settings=lambda: self.show_tool('settings'))
         self.drawer.setVisible(False)
         self._focus_before_drawer = None        # where the focus was when Activity opened (keyboard users only)
@@ -494,50 +499,40 @@ class MainWindow(QMainWindow):
     def toggle_drawer(self):
         """Open or close Activity. Opening moves the keyboard focus into it; closing gives the focus back to
         where it was (the Activity button if that control is gone), so keyboard users never lose their place.
-        it slides open and closed (``core.motion``); pressing again half-way turns round from there."""
+        It slides open and closed (``core.moves``); pressing again half-way turns round from there."""
         opening = not self._drawer_open
         self._drawer_open = opening
         keyboard = self.testAttribute(Qt.WidgetAttribute.WA_KeyboardFocusChange) or QAccessible.isActive()
         if opening and keyboard:                # with the mouse, the focus stays where it is
             self._focus_before_drawer = QApplication.focusWidget() or self.bottom_bar.button
-        sliding = motion.running(self, 'drawer') is not None
-        now = self.split.sizes()[1] if self.drawer.isVisible() else 0
         total = sum(self.split.sizes())
-        if opening:
-            if not self._drawer_sized:          # first opening: as tall as it was dragged last time, else 240 px, or
-                                                # less on a small window
-                self._drawer_sized = True
-                room = total - self.stack.currentWidget().minimumSizeHint().height()     # what the page can spare
-                wanted = self.placement.activity or min(ActivityDrawer.HEIGHT, total * 2 // 5)
-                self._drawer_height = max(ActivityDrawer.MIN_HEIGHT, min(wanted, room))
-            target = self._drawer_height
-            self.drawer.setVisible(True)
-        else:
-            if not sliding:
-                self._drawer_height = now        # a height the person dragged is kept for next time
-            target = 0
-        self.bottom_bar.set_open(opening)
-        self.drawer.setMinimumHeight(0)          # free while it slides; MIN_HEIGHT again at the end
-
-        def place(height):
-            total_now = sum(self.split.sizes())
-            self.split.setSizes([total_now - round(height), round(height)])
-
-        def done():
-            self.drawer.setMinimumHeight(ActivityDrawer.MIN_HEIGHT)
+        if opening and not self._drawer_sized:  # first opening: as tall as it was dragged last time, else 240 px, or less on a small window
+            self._drawer_sized = True
+            room = total - self.stack.currentWidget().minimumSizeHint().height()         # what the page can spare
+            wanted = self.placement.activity or min(ActivityDrawer.HEIGHT, total * 2 // 5)
+            self._drawer_height = max(ActivityDrawer.MIN_HEIGHT, min(wanted, room))
+        elif not opening:
+            self._drawer_height = self.split.sizes()[1]                 # a height the person dragged is kept for next time
+        with moves.change(self.middle, self._around_drawer, duration=motion.LONG, front=self.drawer, films=True):
+            self.bottom_bar.set_open(opening)
+            self.drawer.setVisible(opening)
             if opening:
-                place(target)
-            else:
-                self.drawer.setVisible(False)
-        motion.tween(self, 'drawer', now, target, place, duration=motion.LONG, done=done)
+                self.split.setSizes([total - self._drawer_height, self._drawer_height])
         if opening:
             if keyboard:
                 self.drawer.focus_content()
             return
         before, self._focus_before_drawer = self._focus_before_drawer, None
         if before is not None:
-            usable = before.isVisible() and before.isEnabled()
+            usable = shiboken6.isValid(before) and before.isVisible() and before.isEnabled()      # (its page may have closed it)
             (before if usable else self.bottom_bar.button).setFocus(Qt.FocusReason.TabFocusReason)
+
+    def _around_drawer(self) -> list:
+        """What moves when Activity opens or closes: the page's parts, and Activity with its line, which waits below the lower edge."""
+        split, line = self.split, self.split.handleWidth()
+        high = split.sizes()[1] + line if self.drawer.isVisible() else self._drawer_height + line
+        top = split.height() - high if self.drawer.isVisible() else split.height()
+        return [*moves.parts(self.stack.currentWidget(), deep=True), (self.drawer, QRect(0, top, split.width(), high))]
 
     # ----- drag and drop -----
     def dragEnterEvent(self, event):    # noqa: N802 (Qt's name)

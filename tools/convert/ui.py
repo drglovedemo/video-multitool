@@ -4,7 +4,7 @@ from __future__ import annotations
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QMenu, QScrollArea, QVBoxLayout, QWidget
 
-from core import encode, media, parallel, safety, sendto, theme, words
+from core import encode, media, motion, moves, parallel, safety, sendto, theme, words
 from core.errors import Cancelled, MediaError, MultitoolError, any_file_problem
 from core.jobs import FAILED
 from core.widgets import button, label, page, show_file
@@ -158,7 +158,15 @@ class ConvertPage(QWidget):
         self.ctx.jobs.submit(texts.JOB_ADD, texts.TITLE, read, on_done=lambda result: self._all_read(result, mine),
                              ask_before_close=False)
 
+    def _moving(self, whole: bool):
+        """The rows glide to their places; when the list begins or ends, the page goes over from the one picture to the other."""
+        return moves.change(self if whole else self.scroll, () if whole else self.rows.values)
+
     def _add_rows(self, paths: list):
+        with self._moving(whole=not self.rows):
+            self._put_in(paths)
+
+    def _put_in(self, paths: list):
         for path in paths:
             row = rows.Row(self._next_key, path)
             row.action.connect(self._act)
@@ -197,6 +205,10 @@ class ConvertPage(QWidget):
 
     # ----- the list -----
     def take_off(self, row):
+        with self._moving(whole=len(self.rows) < 2):
+            self._take_out(row)
+
+    def _take_out(self, row):
         if self.queue is not None:
             self.queue.take_out(row.key)
         self.rows.pop(row.key, None)
@@ -207,8 +219,11 @@ class ConvertPage(QWidget):
         self._refresh()
 
     def clear_list(self):
-        for row in list(self.rows.values()):
-            self.take_off(row)
+        if not self.rows:
+            return
+        with self._moving(whole=True):
+            for row in list(self.rows.values()):
+                self._take_out(row)
 
     def _act(self, row):
         """The button in a row's line."""
@@ -267,9 +282,10 @@ class ConvertPage(QWidget):
             settings = logic.settings_of(self.command.choice)
             self.queue = logic.Queue(settings, 'Converted', _Teller(self.told), self.command.choice['beside'])
         waiting = [row for row in chosen if self.queue.add(row.key, row.clip)]
-        for row in waiting:
-            row.made_with = self.queue.settings, self.queue.beside
-            row.set_state(rows.WAITING)
+        with moves.change(self.scroll, self.rows.values, duration=motion.QUICK):
+            for row in waiting:
+                row.made_with = self.queue.settings, self.queue.beside
+                row.set_state(rows.WAITING)
         if not self.working():
             queue, root = self.queue, safety.output_folder()
             self.job = self.ctx.jobs.submit(texts.JOB_CONVERT.format(count=len(waiting)), texts.TITLE,
@@ -333,7 +349,7 @@ class ConvertPage(QWidget):
         working = self.working()
         # while it works: where these go, not what was chosen since for the next ones
         beside = self.queue.beside if working and self.queue is not None else self.command.choice['beside']
-        self.beside.setVisible(beside)
+        moves.show(self.beside, beside)
         self.ctx.bus.saves.emit('convert', texts.BESIDE if beside else '')
         self.command.show_working(working, working and self.job.token.cancelled, able=bool(clips))
 

@@ -11,7 +11,7 @@ from pathlib import Path
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
-from core import safety, theme
+from core import moves, safety, theme
 from core.errors import MultitoolError
 from core.jobs import FAILED
 from core.widgets import MenuButton, Segmented, add_shortcut, button, label, page, show_file
@@ -164,11 +164,13 @@ class QrPage(QWidget):
     def form(self):
         return self.forms[self.kind()]
 
+    @moves.gliding(lambda self: [self])
     def _kind_chosen(self, kind: str):
         self.form_stack.setCurrentWidget(self.forms[kind])
         self.ctx.settings.update_section('qr', kind=kind)
         self._changed()
 
+    @moves.gliding(lambda self: [self])
     def _format_chosen(self, format_: str):
         self.ctx.settings.update_section('qr', format=format_)
         self._show_size(format_)
@@ -305,6 +307,7 @@ class QrPage(QWidget):
             show_file(self.saved, self)
 
     # ----- what is shown -----
+    @moves.gliding(lambda self: [self.preview, self.main.parentWidget(), self.state.parentWidget()])
     def _refresh(self):
         current = self.current()
         if not self.content.ready:

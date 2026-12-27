@@ -122,6 +122,7 @@ class View(Picture):
         if self.clip is None:
             return
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        painter.setOpacity(self._in)
         target = self.place()
         if self._exact is not None and self._exact[0] == self._key():
             painter.drawImage(target, self._exact[1])

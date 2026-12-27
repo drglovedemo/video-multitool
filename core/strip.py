@@ -8,14 +8,16 @@ from __future__ import annotations
 import atexit
 import itertools
 import threading
+import time
 import weakref
+from typing import NamedTuple
 
 from PySide6.QtCore import QObject, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPen
 from PySide6.QtWidgets import QScrollArea, QWidget
 
 from . import frames as pictures
-from . import theme
+from . import motion, theme
 from .errors import Cancelled, MultitoolError
 from .proc import CancelToken
 
@@ -25,6 +27,7 @@ FEWEST = 4
 _SHARPEST = 2.5                     # beyond this many pixels per point a strip gains nothing
 HEAD = 11                       # px: the round head of a playhead (``playhead``)
 MOST_MEMORY = 256 * 1024 * 1024     # all pictures of all clips together
+_FADES = 1 / 60                     # s between two paintings while a picture fades in: it stands still, and long lists have many strips
 _COARSE = 4                         # every fourth picture first, so that something shows quickly
 
 
@@ -57,6 +60,13 @@ def _fitted(width: float, shape: float) -> tuple[int, float]:
 
 # ----- the pictures of one clip -----
 
+class Shown(NamedTuple):
+    """One frame's picture, in colour and in grey, and how far it has faded in over the one that stood there (or over none)."""
+    pair: tuple[QImage, QImage]
+    opacity: float = 1.0
+    under: tuple[QImage, QImage] | None = None
+
+
 class Frames(QObject):
     """The pictures of one clip, at equal steps from its start to its end. Use ``Frames.of(clip)``, from the window's
     thread only."""
@@ -78,7 +88,27 @@ class Frames(QObject):
         self.clip = clip
         self._reel = _Reel(clip)
         self._asked = None
+        self._came: dict[float, tuple] = {}         # those fading in: part of the clip -> (when it came, what stood there)
+        self._painted = 0.0
         _queue.join(self._reel, self)
+
+    def _comes(self, part: float, under):
+        """One more picture is there: it fades in, over the one that stood there until now."""
+        if not motion.enabled():
+            self.ready.emit()
+            return
+        self._came[part] = time.perf_counter(), under
+        motion.tween(self, 'come', 0.0, 1.0, self._fade, duration=motion.QUICK, done=self._all_there)
+
+    def _fade(self, _part: float):
+        now = time.perf_counter()
+        if now - self._painted >= _FADES:
+            self._painted = now
+            self.ready.emit()
+
+    def _all_there(self):
+        self._came.clear()
+        self.ready.emit()
 
     def want(self, count: int, upright: bool):
         """Load ``count`` pictures, unless they are there or on their way. Cheap: may be called with every paint."""
@@ -99,6 +129,14 @@ class Frames(QObject):
     def at(self, part: float) -> tuple[QImage, QImage] | None:
         """The picture at this part of the clip (0 to 1), in colour and in grey, or None while it is not there."""
         return self._reel.nearest(part)
+
+    def look(self, part: float) -> Shown | None:
+        """``at``, on its way in."""
+        pair = self.at(part)
+        came, under = self._came.get(part, (None, None))
+        if pair is None or came is None or pair is not self._reel.found.get(part):
+            return None if pair is None else Shown(pair)
+        return Shown(pair, min(1.0, (time.perf_counter() - came) * 1000 / motion.QUICK), under)
 
     def drop(self):
         """Stop loading (the clip is out of sight). What is there stays; ``want`` goes on from here."""
@@ -122,12 +160,15 @@ class _Reel:
 
     def nearest(self, part: float) -> tuple[QImage, QImage] | None:
         self.used = next(_clock)
-        found = self.found
-        if not found or not self.count:
-            return None
-        best = min(found, key=lambda other: abs(other - part))
-        # After the window changed its width, the old pictures stand in; a neighbour's picture never does.
-        return found[best] if abs(best - part) <= 0.75 / self.count else None
+        return _nearest(self.found, part, self.count)
+
+
+def _nearest(found: dict, part: float, count: int) -> tuple[QImage, QImage] | None:
+    """After the window changed its width, the old pictures stand in; a neighbour's picture never does."""
+    if not found or not count:
+        return None
+    best = min(found, key=lambda other: abs(other - part))
+    return found[best] if abs(best - part) <= 0.75 / count else None
 
 
 _clock = itertools.count(1)
@@ -207,7 +248,7 @@ class _Queue:
                 self._threads.discard(threading.current_thread())
 
     def _make_all(self):
-        while task := self._next():
+        while (motion.let_pass(), task := self._next())[1]:
             reel, part, count, height, cancel = task
             try:
                 clip = reel.clip
@@ -216,22 +257,23 @@ class _Queue:
             except (Cancelled, MultitoolError, OSError):   # stopped, or no ffmpeg: the page says so
                 continue
             if picture is not None:
-                self._keep(reel, part, cancel, image(picture))
+                self._keep(reel, part, count, cancel, image(picture))
 
-    def _keep(self, reel: _Reel, part: float, cancel: CancelToken, colour: QImage):
+    def _keep(self, reel: _Reel, part: float, count: int, cancel: CancelToken, colour: QImage):
         grey = colour.convertToFormat(QImage.Format.Format_Grayscale8)
         with self._lock:
             if cancel.cancelled:
                 return
             found = {other: pair for other, pair in reel.found.items() if other != part}
             found[part] = colour, grey
+            under = _nearest(reel.found, part, count)
             if not reel.waiting:                # complete: those of another width are not needed any more
                 wanted = {(number + 0.5) / reel.count for number in range(reel.count)}
                 found = {other: pair for other, pair in found.items() if other in wanted}
             reel.found = found                  # replaced, never changed: the window reads it without waiting
             reel.bytes = sum(one.sizeInBytes() for pair in found.values() for one in pair)
             self._make_room(reel)
-        self._bell.rang.emit(reel)
+        self._bell.rang.emit(reel, part, under)
 
     def _make_room(self, keep: _Reel):
         """Forget the pictures of the clips that were not looked at for the longest time; ``want`` loads them again."""
@@ -247,7 +289,7 @@ class _Queue:
 class _Bell(QObject):
     """Carries "a picture is there" from the background threads to the window's thread. It outlives every ``Frames``, so
     no thread ever holds or signals one that may be gone."""
-    rang = Signal(object)
+    rang = Signal(object, float, object)
 
     def __init__(self):
         super().__init__()
@@ -260,10 +302,10 @@ class _Bell(QObject):
     def listen(self, reel: _Reel, owner: Frames):
         self._owners[reel] = weakref.ref(owner)
 
-    def _pass_on(self, reel: _Reel):
+    def _pass_on(self, reel: _Reel, part: float, under):
         owner = self._owners.get(reel, lambda: None)()
         if owner is not None:
-            owner.ready.emit()
+            owner._comes(part, under)
 
 
 _queue = _Queue()
@@ -302,7 +344,7 @@ def paint(painter: QPainter, rect: QRectF, frames: Frames, *, done: float, state
     done = {'waiting': 0.0, 'done': 1.0}.get(state, min(1.0, max(0.0, done)))
     for number in range(count):
         place = QRectF(rect.x() + number * (wide + theme.GAP), rect.y(), wide, high)
-        _one(painter, place, frames.at((number + 0.5) / count), min(1.0, max(0.0, done * count - number)))
+        _one(painter, place, frames.look((number + 0.5) / count), min(1.0, max(0.0, done * count - number)))
     if state in ('working', 'failed'):
         number = min(count - 1, int(done * count))
         pen = QPen(QColor(theme.PALETTE['live' if state == 'working' else 'warning']), theme.FRAME)
@@ -333,11 +375,10 @@ def playhead(painter: QPainter, x: float, top: float, high: float):
     painter.restore()
 
 
-def _one(painter: QPainter, place: QRectF, pair: tuple[QImage, QImage] | None, lit: float):
+def _one(painter: QPainter, place: QRectF, shown: Shown | None, lit: float):
     """One frame: colour as far as it is done, grey under the veil from there on."""
-    colour, grey = pair or (None, None)
     if lit < 1:
-        _fill(painter, place, grey)
+        draw_shown(painter, place, shown, grey=True)
         veil = QColor(theme.PALETTE['veil'])
         veil.setAlphaF(theme.VEIL)
         painter.fillRect(place, veil)
@@ -345,12 +386,23 @@ def _one(painter: QPainter, place: QRectF, pair: tuple[QImage, QImage] | None, l
         painter.save()
         painter.setClipRect(QRectF(place.x(), place.y(), place.width() * lit, place.height()),
                             Qt.ClipOperation.IntersectClip)
-        _fill(painter, place, colour)
+        draw_shown(painter, place, shown)
         painter.restore()
 
 
-def _fill(painter: QPainter, place: QRectF, picture: QImage | None):
-    if picture is None:                 # not there yet, or it cannot be read
-        painter.fillRect(place, QColor(theme.PALETTE['raised']))
-    else:
-        draw_frame(painter, picture, place)
+def draw_shown(painter: QPainter, place: QRectF, shown: Shown | None, grey: bool = False):
+    """A frame's picture as ``Frames.look`` gives it."""
+    under = shown.under if shown is not None else None
+    if shown is None or shown.opacity < 1:
+        if under is None:                   # not there yet, or it cannot be read
+            painter.fillRect(place, QColor(theme.PALETTE['raised']))
+        else:
+            draw_frame(painter, under[grey], place)
+    if shown is not None:
+        if shown.opacity < 1:
+            painter.save()
+            painter.setOpacity(painter.opacity() * shown.opacity)
+            draw_frame(painter, shown.pair[grey], place)
+            painter.restore()
+        else:
+            draw_frame(painter, shown.pair[grey], place)

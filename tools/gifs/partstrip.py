@@ -158,11 +158,7 @@ class PartStrip(QWidget):
         painter.setClipRect(window, Qt.ClipOperation.IntersectClip)
         for number in range(int((window.left() - theme.SIDE) / each), min(count, int((window.right() - theme.SIDE) / each) + 1)):
             place = QRectF(theme.SIDE + number * each, TOP, each - BETWEEN, TALL)
-            found = self.frames.at((number + 0.5) / count)
-            if found is None:
-                painter.fillRect(place, QColor(theme.PALETTE['raised']))
-            else:
-                strip.draw_frame(painter, found[1 if grey else 0], place)
+            strip.draw_shown(painter, place, self.frames.look((number + 0.5) / count), grey)
         if grey:
             veil = QColor(theme.PALETTE['veil'])
             veil.setAlphaF(theme.VEIL)

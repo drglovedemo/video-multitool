@@ -77,10 +77,12 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | `encode/` | making videos (section 4): `engine` what this ffmpeg can do, `presets`, `settings`, `limits`, `plan`, `fit`, `picture`, `codecs`, `tracks`, `make`, `cut`, `checks`, `damage`, `run`, `progress`, `problems` |
 | `tags/`, `proof/` | the details inside video files: reading, writing, saving into a copy; proving that picture and sound stayed the same |
 | `frames.py`, `strip.py` | pictures out of a video; the strip of frames |
-| `playback/` | `Player`, `Picture`; `equalizer`, `sound`, `stretch` the Player's sound; `surface` its large pictures; `shrink` makes large pictures small before they become colours; `errands` small background jobs of which only the newest counts; `card` keeps Windows' graphics driver loaded |
+| `playback/` | `Player`, `Picture`; `equalizer`, `sound`, `stretch` the Player's sound; `surface` its large pictures; `shrink` makes large pictures small before they become colours; `errands` small background jobs of which only the newest counts; `card` keeps Windows' graphics driver loaded; `warm` prepares Qt's player after the start; `ahead` makes a playing video's pictures on its own thread while it moves |
 | `jobs.py`, `parallel.py` | background jobs with progress and Cancel; one step for many files |
 | `hidden.py`, `proc.py`, `winjob.py`, `programs.py` | starting programs without a window; running and ending ffmpeg; finding it |
-| `theme.py`, `style.py`, `fonts.py`, `icons.py`, `motion.py` | the look: the tokens and the style sheet, fonts, icons, animation |
+| `theme.py`, `style.py`, `fonts.py`, `icons.py` | the look: the tokens and the style sheet, painting the buttons, fonts, icons |
+| `motion.py` | animation: the times, the curves and the one clock, at the screen's own rate; `comes_first`, `let_pass`: background work that can wait lets a large movement pass |
+| `moves.py`, `fullscreen.py`, `live.py`, `wheel.py` | changes on a page (`change`, `around`, `show`, `turn`): the change is done at once, what moves is a picture of it; growing to the full screen and back; videos that play on the way; the mouse wheel |
 | `looks.py`, `monochrome.py` | what a look consists of and the list of looks; all values of the second look. `theme.apply(mode, look=...)` puts one on |
 | `widgets.py`, `shortlabel.py`, `stepper.py`, `flow.py`, `columns.py`, `details.py` | shared controls |
 | `toolkit.py`, `bus.py`, `sendto.py`, `intake.py` | what a page declares and gets; news and files between pages; words for adding files |
@@ -92,9 +94,9 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 
 | File | What it does |
 |---|---|
-| `main.py`, `window.py` | start; the main window |
+| `main.py`, `window.py` | start; the main window (`middle` holds the page and Activity; a picture over both must lie on it) |
 | `navigator.py`, `titlebar.py`, `activity.py` | the pages' names at the top; the window's own top bar; the bottom bar and Activity |
-| `bars.py` | how the bar at the top is measured and painted, one kind per look |
+| `bars.py` | how the bar at the top is measured and painted, one kind per look; the mark under the open page's name slides |
 | `registry.py` | finds the pages |
 | `settings_page.py`, `selftest.py`, `keys_window.py`, `parts.py` | Settings; Run tests; the list of shortcuts; small parts |
 | `single.py`, `handover.py`, `focus.py`, `launch.py` | one running copy; files handed to it; what starts it |
@@ -128,7 +130,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 - `images/`: `convert.py` one picture (Pillow, pillow-heif). `private_info/`: `pictures.py`, `films.py`, `findings.py`, and `logic.py` with the proof
   that nothing private stayed. `palette/`: `colours.py`, `source.py`, `save.py`. `size_calc/`: `logic.py`, with the figures Convert uses.
 
-**`design/`:** `shots_qt.py` hidden pictures of every screen, `scenes.py` the window's scenes, `clips.py` sample videos, `contact_sheet.py`.
+**`design/`:** `smooth.py`, `smooth_scenes.py` how even the movements are; `shots_qt.py` hidden pictures of every screen, `scenes.py` the window's scenes, `clips.py` sample videos, `contact_sheet.py`.
 **`packager/`:** the packaged app and its release; `whisper_mac.py` builds whisper.cpp for the Mac app. **`tests/`:** tests of `core/` and `app/`. **`assets/`:** fonts, icons (`regular`; `fill` for the open page in Monochrome), the app icon.
 
 ## 7. Where data is kept

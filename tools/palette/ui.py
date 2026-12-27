@@ -11,7 +11,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QSlider, QVBoxLayout, QWidget
 
-from core import media, safety, theme, words
+from core import media, moves, safety, theme, words
 from core.bus import busy_note
 from core.errors import MultitoolError
 from core.jobs import FAILED
@@ -169,6 +169,7 @@ class PalettePage(QWidget):
         seconds = self.seconds() if self.source is not None else 0.0
         self.reader.ask((self.opening, self.source, seconds, self.count.value()))
 
+    @moves.gliding(lambda self: [self])
     def _read_done(self, asked, answer):
         opened = asked[0] is not None
         self.opening = None
@@ -278,6 +279,7 @@ class PalettePage(QWidget):
             show_file(self.saved, self)
 
     # ----- what is shown -----
+    @moves.gliding(lambda self: [self])
     def _refresh(self):
         if self.source is None:
             self.stage.say(texts.READING if self.opening is not None else texts.DROP)

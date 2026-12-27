@@ -6,7 +6,7 @@ from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QImage
 
 from conftest import ffmpeg
-from core import jobs, media
+from core import jobs, media, moves
 from core.errors import FileProblem
 from tools.adjust import logic, texts, ui
 from tools.adjust.tool import TOOL
@@ -94,6 +94,7 @@ def test_turning_shows_at_once_and_exactly(qtbot, clip, made_page):
     settled(qtbot, page)
     assert corners(*seen(page)) == ('red', 'lime', 'blue', 'yellow')
     page.options.changed.emit('turn', 90)
+    moves.finish(page.view)                     # with motion the old picture still lies over it: what is under that counts
     assert corners(*seen(page)) == ('blue', 'red', 'yellow', 'lime')     # the player's picture, turned by the page
     settled(qtbot, page)
     assert corners(*seen(page)) == ('blue', 'red', 'yellow', 'lime')     # and the exact one from ffmpeg

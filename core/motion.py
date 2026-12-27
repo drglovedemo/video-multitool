@@ -1,20 +1,27 @@
-"""Restrained animation: one place for durations, the easing curve, the on/off check and small helpers.
+"""Restrained animation: one place for durations, the easing curves, the on/off check, the clock and small helpers.
 
 Rules (DESIGN.md, "Motion"): only to remove a visible jump (something appearing, disappearing or moving);
-120-250 ms; ease-out with no overshoot or bounce; never looping or idle; no glow, pulse or shimmer; never what the person is dragging; never at
-start-up. An animation that is interrupted (pressing a toggle quickly twice) starts again from where the first one had
+100-250 ms; fast start, soft end, no overshoot or bounce; never looping or idle; no glow, pulse or shimmer; never what the person is
+dragging; never at start-up. The person never waits for a movement: what is moved is a picture of the change, the change itself is
+done at once. An animation that is interrupted (pressing a toggle quickly twice) starts again from where the first one had
 got to and always ends in the right final state.
 
 ``enabled()`` is False when the user switched "Use animations" off in Settings, when the computer asks for reduced motion
 (Qt's ``QAccessibilityHints.motionPreference``, macOS and Windows), or while tests run (``VIDEO_MULTITOOL_MOTION=off``, set
 by the tests' conftest, so layout and timing tests stay exact; animation tests switch it on). When it is False every helper
 jumps straight to the end state, so the code that uses them is the same either way.
+
+**The clock.** Qt moves its own animations 60 times a second whatever the screen does. Here one timer moves everything as often as the
+screen shows a new picture (``hertz``), and it stops when nothing moves. Changes on a page (rows, messages, pictures) are in
+``core/moves.py``, the full screen in ``core/fullscreen.py``; both use these durations and this clock.
 """
 from __future__ import annotations
 
 import os
+import time
 
-from PySide6.QtCore import QEasingCurve, QObject, Qt, QVariantAnimation
+import shiboken6
+from PySide6.QtCore import QEasingCurve, QObject, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QGraphicsOpacityEffect, QWidget
 
 from . import identity
@@ -25,11 +32,17 @@ LONG = 250                      # ms: the largest movement (a drawer)
 HOVER = 100                     # ms: a button's colours when the mouse comes or goes
 MENU = 120                      # ms: a menu or drop-down list opening: fades in and moves 4 px
 PAGE = 160                      # ms: a page coming in: fades in and rises 6 px
+GROW = 230                      # ms: a window that grows to the full screen, or back
+WHEEL = 130                     # ms: a page or list after one notch of the wheel
+RISE = 6                        # px: how far something new rises into its place
 EASING = QEasingCurve.Type.OutCubic     # fast start, gentle stop; never past the end
+FAR = QEasingCurve.Type.OutQuart        # the same for what crosses a part of the screen: a longer, softer stop
+SLOWEST, FASTEST = 30.0, 240.0          # pictures a second: what the clock follows a screen to
+_HOLD = 0.034                   # s: no single picture brings a movement further than this, however late it comes
 SETTING = 'animations'          # settings key (default on)
 ENV = identity.ENV_MOTION  # 'off' or 'on': overrides the setting (tests)
 
-_running: dict[tuple[int, str], QVariantAnimation] = {}
+_running: dict[tuple[int, str], Move] = {}
 
 
 def system_reduces_motion() -> bool:
@@ -52,52 +65,165 @@ def enabled() -> bool:
     return settings.current().get(SETTING) is not False and not system_reduces_motion()
 
 
-def tween(owner: QObject, key: str, start: float, end: float, step, *, duration: int = NORMAL, done=None):
-    """Move a number from ``start`` to ``end`` over ``duration`` ms (ease-out), calling ``step(value)`` for each frame and
-    ``done()`` at the end. One per ``owner`` and ``key``: a new one stops the old one (its ``done`` is not called; the new
+def hertz(owner: QObject | None = None) -> float:
+    """How many pictures a second the screen shows that ``owner`` (a widget) is on."""
+    screen = owner.screen() if isinstance(owner, QWidget) else QApplication.primaryScreen()
+    rate = screen.refreshRate() if screen is not None else 0
+    return min(FASTEST, max(SLOWEST, rate if rate and rate > 1 else 60.0))
+
+
+class Move:
+    """One number on its way. Times are in ms, as in Qt's own animations."""
+
+    def __init__(self, owner: QObject, start: float, end: float, duration: float, step, finished, easing):
+        self.owner, self.step, self.finished = owner, step, finished
+        self._start, self._end, self._duration = float(start), float(end), float(duration)
+        self._curve = QEasingCurve(easing)
+        self._time = 0.0
+        self._seen: float | None = None         # when the last picture was made
+        self._began = 0.0
+        self.rate = hertz(owner)
+        self.over = False
+
+    def duration(self) -> float:
+        return self._duration
+
+    def currentTime(self) -> float:             # noqa: N802 (as Qt's animations call it)
+        return self._time
+
+    def startValue(self) -> float:              # noqa: N802
+        return self._start
+
+    def endValue(self) -> float:                # noqa: N802
+        return self._end
+
+    def setCurrentTime(self, ms: float):        # noqa: N802
+        """Go to this moment; at the end it is over."""
+        if self.over:
+            return
+        self._time = min(self._duration, max(0.0, ms))
+        if self._time >= self._duration:
+            self.over = True
+            self.finished()                     # (it shows the end itself, exactly)
+        else:
+            part = self._curve.valueForProgress(self._time / self._duration)
+            self.step(self._start + (self._end - self._start) * part)
+
+    def advance(self, now: float):
+        """The next picture. A late one does not swallow the movement: it goes on nearly where it was. Not for ever, though."""
+        if self._seen is None:
+            self._seen, self._began = now - 1 / self.rate, now
+        passed, self._seen = now - self._seen, now
+        if now - self._began > 4 * self._duration / 1000:
+            passed = self._duration
+        self.setCurrentTime(self._time + 1000 * min(passed, _HOLD if passed < self._duration else passed))
+
+
+class _Clock(QObject):
+    """Moves everything that moves, once for each picture of the screen."""
+
+    def __init__(self):
+        super().__init__()
+        self._timer = QTimer(self, singleShot=True, timeout=self._tick)
+        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._due = 0.0
+
+    def wake(self):
+        if not self._timer.isActive():
+            self._due = time.perf_counter()
+            self._timer.start(0)
+
+    def asleep(self) -> bool:
+        return not self._timer.isActive()
+
+    def _tick(self):
+        now, problem = time.perf_counter(), None
+        for slot, move in list(_running.items()):
+            if _running.get(slot) is not move:          # stopped by one before it
+                continue
+            if not shiboken6.isValid(move.owner):       # its window was closed meanwhile
+                del _running[slot]
+                continue
+            try:
+                move.advance(now)
+            except Exception as error:                  # one that fails must not stop the others
+                if _running.get(slot) is move:
+                    del _running[slot]
+                problem = problem or error
+        if _running:
+            pace = 1 / max(move.rate for move in _running.values())
+            self._due += pace
+            now = time.perf_counter()
+            if self._due < now:                         # too much to do for this screen: leave room for the mouse and the keys
+                self._due = now + 0.001
+            self._timer.start(max(1, round(1000 * (self._due - now))))
+        if problem is not None:
+            raise problem
+
+
+_clock: _Clock | None = None
+
+
+def tween(owner: QObject, key: str, start: float, end: float, step, *, duration: float = NORMAL, done=None, easing=EASING):
+    """Move a number from ``start`` to ``end`` over ``duration`` ms (fast start, soft end), calling ``step(value)`` for each picture of
+    the screen and ``done()`` at the end. One per ``owner`` and ``key``: a new one stops the old one (its ``done`` is not called; the new
     one should start from where the old one got to). Without animation: ``step(end)`` and ``done()`` at once.
     Returns the running animation, or None."""
+    global _clock
     stop(owner, key)
     if not enabled() or duration <= 0 or start == end:
         step(end)
         if done:
             done()
         return None
-    animation = QVariantAnimation(owner)
-    animation.setStartValue(float(start))
-    animation.setEndValue(float(end))
-    animation.setDuration(duration)
-    animation.setEasingCurve(EASING)
-    animation.valueChanged.connect(lambda value: step(float(value)))
-    slot = (id(owner), key)
+    slot = id(owner), key
 
     def finished():
-        if _running.get(slot) is animation:
+        if _running.get(slot) is move:
             del _running[slot]
-            animation.deleteLater()
             step(float(end))
             if done:
                 done()
-    animation.finished.connect(finished)
-    # its owner (a widget) may be deleted while it runs: then it goes, and so must its entry
-    animation.destroyed.connect(lambda *_: _running.get(slot) is animation and _running.pop(slot, None))
-    _running[slot] = animation
-    animation.start()
-    return animation
+    move = Move(owner, start, end, duration, step, finished, easing)
+    _running[slot] = move
+    step(float(start))
+    if _clock is None:
+        _clock = _Clock()
+    _clock.wake()
+    return move
 
 
 def stop(owner: QObject, key: str) -> bool:
     """Stop the animation of ``owner``/``key`` where it is (its ``done`` is not called). True if one was running."""
-    animation = _running.pop((id(owner), key), None)
-    if animation is None:
+    move = _running.pop((id(owner), key), None)
+    if move is None:
         return False
-    animation.stop()
-    animation.deleteLater()
+    move.over = True
     return True
 
 
-def running(owner: QObject, key: str) -> QVariantAnimation | None:
+def running(owner: QObject, key: str) -> Move | None:
     return _running.get((id(owner), key))
+
+
+_first = 0.0            # until then (time.perf_counter) the large movement comes first
+
+
+def comes_first(ms: float):
+    """A movement over the whole screen needs the computer: what is made in the background for later waits this long (``let_pass``)."""
+    global _first
+    _first = time.perf_counter() + ms / 1000
+
+
+def let_pass():
+    """For a thread of its own, before each piece of such work. It ends by itself: nobody has to say that the movement is over."""
+    while (left := _first - time.perf_counter()) > 0:
+        time.sleep(min(left, 0.05))
+
+
+def at_rest() -> bool:
+    """Nothing moves, and no timer waits."""
+    return not _running and (_clock is None or _clock.asleep())
 
 
 def fade_in(widget: QWidget, *, duration: int = QUICK, key: str = 'fade'):
@@ -117,48 +243,13 @@ def fade_in(widget: QWidget, *, duration: int = QUICK, key: str = 'fade'):
                  done=lambda: widget.setGraphicsEffect(None))
 
 
-_page_ends: dict[int, object] = {}       # id(owner) -> how to finish its page animation at once
 
 
-def page_in(page: QWidget, *, owner: QObject | None = None, rise: int = 6, duration: int = PAGE, also=()):
-    """A page that was just switched to fades in while rising ``rise`` px into place (``also``: more widgets that
-    fade with it, the page title). One at a time per ``owner`` (the page stack): switching again first finishes the
-    page before at once. The opacity effects are removed at the end: they would slow tables down."""
-    owner = owner if owner is not None else page
-    finish = _page_ends.pop(id(owner), None)
-    stop(owner, 'page')
-    if finish is not None:
-        finish()
-    if not enabled():
-        return None
-    widgets = [page, *also]
-    effects = []
-    for widget in widgets:
-        effect = QGraphicsOpacityEffect(widget)
-        effect.setOpacity(0.0)
-        widget.setGraphicsEffect(effect)
-        effects.append(effect)
-    home = page.pos()
-
-    def step(value):
-        try:
-            for effect in effects:
-                effect.setOpacity(value)
-            page.move(home.x(), home.y() + round(rise * (1 - value)))
-        except RuntimeError:                    # a page or its effect went away meanwhile
-            pass
-
-    def done():
-        _page_ends.pop(id(owner), None)
-        try:
-            for widget, effect in zip(widgets, effects):
-                if widget.graphicsEffect() is effect:
-                    widget.setGraphicsEffect(None)
-            page.move(home)
-        except RuntimeError:
-            pass
-    _page_ends[id(owner)] = done
-    return tween(owner, 'page', 0.0, 1.0, step, duration=duration, done=done)
+def page_in(page: QWidget, *, owner: QObject | None = None):
+    """A page that was just switched to fades in while rising into its place. (``owner``: the page stack; a page that is left again
+    before it has arrived ends its own movement.)"""
+    from . import moves
+    moves.page_in(page)
 
 
 def popup_in(window: QWidget, *, up: bool = False, distance: int = 4, duration: int = MENU):

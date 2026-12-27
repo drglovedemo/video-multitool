@@ -7,7 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QSize, Qt, Signal
 from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
-from core import media, safety, theme, words
+from core import media, motion, moves, safety, theme, words
 from core.bus import busy_note
 from core.errors import Cancelled, MediaError, MultitoolError
 from core.playback import Picture, Player
@@ -211,12 +211,14 @@ class TrimPage(QWidget):
             if not clip.seconds:
                 raise MediaError(texts.LENGTH_UNKNOWN.format(name=clip.path.name))
             return clip, len(found)
-        self.empty_words.setText(texts.OPENING if self.clip is None else texts.DROP_HERE)
-        self.empty_problem.setVisible(False)                # about the file tried before
+        with moves.change(self.stack):
+            self.empty_words.setText(texts.OPENING if self.clip is None else texts.DROP_HERE)
+            self.empty_problem.setVisible(False)            # about the file tried before
         self.opening = job = self.ctx.jobs.submit(texts.OPENING.rstrip('…'), texts.TITLE, read, ask_before_close=False,
                                                   on_done=lambda result: self._opened(job, result))
         return None
 
+    @moves.gliding(lambda self: [(self.stack, ())], duration=motion.NORMAL)
     def _opened(self, job, result):
         if job is not self.opening:
             return                                      # another one was opened meanwhile
@@ -384,6 +386,11 @@ class TrimPage(QWidget):
             show_file(Path(self.outcome.saved[0].path), self)
 
     # ----- the look of it all -----
+    def _gliding(self) -> list:
+        """Where a change is seen as a movement. The strip only while nothing plays: its line must not stand still."""
+        return [self.save.parentWidget(), *([] if self.player.playing else [(self.strip, ())])]
+
+    @moves.gliding(_gliding)
     def _refresh(self):
         saving, count = self.saving(), len(self.parts)
         lossless = self.how.value() == logic.LOSSLESS

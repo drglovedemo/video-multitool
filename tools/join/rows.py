@@ -7,7 +7,7 @@ from PySide6.QtCore import QEvent, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter
 from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
-from core import icons, strip, theme, words
+from core import icons, motion, moves, strip, theme, words
 from core.shortlabel import ShortLabel
 from core.widgets import button, chevron_icon, label, set_icon, set_role
 
@@ -236,11 +236,14 @@ class Rows(QScrollArea):
         return True
 
     def _step(self, row: Row, way: int):
-        if not self.fixed and self.move(row, self.rows.index(row) + way):
-            self.order_changed.emit()
-            arrow = row.up if way < 0 else row.down         # the same arrow again, or at the end the other one
-            (arrow if arrow.isEnabled() else row.down if way < 0 else row.up).setFocus()
-            QTimer.singleShot(0, self, lambda: row in self.rows and self.ensureWidgetVisible(row, 0, 10))
+        if self.fixed:
+            return
+        with moves.change(self, lambda: self.rows):
+            if self.move(row, self.rows.index(row) + way):
+                self.order_changed.emit()
+                arrow = row.up if way < 0 else row.down         # the same arrow again, or at the end the other one
+                (arrow if arrow.isEnabled() else row.down if way < 0 else row.up).setFocus()
+                self.ensureWidgetVisible(row, 0, 10)            # (the rows have their new places already)
 
     # ----- dragging -----
     def eventFilter(self, row, event):          # noqa: N802
@@ -271,7 +274,9 @@ class Rows(QScrollArea):
             to -= 1
         while to < len(others) and y > others[to].geometry().center().y():
             to += 1
-        self._changed = self.move(self._held, to) or self._changed
+        if to != here:
+            with moves.change(self, lambda: self.rows, duration=motion.QUICK, held=self._held):
+                self._changed = self.move(self._held, to) or self._changed
 
     def _scroll_on(self):
         y = self.viewport().mapFromGlobal(self._spot.toPoint()).y()

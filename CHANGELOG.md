@@ -3,6 +3,19 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.6.0 — 2026-12-27
+
+- **Movements are smooth now**, as often as your screen shows a picture: up to 240 times a second instead of 60. That goes for buttons under the
+  mouse, changing pages, and rows and messages that come and go. The mark under the open page's name slides to the next one.
+- **Full screen (F11, or a video in Player):** the window or the video grows from its place and goes back there, also while a video plays.
+- **Activity** slides over the page in one movement, and a video that plays goes on playing.
+- **The mouse wheel** takes pages and lists along instead of jumping. It goes as far as before; touchpads are as they were.
+- *Next video* with very large (4K) videos is still a little uneven.
+- **The first video you open** no longer stops the window for a moment.
+- **Repaired:** closing Activity after leaving Player's full screen could end in an error.
+- A copy run from the project folder shows a new logo by itself.
+- As before, **Settings, App, Animations** switches all movements off.
+
 ## v.0.5.0 — 2026-12-27
 
 - **Settings, App, Look:** the app can look different now. *Monochrome* is black, white and grey, with round keys and the pages as tabs with small

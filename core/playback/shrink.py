@@ -8,10 +8,11 @@ picture is shown the slow way.
 from __future__ import annotations
 
 import ctypes
+import threading
 from functools import cache
 
 import shiboken6
-from PySide6.QtCore import QRect, QSize
+from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import QImage
 
 from .equalizer import libraries
@@ -22,11 +23,15 @@ _AREA = 0x20                    # libswscale/swscale.h: every pixel counts, so t
 # one into colours; as P010 it is the same picture in another order.
 _FORMATS = {'Format_NV12': ('Format_NV12', b'nv12', b'nv12'), 'Format_P010': ('Format_P010', b'p010le', b'p010le'),
             'Format_YUV420P': ('Format_YUV420P', b'yuv420p', b'yuv420p'), 'Format_YUV420P10': ('Format_P010', b'yuv420p10le', b'p010le')}
+KEEP = Qt.AspectRatioMode.KeepAspectRatio
+# Qt's names for how a video stores its colours -> libswscale's numbers (SWS_CS_...). Others, and HDR, are for Qt.
+_COLOURS = {'ColorSpace_BT601': 5, 'ColorSpace_BT709': 1, 'ColorSpace_BT2020': 9}
+_HDR = 'ColorTransfer_ST2084', 'ColorTransfer_STD_B67'
 _Planes, _Lengths = ctypes.c_void_p * 4, ctypes.c_int * 4
 
 
 def small(frame, width: float, height: float) -> QImage | None:
-    """A ``QVideoFrame`` as a picture of about this size (in pixels of the screen). From the window's thread."""
+    """A ``QVideoFrame`` as a picture of about this size (in pixels of the screen)."""
     kind = frame.surfaceFormat()
     size, names = kind.frameSize(), _FORMATS.get(kind.pixelFormat().name)
     if (frame.rotation().value + kind.rotation().value) % 180:
@@ -38,6 +43,41 @@ def small(frame, width: float, height: float) -> QImage | None:
     try:
         return _made(frame, kind, goal, *names)
     except (OSError, AttributeError):           # this Qt comes without the library
+        return None
+
+
+def coloured(frame, goal: QSize) -> QImage | None:
+    """A ``QVideoFrame`` as a finished picture of this size, or as large as it is if that is less, without Qt: for a thread of its own, where
+    Qt would first need a second for its first picture. Its colours are those of ``Picture`` while it plays, but for a rounding. None: not this one."""
+    kind = frame.surfaceFormat()
+    size, names = kind.frameSize(), _FORMATS.get(kind.pixelFormat().name)
+    # Qt takes the formula of old television for every picture it colours itself (HD's greens and yellows come out a little off); only the
+    # graphics card, which draws the large ones while they play, takes the right one. This has to look like what was there before.
+    space = kind.colorSpace().name if size.width() * size.height() >= LARGE else 'ColorSpace_BT601'
+    if space == 'ColorSpace_Undefined':
+        space = 'ColorSpace_BT709'
+    turned = frame.rotation().value or kind.rotation().value or frame.mirrored() or kind.isMirrored()
+    if (names is None or turned or space not in _COLOURS or kind.colorTransfer().name in _HDR
+            or kind.viewport() != QRect(0, 0, size.width(), size.height())):
+        return None
+    if goal.width() > size.width() or goal.height() > size.height():
+        goal = size
+    try:
+        context = _context(size.width(), size.height(), goal.width(), goal.height(), names[1], b'bgra')
+        if not context:
+            return None
+        library, picture = _library(), QImage(goal, QImage.Format.Format_RGB32)
+        table = library.sws_getCoefficients(_COLOURS[space])
+        library.sws_setColorspaceDetails(context, table, kind.colorRange().name == 'ColorRange_Full', table, 1, 0, 1 << 16, 1 << 16)
+        if not frame.map(type(frame).MapMode.ReadOnly):
+            return None
+        try:
+            lines = library.sws_scale(context, *_memory(frame), 0, size.height(),
+                                      _Planes(int(shiboken6.VoidPtr(picture.bits()))), _Lengths(picture.bytesPerLine()))
+        finally:
+            frame.unmap()
+        return picture if lines == goal.height() else None
+    except (OSError, AttributeError):                   # this Qt comes without the library
         return None
 
 
@@ -83,6 +123,8 @@ def _library():
     library.sws_alloc_context.restype = ctypes.c_void_p
     library.sws_init_context.argtypes = (ctypes.c_void_p,) * 3
     library.sws_freeContext.argtypes = (ctypes.c_void_p,)
+    library.sws_getCoefficients.restype = ctypes.c_void_p
+    library.sws_setColorspaceDetails.argtypes = (*(ctypes.c_void_p,) * 2, ctypes.c_int, ctypes.c_void_p, *(ctypes.c_int,) * 4)
     library.sws_scale.argtypes = (*(ctypes.c_void_p,) * 3, ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
     return library
 
@@ -94,17 +136,25 @@ def _file(name: str):
     return found[0]
 
 
-_newest: tuple = (None, None)           # (for which sizes, libswscale's context): made anew when the window changes its size
+_mine = threading.local()       # each thread its own ``newest``: (for which sizes, libswscale's context), made anew when the window changes its size
+
+
+def forget():
+    """This thread needs no more pictures."""
+    wanted, context = getattr(_mine, 'newest', (None, None))
+    _mine.newest = None, None
+    if context:
+        _library().sws_freeContext(context)
 
 
 def _context(*wanted):
     """None: the library does not take it."""
-    global _newest
-    if _newest[0] != wanted:
+    newest = getattr(_mine, 'newest', (None, None))
+    if newest[0] != wanted:
         library, options = _library(), ctypes.CDLL(str(_file('avutil')))
         options.av_opt_set_int.argtypes = (ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int64, ctypes.c_int)
         options.av_get_pix_fmt.argtypes = (ctypes.c_char_p,)
-        library.sws_freeContext(_newest[1])
+        library.sws_freeContext(newest[1])
         context = library.sws_alloc_context()
         values = zip((b'srcw', b'srch', b'dstw', b'dsth', b'src_format', b'dst_format', b'sws_flags'),
                      (*wanted[:4], *map(options.av_get_pix_fmt, wanted[4:]), _AREA))
@@ -112,5 +162,5 @@ def _context(*wanted):
         if not good or library.sws_init_context(context, None, None) < 0:
             library.sws_freeContext(context)
             context = None
-        _newest = wanted, context
-    return _newest[1]
+        _mine.newest = newest = wanted, context
+    return newest[1]

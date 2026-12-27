@@ -8,7 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QSize, Qt, Signal
 from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
-from core import media, safety, theme, words
+from core import media, motion, moves, safety, theme, words
 from core.bus import busy_note
 from core.errors import MediaError
 from core.playback import Player
@@ -220,13 +220,15 @@ class AdjustPage(QWidget):
             if not clip.seconds:
                 raise MediaError(texts.LENGTH_UNKNOWN.format(name=clip.path.name))
             return clip, len(found)
-        self.empty_words.setText(texts.OPENING if self.clip is None else texts.DROP_HERE)
-        self.empty_problem.setVisible(False)                # about the file tried before
+        with moves.change(self.stack):
+            self.empty_words.setText(texts.OPENING if self.clip is None else texts.DROP_HERE)
+            self.empty_problem.setVisible(False)            # about the file tried before
         self.opening = job = self.ctx.jobs.submit(texts.OPENING.rstrip('…'), texts.TITLE, read, ask_before_close=False,
                                                   start=False)
         self._listen(job, lambda result: self._opened(job, result))
         return None
 
+    @moves.gliding(lambda self: [(self.stack, ())], duration=motion.NORMAL)
     def _opened(self, job, result):
         if job is not self.opening:
             return                                      # another one was opened meanwhile
@@ -267,13 +269,9 @@ class AdjustPage(QWidget):
     def _chose(self, key: str, value):
         if self.clip is None or self.saving():
             return
-        clip, choices = self.clip, self.choices
+        choices = self.choices
         if key == 'turn':
-            step = (value - choices.turn) % 360
-            crop = choices.crop and logic.turn_crop(choices.crop, logic.turned_size(clip, choices.turn), step)
-            if step in (90, 270):
-                self.shape = logic.turned_shape(self.shape)
-            self.choices = replace(choices, turn=value, crop=crop)
+            self._turn(value)
         elif key == 'shape':
             self._choose_shape(value)
         elif key == 'size':
@@ -292,6 +290,16 @@ class AdjustPage(QWidget):
         self._hear()
         self._changed()
 
+    @moves.gliding(lambda self: [] if self.player.playing else [(self.view, ())])
+    def _turn(self, turn: int):
+        choices = self.choices
+        step = (turn - choices.turn) % 360
+        crop = choices.crop and logic.turn_crop(choices.crop, logic.turned_size(self.clip, choices.turn), step)
+        if step in (90, 270):
+            self.shape = logic.turned_shape(self.shape)
+        self.choices = replace(choices, turn=turn, crop=crop)
+
+    @moves.gliding(lambda self: [] if self.player.playing else [(self.view, ())])
     def _choose_shape(self, key: str):
         self.shape = key
         size = logic.turned_size(self.clip, self.choices.turn)
@@ -452,6 +460,7 @@ class AdjustPage(QWidget):
             show_file(Path(self.outcome.path), self)
 
     # ----- the look of it all -----
+    @moves.gliding(lambda self: [self.name.parentWidget(), self.save.parentWidget()])
     def _refresh(self):
         saving, clip, choices = self.saving(), self.clip, self.choices
         ready = clip is not None and logic.anything_to_do(clip, choices)

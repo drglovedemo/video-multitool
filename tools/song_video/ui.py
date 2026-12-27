@@ -6,7 +6,7 @@ from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMenu, QScrollArea, QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from core import encode, media, parallel, safety, sendto, theme, words
+from core import encode, media, motion, moves, parallel, safety, sendto, theme, words
 from core.bus import busy_note
 from core.encode import limits
 from core.errors import Cancelled, MultitoolError, any_file_problem
@@ -344,6 +344,7 @@ class SongVideoPage(QWidget):
         self.ctx.jobs.submit(texts.JOB_ADD, texts.TITLE, read, on_done=lambda done: self._all_read(done, mine), ask_before_close=False)
         return None
 
+    @moves.gliding(lambda self: [self], duration=motion.NORMAL)
     def _found(self, songs: list, images: list):
         listed = {row.song.path for row in self.rows.values()}
         fresh = [path for path in songs if path not in listed]
@@ -400,7 +401,7 @@ class SongVideoPage(QWidget):
         self.row = row
         for other in self.rows.values():
             other.set_open(other is row)
-        QTimer.singleShot(0, row, lambda: self.scroll.ensureWidgetVisible(row, 0, 0))
+        QTimer.singleShot(0, row, lambda: moves.scroll_into_view(self.scroll, row))
         self._open_song()
         self._refresh()
 
@@ -419,6 +420,7 @@ class SongVideoPage(QWidget):
         if self.row in listed:
             self.open_row(listed[min(len(listed) - 1, max(0, listed.index(self.row) + way))])
 
+    @moves.gliding(lambda self: [self], duration=motion.NORMAL)
     def take_off(self, row):
         if self.working() or row.key not in self.rows:
             return
@@ -437,6 +439,7 @@ class SongVideoPage(QWidget):
         self.drawer.forget({source for other in listed for source in other.song.used})
         self._refresh()
 
+    @moves.gliding(lambda self: [self], duration=motion.NORMAL)
     def clear_list(self):
         self.row = None
         self.player.close()
@@ -510,7 +513,11 @@ class SongVideoPage(QWidget):
         small = [self.drawer.small.get((source, look)) for source in used]
         self.strip.set_song(song, small, look.shape)
         large = (self.drawer.large.get((used[number], look)) or small[number]) if used else None
-        self.preview.show_picture(large, asking=song is not None and song.clip is not None and not used)
+        asking = song is not None and song.clip is not None and not used
+        if self.preview.shows(large, asking):
+            return
+        with moves.change(self.preview, duration=motion.QUICK):
+            self.preview.show_picture(large, asking=asking)
 
     # ----- listening, and the part -----
     def toggle(self):
@@ -646,6 +653,11 @@ class SongVideoPage(QWidget):
                     row.set_state(rows.READY)
         self._refresh()
 
+    def _gliding(self) -> list:
+        """Where a change is seen as a movement: around the strip, whose line goes on while the song plays."""
+        return [part.parentWidget() for part in (self.main, self.count, self.length)]
+
+    @moves.gliding(_gliding)
     def _refresh(self):
         working, song = self.working(), self.row.song if self.row else None
         readable = song is not None and song.clip is not None

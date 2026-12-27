@@ -10,7 +10,7 @@ from PySide6.QtCore import QRectF
 from PySide6.QtGui import QColor, QImage, QPainter
 
 from conftest import ffmpeg, make_clip
-from core import media, strip, theme
+from core import media, motion, strip, theme
 from core.frames import Picture
 
 pytestmark = pytest.mark.gui
@@ -195,3 +195,33 @@ def test_a_picture_fills_its_place_and_keeps_its_shape(qapp):
     assert canvas.pixelColor(110, 60).name() == '#ff0000' and canvas.pixelColor(110, 13).name() == '#0000ff'
     assert canvas.pixelColor(110, 17).name() == '#0000ff' and canvas.pixelColor(110, 24).name() == '#ff0000'  # 20 % off
     assert canvas.pixelColor(5, 60).name() == '#000000'
+
+
+def test_a_new_picture_fades_in_over_what_stood_there(qtbot, clip, monkeypatch):
+    monkeypatch.setenv(motion.ENV, 'on')
+    frames, seen, count = strip.Frames.of(clip), [], [4]
+    rested = lambda: motion.at_rest() and not frames._reel.waiting and not strip._queue._threads      # noqa: E731
+    frames.ready.connect(lambda: seen.append([frames.look((number + 0.5) / count[0]) for number in range(count[0])]))
+    frames.want(4, False)
+    qtbot.waitUntil(rested, timeout=30000)
+    came = [shown[2].opacity for shown in seen if shown[2] is not None]
+    assert came == sorted(came) and any(0 < part < 1 for part in came) and came[-1] == 1.0
+    assert all(shown.opacity == 1 and shown.under is None for shown in seen[-1]) and not frames._came
+    old = seen[-1][0].pair
+    seen.clear()
+    count[0] = 5
+    frames.want(5, False)                                       # a wider window: over the picture that stands in
+    qtbot.waitUntil(rested, timeout=30000)
+    assert any(shown[0].under is not None and shown[0].opacity < 1 for shown in seen)
+    assert frames.look(0.1).pair is not old and not frames._came
+    assert strip.Frames.look(frames, 0.1).under is None
+
+
+def test_half_way_a_picture_is_half_there(qapp):
+    red, blue, target = (QImage(16, 9, QImage.Format.Format_RGB32) for _ in range(3))
+    red.fill(QColor(200, 0, 0))
+    blue.fill(QColor(0, 0, 200))
+    painter = QPainter(target)
+    strip.draw_shown(painter, QRectF(target.rect()), strip.Shown((red, red), 0.5, (blue, blue)))
+    painter.end()
+    assert abs(target.pixelColor(8, 4).red() - 100) <= 2 and abs(target.pixelColor(8, 4).blue() - 100) <= 2

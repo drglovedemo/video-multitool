@@ -7,7 +7,7 @@ from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (QColorDialog, QFrame, QHBoxLayout, QLabel, QSizePolicy, QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from core import theme
+from core import motion, moves, theme
 from core.icons import line_icon
 from core.shortlabel import ShortLabel
 from core.widgets import button, label, set_icon, set_role
@@ -154,7 +154,7 @@ class Colours(QWidget):
             words = texts.COLOUR_NAME.format(what=what, colour=colour)
             one.setToolTip(words)
             one.setAccessibleName(words)
-        self.plain.setVisible((self.dark, self.light) != (BLACK, WHITE))
+        moves.show(self.plain, (self.dark, self.light) != (BLACK, WHITE))
 
 
 class LogoRow(QWidget):
@@ -178,9 +178,10 @@ class LogoRow(QWidget):
 
     def show_logo(self, name: str, reading: bool = False):
         words = texts.LOGO_READING if reading else texts.LOGO_IS.format(name=name) if name else ''
-        self.name.set_words(words)
-        self.name.setVisible(bool(words))
-        self.remove.setVisible(bool(name) and not reading)
+        with moves.change(self, lambda: moves.parts(self), duration=motion.QUICK):
+            self.name.set_words(words)
+            self.name.setVisible(bool(words))
+            self.remove.setVisible(bool(name) and not reading)
 
 
 class StateLine(QWidget):

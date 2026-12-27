@@ -29,14 +29,6 @@ LIST = 12               # lists
 MENU, ITEM = 11, 7      # a menu and what is chosen in it
 
 
-def _fades(p: dict) -> str:
-    """The keys' colours while the mouse comes and goes (as ``theme.hover_steps`` does for the app's own buttons)."""
-    from . import theme
-    over = theme.mix(p['hover'], p['pressed'], 0.55)
-    keys = [(f'QPushButton[role="{role}"]', {'background': (p['hover'], over)}) for role in ('line', 'outlined', 'menu')]
-    return theme.fade_rules(keys)
-
-
 def sheet(p: dict) -> str:
     from . import fonts, theme
     sans = fonts.css(fonts.SANS)
@@ -51,7 +43,6 @@ def sheet(p: dict) -> str:
 QPushButton {{ border-radius: {KEY}px; }}
 {every()} {{ background: {face}; border: 1px solid {p['edge']}; font-weight: 500; }}
 {every(':hover')} {{ background: {over}; }}
-{_fades(p)}
 {every(':pressed')} {{ background: {p['pressed']}; }}
 /* a key that stays in: what it opens is open */
 QPushButton[open="true"] {{ background: {p['pressed']}; }}

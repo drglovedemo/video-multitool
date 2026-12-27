@@ -306,17 +306,32 @@ def test_f11_keeps_the_pages_in_the_bar_and_restores_the_previous_window_state(q
     assert window.geometry() == normal_geometry
 
 
-@pytest.mark.skipif(not titlebar.IS_WINDOWS, reason='The fullscreen fade is used on Windows')
-def test_fullscreen_fade_finishes_if_turned_off_midway(qtbot, window, monkeypatch):
-    central = window.centralWidget()
+@in_both_looks
+@pytest.mark.skipif(not titlebar.IS_WINDOWS, reason='F11 is the Windows fullscreen shortcut')
+@pytest.mark.parametrize('maximized', [False, True])
+def test_f11_moves_there_and_back(qtbot, window, monkeypatch, maximized):
+    if maximized:
+        window.showMaximized()
+        qtbot.wait(20)
+    was, flight = window.geometry(), window.title_bar.flight
+    monkeypatch.setenv(motion.ENV, 'on')
+    for full in (True, False):
+        window.title_bar.toggle_fullscreen()
+        assert window.isFullScreen() == full and flight.under_way            # done at once; what moves is a picture of it
+        qtbot.waitUntil(lambda: not flight.under_way and motion.at_rest(), timeout=5000)
+        assert window.centralWidget().graphicsEffect() is None
+    assert window.geometry() == was and window.isMaximized() == maximized
+
+
+@pytest.mark.skipif(not titlebar.IS_WINDOWS, reason='F11 is the Windows fullscreen shortcut')
+def test_the_way_to_the_full_screen_ends_when_motion_is_turned_off_midway(qtbot, window, monkeypatch):
     monkeypatch.setenv(motion.ENV, 'on')
     window.title_bar.toggle_fullscreen()
-    assert window.isFullScreen() and motion.running(central, 'fullscreen') is not None
-
+    assert window.isFullScreen() and window.title_bar.flight.under_way
     monkeypatch.setenv(motion.ENV, 'off')
     window.title_bar.toggle_fullscreen()
-    assert not window.isFullScreen()
-    assert motion.running(central, 'fullscreen') is None and central.graphicsEffect() is None
+    assert not window.isFullScreen() and not window.title_bar.flight.under_way
+    qtbot.waitUntil(motion.at_rest, timeout=1000)
 
 
 # ---------- rows that wrap ----------

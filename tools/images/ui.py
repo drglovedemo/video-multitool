@@ -11,7 +11,7 @@ from PySide6.QtCore import QObject, QSize, Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QHBoxLayout, QHeaderView, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
-from core import media, safety, theme, words
+from core import media, moves, safety, theme, words
 from core.errors import Cancelled, MultitoolError
 from core.jobs import FAILED
 from core.stepper import Stepper
@@ -265,7 +265,16 @@ class ImagesPage(QWidget):
         self.reading += 1
         self.ctx.jobs.submit(texts.JOB_ADD, texts.TITLE, read, on_done=self._all_read, ask_before_close=False)
 
+    def _rows_moving(self):
+        """The lines of the list glide to their places."""
+        return moves.change(self.tree, lambda: moves.rows_in_sight(self.tree, lambda row: id(self.tree.topLevelItem(row))))
+
     def _found(self, paths: list):
+        with self._rows_moving():
+            self._put_in(paths)
+        self._refresh()
+
+    def _put_in(self, paths: list):
         for path in paths:
             if path in self.rows:
                 continue
@@ -277,7 +286,6 @@ class ImagesPage(QWidget):
                 item.setTextAlignment(column, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             self.tree.addTopLevelItem(item)
             self.rows[path] = Row(path, item)
-        self._refresh()
 
     def _read(self, path, answer):
         row = self.rows.get(path)
@@ -299,17 +307,19 @@ class ImagesPage(QWidget):
     def clear_list(self):
         if self.converting:
             return
-        self.tree.clear()
-        self.rows.clear()
+        with self._rows_moving():
+            self.tree.clear()
+            self.rows.clear()
         self.note, self.last = '', None
         self._refresh()
 
     def remove_selected(self):
         if self.converting:
             return
-        for item in self.tree.selectedItems():
-            self.rows.pop(Path(item.data(NAME, Qt.ItemDataRole.UserRole)), None)
-            self.tree.takeTopLevelItem(self.tree.indexOfTopLevelItem(item))
+        with self._rows_moving():
+            for item in self.tree.selectedItems():
+                self.rows.pop(Path(item.data(NAME, Qt.ItemDataRole.UserRole)), None)
+                self.tree.takeTopLevelItem(self.tree.indexOfTopLevelItem(item))
         self.note = ''
         self._refresh()
 
@@ -440,6 +450,7 @@ class ImagesPage(QWidget):
             show_file(path, self)
 
     # ----- what is shown -----
+    @moves.gliding(lambda self: [part.parentWidget() for part in (self.main, self.flatten)] + [self.state])
     def _refresh(self):
         format_ = self.formats.value()
         lossy = format_ != 'png'

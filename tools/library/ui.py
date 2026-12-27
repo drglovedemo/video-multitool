@@ -9,7 +9,7 @@ from pathlib import Path
 from PySide6.QtCore import QCoreApplication, QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QLineEdit, QMenu, QToolButton, QVBoxLayout, QWidget
 
-from core import icons, media, safety, sendto, strip, theme, words
+from core import icons, media, motion, moves, safety, sendto, strip, theme, words
 from core.bus import intake_note
 from core.errors import Cancelled, MultitoolError
 from core.proof import Unproven
@@ -230,7 +230,8 @@ class LibraryPage(QWidget):
         model.videos = {key: video for key, video in model.videos.items()
                         if any(logic.is_inside(video.path, other) for other in self.places)}
         self._forget_drafts()
-        self.list.arrange()
+        with self._rows_moving():
+            self.list.arrange()
         self._refresh()
         self.look()
 
@@ -290,7 +291,8 @@ class LibraryPage(QWidget):
         self.missing = [place for place in missing if place in self.places]
         self._to_read = sum(not video.ready and not video.away for video in videos)
         self._forget_drafts()
-        self.list.arrange()
+        with self._rows_moving():
+            self.list.arrange()
         self._choose_wanted()
         self._refresh()
 
@@ -320,8 +322,9 @@ class LibraryPage(QWidget):
         """What was read since the last time, into the list. A long list takes longer to sort: then it is done less often."""
         began = time.perf_counter()
         fresh, self._fresh = self._fresh, []
-        self.list.model().replace_many(fresh)
-        self.list.arrange()
+        with self._rows_moving():
+            self.list.model().replace_many(fresh)
+            self.list.arrange()
         self._refresh()
         self._gather.setInterval(max(GATHER_MS, min(5 * GATHER_MS, int((time.perf_counter() - began) * 20_000))))
 
@@ -342,9 +345,15 @@ class LibraryPage(QWidget):
     # ----- searching -----
     def _search(self):
         self._typing.stop()
-        self.list.model().wanted = self.search.text()
-        self.list.arrange()
+        with self._rows_moving():
+            self.list.model().wanted = self.search.text()
+            self.list.arrange()
         self._refresh()
+
+    def _rows_moving(self):
+        """The lines of the list glide to their places."""
+        shown = self.list.model()
+        return moves.change(self.list, lambda: moves.rows_in_sight(self.list, lambda row: shown.shown[row].key), duration=motion.QUICK)
 
     def _let_go_of_pictures(self):
         seen = self.list.seen()
@@ -355,6 +364,7 @@ class LibraryPage(QWidget):
         videos = self.list.videos()
         return videos[0] if len(videos) == 1 else None
 
+    @moves.gliding(lambda self: [(self.panel, ())])
     def _show(self):
         """The panel, for what is chosen now."""
         videos = self.list.videos()
@@ -396,6 +406,7 @@ class LibraryPage(QWidget):
             return work.open_video(fresh, guard(root), lambda cover: fitted(cover, COVER_SIDE * 2), cancel)
         self.background.ask(key, read, self._have_opened)
 
+    @moves.gliding(lambda self: [(self.panel, ())])
     def _have_opened(self, key, result):
         video = self.chosen()
         if video is None or video.key != key[1]:
@@ -441,7 +452,8 @@ class LibraryPage(QWidget):
             return
         self.editing = video.key
         self.outcomes.pop(video.key, None)
-        self._tell()
+        with moves.change(self.panel, duration=motion.QUICK):
+            self._tell()
         first = next((box for box in self.panel.form.boxes.values() if box.isEnabled()), None)
         if first is not None:
             first.setFocus(Qt.FocusReason.OtherFocusReason)
@@ -547,8 +559,9 @@ class LibraryPage(QWidget):
         self.panel.shown_key = ''
         if fresh is not None:
             self.opened = None
-            self.list.model().replace_many([fresh])
-            self.list.arrange()
+            with self._rows_moving():
+                self.list.model().replace_many([fresh])
+                self.list.arrange()
             self._keep_known()
         self._show()
 
@@ -591,6 +604,13 @@ class LibraryPage(QWidget):
         return menu
 
     # ----- the page as a whole -----
+    def _gliding(self) -> list:
+        """Where a change is seen as a movement: the line of tools, or the whole page when its parts come or go."""
+        filled = bool(self.places)
+        stays = self.empty.isHidden() is filled and self.missing_box.isHidden() is not (filled and bool(self.missing))
+        return [self.tools if stays else self]
+
+    @moves.gliding(_gliding)
     def _refresh(self):
         videos, shown = self.list.model().videos, self.list.model().shown
         filled = bool(self.places)

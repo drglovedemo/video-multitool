@@ -814,7 +814,7 @@ def test_what_cannot_be_made_small_is_shown_the_slow_way(player, picture, qtbot,
     opened(player, qtbot, clip)
     assert shrink.small(player.frame, 80, 45) is None                   # quick enough as it is
     ffmpeg('-f', 'lavfi', '-i', 'color=red:s=3840x2160:r=5:d=1', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', tmp_path / 'red.mp4')
-    monkeypatch.setattr(shrink, '_newest', (None, None))
+    monkeypatch.setattr(shrink, '_mine', threading.local())
     monkeypatch.setattr(shrink, 'libraries', lambda _name: [])
     shrink._library.cache_clear()
     opened(player, qtbot, media.read(tmp_path / 'red.mp4'))

@@ -4,7 +4,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
-from core import media, theme
+from core import fullscreen, media, motion, moves, theme
 from core.shortlabel import ShortLabel
 from core.widgets import button, label, page
 
@@ -26,6 +26,7 @@ class PlayerPage(QWidget):
         self.session = Session(ctx, self)
         self.player = self.session.player
         self.big: BigView | None = None
+        self.flight = fullscreen.Flight()       # between the picture on the page and the full screen
         self.small: SmallWindow | None = None
         self.stack = QStackedWidget()
         self.stack.addWidget(self._empty())
@@ -71,7 +72,7 @@ class PlayerPage(QWidget):
         top.setSpacing(theme.SIDE)
         left = QVBoxLayout()
         left.setSpacing(8)
-        left.addLayout(self._name_line())
+        left.addWidget(self._name_line())
         self.place = QStackedWidget()
         self.picture = Screen(self.session)
         self.picture.double_clicked.connect(self.toggle_big)
@@ -96,8 +97,10 @@ class PlayerPage(QWidget):
         layout.addLayout(self._controls())
         return outer
 
-    def _name_line(self) -> QHBoxLayout:
-        line = QHBoxLayout()
+    def _name_line(self) -> QWidget:
+        self.head = QWidget()
+        line = QHBoxLayout(self.head)
+        line.setContentsMargins(0, 0, 0, 0)
         line.setSpacing(4)
         self.name, self.facts = ShortLabel('name'), label('', 'data')
         self.small_key = button(texts.SMALL_WINDOW, self.toggle_small, tip=texts.SMALL_TIP)
@@ -108,7 +111,7 @@ class PlayerPage(QWidget):
         line.addStretch(1)
         line.addWidget(self.small_key)
         line.addWidget(self.full_key)
-        return line
+        return self.head
 
     def _problem(self) -> QWidget:
         self.problem = QFrame()
@@ -168,8 +171,18 @@ class PlayerPage(QWidget):
                 self.small.close()
             self.big = BigView(self.session)
             self.big.left.connect(self._big_left)
-            self.big.open_on(self.window().screen())
+            self.big.leaving.connect(lambda: self.flight.back(self.player, self.big, self._picture_place(), quiet=(self.picture,)))
+            screen, place = self.window().screen(), self._picture_place()
+            self.big.setScreen(screen)
+            starts = place.toAlignedRect() if place is not None and motion.enabled() and fullscreen.IS_MAC else None
+            self.flight.picture(self.player, self.big, place, lambda: self.big.open_on(screen, starts), then=self.big.show_bar,
+                                quiet=(self.big.screen_, self.picture))
             self._refresh()
+
+    def _picture_place(self):
+        """Where the video is on the screen, when it can be seen on this page."""
+        place = self.picture.place()
+        return fullscreen.on_screen(self.picture, place) if self.picture.isVisible() and not place.isEmpty() else None
 
     def _big_left(self):
         self.big.deleteLater()
@@ -185,7 +198,7 @@ class PlayerPage(QWidget):
             self.small.left.connect(self._small_left)
             self.small.back.connect(self._back_to_page)
             self.small.placed.connect(lambda place: self.ctx.settings.update_section('player', small=place))
-            self.small.show()
+            self.small.appear()
             self._refresh()
 
     def _small_left(self):
@@ -206,9 +219,15 @@ class PlayerPage(QWidget):
 
     # ----- the look of it all -----
     def show_equalizer(self, on: bool):
-        self.side.setCurrentIndex(1 if on else 0)
+        moves.turn(self.side, 1 if on else 0)
         self.equalizer_key.setChecked(on)
 
+    def _gliding(self) -> list:
+        """Where a change is seen as a movement: over the video only when the parts around it change their size."""
+        stays = (self.stack.currentIndex() == 1) is (len(self.session.queue) > 0) and self.problem.isHidden() is not bool(self.session.notice)
+        return [self.head] if stays else [self.stack]
+
+    @moves.gliding(_gliding)
     def _refresh(self):
         session, entry, clip = self.session, self.session.current, self.session.clip
         self.stack.setCurrentIndex(1 if len(session.queue) else 0)
@@ -220,7 +239,7 @@ class PlayerPage(QWidget):
         self.convert.setVisible(session.convertible)
         self.small_key.setEnabled(entry is not None)
         self.full_key.setEnabled(entry is not None)
-        self.place.setCurrentIndex(0 if self.small is None else 1)
+        moves.turn(self.place, 0 if self.small is None else 1)
 
     # ----- what the window calls -----
     def shown(self):
@@ -246,5 +265,6 @@ class PlayerPage(QWidget):
         for window in (self.big, self.small):
             if window is not None:
                 window.close()
+        self.flight.end()
         self.strip.release()
         self.session.close()

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import QPointF, QRect, QRectF, Qt
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
 
 from core import icons, theme
@@ -44,16 +44,18 @@ class Bar:
 
 
 def hovered(button) -> float:
-    """How far a button's colours are on the way to those under the mouse (``core.style`` steps them)."""
-    for name in ('hin', 'hout'):
-        if button.property(name) is not None:
-            return int(button.property(name)) / 3
+    """1 under the mouse, else 0. (On the way between the two ``core.style`` paints a button both ways and mixes them.)"""
     return float(button.underMouse() and button.isEnabled())
 
 
 def _text(p: dict, button) -> str:
     """The words' colour: full for the open page and under the mouse, quiet otherwise."""
-    return p['text'] if button.isChecked() or button.isDown() else theme.mix(p['muted'], p['text'], hovered(button))
+    return p['text'] if button.isDown() else theme.mix(p['muted'], p['text'], max(opened(button), hovered(button)))
+
+
+def opened(button) -> float:
+    """1 for the open page's name, else 0; on the way from one to the other, how much of it the mark lies over."""
+    return button.opened() if hasattr(button, 'opened') else float(button.isChecked())
 
 
 def _round(painter, box: QRectF, corner: float, fill: str | None, rim: str | None = None, width: float = 1):
@@ -109,7 +111,7 @@ class Tabs(Bar):
         wide += self.arrow + self.arrow_gap if button.opens_menu else 0
         x, middle = box.center().x() - wide / 2, box.center().y()
         if shows:
-            picture(painter, button.icon_key, colour, QRectF(x, middle - size / 2, size, size), button.isChecked())
+            picture(painter, button.icon_key, colour, QRectF(x, middle - size / 2, size, size), button.isChecked() and opened(button) > 0.5)
             x += size + self.beside
         if words:
             painter.setFont(self.font())
@@ -146,9 +148,9 @@ class Tabs(Bar):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         low, wide = bar.height() - 0.5, bar.width()
         line = QPainterPath(QPointF(0, low))
-        chosen = pages.lit()
+        chosen = pages.mark()
         if chosen is not None:
-            box = QRectF(QRect(chosen.mapTo(bar, chosen.rect().topLeft()), chosen.size()))
+            box = chosen.translated(QPointF(pages.mapTo(bar, QPoint(0, 0))))
             left, right, top, r = box.left() + 0.5, box.right() - 0.5, box.top() - 3.5, self.corner
             flare = min(r, max(0.0, left))
             line.lineTo(left - flare, low)

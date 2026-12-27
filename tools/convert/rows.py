@@ -8,7 +8,7 @@ from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
-from core import fonts, icons, strip, theme, words
+from core import fonts, icons, motion, moves, strip, theme, words
 from core.encode import Damaged, TooShort
 from core.errors import MediaError
 from core.shortlabel import ShortLabel
@@ -143,9 +143,10 @@ class Row(QWidget):
         self.set_state(READY)
 
     def set_state(self, state: str, *, percent: float = 0.0, made=None, error=None):
-        self.state, self.percent, self.left = state, percent, None
-        self.made, self.error = made, error
-        self.show_state()
+        with moves.change(self, lambda: moves.parts(self.caption), duration=motion.QUICK):
+            self.state, self.percent, self.left = state, percent, None
+            self.made, self.error = made, error
+            self.show_state()
 
     def fail(self, error: Exception):
         """Where it broke: the place the engine names, else how far it was."""

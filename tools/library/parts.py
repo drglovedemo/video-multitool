@@ -128,6 +128,9 @@ class _Held:
     def at(self, part: float):
         return self._shown.at(part)
 
+    def look(self, part: float):
+        return self._shown.look(part)
+
 
 class CoverView(QWidget):
     """A cover, whole, in a square place; without one an outline."""

@@ -3,6 +3,7 @@ building it. A build checks itself (packager/build.py runs packager/check.py on 
 import re
 import shutil
 import sys
+import threading
 import zipfile
 from importlib.util import find_spec
 from pathlib import Path
@@ -15,7 +16,7 @@ from packaging.version import Version
 from app import autostart, fileassoc, launch, registry, selftest, shortcut, startcheck
 from app.settings_page import SettingsPage
 from app.window import MainWindow
-from core import __version__, fonts, icons, identity, settings, system
+from core import __version__, fonts, icons, identity, settings, system, theme
 from core.errors import MultitoolError
 from packager import check, recipe, release
 
@@ -157,6 +158,27 @@ def test_the_source_version_is_not_packaged():
     assert launch.mac_bundle() is None
 
 
+def test_a_new_logo_reaches_the_icon_file_of_a_copy_run_from_the_project_folder(qapp, monkeypatch, tmp_path):
+    """Only a file that is there, only when the logo is another one, never in a packaged copy, and nothing is left beside it."""
+    path, told = tmp_path / 'assets' / 'app.ico', []
+    path.parent.mkdir()
+    monkeypatch.setattr(system, 'IS_WINDOWS', True)
+    monkeypatch.setattr(shortcut, 'icon_path', lambda: path)
+    monkeypatch.setattr(fileassoc, 'notify_shell', lambda: told.append(1))
+    assert not shortcut.refresh_icon() and not path.exists()                # no shortcut was ever made
+    path.write_bytes(b'the old logo')
+    assert shortcut.refresh_icon() and path.read_bytes()[:4] == b'\0\0\1\0' and told == [1]
+    assert not shortcut.refresh_icon() and told == [1] and list(path.parent.iterdir()) == [path]
+    path.write_bytes(b'the old logo')
+    with monkeypatch.context() as full:
+        full.setattr(theme, 'save_ico', lambda _path: False)
+        with pytest.raises(OSError):
+            shortcut.refresh_icon()
+    assert path.read_bytes() == b'the old logo' and told == [1]
+    monkeypatch.setattr(launch, 'packaged', lambda: True)
+    assert not shortcut.refresh_icon() and path.read_bytes() == b'the old logo'
+
+
 def test_start_with_windows_starts_the_packaged_program(packaged, fake_run_registry):
     autostart.turn_on()
     assert fake_run_registry.get(autostart.RUN_KEY, autostart.NAME) == rf'"{EXE}" --background'
@@ -216,7 +238,7 @@ def test_run_tests_is_off_in_a_packaged_copy(qtbot, packaged, monkeypatch):
 def test_a_build_without_the_library_for_large_pictures_says_so(monkeypatch):
     from core.playback import shrink
     assert startcheck.large_pictures() == 1
-    monkeypatch.setattr(shrink, '_newest', (None, None))
+    monkeypatch.setattr(shrink, '_mine', threading.local())
     monkeypatch.setattr(shrink, 'libraries', lambda name: [])
     shrink._library.cache_clear()
     with pytest.raises(OSError):

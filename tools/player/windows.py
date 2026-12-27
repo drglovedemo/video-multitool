@@ -5,7 +5,7 @@ from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QPainter
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QVBoxLayout, QWidget
 
-from core import theme
+from core import motion, moves, theme
 from core.shortlabel import ShortLabel
 from core.widgets import button
 
@@ -34,6 +34,7 @@ class _Bar(QWidget):
 class _View(QWidget):
     """A window with the picture and a bar over it that comes and goes. ``left``: it was closed, in whatever way."""
     left = Signal()
+    leaving = Signal()          # it is about to go, and still there
 
     def __init__(self, session: Session, screen: Screen, flags=Qt.WindowType.Window):
         super().__init__(None, flags)
@@ -47,13 +48,15 @@ class _View(QWidget):
         screen.setMouseTracking(True)
         self._hides = QTimer(self, singleShot=True, interval=HIDES_AFTER, timeout=self._hide_bar)
         self._over = False
+        self._bar_wanted, self._part = False, 0.0       # whether the bar is there or coming, and how much of it is in sight
+        self.bar.hide()
         session.changed.connect(self._changed)
 
     def resizeEvent(self, event):       # noqa: N802
         super().resizeEvent(event)
         self.screen_.setGeometry(self.rect())
-        high = self.bar.sizeHint().height()
-        self.bar.setGeometry(0, self.height() - high, self.width(), high)
+        self.bar.resize(self.width(), self.bar.sizeHint().height())
+        self._place_bar(self._part)
 
     def paintEvent(self, _event):       # noqa: N802
         QPainter(self).fillRect(self.rect(), QColor(theme.PALETTE['stage']))
@@ -62,15 +65,27 @@ class _View(QWidget):
         super().showEvent(event)
         self.setFocus()
 
-    def _cover(self, high: int):
+    def _place_bar(self, part: float):
+        """So much of the bar is in sight, from below; subtitles go up with it."""
+        self._part, high = part, round(self.bar.height() * part)
+        self.bar.move(0, self.height() - high)
         if high != self.screen_.covered:
             self.screen_.covered = high
-            self.screen_.update()
+            if self.screen_.player.subtitle:            # nothing else in the picture depends on it
+                self.screen_.update()
+
+    def _slide_bar(self, wanted: bool):
+        if wanted is self._bar_wanted:
+            return
+        self._bar_wanted = wanted
+        if wanted:
+            self.bar.show()
+            self.bar.raise_()
+        motion.tween(self.bar, 'slides', self._part, float(wanted), self._place_bar, duration=motion.QUICK,
+                     done=None if wanted else self.bar.hide)
 
     def show_bar(self):
-        self.bar.show()
-        self._cover(self.bar.height())
-        self.bar.raise_()
+        self._slide_bar(True)
         self.unsetCursor()
         self._hides.start()
 
@@ -85,8 +100,7 @@ class _View(QWidget):
         focused = self.focusWidget()
         if focused is not None and self.bar.isAncestorOf(focused):
             self.setFocus()                     # else Qt looks for the next control while the bar goes, and that shows it again
-        self.bar.hide()
-        self._cover(0)
+        self._slide_bar(False)
         self.setCursor(Qt.CursorShape.BlankCursor)
 
     def _changed(self):
@@ -94,6 +108,8 @@ class _View(QWidget):
             self.show_bar()
 
     def closeEvent(self, event):        # noqa: N802
+        if self.isVisible():
+            self.leaving.emit()
         self._hides.stop()
         super().closeEvent(event)
         self.left.emit()
@@ -132,14 +148,13 @@ class BigView(_View):
         super().resizeEvent(event)
         self._say_name()
 
-    def open_on(self, screen):
-        """Fill this screen."""
+    def open_on(self, screen, place: QRect | None = None):
+        """Fill this screen. ``place``: where it seems to come from, for a system that makes the movement itself."""
         if screen is not None:
             self.setScreen(screen)
-            self.setGeometry(screen.geometry())
+            self.setGeometry(place or screen.geometry())
         self.showFullScreen()
         self.activateWindow()
-        self.show_bar()
 
     def eventFilter(self, _screen, event):      # noqa: N802
         if event.type() == event.Type.MouseMove:
@@ -212,6 +227,12 @@ class SmallWindow(_View):
         self._placing = QTimer(self, singleShot=True, interval=500, timeout=self._say_place)
         self._shape()
         session.changed.connect(self._shape)
+        self.leaving.connect(lambda: moves.close_softly(self))
+
+    def appear(self):
+        self.setWindowOpacity(0.0 if motion.enabled() else 1.0)
+        self.show()
+        motion.tween(self, 'appears', 0.0, 1.0, self.setWindowOpacity, duration=motion.QUICK)
 
     def _shape(self):
         """As wide as before, as high as the video needs."""

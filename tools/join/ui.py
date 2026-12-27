@@ -1,12 +1,13 @@
 """The Join page: a sentence that says what is made, what happens to the clips and why, and the clips in their order."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QLabel, QMenu, QVBoxLayout, QWidget
 
-from core import icons, media, parallel, safety, sendto, theme, words
+from core import icons, media, moves, parallel, safety, sendto, theme, words
 from core.errors import Cancelled, MultitoolError, any_file_problem
 from core.jobs import CANCELLED
 from core.widgets import MenuButton, button, label, page, set_role, show_file
@@ -187,7 +188,8 @@ class JoinPage(QWidget):
         if self.working():                      # the joining began in the meantime
             self.ctx.bus.message.emit(texts.BUSY)
             return
-        self._look_at([self.list.add(path) for path in paths])
+        with self._moving(whole=not self.list.rows):
+            self._look_at([self.list.add(path) for path in paths])
 
     def _look_at(self, rows: list):
         if not rows:
@@ -235,21 +237,24 @@ class JoinPage(QWidget):
     def take_off(self, row):
         if self.working():
             return
-        self.list.take(row)
-        self._changed()
+        with self._moving(whole=len(self.list.rows) < 2):
+            self.list.take(row)
+            self._changed()
 
     def clear_list(self):
         if self.working():
             return
-        for row in list(self.list.rows):
-            self.list.take(row)
-        self.size = None
-        self._changed()
+        with self._moving(whole=True):
+            for row in list(self.list.rows):
+                self.list.take(row)
+            self.size = None
+            self._changed()
 
     def add_again(self, row):
-        fresh = self.list.add(row.path, self.list.rows.index(row) + 1)
-        fresh.set_look(row.look)
-        self._changed()
+        with self._moving():
+            fresh = self.list.add(row.path, self.list.rows.index(row) + 1)
+            fresh.set_look(row.look)
+            self._changed()
 
     def _menu(self, row, spot):
         menu = QMenu(self)
@@ -349,7 +354,23 @@ class JoinPage(QWidget):
                 row.strip.set_done(0.0, 'waiting')
         self._refresh()
 
+    @contextmanager
+    def _moving(self, whole: bool = False):
+        """The rows glide, and so does what the two lines above them say; when the list begins or ends, the page goes over from the one
+        picture to the other."""
+        if whole:
+            with moves.change(self):
+                yield
+            return
+        with (moves.change(self.list, lambda: self.list.rows), moves.change(self.command, lambda: moves.parts(self.command)),
+              moves.change(self.tools, lambda: moves.parts(self.tools))):
+            yield
+
     def _refresh(self):
+        with self._moving():
+            self._show()
+
+    def _show(self):
         rows = self.list.rows
         looks = [row.look for row in rows if row.ready]
         clips = [look.clip for look in looks]

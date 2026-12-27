@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit, QPu
 
 from app import bars, registry, texts, texts_es_mx
 from app.window import MainWindow
-from core import icons, looks, settings, theme, widgets
+from core import icons, looks, motion, settings, theme, widgets
 from core.stepper import Stepper
 from core.toolkit import VIDEO
 
@@ -89,6 +89,11 @@ def pictures(window) -> dict[str, QImage]:
         window.tabs.open(number)
         for _ in range(3):
             QTest.qWait(20)
+        for _ in range(250):                                    # with motion on: until the page has come in
+            if motion.at_rest():
+                break
+            QTest.qWait(20)
+        assert motion.at_rest()
         if focused := QApplication.focusWidget():
             focused.clearFocus()
         found[window.tabs.title(number)] = window.grab().toImage().convertToFormat(QImage.Format.Format_RGB32)

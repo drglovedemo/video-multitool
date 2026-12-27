@@ -6,7 +6,7 @@ from PySide6.QtGui import QColor, QFontMetrics, QKeySequence, QPainter, QPen
 from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QListView, QMenu, QStyle, QStyledItemDelegate, QVBoxLayout,
                                QWidget)
 
-from core import icons, sendto, strip, theme, words
+from core import icons, motion, moves, sendto, strip, theme, words
 from core.widgets import MenuButton, label, show_file
 
 from . import logic, texts
@@ -35,14 +35,15 @@ class Entries(QAbstractListModel):
     def __init__(self, session: Session, parent=None):
         super().__init__(parent)
         self.session = session
+        self.shown = list(session.queue.entries)        # what the list shows: the queue, until it has moved to its new order
 
     def rowCount(self, parent=QModelIndex()) -> int:       # noqa: N802, B008 (Qt's name and default)
-        return 0 if parent.isValid() else len(self.session.queue)
+        return 0 if parent.isValid() else len(self.shown)
 
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
-        if not index.isValid() or index.row() >= len(self.session.queue):
+        if not index.isValid() or index.row() >= len(self.shown):
             return None
-        entry = self.session.queue.entries[index.row()]
+        entry = self.shown[index.row()]
         if role == Qt.ItemDataRole.DisplayRole:
             return entry.name
         if role == Qt.ItemDataRole.ToolTipRole:
@@ -69,7 +70,7 @@ class Row(QStyledItemDelegate):
         return QSize(200, HIGH)
 
     def paint(self, painter: QPainter, option, index):
-        entry = self.session.queue.entries[index.row()]
+        entry = index.model().shown[index.row()]
         self.session.look_at(entry)                     # only rows in sight are painted
         colours, rect = theme.PALETTE, option.rect
         selected = option.state & QStyle.StateFlag.State_Selected
@@ -170,10 +171,12 @@ class List(QListView):
 
     def _new_order(self):
         chosen, where = self._before, self.verticalScrollBar().value()
-        self.entries.beginResetModel()
-        self.entries.endResetModel()
-        self.choose(chosen)
-        self.verticalScrollBar().setValue(where)
+        with moves.change(self, lambda: moves.rows_in_sight(self, lambda row: id(self.entries.shown[row]))):
+            self.entries.beginResetModel()
+            self.entries.shown = list(self.session.queue.entries)
+            self.entries.endResetModel()
+            self.choose(chosen)
+            self.verticalScrollBar().setValue(where)
 
     def selectionChanged(self, chosen, gone):      # noqa: N802
         super().selectionChanged(chosen, gone)
@@ -185,7 +188,7 @@ class List(QListView):
         if self.session.current is not self._current:
             self._current = self.session.current
             if self._current is not None:
-                self.scrollTo(self.entries.index(self.session.queue.place))
+                moves.scroll_to_row(self, self.entries.index(self.session.queue.place))
         self.viewport().update()
 
     def _entry_changed(self, entry):
@@ -302,4 +305,6 @@ class QueuePanel(QWidget):
             action.setChecked(queue.repeat == repeat)
         said = [texts.SHUFFLE] * queue.shuffle + {logic.ALL: [texts.REPEAT_ALL], logic.ONE: [texts.REPEAT_ONE]}.get(queue.repeat, [])
         self.order.setText('. '.join(said))
-        self.order.setVisible(bool(said))
+        if self.order.isHidden() is bool(said):
+            with moves.change(self, lambda: moves.parts(self), duration=motion.QUICK):
+                self.order.setVisible(bool(said))

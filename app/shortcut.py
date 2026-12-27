@@ -13,6 +13,7 @@ import sys
 import plistlib
 import shlex
 import shutil
+import threading
 from pathlib import Path
 
 from core import hidden
@@ -36,6 +37,40 @@ def write_icon() -> Path:
     if not save_ico(path):
         raise RuntimeError(f'Could not write {path}')
     return path
+
+
+def refresh_icon() -> bool:
+    """A copy run from the project folder: its icon file is written again when a new version brought another logo, and
+    Explorer is told. Only a file that is there already (a shortcut or "Open with" uses it). Returns whether it was."""
+    from core import system
+    from core.theme import save_ico
+    from . import fileassoc, launch
+    path = icon_path()
+    if not system.IS_WINDOWS or launch.packaged() or not path.is_file():
+        return False
+    fresh = path.with_name(f'{path.stem}-new.ico')
+    try:
+        if not save_ico(fresh):
+            raise OSError(f'Could not write {fresh}')
+        if fresh.read_bytes() == path.read_bytes():
+            return False
+        os.replace(fresh, path)
+    finally:
+        fresh.unlink(missing_ok=True)
+    fileassoc.notify_shell()
+    return True
+
+
+def refresh_icon_in_background():
+    """A moment after the start (``app.main``): the window does not wait for it."""
+    from core import applog
+
+    def work():
+        try:
+            refresh_icon()
+        except OSError as error:                # in use, or a folder that cannot be written: the next start tries again
+            applog.write(f'The icon file could not be written again: {error}')
+    threading.Thread(target=work, name='refresh-icon', daemon=True).start()
 
 
 def pythonw() -> Path:

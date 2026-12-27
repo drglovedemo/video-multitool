@@ -75,8 +75,32 @@ informal *tú*. Spanish runs about 30% longer: check it at 960 px.
 
 ## Motion
 
-A page fades in and rises 6 px in 200 ms; buttons fade under the mouse; Activity slides. Progress is not animated: it is real.
-Settings has a switch for all of it, and the computer's own "reduce motion" setting is followed.
+Things move only where something would otherwise jump: it appears, goes, changes its place or its size. One system for all of it, the
+same in both looks: `core/motion.py` holds the times, the curves and the clock.
+
+| What | Time | How |
+|---|---|---|
+| A button's colours under the mouse | 100 ms | its two looks are mixed |
+| A menu or drop-down list | 120 ms | fades in, moves 4 px |
+| One notch of the mouse wheel | 130 ms | the page goes as far as it would have jumped; notches add up |
+| Small things: a message, a picture that arrives, a row that changes | 150 ms | fades, or glides to its new place |
+| Another page | 160 ms | the page fades in and rises 6 px; the mark under its name slides there |
+| A panel, a list, rows that come and go | 200 ms | the parts glide, new ones fade in, what goes is gone after 60 % of the time |
+| To the full screen and back, window or video | 230 ms | grows from its place and returns there |
+| Activity | 250 ms | slides over the page; the page's parts go along, a video gets its new size on the way |
+
+- Fast at the start, soft at the end. No bounce, no glow, nothing that loops, nothing at start-up.
+- Nobody waits for a movement: the change is done at once, and what moves is a picture of it that lets clicks and keys through. Whoever
+  presses again half-way sees it turn round from there.
+- What the hand moves is where the hand is. The box that is being typed in is never covered.
+- A video that plays goes on playing on the way.
+- Progress is not animated: it is real.
+- As many steps a second as the screen shows pictures (30 to 240). Even steps are worth more than many.
+- At rest a page looks exactly as it does without motion, and no clock runs.
+- Settings has a switch for all of it, and the computer's own "reduce motion" setting is followed. Then every change is there at once.
+
+A new page uses `moves.change`, `moves.around`, `moves.show` or `moves.turn` (`core/moves.py`) and one of the times above, no time or curve
+of its own.
 
 ## Access
 

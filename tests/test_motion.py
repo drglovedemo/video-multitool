@@ -3,12 +3,16 @@ end, interrupted half-way (it must still end in the right state with nothing lef
 the computer's reduce-motion setting). Animations are switched on here only; every other test runs without them."""
 from __future__ import annotations
 
-import pytest
-from PySide6.QtCore import QObject, QPoint, Qt
-from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QFileDialog, QGraphicsOpacityEffect, QWidget
+import time
 
-from core import motion, settings
+import pytest
+import shiboken6
+from PySide6.QtCore import QObject, QPoint, QPointF, QRectF, Qt
+from PySide6.QtGui import QEnterEvent
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QFileDialog, QGraphicsOpacityEffect, QLabel, QLineEdit, QWidget
+
+from core import looks, motion, moves, settings, theme
 
 pytestmark = pytest.mark.gui
 
@@ -86,27 +90,75 @@ def window(qtbot, moving, monkeypatch):
 
 def test_nothing_moves_while_the_window_opens(qtbot, window):
     assert not any(motion.running(w, key) for w in [window, *window.findChildren(QObject)]
-                   for key in ('fade', 'cover', 'reveal', 'glide', 'drawer', 'page', 'slide', 'popup', 'hover'))
+                   for key in ('fade', 'cover', 'reveal', 'glide', 'change', 'page', 'slide', 'popup', 'hover'))
     assert all(w.graphicsEffect() is None for w in window.findChildren(QWidget))
 
 
+def on_the_way(qtbot, window):
+    """The picture that slides, once it is on its way."""
+    qtbot.waitUntil(lambda: id(window.middle) in moves._sheets and not moves._sheets[id(window.middle)].fresh, timeout=5000)
+    sheet = moves._sheets[id(window.middle)]
+    return sheet, motion.running(sheet, 'change')
+
+
 def test_activity_slides_open_and_closed_and_turns_round(qtbot, window):
+    name = id(window.drawer)
     window.toggle_drawer()
-    animation = motion.running(window, 'drawer')
-    target = animation.endValue()
+    height = window.split.sizes()[1]
+    assert window.drawer.isVisible() and height >= window.drawer.MIN_HEIGHT       # it is there at once; its picture slides
+    sheet, animation = on_the_way(qtbot, window)
+    assert sheet.old[name].top() == window.middle.height() and sheet._parts[-1] == name       # from below, over all else
     middle(animation)
-    assert window.drawer.isVisible() and 0 < window.split.sizes()[1] < target
+    seen = sheet.places_now()[name]
+    assert window.split.handle(1).y() < seen.top() < window.middle.height()
+    window.toggle_drawer()                                     # close again half-way: from where it is seen
+    assert not window.drawer.isVisible()
+    qtbot.waitUntil(lambda: sheet.new[name].top() == window.middle.height(), timeout=2000)
+    assert sheet.old[name].top() == pytest.approx(seen.top(), abs=2)
+    window.toggle_drawer()                                     # and open after all
+    qtbot.waitUntil(lambda: motion.at_rest() and not moves._sheets, timeout=5000)
+    assert window.drawer.isVisible() and window.split.sizes()[1] == height
+    window.toggle_drawer()
+    qtbot.waitUntil(lambda: motion.at_rest() and not moves._sheets, timeout=5000)
+    assert not window.drawer.isVisible() and window.split.sizes()[0] == window.middle.height()
+
+
+def test_activity_turns_round_while_the_last_news_of_the_page_fades_in(qtbot, window):
+    name = id(window.drawer)
+    news = QLabel('news', window.stack.currentWidget())
+    window.toggle_drawer()
+    sheet, animation = on_the_way(qtbot, window)
+    news.setGeometry(40, 40, 200, 30)
+    news.setStyleSheet('background: red')
+    news.show()                                                # something happens on the page while it moves
     finish(animation)
-    assert window.split.sizes()[1] == pytest.approx(target, abs=1)
-    assert window.drawer.minimumHeight() == window.drawer.MIN_HEIGHT
-    window.toggle_drawer()                                     # close, and open again half-way
-    middle(motion.running(window, 'drawer'))
+    assert sheet._last and not sheet.over                      # that comes in softly afterwards
+    stands = sheet.places_now()[name]
     window.toggle_drawer()
-    finish(motion.running(window, 'drawer'))
-    assert window.drawer.isVisible() and window.split.sizes()[1] == pytest.approx(target, abs=1)
+    qtbot.waitUntil(lambda: not sheet._last, timeout=2000)
+    assert sheet.old[name] == stands and sheet.new[name].top() == window.middle.height()       # it slides down from where it stands
+    qtbot.waitUntil(lambda: motion.at_rest() and not moves._sheets, timeout=5000)
+    assert not window.drawer.isVisible()
+
+
+def test_activity_closes_when_what_had_the_focus_is_gone(qtbot, window):
+    box = QLineEdit(window.stack.currentWidget())
+    window._focus_before_drawer = box
     window.toggle_drawer()
-    finish(motion.running(window, 'drawer'))
-    assert not window.drawer.isVisible() and window.drawer.minimumHeight() == window.drawer.MIN_HEIGHT
+    window._focus_before_drawer = box
+    shiboken6.delete(box)
+    window.toggle_drawer()
+    assert not window.drawer.isVisible() and window._focus_before_drawer is None
+
+
+def test_the_height_that_was_dragged_is_kept_however_it_was_closed(qtbot, window):
+    window.toggle_drawer()
+    page, activity = window.split.sizes()
+    window.split.setSizes([page - 60, activity + 60])
+    for _ in range(2):
+        window.toggle_drawer()                                 # closed and opened quickly, half-way
+        window.toggle_drawer()
+    assert window.split.sizes()[1] == activity + 60
 
 
 def test_with_animations_off_in_settings_nothing_moves(qtbot, window, monkeypatch, isolated_settings):
@@ -115,23 +167,55 @@ def test_with_animations_off_in_settings_nothing_moves(qtbot, window, monkeypatc
     assert settings.current().get(motion.SETTING) is False
     window.toggle_drawer()
     window.show_tool('trim')
-    assert motion.running(window, 'drawer') is None and motion.running(window.stack, 'page') is None
+    assert not moves._sheets and motion.running(window.stack, 'page') is None
     assert window.drawer.isVisible()
+
+
+@pytest.mark.parametrize('app_look', looks.KEYS, indirect=True)
+def test_the_open_pages_mark_slides_to_the_next_name(qtbot, app_look, window):
+    QTest.qWait(100)                                            # the bar of another look has other measures
+    window.show_tool('convert')
+    names = window.tabs
+    qtbot.waitUntil(lambda: motion.at_rest() and not moves._sheets, timeout=5000)
+    start, still = names.mark(), window.title_bar.grab().toImage()
+    window.show_tool('library')
+    there = QRectF(names.lit().geometry())
+    assert names.lit().words() == 'Library' and names.mark().left() == start.left() < there.left()
+    middle(motion.running(names, 'mark'))
+    seen = names.mark()
+    assert start.left() < seen.left() < there.left()
+    assert window.title_bar.grab().toImage() != still
+    window.show_tool('convert')                                 # back again half-way: from where it is seen
+    assert names.mark().left() == pytest.approx(seen.left(), abs=1)
+    finish(motion.running(names, 'mark'))
+    qtbot.waitUntil(lambda: motion.at_rest() and not moves._sheets, timeout=5000)
+    assert names.mark() == start and not names.mark_moves() and window.title_bar.grab().toImage() == still
+    window.show_tool('library')
+    window.resize(window.width() - 40, window.height())         # everything gets another place: it is there at once
+    qtbot.waitUntil(lambda: not names.mark_moves(), timeout=100)
+    assert names.mark() == QRectF(names.lit().geometry())
 
 
 def test_a_new_page_fades_in_and_rises_6_px(qtbot, window):
     window.show_tool('trim')
     page = window.tool_widgets['trim']
-    animation = motion.running(window.stack, 'page')
-    assert animation.duration() == motion.PAGE == 160
+    assert page.y() == 0 and page.isVisible()       # the page itself is there and takes keys and clicks; a picture of it moves
+    sheet = moves._sheets[id(page)]
+    sheet.go()
+    animation = motion.running(sheet, 'change')
+    assert animation.duration() == motion.PAGE == 160 and motion.RISE == 6
+    drawn = []
+    sheet._draw = lambda _painter, _image, _seen, there, place, opacity: drawn.append((place.y() - there.y(), opacity))
     middle(animation)
-    assert 0 < page.graphicsEffect().opacity() < 1
-    assert 0 < page.y() <= 6
-    window.show_tool('convert')                    # switched again half-way: the page before ends at once
-    assert page.graphicsEffect() is None and page.y() == 0
-    finish(motion.running(window.stack, 'page'))
+    sheet.grab()
+    (below, opacity), = drawn
+    assert 0 < below <= 6 and 0 < opacity < 1
+    del sheet._draw
+    window.show_tool('convert')                     # switched again half-way: the page before ends at once
+    assert id(page) not in moves._sheets and motion.running(sheet, 'change') is None
+    qtbot.waitUntil(motion.at_rest, timeout=5000)
     convert = window.tool_widgets['convert']
-    assert convert.graphicsEffect() is None and convert.y() == 0
+    assert not moves._sheets and convert.graphicsEffect() is None and convert.y() == 0
 
 
 def test_a_menu_fades_in_and_moves_4_px_as_it_opens(qtbot, moving):
@@ -155,28 +239,38 @@ def test_a_menu_fades_in_and_moves_4_px_as_it_opens(qtbot, moving):
     menu.close()
 
 
-def test_a_buttons_hover_colours_fade_in_three_steps(qtbot, moving):
+def under_mouse(button, on: bool):
+    from PySide6.QtCore import QEvent
+    from core import style
+    button.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, on)
+    style._hover_fade().eventFilter(button, QEvent(QEvent.Type.Enter if on else QEvent.Type.Leave))
+
+
+def test_a_buttons_hover_colours_fade(qtbot, moving):
     from PySide6.QtCore import QEvent
     from core import style, widgets
     button = widgets.button('Add files…')
     qtbot.addWidget(button)
     button.show()
-    fade = style._hover_fade()
-    fade.eventFilter(button, QEvent(QEvent.Type.Enter))
+    under_mouse(button, True)
     animation = motion.running(button, 'hover')
-    assert animation.duration() == motion.HOVER == 100 and button.property('hin') == '1'
+    assert animation.duration() == motion.HOVER == 100 and button.property('hover_at') == 0
     middle(animation)
-    QApplication.processEvents()
-    assert button.property('hin') == '2'
-    finish(animation)
-    assert button.property('hin') is None                     # the style sheet's own :hover look from here
-    fade.eventFilter(button, QEvent(QEvent.Type.Leave))
-    assert button.property('hout') == '2'
-    fade.eventFilter(button, QEvent(QEvent.Type.MouseButtonPress))           # pressing ends it at once
-    assert button.property('hout') is None and motion.running(button, 'hover') is None
+    part = button.property('hover_at')
+    assert 0.5 < part < 1
+    under_mouse(button, False)                                              # turned round half-way: on from there, in as much less time
+    back = motion.running(button, 'hover')
+    assert button.property('hover_at') == part and back.duration() == pytest.approx(100 * part)
+    middle(back)
+    assert 0 < button.property('hover_at') < part
+    style._hover_fade().eventFilter(button, QEvent(QEvent.Type.MouseButtonPress))           # pressing ends it at once
+    assert button.property('hover_at') is None and motion.running(button, 'hover') is None
+    under_mouse(button, True)
+    finish(motion.running(button, 'hover'))
+    assert button.property('hover_at') is None and motion.running(button, 'hover') is None
     button.setCheckable(True)
     button.setChecked(True)
-    fade.eventFilter(button, QEvent(QEvent.Type.Enter))                     # a checked button: its own look at once
+    under_mouse(button, True)                                               # a checked button: its own look at once
     assert motion.running(button, 'hover') is None
 
 
@@ -187,8 +281,41 @@ def test_without_motion_buttons_menus_and_pages_jump(qtbot, monkeypatch):
     button = widgets.button('Clear', role='outlined')
     qtbot.addWidget(button)
     style._hover_fade().eventFilter(button, QEvent(QEvent.Type.Enter))
-    assert button.property('hin') is None and motion.running(button, 'hover') is None
+    assert button.property('hover_at') is None and motion.running(button, 'hover') is None
     page = QWidget()
     qtbot.addWidget(page)
-    assert motion.page_in(page) is None and page.graphicsEffect() is None
+    assert motion.page_in(page) is None and not page.children()
     assert motion.popup_in(page) is None
+
+
+@pytest.mark.parametrize('what', ['page', 'activity', 'full screen', 'button'])
+@pytest.mark.parametrize('app_look', looks.KEYS, indirect=True)
+def test_another_look_while_something_moves(qtbot, app_look, window, what):
+    def calm():
+        QTest.qWait(50)
+        qtbot.waitUntil(lambda: motion.at_rest() and not moves._sheets and not window.title_bar.flight.under_way, timeout=5000)
+        QTest.qWait(50)
+    other = next(key for key in looks.KEYS if key != app_look.key)
+    calm()
+    button = window.bottom_bar.button
+    start = {'page': lambda: window.show_tool('trim'), 'activity': window.toggle_drawer, 'full screen': window.title_bar.toggle_fullscreen,
+             'button': lambda: QApplication.sendEvent(button, QEnterEvent(QPointF(5, 5), QPointF(5, 5), QPointF(5, 5)))}[what]
+    start()
+    QTest.qWait(60)
+    theme.apply('dark', look=other)
+    calm()
+    seen = window.grab().toImage()
+    theme.apply('dark', look=app_look.key)                      # the same again with nothing on its way
+    calm()
+    theme.apply('dark', look=other)
+    calm()
+    assert theme.look().key == other and window.grab().toImage() == seen
+
+
+def test_work_for_later_lets_a_large_movement_pass_and_goes_on_by_itself(qtbot, moving, monkeypatch):
+    start = time.perf_counter()
+    motion.let_pass()                                           # nothing large moves: no waiting
+    assert time.perf_counter() - start < 0.05
+    motion.comes_first(120)
+    motion.let_pass()
+    assert 0.1 < time.perf_counter() - start < 1

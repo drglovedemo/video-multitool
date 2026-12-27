@@ -8,7 +8,7 @@ from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QScrollArea, QStackedWidget,
                                QTableView, QVBoxLayout, QWidget)
 
-from core import frames, media, safety, theme, words
+from core import frames, media, motion, moves, safety, theme, words
 from core.bus import busy_note
 from core.encode.progress import Meter
 from core.errors import Cancelled, MediaError, MultitoolError, any_file_problem
@@ -263,12 +263,14 @@ class SubtitlesPage(QWidget):
             if clip.video is None:
                 raise MediaError(texts.SOUND_ONLY.format(name=clip.path.name))
             return clip, len(found)
-        self.empty_words.setText(texts.OPENING if self.clip is None else texts.DROP_HERE)
+        with moves.change(self.stack):
+            self.empty_words.setText(texts.OPENING if self.clip is None else texts.DROP_HERE)
         self.opening = job = self.ctx.jobs.submit(texts.OPENING.rstrip('…'), texts.TITLE, read, ask_before_close=False, start=False)
         job.finished.connect(lambda result: self._opened(job, result, own))
         job.start()                                 # only now: one that ends at once would end unheard
         return None
 
+    @moves.gliding(lambda self: [(self, ())], duration=motion.NORMAL)
     def _opened(self, job, result, own):
         if job is not self.opening:
             return
@@ -300,11 +302,12 @@ class SubtitlesPage(QWidget):
     def _add_files(self, paths):
         there = {entry.path for entry in self.entries}
         new = [entries.Entry(0, path=path) for path in dict.fromkeys(paths) if path not in there]
-        for entry in new:
-            self._append(entry)
-            self._read_file(entry)
-        if new:
-            self.open_entry(next((entry for entry in new if entry.usable), new[0]))
+        with self._list_moving():
+            for entry in new:
+                self._append(entry)
+                self._read_file(entry)
+            if new:
+                self.open_entry(next((entry for entry in new if entry.usable), new[0]))
 
     def _may_lose(self, some) -> bool:
         """Corrections that are in no file yet are given up only with a yes."""
@@ -359,6 +362,7 @@ class SubtitlesPage(QWidget):
             self._read_track(entry)
         self._show_entry()
 
+    @moves.gliding(lambda self: [(self.table, ()), self.main.parentWidget(), self.name.parentWidget()])
     def _show_entry(self):
         """The lines of the open one, and what can be done with them."""
         entry = self.entry
@@ -380,12 +384,17 @@ class SubtitlesPage(QWidget):
     def take_off(self, entry):
         if self.working() or entry not in self.entries or not self._may_lose([entry]):
             return
-        at = self.entries.index(entry)
-        self.entries.remove(entry)
-        self._put_away(entry)
-        if entry is self.entry:
-            self.open_entry(self.entries[min(at, len(self.entries) - 1)] if self.entries else None)
-        self._refresh()
+        with self._list_moving():
+            at = self.entries.index(entry)
+            self.entries.remove(entry)
+            self._put_away(entry)
+            if entry is self.entry:
+                self.open_entry(self.entries[min(at, len(self.entries) - 1)] if self.entries else None)
+            self._refresh()
+
+    def _list_moving(self):
+        side = self.name.parentWidget()
+        return moves.change(side, lambda: moves.parts(side))
 
     def _put_away(self, entry):
         self.column.removeWidget(entry)
@@ -459,7 +468,11 @@ class SubtitlesPage(QWidget):
             self._show_lines(rows)
 
     def _show_lines(self, rows):
-        """After a change: the new lines, at the same place of the list."""
+        """After a change: the new lines, at the same place of the list. Those that stay glide to their new places."""
+        with moves.change(self.table, lambda: moves.rows_in_sight(self.table, lambda row: id(self.lines.cues[row])), duration=motion.QUICK):
+            self._put_lines(rows)
+
+    def _put_lines(self, rows):
         bar, cues_ = self.table.verticalScrollBar(), self.entry.taken.words.cues
         at = bar.value()
         self.outcome, self.notes = None, ()
@@ -580,7 +593,8 @@ class SubtitlesPage(QWidget):
             return
         _, moment, plain, shown = answer
         self._frame = moment, plain
-        self.still.show_picture(shown)
+        with moves.change(self.still, duration=motion.QUICK):
+            self.still.show_picture(shown)
 
     def _fit_still(self):
         if self.clip is not None:
@@ -667,6 +681,7 @@ class SubtitlesPage(QWidget):
             show_file(self.outcome, self)
 
     # ----- showing where things stand -----
+    @moves.gliding(lambda self: [self.main.parentWidget(), self.name.parentWidget()])
     def _refresh(self):
         busy, how, entry = self.working(), self.choice['how'], self.entry
         for item in (self.how, self.language, self.look, self.size, self.place, self.kind, self.add, self.another, self.speech):

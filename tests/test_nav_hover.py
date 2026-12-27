@@ -29,7 +29,7 @@ def test_a_missed_leave_does_not_leave_the_old_entry_highlighted(qtbot, monkeypa
     chosen.click()
     QApplication.processEvents()
     assert not old.underMouse()
-    assert motion.running(old, 'hover') is None or old.property('hout') in ('1', '2')
+    assert motion.running(old, 'hover') is None or motion.running(old, 'hover').endValue() == 0
     motion.stop(old, 'hover')
     QApplication.processEvents()
-    assert old.property('hin') is None
+    assert old.property('hover_at') is None

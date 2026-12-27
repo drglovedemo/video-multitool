@@ -3,6 +3,7 @@ import pytest
 from PySide6.QtCore import QRect, Qt
 from PySide6.QtWidgets import QApplication
 
+from core import motion
 from tools.player import windows
 from tools.player.tests.helpers import add, new_page, page, playing, ready, stay, videos  # noqa: F401
 
@@ -124,8 +125,12 @@ def test_tab_brings_the_controls_back_and_they_go_again(opened, qtbot, monkeypat
     qtbot.waitUntil(lambda: not view.bar.isVisible(), timeout=5000)
     for _ in range(2):
         qtbot.keyClick(view, Qt.Key.Key_Tab)
-        assert view.bar.isVisible() and view.bar.isAncestorOf(QApplication.focusWidget()) and view.screen_.covered == view.bar.height()
+        assert view.bar.isVisible() and view.bar.isAncestorOf(QApplication.focusWidget())
+        assert motion.enabled() or view.screen_.covered == view.bar.height()
+        qtbot.waitUntil(lambda: view.screen_.covered == view.bar.height(), timeout=1000)        # (with motion once it has slid in)
         assert view.cursor().shape() != Qt.CursorShape.BlankCursor
         view._hides.timeout.emit()              # the first time already, not after the focus has gone through all its controls
+        assert motion.enabled() or not view.bar.isVisible()
+        qtbot.waitUntil(motion.at_rest, timeout=1000)           # (with motion it slides out first)
         assert not view.bar.isVisible() and view.screen_.covered == 0 and view.cursor().shape() == Qt.CursorShape.BlankCursor
         assert QApplication.focusWidget() is view

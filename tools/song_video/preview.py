@@ -38,6 +38,9 @@ class Preview(QWidget):
         self.setFixedWidth(round(max(120, min(most, self.height() * wide / high))))
         self.update()
 
+    def shows(self, image: QImage | None, asking: bool) -> bool:
+        return image is self.image and asking is not self.ask.isHidden()
+
     def show_picture(self, image: QImage | None, asking: bool = False):
         if image is not self.image:
             self.image, self._small = image, None

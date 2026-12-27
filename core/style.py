@@ -8,8 +8,8 @@
   sheet's rounded corners are really round, and a small check mark in the main colour beside the current item.
 - **Rounded menus and small animations.** Every ``QMenu`` gets the same see-through window. Menus and
   drop-down lists fade in while moving 4 px as they open (120 ms); buttons fade their hover colours in and out
-  (100 ms, in three steps that the style sheet defines as ``hin``/``hout`` properties, since a style sheet cannot
-  animate); text, drop-down and number boxes fade their outline the same way. All of it is off with Reduce
+  (100 ms: both looks are painted and mixed, since a style sheet cannot animate); text, drop-down and number boxes fade
+  their outline the same way. All of it is off with Reduce
   Motion or the Animations setting (``core.motion``).
 - **Rounded tooltips.** Qt's tooltip window gets a see-through background, like the menus.
 - **List cells and message boxes.** The words of a list's cells stand under their header's words, and message
@@ -21,14 +21,15 @@ sheet) Qt draws its own check boxes: nothing breaks.
 """
 from __future__ import annotations
 
+import shiboken6
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen
+from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPen
 from PySide6.QtGui import QCursor
-from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QLabel, QLineEdit,
-                               QMenu, QPushButton, QProxyStyle, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QTabBar,
-                               QTableView, QToolButton, QTreeView)
+from PySide6.QtWidgets import (QAbstractButton, QAbstractScrollArea, QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QLabel, QLineEdit,
+                               QMenu, QPushButton, QProxyStyle, QStyle, QStyledItemDelegate, QStyleOptionButton,
+                               QStyleOptionViewItem, QStylePainter, QTabBar, QTableView, QToolButton, QTreeView)
 
-from . import icons, motion, theme
+from . import icons, motion, theme, wheel
 from .widgets import BOX_ICON, BOX_SIGNS, CELL_PAD
 
 BOX = 16            # px: the check box (its size is set in the style sheet: a Python pixelMetric
@@ -189,13 +190,15 @@ class AppStyle(QProxyStyle):
             round_menu(target)
         elif isinstance(target, QLabel) and target.inherits('QTipLabel'):    # Qt's tooltip window: new for each tooltip
             round_tip(target)
+        elif isinstance(target, QAbstractScrollArea):
+            wheel.follow(target)
         if _fades(target) and not target.property('hover_fade') and not _embedded(target):
             target.setProperty('hover_fade', True)
             target.installEventFilter(_hover_fade())
         return result
 
 
-HOVER_FADES = (QPushButton, QLineEdit, QComboBox, QAbstractSpinBox)     # what fades its hover look (theme.hover_steps)
+HOVER_FADES = (QPushButton, QLineEdit, QComboBox, QAbstractSpinBox)     # what fades its hover look
 TOOL_BUTTON_KINDS = ('navmenu', 'fieldbutton')     # the app's own tool buttons (a property each)
 
 
@@ -251,53 +254,112 @@ class _Opening(QObject):
 
 
 class _HoverFade(QObject):
-    """Fades a button's hover colours, or the outline of a text box, drop-down box or number box, in and out
-    over 100 ms: while the mouse comes, ``hin`` steps 1, 2 and then the style sheet's own :hover look; when it goes,
-    ``hout`` steps 2, 1 and then the resting look. Not on a checked, pressed or disabled button, nor on a box that has
-    the keyboard focus or its list open (their own looks win at once), nor without motion."""
+    """A button's hover colours, or the outline of a text, drop-down or number box, fade in and out over 100 ms at the screen's own rate.
+    While they do, the button is painted twice, as it is at rest and as it is under the mouse, and the two are mixed; the style sheet
+    knows nothing of it. ``hover_at`` (0-1): how far it is. Not on a checked, pressed or disabled button, nor on a box that has the
+    keyboard focus or its list open (their own looks win at once), nor without motion."""
 
     def eventFilter(self, button, event):
         kind = event.type()
+        if kind == QEvent.Type.Paint:
+            at = button.property('hover_at')
+            return at is not None and _paint_between(button, event, at)
         if kind == QEvent.Type.Enter:
-            self.fade(button, 'hin')
+            self.fade(button, 1.0)
         elif kind == QEvent.Type.Leave:
-            self.fade(button, 'hout')
-        elif kind in (QEvent.Type.MouseButtonPress, QEvent.Type.EnabledChange, QEvent.Type.FocusIn):
+            self.fade(button, 0.0)
+        elif kind in (QEvent.Type.MouseButtonPress, QEvent.Type.EnabledChange, QEvent.Type.FocusIn, QEvent.Type.Hide):
             self.finish(button)
         return False
 
     @staticmethod
     def _own_look(widget) -> bool:
-        """Does this widget show a look of its own now, which must not be covered by a hover step?"""
+        """Does this widget show a look of its own now, which the hover colours are no part of?"""
         if isinstance(widget, QAbstractButton):
             return widget.isChecked() or widget.isDown()
         if isinstance(widget, QComboBox) and widget.view().isVisible():
-            return True                                 # its list is open: the amber outline
+            return True                                 # its list is open: its own outline
         return widget.hasFocus()
 
-    def fade(self, button, name: str):
-        self.finish(button)
-        if not motion.enabled() or not button.isEnabled() or self._own_look(button):
+    def fade(self, button, end: float):
+        start = button.property('hover_at')
+        start = 1.0 - end if start is None else start
+        if not motion.enabled() or not button.isEnabled() or not button.isVisible() or self._own_look(button):
+            self.finish(button)
             return
-        first, last = ('1', '2') if name == 'hin' else ('2', '1')
-        _restyle(button, name, first)                   # at once: the first frame comes a moment later
-        motion.tween(button, 'hover', 0.0, 1.0,
-                     lambda value: _restyle(button, name, first if value < 0.5 else last),
-                     duration=motion.HOVER, done=lambda: _restyle(button, name, None))
+
+        def step(value):
+            button.setProperty('hover_at', value)
+            button.update()
+        motion.tween(button, 'hover', start, end, step, duration=motion.HOVER * abs(end - start), done=lambda: self.finish(button))
 
     @staticmethod
     def finish(button):
         motion.stop(button, 'hover')
-        _restyle(button, 'hin', None)
-        _restyle(button, 'hout', None)
+        if button.property('hover_at') is not None:
+            button.setProperty('hover_at', None)
+            button.update()
 
 
-def _restyle(widget, name: str, value):
-    """Set a style property and refresh the look, only when it changes."""
-    if widget.property(name) != value:
-        widget.setProperty(name, value)
-        widget.style().unpolish(widget)
-        widget.style().polish(widget)
+def paint_button(button: QPushButton, checked: bool | None = None, inside: QRectF | None = None):
+    """What a push button's own paintEvent does, except that ``underMouse`` alone says whether the mouse is on it: Qt adds
+    whether the mouse has moved there yet, which nobody can change for the length of one picture. ``checked``: painted as if it were
+    chosen, or not; ``inside``: only this part of it."""
+    option = QStyleOptionButton()
+    button.initStyleOption(option)
+    if checked is not None:
+        option.state &= ~(QStyle.StateFlag.State_On | QStyle.StateFlag.State_Off)
+        option.state |= QStyle.StateFlag.State_On if checked else QStyle.StateFlag.State_Off
+    option.state &= ~QStyle.StateFlag.State_MouseOver
+    if button.underMouse() and button.isEnabled():
+        option.state |= QStyle.StateFlag.State_MouseOver
+    painter = QStylePainter(button)
+    if inside is not None:
+        painter.setClipRect(inside)
+    painter.drawControl(QStyle.ControlElement.CE_PushButton, option)
+    painter.end()
+
+
+def _paint_between(widget, event, at: float) -> bool:
+    """Paint ``widget`` part of the way from its resting look to the one under the mouse, on whatever lies under it. It is painted straight
+    on that ground both times, so its letters are as sharp as at rest. False: this cannot be done here; it paints itself as always."""
+    if not (shiboken6.createdByPython(widget) or type(widget).__name__ == widget.metaObject().className()):
+        return False                                    # one of Qt's own kinds that Python cannot ask to paint itself
+    painter = QPainter(widget)
+    target, to_target = painter.paintEngine().paintDevice(), painter.deviceTransform()
+    painter.end()
+    if not isinstance(target, QImage):
+        return False
+    pixels = to_target.mapRect(QRectF(widget.rect())).toAlignedRect().intersected(target.rect())
+    place = to_target.inverted()[0].mapRect(QRectF(pixels))
+    mouse = widget.testAttribute(Qt.WidgetAttribute.WA_UnderMouse)
+    plain = isinstance(widget, QPushButton) and type(widget).paintEvent is QPushButton.paintEvent
+
+    def paint(under_mouse: bool):
+        widget.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, under_mouse)
+        paint_button(widget) if plain else widget.paintEvent(event)
+
+    def look() -> QImage:
+        image = target.copy(pixels)
+        image.setDevicePixelRatio(1)
+        return image
+
+    def put(image: QImage, opacity: float):             # (with this mode an opacity is a true mix, see-through corners included)
+        painter = QPainter(widget)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+        painter.setOpacity(opacity)
+        painter.drawImage(place, image, QRectF(image.rect()))
+        painter.end()
+    ground = look()
+    try:
+        paint(False)
+        rest = look()
+        put(ground, 1.0)
+        paint(True)
+    finally:
+        widget.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, mouse)
+    put(rest, 1.0 - at)
+    return True
 
 
 _shared_opening: _Opening | None = None

@@ -129,48 +129,6 @@ def __getattr__(name: str):
 
 # ---------- the style sheet ----------
 
-def _blend(a: str | None, b: str | None, amount: float) -> str:
-    """A colour ``amount`` of the way from a to b, where None is "transparent" (the other colour, see-through)."""
-    if a is None and b is None:
-        return 'transparent'
-    if a is None or b is None:
-        colour = QColor(b if a is None else a)
-        alpha = amount if a is None else 1 - amount
-        return f'rgba({colour.red()}, {colour.green()}, {colour.blue()}, {round(alpha * 255)})'
-    return mix(a, b, amount)
-
-
-def hover_steps(p: dict) -> str:
-    """The in-between looks of buttons and boxes while their hover colours fade (``core.style`` steps the ``hin``
-    property 1, 2 as the mouse comes, ``hout`` 2, 1 as it goes). Step k is k/3 of the way from rest to hover.
-    Each kind: (selector, {property: (resting colour, hover colour)}); None = transparent."""
-    main = mix(p['inverse'], p['ground'], 0.18)
-    kinds = [
-        ('QPushButton', {'background': (None, p['hover'])}),
-        ('QPushButton[role="page"]', {'background': (None, p['hover']), 'color': (p['muted'], p['text'])}),
-        ('QPushButton[role="segment"]', {'background': (None, p['hover'])}),
-        ('QPushButton[role="menu"]', {'background': (p['hover'], p['pressed'])}),
-        ('QPushButton[role="primary"]', {'background': (p['inverse'], main)}),
-        ('QPushButton[role="main"]', {'background': (p['inverse'], main)}),
-        ('QToolButton[fieldbutton="true"]', {'background': (None, p['hover'])}),
-        # text, drop-down and number boxes: only their outline changes. These rules come before the boxes' own :focus
-        # and :disabled rules, which win over the "hout" steps (and the fade skips a box that has the keyboard focus)
-        *((kind, {'border-color': (p['edge'], p['text'])})
-          for kind in ('QLineEdit', 'QComboBox', 'QSpinBox', 'QDoubleSpinBox')),
-    ]
-    return fade_rules(kinds)
-
-
-def fade_rules(kinds: list) -> str:
-    """The style-sheet rules of ``hover_steps`` for these kinds of buttons and boxes."""
-    rules = []
-    for selector, colours in kinds:
-        for step in (1, 2):
-            body = ' '.join(f'{name}: {_blend(rest, hover, step / 3)};' for name, (rest, hover) in colours.items())
-            rules.append(f'{selector}[hin="{step}"]:hover, {selector}[hout="{step}"] {{ {body} }}')
-    return '\n'.join(rules) + '\n'
-
-
 def build_qss(p: dict) -> str:
     sans, mono = fonts.css(SANS), fonts.css(MONO) + ', monospace'
     arrow = 'light' if QColor(p['ground']).lightness() < 128 else 'dark'
@@ -235,7 +193,6 @@ QPushButton[role="segment"]:checked, QPushButton[role="segment"]:checked:hover {
 QPushButton[role="caption"], QPushButton[role="caption_close"] {{ border: 0; padding: 0; min-height: {BAR}px; }}
 QToolButton[fieldbutton="true"] {{ background: transparent; border: none; padding: 2px; }}
 QToolButton[fieldbutton="true"]:hover {{ background: {p['hover']}; }}
-{hover_steps(p)}
 QPushButton:disabled {{ color: {p['muted']}; }}
 QPushButton[role="outlined"]:disabled, QPushButton[role="line"]:disabled {{ border-color: {p['line']}; }}
 QPushButton[role="primary"]:disabled, QPushButton[role="main"]:disabled, QPushButton[role="menu"]:disabled {{

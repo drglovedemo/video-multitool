@@ -7,7 +7,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
-from core import theme, words
+from core import moves, theme, words
 from core.encode.limits import DISCORD, LOOKED_UP
 from core.stepper import Stepper
 from core.widgets import MenuButton, Segmented, Switch, label, page, set_role
@@ -230,6 +230,7 @@ class SizeCalcPage(QWidget):
         self._refresh()
 
     # ----- the answers -----
+    @moves.gliding(lambda self: [self])
     def _refresh(self):
         how_long = self.modes.value() == 'fits'
         self.asked.setCurrentIndex(0 if how_long else 1)

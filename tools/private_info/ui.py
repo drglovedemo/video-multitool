@@ -10,7 +10,7 @@ from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QSizePolicy,
                                QStackedWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from core import media, safety, theme
+from core import media, moves, safety, theme
 from core.bus import busy_note
 from core.errors import Cancelled, MultitoolError
 from core.icons import line_icon
@@ -149,6 +149,7 @@ class PrivateInfoPage(QWidget):
         self._refresh()
         return None
 
+    @moves.gliding(lambda self: [self])
     def _read(self, job, report):
         if job is not self.reading:                 # another file was chosen meanwhile
             return
@@ -212,6 +213,7 @@ class PrivateInfoPage(QWidget):
             show_file(self.saved, self)
 
     # ----- what is shown -----
+    @moves.gliding(lambda self: [self])
     def _refresh(self):
         report = self.report
         self.stack.setCurrentIndex(1 if report else 0)
