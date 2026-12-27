@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 import shiboken6
-from PySide6.QtCore import QEvent, QModelIndex, QObject, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QModelIndex, QObject, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QShortcut, QWindow
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSlider, QAbstractSpinBox, QApplication, QComboBox, QFrame, QHeaderView, QLabel,
                                QMessageBox, QPushButton, QSizePolicy, QStyledItemDelegate, QTabBar,
@@ -238,6 +238,7 @@ class _KeyGuard(QObject):
         self._focus = None                          # the focused control this filter is on
         self._had = None                            # the last control that had the focus
         self._stray = False                         # the focus came to its control by itself
+        self._wanders = False                       # ... and may be handed on at once
         self._by_key = False                        # the last thing used to get about was the keyboard
 
     def watch(self, app):
@@ -266,7 +267,12 @@ class _KeyGuard(QObject):
                 and gone.window() is new.window())
 
     def _focus_moved(self, was, new):
-        self._stray = self._came_by_itself(was, new)
+        came = self._came_by_itself(was, new)
+        # Qt gives it to any control of the window first, and the stack of pages then hands it on to one of the new page
+        self._stray = came or (self._wanders and isinstance(new, QWidget))
+        if came and not self._wanders:
+            self._wanders = True
+            QTimer.singleShot(0, self, self._arrived)
         old, self._focus = self._focus, None
         if old is not None and old is not new:
             try:
@@ -277,6 +283,9 @@ class _KeyGuard(QObject):
             new.installEventFilter(self)            # installing twice is harmless: Qt keeps one
             self._focus = new
         self._watch_windows()
+
+    def _arrived(self):
+        self._wanders = False
 
     def by_key(self) -> bool:
         return self._by_key

@@ -26,8 +26,8 @@ GATHER_S = 0.2                  # lines that come close together are written in 
 CRASH_NOTE = 'Python\'s crash reporter left this during an earlier run:'
 
 # A drive, a network drive (\\server\share, its backslashes doubled in an error's own words) or one of the Mac's folders
-_PATH_BEGINS = r'(?:\b[A-Za-z]\\*:[\\/]+|(?<![\w\\])\\{2,4}[^\\/\s\'":]+\\+|(?<![\w/])/(?:Users|home|Volumes|private|tmp|var)/)'
-_ANY_PATH = re.compile(rf'(?<="){_PATH_BEGINS}[^"\n]*|{_PATH_BEGINS}[^\'":\n]*')     # in double quotes an apostrophe belongs to the name
+_PATH_BEGINS = r'(?:\b[A-Za-z]\\*:[\\/]+|(?<![\w\\])\\{2,4}[^\\/\s\'":]+\\+|(?<![\w/:])//[^\\/\s\'":]+/|(?<![\w/])/(?:Users|home|Volumes|private|tmp|var)/)'
+_ANY_PATH = re.compile(rf'(?<="){_PATH_BEGINS}[^"\n]*|{_PATH_BEGINS}(?:[^\'":\n]|(?<=\w)\'(?=\w))*')      # (It's: the name goes on)
 
 
 def without_paths(text: str) -> str:

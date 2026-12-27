@@ -72,15 +72,15 @@ def test_what_a_crash_left_is_in_the_log_of_the_next_start(tmp_path, monkeypatch
 
 
 @pytest.mark.parametrize('path', [r'D:\Videos\Summer trip.mp4', r"D:\Videos\It's Summer (2).mp4", r'\\nas\share\Summer trip.mp4',
-                                  r"\\nas\It's Summer\a.mp4", '/Users/me/Summer trip.mp4', "/Volumes/It's Summer/a.mp4"])
+                                  r"\\nas\It's Summer\a.mp4", '//nas/share/Summer trip.mp4', '/Users/me/Summer trip.mp4', "/Volumes/It's Summer/a.mp4"])
 def test_no_name_of_a_file_stays_in_an_error(path):
-    for text in (str(PermissionError(13, 'denied', path)), f'denied: "{path}": 5', f'denied: {path.replace("It's ", "")}: 5'):
+    for text in (str(PermissionError(13, 'denied', path)), f'denied: "{path}": 5', f'denied: {path}: 5'):
         cleaned = applog.without_paths(text)
         assert 'Summer' not in cleaned and 'nas' not in cleaned and 'denied' in cleaned and '<file>' in cleaned
 
 
 def test_what_is_no_path_stays():
-    for text in ('a\\b', 'https://github.com/a/b', 'x \\\\ y', 'frame=3 time=00:00:01.20', 'line 5, in run'):
+    for text in ('a\\b', 'https://github.com/a/b', 'a // b', "it's there", 'x \\\\ y', 'frame=3 time=00:00:01.20', 'line 5, in run'):
         assert applog.without_paths(text) == text
     assert applog.without_paths('File "C:\\It\'s here\\core\\jobs.py", line 5, in run') == 'File "jobs.py", line 5, in run'
 

@@ -5,7 +5,7 @@ import pytest
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QColor, QGuiApplication
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFileDialog, QLineEdit, QScrollArea, QStackedWidget, QTableWidget, QTableWidgetItem,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFileDialog, QLineEdit, QPushButton, QScrollArea, QStackedWidget, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
 from app.window import MainWindow
@@ -201,6 +201,35 @@ def window(qtbot, app_look, monkeypatch):
     made.resize(1280, 800)
     shown(qtbot, made)
     return made
+
+
+@pytest.mark.parametrize('app_look', looks.KEYS, indirect=True)
+def test_no_ring_in_the_app_after_a_click_on_another_page(window, qtbot):
+    """From the text box of a page to every other page, with the mouse alone."""
+    def rings():
+        control = QApplication.focusWidget()
+        if not isinstance(control, QPushButton) or not control.isVisible():
+            return None
+        image = picture(control)
+        return image.pixelColor(image.width() // 2, 0).name() == theme.PALETTE['text']
+
+    def open_qr():
+        for number in window.tabs.menu_pages(window.tabs.extras):
+            window.tabs.open(number)
+            QApplication.processEvents()
+            if 'qr' in window.tool_widgets and window.tool_widgets['qr'].isVisible():
+                return window.tool_widgets['qr']
+
+    looked = 0
+    for number, button in enumerate(window.tabs.groups()[0][:-1]):
+        line = next(line for line in open_qr().findChildren(QLineEdit) if line.isVisible())
+        click(window, line)
+        assert QApplication.focusWidget() is line
+        click(window, button)
+        QApplication.processEvents()
+        assert QApplication.focusWidget() is not line and not rings(), number
+        looked += rings() is False
+    assert looked
 
 
 def round_trip(window, back=False) -> list:
