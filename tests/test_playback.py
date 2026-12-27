@@ -355,6 +355,14 @@ def level(samples, hertz, begin=0.3) -> float:
     return 20 * math.log10(2 * math.hypot(*parts) / len(left) + 1e-9)
 
 
+def loudness(samples, hertz, begin=0.3) -> float:
+    """Like ``level``, but measured in pieces of a tenth of a second. The player may leave out or repeat 10 ms to keep sound and
+    picture together (a slow computer needs it): that moves the wave of a low tone, and ``level`` takes the wave as unbroken."""
+    step = 2 * round(RATE / 10)
+    pieces = [samples[at:at + step] for at in range(2 * round(begin * RATE), len(samples) - step + 1, step)]
+    return 10 * math.log10(sum(10 ** (level(piece, hertz, 0) / 10) for piece in pieces) / len(pieces))
+
+
 class Recorder:
     """Takes the place of the speaker: keeps the samples, and "plays" them by the clock."""
 
@@ -463,8 +471,17 @@ def two_tones(tmp_path_factory):
     return media.read(path)
 
 
+@pytest.mark.parametrize('drifted', [False, True], ids=['', 'corrected'])
 @pytest.mark.parametrize('rate', [1.0, 2.0])
-def test_the_player_sends_the_sound_through_the_equalizer(player, qtbot, two_tones, speakers, rate):
+def test_the_player_sends_the_sound_through_the_equalizer(player, qtbot, two_tones, speakers, rate, drifted, monkeypatch):
+    write, corrections = sound._Worker._write, []
+
+    def drift_once(worker, samples):            # as on a slow computer: too much is waiting, 10 ms are left out
+        if drifted and not corrections and worker._next > rate and len(samples) >= 2 * equalizer.BLOCK:
+            worker._drift = 2 * sound._TOLERATED * RATE
+            corrections.append(1)
+        write(worker, samples)
+    monkeypatch.setattr(sound._Worker, '_write', drift_once)
     player.set_equalizer([0, 0, 12, 0, 0, 0, 0, -12, 0, 0])
     player.set_rate(rate)
     player.set_volume(0.5)
@@ -476,8 +493,8 @@ def test_the_player_sends_the_sound_through_the_equalizer(player, qtbot, two_ton
     speaker, = speakers
     qtbot.wait(50)
     heard = speaker.heard
-    assert level(heard, 125, 0.5) - level(heard, 4000, 0.5) == pytest.approx(24, abs=2)
-    assert speaker.volume == 0.5
+    assert loudness(heard, 125, 0.5) - loudness(heard, 4000, 0.5) == pytest.approx(24, abs=2)
+    assert speaker.volume == 0.5 and len(corrections) == drifted
     length = len(heard)
     qtbot.wait(200)
     assert len(speaker.heard) == length         # silent while paused
