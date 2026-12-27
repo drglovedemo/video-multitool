@@ -246,3 +246,19 @@ def test_a_page_that_can_have_something_unsaved_is_asked_before_the_window_close
     """``has_unsaved`` only brings the window forward; the question itself is ``can_close`` (docs/contracts/pages.md)."""
     assert [name for name, page in window.tool_widgets.items()
             if hasattr(page, 'has_unsaved') and not hasattr(page, 'can_close')] == []
+
+
+def test_a_player_that_never_gets_ready_does_not_keep_the_app_open(window, monkeypatch):
+    from core.playback import warm
+    release, exits = threading.Event(), []
+    thread = threading.Thread(target=release.wait, args=(20,))
+    thread.start()
+    monkeypatch.setattr(warm, '_thread', thread)
+    monkeypatch.setattr(app_main, 'PLAYER_SECONDS', 0.2)
+    monkeypatch.setattr(os, '_exit', exits.append)
+    assert window.close()
+    app_main.leave(3, window)
+    assert exits == [3]
+    release.set()
+    thread.join(5)
+    assert app_main.leave(7, window) == 7 and exits == [3]

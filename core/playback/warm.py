@@ -26,6 +26,13 @@ def prepare(multimedia):
         _thread.start()                                                     # program ends after it, never in the middle of it
 
 
+def ended(seconds: float) -> bool:
+    """When the app closes: is the preparation over, or within this time? If Qt never answers, Python would wait for it for ever."""
+    if _thread is not None:
+        _thread.join(seconds)
+    return _thread is None or not _thread.is_alive()
+
+
 def _silence() -> bytes:
     sound = io.BytesIO()
     with wave.open(sound, 'wb') as writer:

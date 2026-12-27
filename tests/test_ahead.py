@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QVBoxLayout, QWidget
 from conftest import ffmpeg
 from core import live, media, motion, moves
 from core.playback import Ahead, Picture, Player, errands, shrink
+from core.playback import ahead as ahead_module
 
 pytestmark = pytest.mark.gui
 
@@ -190,3 +191,22 @@ def test_a_video_that_leaves_the_page_while_it_moves(page, player, qtbot, monkey
         page.picture.hide()
     qtbot.waitUntil(lambda: motion.at_rest() and not moves._sheets, timeout=5000)
     assert sheet.over and not sheet.new_films and page.picture.lent is None
+
+
+def test_a_picture_that_cannot_be_made_does_not_stop_the_ones_after_it(player, qtbot, monkeypatch):
+    said, asked, real = [], [], Ahead._of
+    monkeypatch.setattr(ahead_module.applog, 'write', said.append)
+
+    def of(self, frame):
+        asked.append(1)
+        if len(asked) in (2, 3):
+            raise ValueError('made up')
+        return real(self, frame)
+    monkeypatch.setattr(Ahead, '_of', of)
+    ahead = Ahead(player, QSize(320, 180))
+    first = ahead.picture()
+    player.play()
+    qtbot.waitUntil(lambda: ahead.picture() is not first, timeout=10000)
+    ahead.end()
+    player.pause()
+    assert len(asked) >= 4 and len(said) == 1 and 'made up' in said[0]

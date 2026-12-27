@@ -281,3 +281,26 @@ def test_a_list_that_goes_far_paints_only_the_rows_near_the_start_and_the_end(qt
         at_rest(qtbot)
         assert view.viewport().rect().contains(view.visualRect(view.model().index(row, 0)))
         assert row in painted and len(painted) <= 3 * page + 3
+
+
+@pytest.mark.parametrize('when', [2, 3])         # on the way there, and at the end of the way
+def test_an_error_on_the_way_leaves_no_picture_over_the_page(page, qtbot, moving, when):
+    asked = []
+
+    def items():
+        asked.append(1)
+        if len(asked) == when:
+            raise ValueError('made up')
+        return moves.parts(page)
+    with qtbot.capture_exceptions() as told:
+        with moves.change(page, items):
+            page.rows[0].hide()
+        qtbot.waitUntil(lambda: len(asked) >= when, timeout=5000)
+        at_rest(qtbot)
+    assert [str(error[1]) for error in told] == ['made up'] and not sheets(page) and page.rows[0].isHidden()
+    first = page.rows[1]
+    with moves.change(page, lambda: moves.parts(page)):         # the next change moves as ever
+        first.hide()
+    qtbot.waitUntil(lambda: motion.running(moves._sheets[id(page)], 'change') is not None, timeout=2000)
+    at_rest(qtbot)
+    assert not sheets(page)

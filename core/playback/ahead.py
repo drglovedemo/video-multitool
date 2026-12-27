@@ -15,6 +15,7 @@ import time
 from PySide6.QtCore import QSize
 from PySide6.QtGui import QImage
 
+from .. import applog
 from . import shrink
 
 
@@ -24,7 +25,7 @@ class Ahead:
         self._made: QImage | None = None    # the newest picture
         self._asked = None                  # the frame it is of, or the one that is being worked on
         self._next = None                   # a frame for the thread
-        self._busy = self._over = False
+        self._busy = self._over = self._told = False
         self._rests = 0.0                   # until then: as long as the last one took, for a 4K picture slows the movement down
         self._turn = threading.Condition()
         self._thread: threading.Thread | None = None
@@ -65,6 +66,10 @@ class Ahead:
             start = time.perf_counter()
             try:
                 self._made = self._of(frame)
+            except Exception as error:      # the picture before stays; the next frame may be better
+                if not self._told:
+                    self._told = True
+                    applog.write(f'A picture of a moving video could not be made: {error!r}')
             finally:
                 self._rests = 2 * time.perf_counter() - start
                 del frame                   # a frame that is kept holds the memory of its whole video

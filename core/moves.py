@@ -227,6 +227,18 @@ def page_in(page: QWidget):
     QTimer.singleShot(0, sheet, sheet.go)
 
 
+def _or_ends(step):
+    """If something goes wrong in a step of a sheet, its picture must not stay over the page. The error is told as ever."""
+    @wraps(step)
+    def careful(sheet):
+        try:
+            step(sheet)
+        except Exception:
+            sheet.end()
+            raise
+    return careful
+
+
 class _Sheet(QWidget):
     """The picture of a change, laid over the place where it happens."""
 
@@ -263,6 +275,7 @@ class _Sheet(QWidget):
         self.show()
         self.raise_()
 
+    @_or_ends
     def go(self):
         """On the way to how the page is now, from what is seen at this moment."""
         if self.over or not self.waits:
@@ -310,6 +323,7 @@ class _Sheet(QWidget):
         else:
             self.clearMask()
 
+    @_or_ends
     def _arrived(self):
         """What happened on the page meanwhile (a file was read, a picture came) is no jump either."""
         now = None if self._last else self._page({})[0]
