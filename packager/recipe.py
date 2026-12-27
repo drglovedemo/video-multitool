@@ -25,9 +25,10 @@ BUILD = ROOT / 'build'                    # PyInstaller's work folder, icons, ve
 DIST = ROOT / 'dist'                      # the finished app (not in git)
 ICONS = BUILD / 'icons'
 PACKAGES = ('app', 'core', 'tools')
-# Never needed by the app; left out even if a library mentions them.
+# Never needed by the app; left out even if a library mentions them. segno asks for importlib_metadata, which PyInstaller
+# would take out of setuptools; Python has its own. (Naming importlib_metadata itself here stops PyInstaller.)
 EXCLUDES = ['tkinter', '_tkinter', 'pytest', '_pytest', 'pytestqt', 'packager', 'design', 'conftest',
-            'setuptools', '_distutils_hack', 'pkg_resources', 'importlib_metadata']   # segno asks for the last; Python has its own
+            'setuptools', '_distutils_hack', 'pkg_resources']
 
 # Licence texts shipped inside the app (GPL: the licence travels with every copy); checked by tests/test_packaging.py.
 # LGPL-2.1: Qt's FFmpeg libraries. LGPL-3.0: the HEIC libraries. MESA-LLVM: Qt's opengl32sw.dll on Windows.
