@@ -78,11 +78,14 @@ def problems(data: dict) -> list[str]:
 def look_problems(args: list[str], first: dict) -> list[str]:
     """Without a saved look (a first start, or settings of a version before v.0.5.0: ``first``) the app opens in the default
     one, and a saved look is there again after a start."""
-    opened = {looks.DEFAULT: first.get('look')}
+    found = []
     for key in looks.KEYS:
-        if key != looks.DEFAULT:
-            opened[key] = run_once(args, saved={looks.SETTING: key})[0].get('look')
-    return [f'the app opened in the look {found}, not {key}' for key, found in opened.items() if found != key]
+        data = first if key == looks.DEFAULT else run_once(args, saved={looks.SETTING: key})[0]
+        if data.get('look') != key:
+            found.append(f'the app opened in the look {data.get("look")}, not {key}')
+        if data is not first:                   # what is wrong in the first one is said already
+            found += [f'in the look {key}: {problem}' for problem in problems(data)]
+    return found
 
 
 def main(argv=None) -> int:

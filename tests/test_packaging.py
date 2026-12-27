@@ -253,6 +253,25 @@ def test_the_start_check_finds_every_part_of_the_app(qtbot):
     assert data['tools'] == sorted(page.spec.id for page in registry.discover()) and not data['packaged']
 
 
+def test_the_start_check_notices_a_look_that_cannot_be_drawn(qtbot, app_look, monkeypatch):
+    """An error while drawing, or a style sheet Qt cannot read, stops nothing in the app and would go unseen."""
+    from app import bars
+    from core import looks, theme
+    window = MainWindow()
+    qtbot.addWidget(window)
+    theme.apply('dark', look=looks.MONOCHROME)
+    assert startcheck.drawn(window) == len(window.tool_widgets) > 10
+    with monkeypatch.context() as broken:
+        broken.setattr(bars.Tabs, 'paints', property(lambda _bar: 1 / 0))
+        with pytest.raises(RuntimeError, match='ZeroDivisionError'):
+            startcheck.drawn(window)
+    with monkeypatch.context() as broken:
+        broken.setattr(theme, 'current_qss', lambda: 'QPushButton {{ color: red')
+        with pytest.raises(RuntimeError, match='Could not parse'):
+            startcheck.drawn(window)
+    assert startcheck.drawn(window)
+
+
 def test_the_source_version_passes_the_start_check():
     data, seconds = check.run_once(check.command(None))
     assert check.problems(data) == [] and 0 < seconds < check.TIMEOUT_S

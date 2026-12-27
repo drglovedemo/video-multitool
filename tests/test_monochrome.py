@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit, QPu
 from app import bars, registry, texts, texts_es_mx
 from app.window import MainWindow
 from core import icons, looks, settings, theme, widgets
+from core.stepper import Stepper
 from core.toolkit import VIDEO
 
 pytestmark = pytest.mark.gui
@@ -123,6 +124,20 @@ def test_no_page_keeps_anything_of_the_look_before(window, mode):
     after = pictures(window)
     settings_page = window.tabs.title(len(window.tabs.pages) - 1)
     assert [title for title in before if before[title] != after[title] and title != settings_page] == []
+
+
+def test_what_is_measured_or_drawn_once_is_done_again_for_another_look(window):
+    """The number box in Settings, and the colour square of Song to video."""
+    window.settings_page.set_appearance('dark')
+    window.show_tool('song_video')
+    page, box = window.tool_widgets['song_video'], window.settings_page.findChild(Stepper).box
+    square = page.swatch.pixmap().toImage()
+    in_monitors, corner = box.minimumWidth(), square.pixelColor(0, 0).alpha()
+    choose(window, 'monochrome')
+    assert box.minimumWidth() == max(52, box.sizeHint().width()) != in_monitors
+    assert corner == 255 and page.swatch.pixmap().toImage().pixelColor(0, 0).alpha() < 128
+    choose(window, 'monitors')
+    assert box.minimumWidth() == in_monitors and page.swatch.pixmap().toImage() == square
 
 
 def test_the_looks_values_stand_in_its_own_file():

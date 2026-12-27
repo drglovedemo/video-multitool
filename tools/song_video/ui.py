@@ -109,6 +109,7 @@ class SongVideoPage(QWidget):
         line.addStretch(1)
         line.addWidget(self.main)
         self._show_colour()
+        theme.bind(self.swatch, self._draw_colour)          # drawn again in another look
         return outer
 
     def _empty(self) -> QWidget:
@@ -274,11 +275,15 @@ class SongVideoPage(QWidget):
         self._show_colour()
 
     def _show_colour(self):
-        """The chosen colour as a small square, and its name (another one than black or white: its number)."""
+        """The chosen colour: its name (another one than black or white: its number), and a small square of it."""
         colour = self.choice['colour']
         self.colour.set_value(colour if colour in texts.COLOURS else OTHER)
         self.colour.setText(texts.COLOURS.get(colour, colour))
         self.colour.setAccessibleName(f'{texts.COLOUR}: {self.colour.text()}')
+        self._draw_colour()
+
+    def _draw_colour(self):
+        colour = self.choice['colour']
         square = QPixmap(18, 18)
         square.fill(Qt.GlobalColor.transparent)
         painter = QPainter(square)

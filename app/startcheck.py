@@ -105,6 +105,36 @@ def https_certificates() -> int:
     return system.ssl_context().cert_store_stats()['x509_ca']
 
 
+def drawn(window) -> int:
+    """How many pages were drawn, in the look that is on. An error while drawing stops nothing in the app, and Qt only prints
+    that it cannot read a style sheet: here both are errors."""
+    from PySide6.QtCore import qInstallMessageHandler
+    from PySide6.QtWidgets import QWidget
+
+    from core import theme
+    wrong = []
+    hook, before = sys.excepthook, qInstallMessageHandler(
+        lambda _kind, _where, words: wrong.append(words) if 'Could not parse' in words else None)
+    sys.excepthook = lambda *error: wrong.append(''.join(traceback.format_exception(*error, limit=4)))
+    try:
+        sheet = QWidget()
+        sheet.setStyleSheet(theme.current_qss())
+        sheet.ensurePolished()
+        window.build_all()                        # every page, also those still waiting
+        pages = list(window.tool_widgets.values())
+        for widget in (window, window.settings_page, *pages):
+            try:
+                widget.grab()
+            except Exception:                     # Qt hands it back here, or to the hook
+                sys.excepthook(*sys.exc_info())
+    finally:
+        sys.excepthook = hook
+        qInstallMessageHandler(before)
+    if wrong:
+        raise RuntimeError('\n'.join(dict.fromkeys(wrong)))
+    return len(pages)
+
+
 def report(window) -> dict:
     """What loaded: the time the window was up, every module (and failures), the pages, a little real work."""
     from core import theme
@@ -130,11 +160,14 @@ def report(window) -> dict:
             work[part.__name__] = part()
         except Exception:
             failed[part.__name__] = traceback.format_exc(limit=4)
+    try:
+        work['drawn'] = drawn(window)
+    except Exception as error:
+        failed['drawn'] = str(error)
     from core import __version__
 
     from . import registry
     from .window import ToolError
-    window.build_all()                            # every page, also those still waiting
     for tool in registry.discover():
         if tool.spec is not None and tool.spec.id not in window.tool_widgets:
             failed[f'page {tool.name}'] = 'the page was not built'

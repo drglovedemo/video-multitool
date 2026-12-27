@@ -85,7 +85,12 @@ class Stepper(QWidget):
 
     def setSpecialValueText(self, text: str):
         self.box.setSpecialValueText(text)
-        self.box.setMinimumWidth(max(52, self.box.sizeHint().width()))
+        self.retheme()
+
+    def retheme(self):
+        """Room for the words, which another look can write in another font."""
+        if self.box.specialValueText():
+            self.box.setMinimumWidth(max(52, self.box.sizeHint().width()))
 
     def setSuffix(self, text: str):
         self.box.setSuffix(text)
