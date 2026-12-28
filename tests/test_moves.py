@@ -240,7 +240,7 @@ def test_a_small_window_fades_only_while_the_app_is_there(qtbot, moving):
 def test_a_page_comes_in_and_one_that_is_left_at_once_leaves_nothing(qtbot, moving):
     stack = QStackedWidget()
     stack.resize(300, 200)
-    for word in 'ab':
+    for word in ('one page', 'another'):
         stack.addWidget(QLineEdit(word))
     qtbot.addWidget(stack)
     stack.show()

@@ -29,7 +29,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QRegion
 from PySide6.QtWidgets import (QAbstractItemView, QAbstractScrollArea, QAbstractSlider, QAbstractSpinBox, QApplication, QLineEdit,
                                QMainWindow, QPlainTextEdit, QScrollArea, QSplitter, QStackedWidget, QTextEdit, QWidget)
 
-from . import live, motion, theme
+from . import live, middle, motion, theme
 from .live import between
 
 _INPUTS = QLineEdit, QAbstractSpinBox, QTextEdit, QPlainTextEdit, QAbstractSlider
@@ -261,6 +261,7 @@ class _Sheet(QWidget):
         self._part = 0.0
         self._still = self._parts = None    # the ground under the parts; the parts that are in sight
         self._lower: set = set()            # those that get lower or higher
+        self._middles: dict = {}            # those of them with words in the middle
         self._others: set = set()           # those of them that look different now
         self._last = False
         self.ensurePolished()               # first: the app's style sheet makes every widget see-through, and all under it is painted too
@@ -379,6 +380,8 @@ class _Sheet(QWidget):
         if self._still[0] == self._still[1]:
             self._still = self._still[1:]
         self._lower = {name for name in self._parts if self._gets_lower(name)}
+        found = {name: middle.of(self._cut(self.before, self.old[name]), self._cut(self.after, self.new[name])) for name in self._lower}
+        self._middles = {name: words for name, words in found.items() if words is not None}
         self._others = {name for name in self._parts if name in self.old and name in self.new and self._looks_new(name)}
 
     def _scrolled(self, *_):
@@ -531,7 +534,7 @@ class _Sheet(QWidget):
 
     def _draw_moving(self, painter: QPainter, name, old: QRect, new: QRect):
         if name in self._lower:
-            self._draw_lower(painter, old, new)
+            self._draw_lower(painter, name, old, new)
             return
         place, fades = self._between(old, new), name in self._others
         was, now = self._seen(name, self.old), self._seen(name, self.new)
@@ -548,10 +551,14 @@ class _Sheet(QWidget):
         if fades:
             self._draw(painter, self.before, was, old, place, 1 - self._part)
 
-    def _draw_lower(self, painter: QPainter, old: QRect, new: QRect):
+    def _draw_lower(self, painter: QPainter, name, old: QRect, new: QRect):
         """Its lower edge goes along; what it holds stays at its upper one."""
         place = self._between(old, new)
         place.setHeight(round(old.height() + (new.height() - old.height()) * self._part))
+        if name in self._middles:
+            painter.setOpacity(1)
+            self._middles[name].paint(painter, QRectF(place), self._part)
+            return
         looks = [(self.before, old, 1 - self._part), (self.after, new, self._part)]
         looks.sort(key=lambda look: -look[1].height())          # the higher one is there all the way, the other one over it
         window = painter.clipBoundingRect().toRect()
