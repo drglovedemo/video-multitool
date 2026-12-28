@@ -31,7 +31,7 @@ NORMAL = 200                    # ms: a panel or a picture
 LONG = 250                      # ms: the largest movement (a drawer)
 HOVER = 100                     # ms: a button's colours when the mouse comes or goes
 MENU = 120                      # ms: a menu or drop-down list opening: fades in and moves 4 px
-PAGE = 160                      # ms: a page coming in: fades in and rises 6 px
+PAGE = 160                      # ms: one page goes over into another
 GROW = 230                      # ms: a window that grows to the full screen, or back
 WHEEL = 130                     # ms: a page or list after one notch of the wheel
 RISE = 6                        # px: how far something new rises into its place
@@ -241,15 +241,6 @@ def fade_in(widget: QWidget, *, duration: int = QUICK, key: str = 'fade'):
         widget.setGraphicsEffect(effect)
     return tween(widget, key, effect.opacity(), 1.0, effect.setOpacity, duration=duration,
                  done=lambda: widget.setGraphicsEffect(None))
-
-
-
-
-def page_in(page: QWidget, *, owner: QObject | None = None):
-    """A page that was just switched to fades in while rising into its place. (``owner``: the page stack; a page that is left again
-    before it has arrived ends its own movement.)"""
-    from . import moves
-    moves.page_in(page)
 
 
 def popup_in(window: QWidget, *, up: bool = False, distance: int = 4, duration: int = MENU):

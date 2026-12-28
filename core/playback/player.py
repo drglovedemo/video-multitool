@@ -70,6 +70,7 @@ class Player(QObject):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.clip = None
+        self.follows = False            # (see ``close``)
         self.frame = None               # the newest QVideoFrame
         self.still: QImage | None = None        # an exact frame that lies over it
         self.sharp = _LARGEST           # how large an exact frame is useful (Picture says so)
@@ -110,7 +111,7 @@ class Player(QObject):
     # ----- opening and closing -----
 
     def open(self, clip):
-        self.close()
+        self.close(follows=True)
         self.clip = clip
         self._steady = clip.video is not None and frames.steady(clip)
         if clip.video is not None:
@@ -154,8 +155,9 @@ class Player(QObject):
         if self._path is not None:
             self._path.new_device()
 
-    def close(self):
-        """Let go of the file. ``open`` may follow at once."""
+    def close(self, follows: bool = False):
+        """Let go of the file. ``open`` may follow at once. ``follows``: another one is being opened, so its last picture may stay so long."""
+        self.follows = follows
         was_playing = self._playing
         for timer in (self._tick, self._late, self._slow, self._settle, self._hold, self._ending):
             timer.stop()

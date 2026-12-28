@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPainterPath, QPen
+from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPainterPath, QPen, QRegion
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from core import motion, theme
@@ -13,6 +13,7 @@ from . import shrink, surface
 from .player import Player
 
 _NOTHING = None, 0.0, 0.0, None         # (a large frame, the size it was painted at, the picture for that)
+_STAYS = 400                    # ms the last picture waits for the first one of the next video before it fades out alone
 _LETTERS = 0.055                # how high a subtitle's letters are, as a part of the picture
 
 
@@ -44,9 +45,10 @@ class Picture(QWidget):
         self._fitted = _NOTHING
         self._kept = None, None             # a frame and its picture, when the same frame is painted often
         self._clip = player.clip
-        self._seen = self._leaving = None   # (picture, place) as painted last; that of the video before, while it fades
+        self._seen = self._leaving = None   # (picture, place) as painted last; that of the video before, until the next has one
         self._comes = False                 # a video was opened: its first picture fades in
         self._in, self._out = 1.0, 0.0
+        self._stays = QTimer(self, singleShot=True, interval=_STAYS, timeout=self._leaves_alone)
         self.lent: QImage | None = None     # see ``lend``
         self.covered = 0                    # px at the lower end that something lies over: subtitles stay above it
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
@@ -99,17 +101,38 @@ class Picture(QWidget):
 
     # ----- from one video to the next -----
     def _change_over(self):
-        """The last picture of a video fades out, the first one of the next fades in. Playback never waits for it."""
+        """The last picture of a video goes over into the first one of the next, however long that takes to open: there is no black
+        moment between them. When none comes it fades out. Playback never waits for it."""
         clip, moves = self.player.clip, self.isVisible() and motion.enabled()
         if clip is not self._clip:
             self._clip, self._comes = clip, clip is not None
-            self._leaving, self._seen = self._seen if moves else None, None
-            if self._leaving is not None:
-                motion.tween(self, 'leaves', 1.0, 0.0, self._fade_out, done=self._has_left, duration=motion.QUICK)
+            last, self._seen = self._last_seen() if moves else None, None
+            if last is not None:
+                motion.stop(self, 'comes')
+                motion.stop(self, 'leaves')
+                self._leaving, self._out, self._in = last, 1.0, 1.0
+                if self.player.follows:
+                    self._stays.start()
+                else:
+                    self._leaves_alone()
         if self._comes and (self.player.frame is not None or self.player.still is not None):
             self._comes = False
+            self._stays.stop()
             if moves:
-                motion.tween(self, 'comes', 0.0, 1.0, self._fade_in, duration=motion.QUICK)
+                motion.tween(self, 'comes', 0.0, 1.0, self._fade_in, duration=motion.QUICK, done=self._has_left)
+
+    def _last_seen(self):
+        """What a large video showed last is with the graphics card's widget, not in what was painted here."""
+        if self._surface is not None and self._surface.shown:
+            frame, place = self._surface.last()
+            ratio = self.devicePixelRatioF()
+            picture = shrink.small(frame, place.width() * ratio, place.height() * ratio) or frame.toImage()
+            if not picture.isNull():
+                return picture, place
+        return self._seen
+
+    def _leaves_alone(self):
+        motion.tween(self, 'leaves', 1.0, 0.0, self._fade_out, done=self._has_left, duration=motion.QUICK)
 
     def _fade_out(self, part: float):
         self._out = part
@@ -120,6 +143,7 @@ class Picture(QWidget):
         self.update()
 
     def _has_left(self):
+        motion.stop(self, 'leaves')
         self._leaving = None
         self.update()
 
@@ -198,10 +222,9 @@ class Picture(QWidget):
     def _paint(self, painter: QPainter):
         painter.fillRect(self.rect(), QColor(theme.PALETTE[self.backdrop]))
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        if self._leaving is not None:
-            painter.setOpacity(self._out)
-            painter.drawImage(self._leaving[1], self._leaving[0])
         picture, place = self.picture_now(), self.place()
+        if self._leaving is not None:
+            self._paint_leaving(painter, place.toAlignedRect() if picture is not None else QRect())
         self._seen = None
         if picture is not None and not place.isEmpty():
             painter.setOpacity(self._in)
@@ -213,6 +236,16 @@ class Picture(QWidget):
         painter.setOpacity(1.0)
         if self.player.subtitle and not self.place().isEmpty():
             self._write(painter, self.player.subtitle)
+
+    def _paint_leaving(self, painter: QPainter, over: QRect):
+        """The picture of the video before. Where the new one lies ``over`` it, it stays as it is: only so the one becomes the other
+        without getting darker on the way."""
+        for region, opacity in ((QRegion(over), self._out), (QRegion(self.rect()) - over, self._out * (1 - self._in if over else 1))):
+            painter.save()
+            painter.setClipRegion(region, Qt.ClipOperation.IntersectClip)
+            painter.setOpacity(opacity)
+            painter.drawImage(self._leaving[1], self._leaving[0])
+            painter.restore()
 
     def _write(self, painter: QPainter, words: str):
         """Subtitles: light letters with a dark outline, which can be read on any picture."""
@@ -254,6 +287,7 @@ class Picture(QWidget):
         super().hideEvent(event)
         motion.stop(self, 'leaves')
         motion.stop(self, 'comes')
+        self._stays.stop()
         self._seen = self._leaving = None
         self._in = 1.0
         if self.pauses and not event.spontaneous():     # another page was opened; a minimized window plays on

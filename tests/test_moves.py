@@ -245,15 +245,15 @@ def test_a_page_comes_in_and_one_that_is_left_at_once_leaves_nothing(qtbot, movi
     qtbot.addWidget(stack)
     stack.show()
     QTest.qWait(20)
-    stack.setCurrentIndex(1)
-    motion.page_in(stack.widget(1), owner=stack)
-    assert id(stack.widget(1)) in moves._sheets
+    moves.open_page(stack, 1)
+    sheet = moves._sheets[id(stack)]
     stack.widget(1).setFocus()
-    moves._sheets[id(stack.widget(1))].go()
-    assert moves._sheets[id(stack.widget(1))].mask().isNull()           # no hole in it where the focus is
-    stack.setCurrentIndex(0)
-    assert id(stack.widget(1)) not in moves._sheets
-    motion.page_in(stack.widget(0), owner=stack)
+    sheet.go()
+    assert sheet.mask().isNull()                # no hole in it where the focus is
+    moves.open_page(stack, 0)
+    assert stack.currentIndex() == 0 and moves._sheets == {id(stack): sheet}
+    moves.open_page(stack, 0)                   # the page that is open already: what moves goes on
+    assert moves._sheets == {id(stack): sheet}
     at_rest(qtbot)
     assert sheets(stack) == [] and stack.widget(0).graphicsEffect() is None
 

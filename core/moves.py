@@ -204,27 +204,28 @@ def finish(area: QWidget):
         sheet.end()
 
 
-def _plain(page: QWidget) -> QImage:
-    """The plain ground, as large as the page."""
-    ratio = page.devicePixelRatioF()
-    ground = QImage(page.rect().size() * ratio, QImage.Format.Format_RGB32)
-    ground.setDevicePixelRatio(ratio)
-    ground.fill(QColor(theme.PALETTE['ground']))
-    return ground
+def _page_area(stack: QStackedWidget) -> QWidget:
+    """What the pages are seen in: it keeps its size when they have different heights."""
+    view = stack.parentWidget().parentWidget() if stack.parentWidget() is not None else None
+    return view if isinstance(view, QScrollArea) else stack
 
 
-def page_in(page: QWidget):
-    """A page that has just been opened comes in from the plain ground. One picture of it moves: painting a full page anew for each step
-    is too slow."""
-    finish(page)
-    if not _can_move(page):
+def open_page(stack: QStackedWidget, index: int):
+    """``setCurrentIndex`` for the app's pages: the page that is seen goes over straight into the new one. There is never an empty moment
+    between them, for in the dark that is a black flash. Whoever opens the next page meanwhile goes on from what is seen."""
+    area = _page_area(stack)
+    if stack.currentIndex() == index or not _can_move(area) or QApplication.mouseButtons():
+        if stack.currentIndex() != index:
+            finish(area)
+        stack.setCurrentIndex(index)
         return
-    sheet = _Sheet(page, _plain(page), ())
-    for other in list(_sheets.values()):
-        if other is not sheet and page.isAncestorOf(other.area):
-            other.end()
-    sheet.items, sheet.duration, sheet.whole = lambda: {'page': page.rect()}, motion.PAGE, True
-    QTimer.singleShot(0, sheet, sheet.go)
+    playing = live.Playing(area)            # what the graphics card draws gets into the picture of the old page, which stops now
+    try:
+        with change(area, duration=motion.PAGE):
+            _sheets[id(area)].whole = True
+            stack.setCurrentIndex(index)
+    finally:
+        playing.end()
 
 
 def _or_ends(step):
@@ -493,10 +494,7 @@ class _Sheet(QWidget):
             self.deleteLater()
 
     def eventFilter(self, _area, event):        # noqa: N802 (Qt's name)
-        if self.whole and self.fresh and event.type() == QEvent.Type.Resize:        # a page finds its size when it is opened first
-            self.before = _plain(self.area)
-            self.setGeometry(self.area.rect())
-        elif event.type() in (QEvent.Type.Resize, QEvent.Type.Hide, QEvent.Type.PaletteChange, QEvent.Type.StyleChange):
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.Hide, QEvent.Type.PaletteChange, QEvent.Type.StyleChange):
             self.end()
         return False
 

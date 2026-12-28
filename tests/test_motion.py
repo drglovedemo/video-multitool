@@ -181,12 +181,14 @@ def test_the_open_pages_mark_slides_to_the_next_name(qtbot, app_look, window):
     window.show_tool('library')
     there = QRectF(names.lit().geometry())
     assert names.lit().words() == 'Library' and names.mark().left() == start.left() < there.left()
+    qtbot.waitUntil(lambda: motion.running(names, 'mark') is not None, timeout=2000)       # it starts with the page
     middle(motion.running(names, 'mark'))
     seen = names.mark()
     assert start.left() < seen.left() < there.left()
     assert window.title_bar.grab().toImage() != still
     window.show_tool('convert')                                 # back again half-way: from where it is seen
     assert names.mark().left() == pytest.approx(seen.left(), abs=1)
+    qtbot.waitUntil(lambda: motion.running(names, 'mark') is not None, timeout=2000)
     finish(motion.running(names, 'mark'))
     qtbot.waitUntil(lambda: motion.at_rest() and not moves._sheets, timeout=5000)
     assert names.mark() == start and not names.mark_moves() and window.title_bar.grab().toImage() == still
@@ -196,26 +198,21 @@ def test_the_open_pages_mark_slides_to_the_next_name(qtbot, app_look, window):
     assert names.mark() == QRectF(names.lit().geometry())
 
 
-def test_a_new_page_fades_in_and_rises_6_px(qtbot, window):
+def test_a_new_page_takes_the_place_of_the_last_one_and_is_there_at_once(qtbot, window):
     window.show_tool('trim')
     page = window.tool_widgets['trim']
     assert page.y() == 0 and page.isVisible()       # the page itself is there and takes keys and clicks; a picture of it moves
-    sheet = moves._sheets[id(page)]
+    sheet = moves._sheets[id(window.page_area)]
+    assert sheet.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
     sheet.go()
     animation = motion.running(sheet, 'change')
-    assert animation.duration() == motion.PAGE == 160 and motion.RISE == 6
-    drawn = []
-    sheet._draw = lambda _painter, _image, _seen, there, place, opacity: drawn.append((place.y() - there.y(), opacity))
+    assert animation.duration() == motion.PAGE == 160
     middle(animation)
-    sheet.grab()
-    (below, opacity), = drawn
-    assert 0 < below <= 6 and 0 < opacity < 1
-    del sheet._draw
-    window.show_tool('convert')                     # switched again half-way: the page before ends at once
-    assert id(page) not in moves._sheets and motion.running(sheet, 'change') is None
-    qtbot.waitUntil(motion.at_rest, timeout=5000)
+    window.show_tool('convert')                     # switched again half-way: the same picture goes on to the other page
+    assert moves._sheets[id(window.page_area)] is sheet
+    qtbot.waitUntil(lambda: motion.at_rest() and not moves._sheets, timeout=5000)
     convert = window.tool_widgets['convert']
-    assert not moves._sheets and convert.graphicsEffect() is None and convert.y() == 0
+    assert convert.isVisible() and convert.graphicsEffect() is None and convert.y() == 0
 
 
 def test_a_menu_fades_in_and_moves_4_px_as_it_opens(qtbot, moving):
@@ -284,8 +281,7 @@ def test_without_motion_buttons_menus_and_pages_jump(qtbot, monkeypatch):
     assert button.property('hover_at') is None and motion.running(button, 'hover') is None
     page = QWidget()
     qtbot.addWidget(page)
-    assert motion.page_in(page) is None and not page.children()
-    assert motion.popup_in(page) is None
+    assert motion.popup_in(page) is None and not page.children()
 
 
 @pytest.mark.parametrize('what', ['page', 'activity', 'full screen', 'button'])
