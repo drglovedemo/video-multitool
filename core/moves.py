@@ -310,7 +310,9 @@ class _Sheet(QWidget):
 
     def _follow_bars(self):
         """Scrolling ends it. Asked for anew each time: a page may have built its lists again, and one that is gone must not be touched."""
-        views = [self.area] if isinstance(self.area, QAbstractScrollArea) else self.area.findChildren(QAbstractScrollArea)
+        views = [self.area] if isinstance(self.area, QAbstractScrollArea) else []
+        if self.whole or not views:             # (a page that was just opened has bars of its own)
+            views += self.area.findChildren(QAbstractScrollArea)
         for bar in (view.verticalScrollBar() for view in views if view.isVisible()):
             if bar.property('sheet') != self.number:
                 bar.setProperty('sheet', self.number)

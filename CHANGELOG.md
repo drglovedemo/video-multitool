@@ -12,7 +12,7 @@ breaking change raises MINOR.
 - **Activity:** on the empty pages of Images, Palette and Private info, the words in the middle move along when Activity opens or closes. They were
   seen twice on the way.
 
-## v.0.6.3 — 2026-12-27
+## v.0.6.3 — 2026-12-28
 
 - **First start:** the setup window welcomes you and lists everything the app downloads, with its size before you click: the video engine (ffmpeg),
   which is needed, and Whisper, which writes subtitles from speech and is optional. You can still get Whisper later on the Subtitles page.

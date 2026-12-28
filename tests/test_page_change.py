@@ -2,10 +2,14 @@
 are changed all the time. The same for one video after another."""
 from __future__ import annotations
 
+import gc
+import weakref
+
 import pytest
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QAbstractScrollArea
 
 from app.window import MainWindow
 from core import live, motion, moves, theme
@@ -110,6 +114,39 @@ def test_with_animations_off_the_page_is_there_at_once(window, qtbot, monkeypatc
     monkeypatch.setenv(motion.ENV, 'off')
     window.show_tool('settings')
     assert not moves._sheets and window.settings_page.isVisible()
+
+
+def test_scrolling_the_new_page_is_seen_at_once(window, qtbot):
+    window.show_tool('convert')
+    at_rest(qtbot)
+    window.show_tool('settings')
+    moves._sheets[id(window.page_area)].go()
+    bar = next(area.verticalScrollBar() for area in window.settings_page.findChildren(QAbstractScrollArea)
+               if area.isVisible() and area.verticalScrollBar().maximum() > 0)
+    bar.setValue(60)
+    assert not moves._sheets                                # no picture of the page as it was lies over it
+
+
+def test_nothing_of_the_movements_is_kept(window, qtbot, monkeypatch):
+    """Each has pictures as large as the window: neither quick changes nor closing the window half-way may leave one behind."""
+    made, begin = weakref.WeakSet(), moves._Sheet.__init__
+
+    def init(sheet, *args, **named):
+        begin(sheet, *args, **named)
+        made.add(sheet)
+    monkeypatch.setattr(moves._Sheet, '__init__', init)
+    for wait in (0, 0, 20, 60, 0, 120, 200):
+        for name in ('trim', 'settings', 'convert'):
+            window.show_tool(name)
+            assert len(moves._sheets) == 1
+            QTest.qWait(wait)
+    window.show_tool('library')
+    assert moves._sheets and len(made)
+    for page in window.tool_widgets.values():
+        page.can_close = lambda: True
+    window.close()
+    assert not moves._sheets
+    qtbot.waitUntil(lambda: not gc.collect() and not len(made), timeout=5000)
 
 
 def test_a_video_the_graphics_card_draws_is_in_the_picture_of_the_page_that_goes(window, qtbot, monkeypatch):
