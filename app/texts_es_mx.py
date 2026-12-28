@@ -79,8 +79,10 @@ APPEARANCE = 'Apariencia'
 APPEARANCE_NOTE = 'Sistema sigue a tu computadora y cambia con ella.'
 APPEARANCE_CHOICES = {'system': 'Sistema', 'light': 'Claro', 'dark': 'Oscuro'}
 LOOK = 'Estilo'
-LOOK_NOTE = 'Monitores tiene esquinas rectas y marca en rojo lo que está en curso. Monocromo tiene teclas redondas y nada de rojo.'
+LOOK_NOTE = 'Cómo se ve la app. Los dos tienen una versión clara y una oscura. Se aplica al instante.'
 LOOK_CHOICES = {'monitors': 'Monitores', 'monochrome': 'Monocromo'}
+LOOK_NOTES = {'monitors': 'Esquinas rectas. En rojo, lo que está en curso.',
+              'monochrome': 'Teclas redondas, pestañas con íconos, sin rojo.'}
 ANIMATIONS = 'Animaciones'
 ANIMATIONS_NAME = 'Usar animaciones'
 ANIMATIONS_NOTE = 'Movimientos cortos y suaves cuando algo aparece o se mueve. Apagadas: todo cambia de golpe.'

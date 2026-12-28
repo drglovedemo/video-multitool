@@ -125,5 +125,5 @@ QLabel[role="brand"] {{ font-size: {theme.BODY}px; }}
 """
 
 
-LOOK = looks.Look(looks.MONOCHROME, LIGHT, DARK, corner=KEY, corner_check=5, corner_switch=9, ring=(4, 3, 6), playhead=True,
-                  arrow_gap=4, menu_gap=6, bar='tabs', sheet=sheet)
+LOOK = looks.Look(looks.MONOCHROME, LIGHT, DARK, corner=KEY, corner_big=BIG, corner_check=5, corner_switch=9, rims=True,
+                  ring=(4, 3, 6), playhead=True, arrow_gap=4, menu_gap=6, bar='tabs', sheet=sheet)

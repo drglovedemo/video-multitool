@@ -14,8 +14,10 @@ class Look:
     light: dict                 # palette role -> colour; the roles are explained in core/theme.py (DARK)
     dark: dict
     corner: float = 0           # px, painted by the app itself: chosen rows, swatches, focus lines
+    corner_big: float = 0       # the page's one action, the tray round a choice
     corner_check: float = 0     # a check box
     corner_switch: float = 0    # an on/off switch and its thumb
+    rims: bool = False          # every key and tray is filled and has a rim
     ring: tuple = (4, 3, 0)     # the keyboard's ring inside a filled button: px from its edge, in a low button, its corner
     playhead: bool = False      # where a strip plays: with a head and dark sides (a look whose ``live`` is not a colour)
     arrow_gap: int = 0          # px more between a menu key's words and its small arrow

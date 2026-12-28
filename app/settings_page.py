@@ -19,6 +19,7 @@ from core.widgets import (EmptyHint, FoldRow, SettingGroup, SettingRow, Switch, 
                           open_folder, page, set_icon, set_role, shortcut_text, show_file, style_table)
 
 from . import autostart, fileassoc, focus, keys_window, selftest, texts, tray, window_texts
+from .look_cards import LookRow
 from .parts import StatusLabel, set_problem
 from .setup import runner as setup_runner
 from .setup import sources as setup_sources
@@ -226,13 +227,9 @@ class SettingsPage(QWidget):
         self.appearance.currentIndexChanged.connect(lambda: self.set_appearance(self.appearance.currentData()))
         app_group.add(SettingRow(texts.APPEARANCE, texts.APPEARANCE_NOTE, self.appearance, buddy=self.appearance))
         # The look: applied at once too (core.looks)
-        self.look = QComboBox()
-        for key in looks.KEYS:
-            self.look.addItem(texts.LOOK_CHOICES[key], key)
-        self.look.setCurrentIndex(self.look.findData(looks.usable(ctx.settings.get(looks.SETTING))))
-        self.look.setAccessibleName(texts.LOOK)
-        self.look.currentIndexChanged.connect(lambda: self.set_look(self.look.currentData()))
-        app_group.add(SettingRow(texts.LOOK, texts.LOOK_NOTE, self.look, buddy=self.look))
+        look_row = app_group.add(LookRow(looks.usable(ctx.settings.get(looks.SETTING))))
+        self.look = look_row.cards
+        self.look.picked.connect(self.set_look)
         # Animations
         self.animations = Switch(checked=ctx.settings.get(motion.SETTING) is not False)
         self.animations.setAccessibleName(texts.ANIMATIONS_NAME)

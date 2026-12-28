@@ -10,7 +10,7 @@ from PySide6.QtGui import QColor, QImage, QRegion
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit, QPushButton, QSlider, QSpinBox, QVBoxLayout, QWidget
 
-from app import bars, registry, texts, texts_es_mx
+from app import bars, look_cards, registry, texts, texts_es_mx
 from app.window import MainWindow
 from core import icons, looks, motion, settings, theme, widgets
 from core.stepper import Stepper
@@ -41,19 +41,18 @@ def window(qtbot, app_look):
 
 
 def choose(window, key: str):
-    """As a person does: the list in Settings."""
-    box = window.settings_page.look
-    box.setCurrentIndex(box.findData(key))
+    """As a person does: its card in Settings."""
+    window.settings_page.look.cards[key].click()
     QApplication.processEvents()
 
 
 # ---------- the choice ----------
 
 def test_the_look_is_monitors_until_another_is_chosen(window):
-    box = window.settings_page.look
-    assert settings.DEFAULTS[looks.SETTING] == looks.DEFAULT == 'monitors' and box.currentData() == 'monitors'
-    assert [box.itemData(at) for at in range(box.count())] == list(looks.KEYS)
-    assert set(texts.LOOK_CHOICES) == set(texts_es_mx.LOOK_CHOICES) == set(looks.KEYS) == set(theme.LOOKS)
+    cards = window.settings_page.look.cards
+    assert settings.DEFAULTS[looks.SETTING] == looks.DEFAULT == 'monitors' and cards['monitors'].isChecked()
+    assert list(cards) == list(looks.KEYS) and sum(card.isChecked() for card in cards.values()) == 1
+    assert set(texts.LOOK_CHOICES) == set(texts_es_mx.LOOK_CHOICES) == set(texts.LOOK_NOTES) == set(looks.KEYS) == set(theme.LOOKS)
 
 
 def test_choosing_a_look_saves_it_and_puts_it_on_at_once(window):
@@ -110,11 +109,13 @@ def colours(image: QImage) -> dict[int, int]:
 
 
 @pytest.mark.parametrize('mode', MODES)
-def test_no_page_keeps_anything_of_the_look_before(window, mode):
+def test_no_page_keeps_anything_of_the_look_before(window, mode, monkeypatch):
     """Switched while every page is open: no area in a colour of the other look, on any page (a few points of
-    that shade are the soft edges of letters); and back again every page is exactly as before."""
+    that shade are the soft edges of letters); and back again every page is exactly as before. Without the small windows on
+    the cards in Settings: one of them shows the other look on purpose."""
+    monkeypatch.setattr(look_cards, 'paint_window', lambda *_: None)
     window.settings_page.set_appearance(mode)
-    window.settings_page.look.setCurrentIndex(0)
+    choose(window, 'monitors')
     pictures(window)                                                # every page has been open once: nothing is still loading
     before = pictures(window)
     old, new = theme.LOOKS['monitors'].palette(mode), theme.LOOKS['monochrome'].palette(mode)

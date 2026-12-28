@@ -400,8 +400,9 @@ def test_every_button_in_the_window_fades_its_hover_look(qtbot, app_style, monke
     missing = [f'{type(b).__name__} {b.text() or b.accessibleName()!r}' for b in buttons
                if isinstance(b, (QPushButton, QToolButton)) and not b.property('hover_fade')]
     assert missing == []
+    from app.look_cards import LookCard                  # (its own fade: tests/test_look_cards.py)
     kinds = {b.metaObject().className() for b in buttons
-             if not isinstance(b, (QPushButton, QToolButton, widgets.Switch, QCheckBox))}
+             if not isinstance(b, (QPushButton, QToolButton, widgets.Switch, QCheckBox, LookCard))}
     assert kinds <= {'QTableCornerButton'}, kinds        # a new kind of button needs its own fade (Qt's table corner is
                                                          # the headers' empty corner, not a button anyone sees)
 

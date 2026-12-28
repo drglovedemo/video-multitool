@@ -148,4 +148,7 @@ Look; "Monitors" stays the default. Changing it works at once, without a restart
   of its own. A widget that paints itself or keeps a coloured picture needs `retheme()`.
 - **The bar at the top** stands in `app/bars.py`, one kind per look: its measures, and for the tabs also how they are painted.
   Two other bars were tried and left out: large names and tiles.
+- **Settings, Look** (`app/look_cards.py`): a card per look with a small window, drawn from that look's `Look` and palette, light or dark
+  like the app. The card itself is drawn in the look that is on; the chosen one has a 2 px edge and a check mark, the keyboard's
+  ring goes round it on the outside. A new look needs no picture, only its name and note in `app/texts.py`.
 - Pictures: `python design/shots_qt.py --look monochrome`.
