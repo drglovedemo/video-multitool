@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from itertools import accumulate
 
 from .. import texts
+from .audio import flac_in_mp4
 from .id3 import id3v2
 from .notes import Notes, name_of, words, zeros
 
@@ -42,7 +43,7 @@ INSIDE = {b'': b'moov moof mfra udta', b'moov': b'trak mvex', b'trak': b'mdia ed
 INSIDE = {parent: set(names.split()) for parent, names in INSIDE.items()}
 # inside the description of a picture or sound track
 _CODEC = {one.ljust(4) for one in
-          b'avcC hvcC av1C vpcC esds colr pasp btrt fiel chan dac3 dec3 dac4 dOps dfLa alac mdcv clli dvcC dvvC dvwC '
+          b'avcC hvcC av1C vpcC esds colr pasp btrt fiel chan dac3 dec3 dac4 dOps alac mdcv clli dvcC dvvC dvwC '
           b'st3d sv3d SmDm CoLL gama glbl d263 damr pcmC srat chnl lhvC amve vexu hfov ccst auxi APRG ARES ACLR AORD '
           b'clap enda frma mp4a sinf SA3D ADHR dmlp ftab vttC'.split()} | {b'ms\x00U', b'ms\x00\x02', b'ms\x00\x11', b'\x00\x00\x00\x00'}
 _WORDS_BEFORE = {b'tx3g': 38, b'wvtt': 8, b'c608': 8, b'c708': 8, b'mp4s': 8}       # subtitles: what comes before their boxes
@@ -191,6 +192,8 @@ class Movie:
                     self.notes.unread(here)
             elif kind == b'uuid' and self.data[content:stop] == IPOD:
                 continue
+            elif kind == b'dfLa':
+                flac_in_mp4(self.data, content + 4, stop, self.notes)
             elif kind not in _CODEC:
                 self.notes.unread(here)
 

@@ -48,6 +48,7 @@ def test_old_settings_load_with_the_system_default(tmp_path):
     loaded.load()
     assert loaded.get('appearance') == 'system' and loaded.get('animations') is False
     loaded.set('appearance', 'dark')
+    assert loaded.flush()
     again = settings.Settings(path)
     again.load()
     assert again.get('appearance') == 'dark'

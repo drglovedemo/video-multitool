@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 from PySide6.QtWidgets import QLabel
 
-from app import texts as app_texts
+from app import texts as app_texts, window_texts
 from app.setup import install, runner, sources, texts
 from core import language, programs, proc, system
 from core.errors import Cancelled, ToolMissing
@@ -611,7 +611,7 @@ def test_a_missing_program_opens_the_setup_window_and_install_works(qtbot, empty
     behaviour, calls = fake_install
     window = window_with(qtbot, 'ffmpeg')
     window.check_programs()
-    assert window.bottom_bar.text.text() == texts.BAR_MISSING
+    assert window.bottom_bar.text.text() == window_texts.BAR_MISSING
     setup = window.offer_setup()
     assert setup is not None and setup.isVisible() and setup.windowTitle() == texts.WINDOW_TITLE
     row = setup.rows['ffmpeg']

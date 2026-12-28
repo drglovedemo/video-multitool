@@ -25,6 +25,7 @@ from .parts import Pictures, Sign, fitted
 LOOK_AFTER = 60             # seconds: the page looks for new files when it is opened again after this long
 LOOK_IN_FRONT = 30          # seconds: and when the app comes to the front after this long
 PATIENCE = 0.1              # seconds: a disk that answers later than this is not waited for
+ANSWERS_IN = 5              # seconds: what the Player says up to here is about what it was just given
 GATHER_MS = 700             # what was read is put into the list this often, not file by file
 PANEL = 400, 350            # px: the panel's width, and in a small window
 SMALL_WINDOW = 1100
@@ -105,6 +106,8 @@ class LibraryPage(QWidget):
         self.missing: list[str] = []
         self.looking = None                 # the job that looks through the folders
         self._again = self._anew = False    # look once more after this time; and try what could not be read
+        self._left_out, self._left_out_at = '', 0.0     # what is still to be said beside the Player's answer
+        ctx.bus.message.connect(self._heard)
         self._gone = ''                     # what is said of a chosen file that is not there any more
         self._asked = 0
         self._closed = False
@@ -579,18 +582,29 @@ class LibraryPage(QWidget):
             self.ctx.bus.message.emit(str(found))
             return
         there, gone, away = found
-        said = [self.ctx.bus.send('player', there, play=True)] if there else []
+        refusal = self.ctx.bus.send('player', there, play=True) if there else None
+        said = []
         if gone:
             said.append(texts.GONE.format(name=gone[0].name) if len(gone) == 1 and not there and not away else
                         texts.GONE_CHOSEN.format(count=len(gone)))
         if away:
             said.append(texts.AWAY_TIP if len(away) == 1 and not there and not gone else texts.AWAY_CHOSEN.format(count=len(away)))
-        if any(said):
-            self.ctx.bus.message.emit(' '.join(filter(None, said)))
+        self._left_out = ' '.join(said) if there and not refusal else ''        # the Player says in a moment what it took
+        self._left_out_at = time.monotonic()
+        if refusal or said:
+            self.ctx.bus.message.emit(' '.join(filter(None, (refusal, *said))))
         if gone or away:
             if gone and not there:
                 self._gone = said[0]
             self._look_quietly()
+
+    def _heard(self, sentence: str):
+        """The Player's first words take the place of what was said here, so they are said together."""
+        lost = self._left_out
+        if lost and sentence != lost:
+            self._left_out = ''
+            if time.monotonic() - self._left_out_at < ANSWERS_IN:
+                QTimer.singleShot(0, self, lambda: self.ctx.bus.message.emit(f'{sentence} {lost}'))     # after everybody has heard it
 
     # ----- editing -----
     def edit(self):
@@ -878,7 +892,8 @@ class LibraryPage(QWidget):
         return bool(self.drafts)
 
     def can_close(self) -> bool:
-        count = len({key for group in self.drafts for key in group.split('\0')})
+        videos = self.list.model().videos               # (those that cannot be changed are left out when it is saved)
+        count = len({key for group in self.drafts for key in group.split('\0') if key in videos and _can_edit(videos[key])})
         return not self.drafts or confirm(self, texts.CLOSE_TITLE, texts.CLOSE_QUESTION.format(count=count),
                                           yes=texts.CLOSE_YES, no=texts.CLOSE_NO)
 

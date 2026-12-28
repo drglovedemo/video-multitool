@@ -147,6 +147,27 @@ def test_a_phone_photo_with_a_second_picture_is_no_moving_picture(tmp_path, guar
     assert result.notes == notes and opened(result.path).size == (120, 80)
 
 
+def _box(kind: bytes, body: bytes) -> bytes:
+    return (8 + len(body)).to_bytes(4, 'big') + kind + body
+
+
+@pytest.mark.parametrize('listed, picture_, extra', [
+    (b'auxCurn:com:apple:photo:2020:aux:hdrgainmap', b'', True), (b'infe....tmap', b'', True), (b'infe....hvc1', b'', False),
+    (b'infe....av01', b'any four letters: tmap', False)])
+def test_heic_and_avif_can_have_extra_brightness_too(tmp_path, listed, picture_, extra):
+    photo = tmp_path / 'photo.heic'
+    photo.write_bytes(_box(b'ftyp', b'heic0000') + _box(b'meta', listed) + _box(b'mdat', picture_))
+    assert convert.has_extra_brightness(photo) == extra
+
+
+def test_the_lost_brightness_of_a_heic_is_said(tmp_path, guard):
+    source = saved(tmp_path, 'photo.heic', picture(), 'HEIF')
+    assert convert.convert(guard, source, convert.Options('jpg')).notes == ()
+    with source.open('ab') as handle:
+        handle.write(_box(b'free', b'urn:com:apple:photo:2020:aux:hdrgainmap'))
+    assert convert.convert(guard, source, convert.Options('jpg')).notes == ('no_hdr',)
+
+
 def test_the_longest_side_is_only_ever_made_smaller(tmp_path, guard):
     source = saved(tmp_path, 'wide.png', picture((200, 100)), 'PNG')
     assert opened(convert.convert(guard, source, convert.Options('png', side=50)).path).size == (50, 25)

@@ -81,6 +81,7 @@ def test_quick_clicks_through_the_steps(qtbot, empty_path, windows_recipes, new_
 def test_who_closes_setup_stays_in_monochrome(qtbot, empty_path, windows_recipes, new_here):  # noqa: F811
     _window, setup = start(qtbot)
     setup.close()
+    assert new_here.flush()
     assert settings.Settings(new_here.path).get(looks.SETTING) == looks.MONOCHROME
 
 

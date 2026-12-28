@@ -5,8 +5,10 @@ card around it is drawn in the look that is on.
 """
 from __future__ import annotations
 
+import math
+
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtGui import QColor, QFontMetrics, QImage, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QButtonGroup, QRadioButton, QSizePolicy, QWidget
 
 from core import icons, looks, motion, theme
@@ -200,6 +202,7 @@ class LookCard(QRadioButton):
     def __init__(self, key: str, parent: QWidget | None = None):
         super().__init__(parent)
         self.key = key
+        self._drawn: tuple | None = None                # the small window as it was drawn last, and what it was drawn for
         self._hover = 0.0                               # 0 = resting colours, 1 = hover colours; between while fading
         self.retranslate()
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -250,6 +253,20 @@ class LookCard(QRadioButton):
         motion.tween(self, 'hover', self._hover, target, step, duration=motion.HOVER)
 
     # ----- drawing -----
+    def small_window(self, width: float, height: float, ratio: float) -> QImage:
+        """The app in this look, light or dark as it is now. Drawing it takes long, and while the page moves the card is painted for
+        every picture: it is drawn once for each size."""
+        wanted = width, height, ratio, theme.current()
+        if self._drawn is None or self._drawn[0] != wanted:
+            image = QImage(math.ceil(width * ratio), math.ceil(height * ratio), QImage.Format.Format_ARGB32_Premultiplied)
+            image.setDevicePixelRatio(ratio)
+            image.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(image)
+            paint_window(painter, QRectF(0, 0, width, height), theme.LOOKS[self.key], theme.current())
+            painter.end()
+            self._drawn = wanted, image
+        return self._drawn[1]
+
     def paintEvent(self, _event):     # noqa: N802
         p, corner, chosen = theme.PALETTE, theme.look().corner, self.isChecked()
         painter = QPainter(self)
@@ -262,7 +279,7 @@ class LookCard(QRadioButton):
         high = self.picture_height(self.width())
         painter.save()
         painter.setClipPath(shape)
-        paint_window(painter, QRectF(card.left(), card.top(), card.width(), high), theme.LOOKS[self.key], theme.current())
+        painter.drawImage(card.topLeft(), self.small_window(card.width(), high, painter.device().devicePixelRatio()))
         painter.fillRect(QRectF(card.left(), card.top() + high, card.width(), 1), QColor(p['line']))
         painter.restore()
         self._words(painter, card, card.top() + high + 8, chosen)

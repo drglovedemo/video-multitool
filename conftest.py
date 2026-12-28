@@ -180,9 +180,10 @@ def isolated_settings(tmp_path, monkeypatch):
     settings.current().set('output_root', str(tmp_path / 'Output'))
     settings.current().set(language.SETTING, language.ENGLISH)
     settings.current().set(looks.SETTING, looks.DEFAULT)
+    assert settings.current().flush()
     yield settings.current()
     settings.reset()
-    if language.current() != language.ENGLISH:
+    if language.current() != language.ENGLISH or language._apart:
         language.use(language.ENGLISH)
 
 

@@ -112,3 +112,10 @@ def test_going_back_to_the_folder_in_use_ends_the_question(qtbot, window, isolat
     answer.set()
     qtbot.wait(200)
     assert isolated_settings.get('output_root') == before and not page.output_note.isVisible()
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='drives are a Windows thing')
+def test_a_drive_that_is_not_there_is_not_called_forbidden():
+    from core import texts
+    drive = next(f'{letter}:\\' for letter in 'QXYZWVUTSRPONMLKJIHGB' if not os.path.exists(f'{letter}:\\'))
+    assert safety.check_output_folder(drive + 'Videos') == (None, texts.FOLDER_NO_DRIVE.format(drive=drive))

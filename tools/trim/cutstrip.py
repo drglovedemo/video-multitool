@@ -57,6 +57,7 @@ class CutStrip(QWidget):
         self.working: tuple[int | None, float] | None = None        # (part, percent) while it saves; None for the part: all of them
         self.saved: set[int] = set()
         self._held = None                           # what the mouse has: 'now' or (number, side)
+        self.check = lambda _number, _side, _seconds: ''            # why a typed time cannot be, or '' (the page knows)
         self._near, self._from = None, 0.0          # the edge that was pressed, until it is pulled, and where the press was
         self._crosses: list = []
         self._times: dict[int, tuple[TimeMark, TimeMark]] = {}      # part -> where it starts and ends, to type another time
@@ -105,10 +106,14 @@ class CutStrip(QWidget):
             old, self.now = self.now, seconds
             for place in (old, seconds):            # only the line moves: no need to draw the pictures again
                 self.update(QRectF(self.x_of(place) - 4, TOP - 6, 8, TALL + 12).toAlignedRect())
-            if (chosen := self._part_at(seconds)) != self._chosen:
+            if (chosen := self._part_at(seconds)) != self._chosen and not self._typing():
                 self._chosen = chosen
                 self._place_words()
                 self.update(QRectF(0, LABELS - 4, self.width(), HEIGHT - LABELS + 4).toAlignedRect())
+
+    def _typing(self) -> bool:
+        """A time is being typed: its words stay, also under a narrow part the video has just left."""
+        return any(mark.editing for pair in self._times.values() for mark in pair)
 
     def _part_at(self, seconds: float) -> int | None:
         """The part this moment is in; where two meet, the one that begins."""
@@ -194,6 +199,7 @@ class CutStrip(QWidget):
             for side, name in (('start', texts.PART_START), ('end', texts.PART_END)):
                 mark = TimeMark(name.format(number=number + 1), self)
                 mark.typed.connect(lambda seconds, side=side: self.typed.emit(number, side, seconds))
+                mark.check = lambda seconds, side=side: self.check(number, side, seconds)
                 mark.setEnabled(self.working is None)
                 pair.append(mark)
             self._times[number] = tuple(pair)

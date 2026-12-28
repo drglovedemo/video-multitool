@@ -47,6 +47,8 @@ def test_the_window_stays_in_its_language_until_the_restart(qtbot, empty_path, w
     assert setup.windowTitle() == setup_texts.WINDOW_TITLE != language.english('app.setup.texts')['WINDOW_TITLE']
     window.check_programs()                     # as after an install that ended meanwhile
     window.settings_page.check_programs()
+    window.settings_page.installs.changed.emit()
+    assert spanish(window, setup) == []         # behind the setup that is still open, too
     {'continue': setup.done_button.click, 'close': setup.close, 'escape': setup.reject}[leave]()
     assert not setup.isVisible() and language.current() == language.ENGLISH and new_here.get(language.SETTING) == language.SPANISH
     page = window.settings_page
@@ -56,7 +58,7 @@ def test_the_window_stays_in_its_language_until_the_restart(qtbot, empty_path, w
     theme.apply('light', look=looks.MONOCHROME)
     window.check_programs()
     qtbot.waitUntil(lambda: window.settings_page.programs_summary.text() != texts.CHECKING, timeout=10000)
-    assert spanish(window, setup) == [] and window.bottom_bar.message() in (window_texts.READY, setup_texts.BAR_MISSING)
+    assert spanish(window, setup) == [] and window.bottom_bar.message() in (window_texts.READY, window_texts.BAR_MISSING)
 
 
 def test_setup_opened_again_speaks_the_window_s_language_and_still_offers_the_restart(qtbot, empty_path, windows_recipes, new_here):  # noqa: F811
@@ -71,3 +73,33 @@ def test_setup_opened_again_speaks_the_window_s_language_and_still_offers_the_re
     setup.close()
     window.settings_page.open_setup()
     assert setup.language_choice.value() == language.SPANISH        # what was chosen, to go on with or to take back
+
+
+def test_a_page_opened_behind_the_setup_is_built_in_the_window_s_language(qtbot, empty_path, windows_recipes, new_here):  # noqa: F811
+    window, setup = start(qtbot)
+    setup.language_choice.set_value(language.SPANISH)
+    setup.language_continue.click()
+    window.build_all()
+    setup.look_step.go_on.click()
+    assert setup.programs_step.isVisible() and setup.windowTitle() == language.translation('app.setup.texts').WINDOW_TITLE
+    assert setup.restart_button.text() == language.translation('app.texts').BUTTON_RESTART
+    assert 'Reinicia' in setup.restart_note.text()
+    for unit, extra in setup.extras.items():                    # a page's own download, in the words of that page
+        shown, english = setup.rows[unit].detail.text(), extra.texts()[1]
+        assert shown and shown != english
+    assert spanish(window, setup) == [] and language.current() == language.ENGLISH
+    setup.close()
+    assert spanish(window, setup) == []
+
+
+def test_only_the_modules_asked_for_change_their_language():
+    before = window_texts.READY, setup_texts.WINDOW_TITLE
+    with language.speaking(language.SPANISH, 'app.setup.texts'):
+        assert window_texts.READY == before[0] and setup_texts.WINDOW_TITLE != before[1]
+        with language.speaking(language.ENGLISH, 'app.setup.texts'):
+            assert setup_texts.WINDOW_TITLE == before[1]
+        assert setup_texts.WINDOW_TITLE != before[1]
+    assert (window_texts.READY, setup_texts.WINDOW_TITLE) == before
+    language.use_only(language.SPANISH, 'app.setup.texts')
+    language.use(language.ENGLISH)
+    assert setup_texts.WINDOW_TITLE == before[1]

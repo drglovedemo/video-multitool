@@ -7,11 +7,12 @@ import time
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, QTimer
 from PySide6.QtGui import QMouseEvent
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QFileDialog
 
 from core import media
 from core import texts as core_texts
 from core import unfinished
+from core.errors import MediaError
 from tools.join import leftover, plan, texts, work
 from tools.join.ui import JoinPage
 
@@ -173,6 +174,65 @@ def test_the_clip_that_stops_it_is_marked(the_page, qtbot, clips, monkeypatch):
     row = the_page.list.rows[1]
     assert row.problem.isVisible() and row.strip.state == 'failed' and row.strip.done == pytest.approx(0.5, abs=0.02)
     assert the_page.result.text().startswith('Clip 2') and the_page.main.isEnabled()
+
+
+def test_a_failed_clip_has_details(the_page, qtbot, clips, monkeypatch, tmp_path):
+    odd = tmp_path / 'odd.mp4'
+    odd.write_bytes(b'words ' * 99)
+    add(the_page, qtbot, [*clips[:2], odd])
+    good, _, bad = the_page.list.rows
+    menus = [[action.text() for action in the_page._menu(row, row.mapToGlobal(QPoint(5, 5))).actions()] for row in (good, bad)]
+    assert core_texts.DETAILS_MENU not in menus[0] and core_texts.DETAILS_MENU in menus[1]
+    window = bad.show_details()
+    qtbot.addWidget(window)
+    assert window.summary.text() == f'odd.mp4: {texts.FAILED}'
+    assert str(bad.error) in window.body.toPlainText() and str(odd) in window.body.toPlainText()
+    window.close()
+    the_page.take_off(bad)
+
+    def fails(*_args, **_options):
+        raise plan.ClipProblem(1, MediaError('Too bad.', details='moov atom not found'), 0.6)
+    monkeypatch.setattr(work, 'join', fails)
+    the_page.press()
+    over(the_page, qtbot)
+    window = the_page.list.rows[1].show_details()
+    qtbot.addWidget(window)
+    assert 'moov atom not found' in window.body.toPlainText() and 'moov' not in the_page.result.text()
+    window.close()
+
+
+def test_the_keys_of_the_page(the_page, qtbot, clips, monkeypatch):
+    add(the_page, qtbot, clips[:3])
+    the_page.window().activateWindow()
+    a, b, c = the_page.list.rows
+    seen = []
+    monkeypatch.setattr(b, 'show_details', lambda: seen.append(b))
+    b.cross.setFocus()
+    qtbot.keyClick(b.cross, Qt.Key.Key_I, Qt.KeyboardModifier.ControlModifier)
+    assert not seen                                     # there is nothing to say about a good one
+    b.error = MediaError('Too bad.')
+    qtbot.keyClick(b.cross, Qt.Key.Key_I, Qt.KeyboardModifier.ControlModifier)
+    assert seen == [b]
+    b.error = None
+    qtbot.keyClick(b.cross, Qt.Key.Key_Delete)
+    assert the_page.list.rows == [a, c] and the_page._focused() is c
+    qtbot.keyClick(c.cross, Qt.Key.Key_Delete)
+    assert the_page.list.rows == [a] and the_page._focused() is a and clips[2].is_file()
+    begun, chosen = [], []
+    monkeypatch.setattr(the_page, '_start', lambda: begun.append(1))
+    qtbot.keyClick(the_page, Qt.Key.Key_S, Qt.KeyboardModifier.ControlModifier)
+    assert not begun                                    # one clip alone cannot be joined
+    add(the_page, qtbot, clips[1:2])
+    qtbot.keyClick(the_page, Qt.Key.Key_S, Qt.KeyboardModifier.ControlModifier)
+    assert begun == [1]
+    with monkeypatch.context() as now:
+        now.setattr(the_page, 'working', lambda: True)
+        the_page._start_key()                           # it would stop the work
+        the_page._take_off_focused()
+    assert begun == [1] and len(the_page.list.rows) == 2
+    monkeypatch.setattr(QFileDialog, 'getOpenFileNames', lambda *_: chosen.append(1) or ([], ''))
+    qtbot.keyClick(the_page, Qt.Key.Key_O, Qt.KeyboardModifier.ControlModifier)
+    assert chosen == [1]
 
 
 def test_a_copy_that_did_not_work_offers_to_convert(the_page, qtbot, clips, monkeypatch):

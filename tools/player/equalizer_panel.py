@@ -144,8 +144,10 @@ class EqualizerPanel(QWidget):
 
     def _keep(self):
         if self.name.text().strip():
-            self.session.keep_preset(self.name.text())
-            self._show_keep(False)
+            if self.session.keep_preset(self.name.text()):
+                self._show_keep(False)
+            else:
+                self.name.selectAll()
 
     def _fill(self):
         own = self.session.own

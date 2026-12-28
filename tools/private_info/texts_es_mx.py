@@ -35,6 +35,8 @@ NAME_STAYS = 'La copia conserva el nombre del archivo. Si el nombre dice algo, c
 
 HEIC_STAYS = ('Si una foto de celular (HEIC) trae imágenes extra de profundidad o de brillo, se quedan en la copia, sin lugar, '
               'fecha ni nombre.')
+FILM_STAYS = ('Las palabras que una cámara o un programa haya escondido dentro de la imagen de un video no aparecen aquí y se quedan '
+              'en la copia.')
 NAMES_STAY = 'Las copias conservan los nombres de los archivos. Si un nombre dice algo, cámbialo antes de compartirlo.'
 PROFILE_STAYS = 'El perfil de color se queda, o los colores cambiarían. Se llama “{name}”.'
 PROFILES_STAY = 'Los perfiles de color se quedan, o los colores cambiarían. Uno se llama “{name}”.'

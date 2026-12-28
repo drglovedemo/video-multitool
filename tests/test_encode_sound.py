@@ -72,7 +72,7 @@ def test_the_check_finds_what_is_wrong(tmp_path):
     wanted = sound_only.plan(clip, settings)
 
     def look(path, **changes):
-        return sound_only._check(path, clip, settings, replace(wanted, **changes), None, None, None)
+        return sound_only._check(path, clip, settings, replace(wanted, **changes), None, None, None)[0]
     good = tmp_path / 'good.m4a'
     ffmpeg('-i', clip.path, '-map', '0:a', '-c', 'copy', good)
     assert look(good).seconds == pytest.approx(3, abs=0.1)
@@ -111,6 +111,15 @@ def test_sound_that_is_over_before_the_picture_is_not_damage(tmp_path, guard):
     cut.write_bytes(cut.read_bytes()[:cut.stat().st_size // 2])
     with pytest.raises(Damaged):
         save(cut, 'mp3', guard)
+
+
+@pytest.mark.parametrize('kind', ['mp3', 'm4a'])
+def test_one_bad_piece_of_sound_stops_neither(kind, tmp_path, guard):
+    source = spoil(noisy(tmp_path / 'clip.mp4', seconds=8), 'a', 4, 4.03)
+    clip = media.read(source)
+    made = make_sound(clip, SoundOnly(kind), guard, 'Convert', 'made')
+    assert made.seconds == pytest.approx(8, abs=0.1)
+    assert made.notes[0] == texts.SMALL_DAMAGE_AT.format(time='0:04')
 
 
 @pytest.mark.parametrize('kind', ['mp3', 'm4a'])

@@ -6,9 +6,9 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QCheckBox, QGroupBox
 
-from app import selftest, texts, window_texts
+from app import selftest, settings_page, texts, window_texts
 from app.window import MainWindow
-from core import parallel
+from core import motion, moves, parallel, programs
 from core.widgets import FoldRow, SettingGroup, Switch
 
 pytestmark = pytest.mark.gui
@@ -140,3 +140,35 @@ def test_with_animations_the_page_makes_room_for_a_fold(qtbot, window, monkeypat
     assert id(page.scroll) in moves._sheets
     finish()
     assert page.tests_row.body.isHidden()
+
+
+def test_what_the_page_asks_for_waits_until_it_has_come_in(window, qtbot, monkeypatch):
+    """The first time: programs that start and words that come in the middle of the movement would hold it up."""
+    monkeypatch.setenv(motion.ENV, 'on')
+    page, seen = window.settings_page, []
+    monkeypatch.setattr(settings_page, 'program_report', lambda: seen.append(('programs', bool(moves._sheets))) or {
+        name: (True, '8.0') for name in programs.NEEDED})
+    shown = page.show_created
+    page.created_read.disconnect(shown)
+    page.created_read.connect(lambda *answer: (seen.append(('files', bool(moves._sheets))), shown(*answer)))
+    window.show_tool('settings')
+    qtbot.waitUntil(lambda: bool(moves._sheets), timeout=3000)
+    assert page.programs_summary.text() == texts.CHECKING and seen == []
+    qtbot.waitUntil(lambda: page.programs_summary.text() == texts.PROGRAMS_ALL_FOUND and page.created_count.text() != '', timeout=5000)
+    assert sorted(seen) == [('files', False), ('programs', False)]
+    window.tabs.open(0)
+    qtbot.waitUntil(lambda: not moves._sheets, timeout=3000)
+    window.show_tool('settings')                                # from now on only the files are read again, at once
+    qtbot.waitUntil(lambda: len(seen) == 3, timeout=3000)
+    assert seen[2][0] == 'files' and page.programs_summary.text() == texts.PROGRAMS_ALL_FOUND
+
+
+def test_a_check_asked_for_meanwhile_is_not_followed_by_the_one_that_waited(window, qtbot, monkeypatch):
+    asked = []
+    monkeypatch.setattr(settings_page, 'program_report', lambda: asked.append(1) or {name: (True, '8.0') for name in programs.NEEDED})
+    page = window.settings_page
+    page.check_programs(after=100)
+    page.check_programs()
+    qtbot.waitUntil(lambda: page.programs_summary.text() == texts.PROGRAMS_ALL_FOUND, timeout=3000)
+    qtbot.wait(200)
+    assert asked == [1]

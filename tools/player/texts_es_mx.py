@@ -17,6 +17,8 @@ BRING_BACK = 'Recuperar la lista'
 NO_PHOTOS = 'Aquí no se pueden reproducir fotos.'
 LIST_LEFT_OUT = Plural('Se omitió {count} línea de la lista: solo se pueden reproducir archivos de esta computadora.',
                        'Se omitieron {count} líneas de la lista: solo se pueden reproducir archivos de esta computadora.')
+LIST_MISSING = Plural('{count} archivo de la lista de reproducción ya no está donde estaba.',
+                      '{count} archivos de la lista de reproducción ya no están donde estaban.')
 
 # ----- in the picture's place -----
 OPENING = 'Abriendo…'
@@ -138,6 +140,7 @@ KEEP_PRESET = 'Guardar como…'
 PRESET_NAME = 'Nombre para estos ajustes'
 SAVE = 'Guardar'
 REMOVE_PRESET = 'Quitar “{name}”'
+PRESET_TAKEN = '“{name}” ya es el nombre de un ajuste incluido. Elige otro nombre.'
 
 # ----- keys -----
 KEY_BACK = Plural('{count} segundo atrás', '{count} segundos atrás')

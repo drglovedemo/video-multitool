@@ -77,8 +77,8 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | File | What it does |
 |---|---|
 | `identity.py` | every name the app goes by: folders, ids, addresses |
-| `settings.py` | settings as JSON; `section(name, defaults)` per page. No file yet = a new installation, which starts in Monochrome; a file without a look means Monitors |
-| `safety.py` | `OutputGuard`: workspaces, final names, free space, clean-up after a crash |
+| `settings.py` | settings as JSON; `section(name, defaults)` per page. No file yet = a new installation, which starts in Monochrome; a file without a look means Monitors. Written on a thread of its own; who starts another copy or closes calls `flush()` first |
+| `safety.py` | `OutputGuard`: workspaces, final names (`longest_name`), free space, clean-up after a crash |
 | `media.py` | finding videos, reading them (`Clip`), key frames and packets |
 | `encode/` | making videos (section 4): `engine` what this ffmpeg can do, `presets`, `settings`, `limits`, `plan`, `fit`, `picture`, `codecs`, `tracks`, `make`, `cut`, `parts`, `sound_only`, `checks`, `damage`, `run`, `progress`, `problems` |
 | `tags/`, `proof/` | the details inside video files: reading, writing, saving into a copy; proving that picture and sound stayed the same |
@@ -93,11 +93,11 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | `motion.py` | animation: the times, the curves and the one clock, at the screen's own rate; `comes_first`, `let_pass`: background work that can wait lets a large movement pass |
 | `moves.py`, `middle.py`, `fullscreen.py`, `live.py`, `wheel.py` | changes on a page (`change`, `around`, `show`, `turn`) and from page to page (`open_page`): the change is done at once, what moves is a picture of it; words in the middle of a box that gets lower; growing to the full screen and back; videos that play on the way; the mouse wheel |
 | `looks.py`, `monochrome.py` | what a look consists of and the list of looks; all values of the second look. `theme.apply(mode, look=...)` puts one on |
-| `widgets.py`, `shortlabel.py`, `stepper.py`, `flow.py`, `columns.py`, `details.py`, `timefield.py` | shared controls; `timefield`: the time of a mark, a field when it is clicked |
+| `widgets.py`, `shortlabel.py`, `stepper.py`, `flow.py`, `columns.py`, `details.py`, `timefield.py` | shared controls; `timefield`: the time of a mark, a field when it is clicked; `mark.check` gives the page's reason against a time, and a page asks `timefield.unsettled(page)` before it saves. `details.show_problem`: Details of a row that failed |
 | `result.py`, `emptypage.py`, `onevideo.py`, `clipboard.py`, `page_texts.py` | what pages share (`docs/contracts/page-parts.md`): the line after saving, the empty page, the frame of Trim, GIFs and Adjust, files copied and pasted, and their words |
 | `toolkit.py`, `bus.py`, `sendto.py`, `intake.py` | what a page declares and gets; news and files between pages, with the words for adding them; what was handed to a page, and one sentence about what it cannot use |
 | `words.py` | sizes, times and time left, written the same everywhere |
-| `language.py` | English or Spanish; `Plural` |
+| `language.py` | English or Spanish; `Plural`; `use_only`, `speaking`: some texts in another language, as setup does until the restart |
 | `errors.py`, `applog.py`, `startlog.py`, `system.py`, `folders.py`, `web.py` | errors (`details` is the technical part, never in the sentence), logs, Windows/macOS differences, the order of files, how downloads connect (an address that does not answer costs 4 seconds) |
 
 **`app/`: the window around the pages**

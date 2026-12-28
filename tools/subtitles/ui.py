@@ -98,6 +98,8 @@ class SubtitlesPage(QWidget):
         self.offer.wanted.connect(self._bring_back)
         layout.addWidget(self.offer)
         layout.addWidget(self.stack, 1)
+        add_shortcut(self, 'Ctrl+O', self._open_key, shown_on=self.another)
+        add_shortcut(self, 'Ctrl+S', self._save_key, what=texts.SAVE)
         self._refresh()
 
     # ----- the parts of the page -----
@@ -229,6 +231,10 @@ class SubtitlesPage(QWidget):
     # ----- opening -----
     def choose_files(self):
         self._ask(texts.CHOOSE_TITLE, texts.ALL_KINDS, media.suffixes_of(('video',)) | set(cues.KINDS))
+
+    def _open_key(self):
+        if not self.working():
+            self.choose_files()
 
     def choose_words(self):
         self._ask(texts.CHOOSE_WORDS_TITLE, texts.SUBTITLE_FILES, set(cues.KINDS))
@@ -782,6 +788,11 @@ class SubtitlesPage(QWidget):
             self.main.setEnabled(False)
         elif self._ready():
             self._start()
+
+    def _save_key(self):
+        """Ctrl+S starts; it never stops what is at work."""
+        if not self.working():
+            self.press()
 
     def _ready(self) -> bool:
         return (self.clip is not None and self.entry is not None and self.entry.usable and bool(self.entry.taken.words.cues)

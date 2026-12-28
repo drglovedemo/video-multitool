@@ -443,6 +443,13 @@ class OutputGuard:
             raise FileProblem(texts.MEDIA_NO_ROOM.format(needed=_in_gigabytes(size, up=True), free=_in_gigabytes(free)))
 
     # ----- publishing files -----
+    @staticmethod
+    def longest_name(folder: Path) -> int:
+        """How many characters a file's name may have there; a longer one is cut when it is published."""
+        if os.name != 'nt':
+            return 200
+        return min(200, max(24, 259 - 6 - len(str(folder)) - 1))       # a whole path has 259 characters at most; six for " (123)"
+
     def finalize(self, temp, folder, filename: str, *, source=None, kind: str = '', cancel=None) -> Path:
         """Publish a finished temp file under ``filename`` without replacing anything."""
         temp = self.check(temp)
@@ -464,9 +471,7 @@ class OutputGuard:
         except OSError as error:            # another program reads it: no reason not to save it
             if error.errno == errno.ENOSPC:
                 raise
-        filename = safe_filename(filename)
-        if os.name == 'nt':                 # a whole path has 259 characters at most; six for " (123)"
-            filename = safe_filename(filename, longest=min(200, max(24, 259 - 6 - len(str(folder)) - 1)))
+        filename = safe_filename(filename, longest=self.longest_name(folder))
         stem, suffix = Path(filename).stem, Path(filename).suffix
         number = 0
         while True:
@@ -1299,12 +1304,14 @@ def local_workspace():
         yield Path(folder)
 
 
-def sweep_local(*, max_age: float = STALE_AFTER, now: float | None = None) -> list[Path]:
-    """Delete the folders of ``local_workspace`` that nothing has changed for ``max_age`` seconds. Returns those deleted."""
+def sweep_local(*, max_age: float = STALE_AFTER, now: float | None = None, spare=()) -> list[Path]:
+    """Delete the folders of ``local_workspace`` that nothing has changed for ``max_age`` seconds, but none of ``spare`` (what running
+    copies use: a page can be open for days). Returns those deleted."""
+    spare = {os.path.normcase(str(path)) for path in spare}
     now, removed = time.time() if now is None else now, []
     with os.scandir(tempfile.gettempdir()) as entries:
         old = [Path(entry.path) for entry in entries if entry.name.startswith(LOCAL_PREFIX) and entry.is_dir(follow_symlinks=False)
-               and not entry.is_junction()]
+               and not entry.is_junction() and os.path.normcase(entry.path) not in spare]
     for path in old:
         try:
             if now - _newest_change(path) < max_age:
@@ -1407,6 +1414,8 @@ def check_output_folder(text: str) -> tuple[Path | None, str]:
     existing = path
     while not existing.exists() and existing.parent != existing:
         existing = existing.parent
+    if not existing.exists():                       # not even the drive, or the computer in the network
+        return None, texts.FOLDER_NO_DRIVE.format(drive=path.anchor)
     if not existing.is_dir() or not os.access(existing, os.W_OK):
         return None, texts.FOLDER_NOT_ALLOWED.format(folder=existing)
     return path, ''

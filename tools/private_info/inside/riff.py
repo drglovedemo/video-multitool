@@ -18,9 +18,11 @@ INFO = {b'INAM': 'title', b'IART': 'artist', b'ICMT': 'comment', b'ICRD': 'date'
 AIFF_WORDS = {b'NAME': 'title', b'AUTH': 'author', b'(c) ': 'copyright', b'ANNO': 'comment'}
 # chunks of numbers about the sound or the picture, by the list that holds them
 PLAIN = {b'AVI ': {b'idx1', b'ISMP'}, b'hdrl': {b'avih'}, b'strl': {b'strh', b'strf', b'indx', b'vprp'},
-         b'odml': {b'dmlh'}, b'WAVE': {b'fmt ', b'data', b'fact', b'cue ', b'smpl', b'inst', b'ds64', b'levl'},
+         b'odml': {b'dmlh'}, b'WAVE': {b'fmt ', b'data', b'fact', b'cue ', b'smpl', b'inst', b'ds64'},
          b'AIFF': {b'COMM', b'SSND', b'FVER', b'INST', b'CHAN'}}
 PLAIN[b'AIFC'] = PLAIN[b'AIFF']
+# how long the numbers in some of them are: (at least, where they say how many there are, bytes for each of those)
+LONG = {b'fact': (12, None, 0), b'inst': (7, None, 0), b'cue ': (4, 0, 24), b'smpl': (36, 28, 24), b'ds64': (28, 24, 12)}
 LISTS = {b'AVI ': {b'hdrl', b'movi', b'INFO'}, b'hdrl': {b'strl', b'odml', b'INFO'}, b'strl': {b'INFO'},
          b'WAVE': {b'INFO', b'adtl'}}
 PADDING = (b'JUNK', b'PAD ', b'FLLR')
@@ -73,6 +75,11 @@ class Chunks:
             notes.tag('title', words(bytes(data[content + (20 if kind == b'ltxt' else 4):min(stop, content + 4096)])))
         elif kind not in PLAIN.get(form, ()):
             self.other(form, kind, content, stop, here)
+        elif form == b'WAVE' and kind in LONG:
+            least, at, each = LONG[kind]
+            many = struct.unpack_from('<I', data, content + at)[0] if at is not None and stop - content >= least else 0
+            if not zeros(data, min(stop, content + least + many * each), stop):         # words behind the numbers
+                notes.unread(here)
 
     def padding(self, content: int, stop: int, here: str):
         """Room kept free. ffmpeg keeps room in an AVI for an index, with a head of its own and then nothing."""
@@ -98,6 +105,10 @@ class Chunks:
             id3v2(raw, notes)
         elif kind == b'bext' and form == b'WAVE':
             self.broadcast(raw, here)
+        elif kind == b'levl' and form == b'WAVE' and len(raw) >= 120:
+            notes.tag('date', words(raw[32:60]))
+            if raw[60:120].strip(b'\0'):
+                notes.unread(here)
         elif kind == b'PEAK' and len(raw) >= 8:
             made = struct.unpack_from(self.length, raw, 4)[0]
             if made:

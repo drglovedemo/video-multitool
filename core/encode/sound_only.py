@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 from contextlib import nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .. import media
 from ..errors import ConversionError, MediaError, ProcessFailed
@@ -14,7 +14,7 @@ from .make import CHECK_WEIGHT, Made, inside, with_ending
 from .plan import RESULT, counted_from_start
 from .problems import Damaged, clock, in_words
 from .progress import Meter
-from .run import explain, run, source
+from .run import Report, explain, run, source
 
 FORMATS = {'mp3': 'mp3', 'm4a': 'aac'}      # the kind of file -> the sound in it
 KBPS = 192                                  # for stereo; what music shops used for a long time
@@ -89,7 +89,9 @@ def make_sound(clip: media.Clip, settings: SoundOnly, guard, folder, name: str, 
                          cancel=cancel, log=log, cwd=workspace)
         except ProcessFailed as error:
             raise explain(error, clip.path, with_ending(name, settings.format)) from error
-        made = _check(result, clip, settings, wanted, meter.step(1), cancel, log)
+        made, played = _check(result, clip, settings, wanted, meter.step(1), cancel, log)
+        if not wanted.encoder:                  # a copy was not listened to while it was made: its damage is heard only now
+            report = played
         if report.lost_from is not None and clip.video is not None:
             at = first_damage(clip, report.lost_from, cancel)
             left = math.inf if settings.end is None else settings.end - at      # (reading goes on a little after the wanted end)
@@ -138,8 +140,9 @@ def _ends_early(clip, wanted: Plan, heard: float, cancel) -> bool:
     return heard >= last(wanted.track.index) - TOLERANCE and last(clip.video.index) >= clip.seconds - TOLERANCE
 
 
-def _check(result, clip, settings: SoundOnly, wanted: Plan, progress, cancel, log) -> media.Clip:
-    """Read it back: one sound track of the right kind, as long as in the video, and playable to its end."""
+def _check(result, clip, settings: SoundOnly, wanted: Plan, progress, cancel, log) -> tuple[media.Clip, Report]:
+    """Read it back: one sound track of the right kind, as long as in the video, and playable to its end. In a copy, pieces that cannot
+    be played are those of the video: the caller judges them, as it does when the sound is made anew."""
     try:
         made = media.read(result, cancel=cancel)
     except MediaError as error:
@@ -152,9 +155,9 @@ def _check(result, clip, settings: SoundOnly, wanted: Plan, progress, cancel, lo
     if wanted.seconds is not None and lasts > wanted.seconds + TOLERANCE:
         raise ConversionError(texts.CHECK_TOO_LONG)
     try:
-        faults = run([*source(result), '-map', '0:a:0', '-f', 'null', '-'], seconds=made.seconds, progress=progress, cancel=cancel, log=log).faults
+        played = run([*source(result), '-map', '0:a:0', '-f', 'null', '-'], seconds=made.seconds, progress=progress, cancel=cancel, log=log)
     except ProcessFailed as error:
         raise ConversionError(texts.CHECK_SOUND_UNREADABLE) from error
-    if faults:
+    if played.faults and (wanted.encoder or played.lost_from is None):
         raise ConversionError(texts.CHECK_SOUND_UNREADABLE)
-    return made
+    return made, played if played.lost_from is None else replace(played, lost_from=played.lost_from + late)

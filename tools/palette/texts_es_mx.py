@@ -19,6 +19,7 @@ PICTURES_AND_VIDEOS = 'Imágenes y videos'
 ALL_FILES = 'Todos los archivos'
 MOMENT = 'Momento del video'
 READING = 'Leyendo…'
+ONE_AT_A_TIME = 'Paleta de colores trabaja con un archivo a la vez. Se abrió el primero.'
 STATUS_READING = 'Leyendo los colores.'
 
 # ----- the colours -----

@@ -26,6 +26,7 @@ def test_a_new_installation_starts_in_monochrome_and_stays_in_it(path):
     assert new.get(looks.SETTING) == looks.MONOCHROME == looks.FOR_NEW
     assert not path.exists() and look_of(path) == looks.MONOCHROME      # closed before anything was saved: still new
     new.set('language', 'en')                                           # the first thing saved, whatever it is
+    assert new.flush()
     assert json.loads(path.read_text('utf-8'))[looks.SETTING] == looks.MONOCHROME == look_of(path)
 
 
@@ -36,6 +37,7 @@ def test_settings_that_name_no_look_keep_monitors(path, saved):
     old = settings.Settings(path)
     assert old.get(looks.SETTING) == looks.MONITORS and old.problem is None
     old.set('animations', False)
+    assert old.flush()
     assert look_of(path) == looks.MONITORS
 
 
@@ -61,6 +63,7 @@ def test_a_damaged_file_does_not_make_the_app_new(path, content, expected):
     assert damaged.problem[0] == 'damaged' and damaged.get(looks.SETTING) == expected
     assert not path.exists() and look_of(path) == expected              # closed before anything was saved
     damaged.set('language', 'en')
+    assert damaged.flush()
     assert look_of(path) == expected
 
 
@@ -75,4 +78,5 @@ def test_a_file_that_cannot_be_read_now_does_not_make_the_app_new(path, monkeypa
         store = settings.Settings(path)
     assert store.problem[0] == 'unreadable' and store.get(looks.SETTING) == looks.MONITORS
     store.set('language', 'en')
+    store.flush()
     assert path.read_bytes() == before

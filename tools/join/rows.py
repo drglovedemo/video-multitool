@@ -8,6 +8,7 @@ from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
 from core import icons, motion, moves, strip, theme, words
+from core.details import show_problem
 from core.shortlabel import ShortLabel
 from core.widgets import button, chevron_icon, label, set_icon, set_role
 
@@ -170,6 +171,10 @@ class Row(QWidget):
             return texts.READING
         video = self.look.clip.video
         return f'{video.width}×{video.height}  {words.clock(self.look.seconds)}'
+
+    def show_details(self):
+        """All that is known about why this clip failed, to read and to copy."""
+        return show_problem(self, self.path.name, texts.FAILED, self.error, self.path)
 
     def release(self):
         self.strip.release()

@@ -254,7 +254,7 @@ def test_first_start_without_a_language_shows_the_language_step_first(qtbot, iso
     setup.language_continue.click()
     setup.look_step.go_on.click()
     assert isolated_settings.get(language.SETTING) == language.SPANISH
-    assert language.current() == language.SPANISH
+    assert setup.language == language.SPANISH and language.current() == language.ENGLISH         # only setup, until the restart
     assert setup.language_step is None and setup.programs_step.isVisible() and setup.done_button.isDefault()
     assert setup.windowTitle() == setup_es.WINDOW_TITLE != setup_en['WINDOW_TITLE']
     assert setup.rows['ffmpeg'].name.text() == 'Motor de video (ffmpeg)'

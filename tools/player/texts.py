@@ -18,6 +18,7 @@ BRING_BACK = 'Bring the queue back'
 NO_PHOTOS = 'Photos cannot be played here.'
 LIST_LEFT_OUT = Plural('{count} line of the playlist was left out: only files on this computer can be played.',
                        '{count} lines of the playlist were left out: only files on this computer can be played.')
+LIST_MISSING = Plural('{count} file of the playlist is no longer where it was.', '{count} files of the playlist are no longer where they were.')
 
 # ----- in the picture's place -----
 OPENING = 'Opening…'
@@ -139,6 +140,7 @@ KEEP_PRESET = 'Save as…'
 PRESET_NAME = 'Name for these settings'
 SAVE = 'Save'
 REMOVE_PRESET = 'Remove “{name}”'
+PRESET_TAKEN = '“{name}” is already the name of a ready-made preset. Choose another name.'
 
 # ----- keys -----
 KEY_BACK = Plural('{count} second back', '{count} seconds back')

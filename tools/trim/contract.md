@@ -19,8 +19,9 @@ only read; marks are not kept when another video is opened.
 
 - Parts never overlap, are at least a tenth of a second long, and stand in the order of the video.
 - A lossless cut starts at the key frame at or before the mark. The page shows that start before anything is saved.
-- One part that fails does not stop the others.
+- One part that fails does not stop the others. One video of all is made without pieces too short for a single picture.
 - A change of the marks is one step for Undo; one pull with the mouse is one step; a click only goes there. What is saved and how is not part of it.
 - A typed time may be anywhere: the part goes there. It never moves another part; where one is, nothing changes and the page says so.
+- A time that cannot be stays in its field with the reason, and nothing is saved until it is put right or left with Esc.
 - Under a narrow part stands its number only; the part the video is in always has all of its words, its cross and its times.
 - In half a download parts can only be marked up to where it ends.

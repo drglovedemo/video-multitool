@@ -160,11 +160,13 @@ class Session(QObject):
             notes.append(texts.NO_PHOTOS)
         if result.elsewhere:
             notes.append(texts.LIST_LEFT_OUT.format(count=result.elsewhere))
+        if result.missing:
+            notes.append(texts.LIST_MISSING.format(count=result.missing))
         if result.words:
             notes += self._add_words(result.words, new or already)
         self._say(' '.join(notes) or intake_note(0, 0, 0))
         if first is not None and play:
-            self._play_opened(first)
+            self._play_opened(first, one_of_many=len(new or already) > 1)
         elif first is not None and not self.playing and first is not self.current:
             self.open(first)
         self._remember()
@@ -199,15 +201,16 @@ class Session(QObject):
             return [texts.WORDS_FIT_NONE]
         return [texts.WORDS_ADDED.format(name=taken[0].name) if len(taken) == 1 else texts.WORDS_ADDED_MANY.format(count=len(taken))]
 
-    def _play_opened(self, entry):
-        """The file of the last time goes on where it was; any other starts at its beginning."""
+    def _play_opened(self, entry, one_of_many: bool = False):
+        """The file of the last time goes on where it was; any other starts at its beginning. ``one_of_many``: when it cannot be read,
+        the next one gets its turn."""
         if entry is self.current and not self.notice:
             self.restore()
         if entry is self.current and self.opening:
-            self._plays_then = True
+            self._plays_then, self._by_itself = True, one_of_many
             self._tell()
         else:
-            self.play_entry(entry)
+            self.play_entry(entry, by_itself=one_of_many)
 
     def look_at(self, entry):
         """A row is in sight: find out what it is."""
@@ -334,11 +337,11 @@ class Session(QObject):
             self.ctx.bus.message.emit(sendto.send_files(self.ctx.bus, 'convert', [self.current.path]))
 
     # ----- playing -----
-    def play_entry(self, entry):
+    def play_entry(self, entry, by_itself: bool = False):
         if entry is self.current and self.clip is not None and not self.notice:
             self.player.play()
         else:
-            self.open(entry, play=True)
+            self.open(entry, play=True, by_itself=by_itself)
 
     def toggle(self):
         if self.opening:
@@ -604,12 +607,17 @@ class Session(QObject):
         self.changed.emit()
         self._remember()
 
-    def keep_preset(self, name: str):
-        """The gains as they are now, under a name; one with the same name is replaced."""
-        if name := name.strip()[:logic.LONGEST_NAME]:
+    def keep_preset(self, name: str) -> bool:
+        """The gains as they are now, under a name; one with the same name is replaced, but never a ready-made one: False."""
+        name = name.strip()[:logic.LONGEST_NAME]
+        if name.casefold() in {ready.casefold() for ready in texts.PRESETS.values()}:
+            self._say(texts.PRESET_TAKEN.format(name=name))
+            return False
+        if name:
             self.own = {**{known: gains for known, gains in self.own.items() if known.casefold() != name.casefold()}, name: list(self.gains)}
             self.changed.emit()
             self._remember()
+        return True
 
     def drop_preset(self, name: str):
         self.own = {known: gains for known, gains in self.own.items() if known != name}

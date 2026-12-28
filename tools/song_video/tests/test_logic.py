@@ -90,6 +90,7 @@ def test_remembered_choices_are_checked():
     assert logic.usable({'shape': '1:1', 'fit': 'plain', 'colour': '#abcdef', 'fade_in': 2, 'fade_out': 3}) == {
         'shape': '1:1', 'fit': 'plain', 'colour': '#abcdef', 'fade_in': 2, 'fade_out': 3}
     assert logic.usable({'shape': '3:2', 'fit': 7, 'colour': 'red', 'fade_in': 99, 'fade_out': None}) == logic.DEFAULTS
+    assert logic.usable({'shape': ['1:1'], 'fit': {}, 'colour': [], 'fade_in': {'a': 1}, 'fade_out': [3]}) == logic.DEFAULTS
 
 
 def test_the_name_says_the_shape():

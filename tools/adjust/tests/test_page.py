@@ -252,7 +252,10 @@ def test_another_video_starts_fresh(qtbot, clip, tmp_path, made_page, monkeypatc
     page.options.changed.emit('speed', 2.0)
     helpers.numbered(tmp_path / 'other.mp4', seconds=1)
     monkeypatch.setattr(ui, 'confirm', lambda *a, **k: False)
-    assert page.accept_files([tmp_path / 'other.mp4']) == texts.OTHER_KEPT and not page.can_close()
+    said = []
+    page.ctx.bus.message.connect(said.append)
+    assert page.accept_files([tmp_path / 'other.mp4']) is None and not page.can_close()
+    qtbot.waitUntil(lambda: said == [texts.OTHER_KEPT], timeout=20000)
     monkeypatch.setattr(ui, 'confirm', lambda *a, **k: True)
     assert page.accept_files([tmp_path / 'other.mp4']) is None
     qtbot.waitUntil(lambda: page.clip.path.name == 'other.mp4', timeout=20000)

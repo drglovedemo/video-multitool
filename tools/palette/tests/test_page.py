@@ -44,6 +44,19 @@ def test_a_picture_gives_swatches(qtbot, tmp_path, page):
     assert len(page.swatches.shown_ones()) == 3 and page.ctx.settings.section('palette', DEFAULTS)['count'] == 3
 
 
+def test_of_several_files_the_first_is_opened_and_it_is_said(qtbot, tmp_path, page):
+    said = []
+    page.ctx.bus.message.connect(said.append)
+    first, second = bands(tmp_path, 'a.png'), bands(tmp_path, 'b.png')
+    open_(qtbot, page, first)
+    assert not said
+    assert page.accept_files([first, second]) is None
+    settle(qtbot, page)
+    page.count.setValue(3)                              # (read again, but nothing new to say)
+    settle(qtbot, page)
+    assert said == [texts.ONE_AT_A_TIME] and page.source.path.name == 'a.png'
+
+
 def test_a_click_copies_the_code(qtbot, tmp_path, page):
     open_(qtbot, page, bands(tmp_path, 'poster.png'))
     swatch = page.swatches.shown_ones()[0]

@@ -162,3 +162,44 @@ def test_the_start_up_check_does_not_wipe_a_problem_that_was_just_said(qtbot):
     win.bottom_bar.show_message(window_texts.NO_PAGE_TAKES, error=True)
     qtbot.waitUntil(lambda: win._programs_missing is not None, timeout=10000)
     assert win._programs_missing == [] and win.bottom_bar.currentMessage() == window_texts.NO_PAGE_TAKES
+
+
+def said(qtbot, window, words):
+    window.bus.message.emit(words)
+    qtbot.wait(20)
+
+
+def test_what_was_said_about_a_page_leaves_with_it(window, qtbot):
+    bar, here = window.bottom_bar, window.current_id()
+    qtbot.waitUntil(lambda: window._programs_missing is not None, timeout=10000)
+    said(qtbot, window, 'The video that was open stays open.')
+    window.show_tool(here)
+    assert bar.currentMessage() == 'The video that was open stays open.'
+    window.show_tool('settings')
+    assert bar.currentMessage() == window_texts.READY and not bar.sign.isVisible()
+    window.show_tool(here)
+    assert bar.currentMessage() == window_texts.READY
+    window._programs_said = 'Something is missing.'
+    window.take_files([])                                       # refused: no page takes nothing at all
+    qtbot.wait(20)
+    window.show_tool('settings')
+    assert bar.currentMessage() == 'Something is missing.' and bar.text.property('role') == 'error'       # still true everywhere
+
+
+def test_words_that_come_with_the_change_of_page_stay(window, qtbot):
+    """"Sent 1 file to Trim" is said while the page changes, before or after."""
+    here = window.current_id()
+    window.show_tool('settings')
+    window.bus.message.emit('Sent 1 file.')
+    window.show_tool(here)
+    qtbot.wait(20)
+    assert window.bottom_bar.currentMessage() == 'Sent 1 file.'
+    window.show_tool('settings')
+    assert window.bottom_bar.currentMessage() == window_texts.READY
+
+
+def test_what_concerns_the_whole_app_stays_on_every_page(window, qtbot):
+    window.tell_settings_not_saved('test')
+    qtbot.wait(20)
+    window.show_tool('settings')
+    assert window.bottom_bar.currentMessage() == window_texts.SETTINGS_NOT_SAVED

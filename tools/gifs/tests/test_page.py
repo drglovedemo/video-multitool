@@ -3,10 +3,11 @@ import threading
 
 import pytest
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QShortcut
+from PySide6.QtWidgets import QApplication, QFileDialog
 
 from conftest import ffmpeg, make_clip, snapshot
-from core import page_texts
+from core import page_texts, timefield_texts as field_texts
 from core.jobs import Job
 from tools.gifs import logic, texts
 from tools.gifs import ui as page_module
@@ -97,6 +98,36 @@ def test_only_a_pull_moves_a_mark(opened, qtbot):
     qtbot.mouseMove(strip, QPoint(x + 3, middle))                           # once pulled, it also goes a little way only
     qtbot.mouseRelease(strip, Qt.MouseButton.LeftButton, pos=QPoint(x + 3, middle))
     assert moved == [('end', strip.seconds_at(x + far), True)] + [('end', strip.seconds_at(x + 3), last) for last in (True, False)]
+
+
+def test_a_wrong_time_is_said_and_nothing_is_made(opened, qtbot):
+    opened._mark(logic.Part(1.0, 5.0))
+    mark, said = opened.strip.times['end'], []
+    opened.ctx.bus.message.connect(said.append)
+    for typed, why in (('soon', field_texts.WRONG), ('0:09', field_texts.TOO_LATE.format(time='0:06.00')), ('0', texts.NO_ROOM)):
+        mark.edit()
+        mark.field.setText(typed)
+        qtbot.mouseClick(opened.make, Qt.MouseButton.LeftButton)
+        assert opened.job is None and said[-1] == why and mark.editing and mark.field.property('error'), typed
+    mark.field.setText('0:02')
+    qtbot.mouseClick(opened.make, Qt.MouseButton.LeftButton)
+    assert opened.working() and opened.marked == logic.Part(1.0, 2.0)
+    over(opened, qtbot)
+
+
+def test_the_keys_to_open_and_to_make(opened, qtbot, monkeypatch):
+    known = {shortcut.key().toString(): shortcut for shortcut in opened.findChildren(QShortcut)}
+    assert known['Ctrl+O'].whatsThis() and known['Ctrl+S'].whatsThis()
+    asked = []
+    monkeypatch.setattr(QFileDialog, 'getOpenFileName', lambda *_: asked.append(1) or ('', ''))
+    known['Ctrl+O'].activated.emit()
+    assert asked == [1]
+    opened._mark(logic.Part(1.0, 2.0))
+    for _ in range(2):                                      # the second time it is at work, and is not stopped
+        known['Ctrl+S'].activated.emit()
+        assert opened.working() and not opened.job.token.cancelled
+    over(opened, qtbot)
+    assert opened.outcome.paths
 
 
 def test_webp_is_offered_and_made(opened, qtbot):

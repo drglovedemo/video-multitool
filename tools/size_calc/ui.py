@@ -144,9 +144,7 @@ class SizeCalcPage(QWidget):
         fits_box = QVBoxLayout(fits)
         fits_box.setContentsMargins(0, 0, 0, 0)
         fits_box.setSpacing(10)
-        fits_box.addLayout(_named(texts.LARGEST, self.target_button))
-        fits_box.addWidget(self.custom, 0, Qt.AlignmentFlag.AlignLeft)
-        fits_box.addStretch(1)
+        fits_box.addLayout(_named(texts.LARGEST, self.target_button, self.custom))
 
         length = QWidget()
         length_box = QVBoxLayout(length)
@@ -167,12 +165,10 @@ class SizeCalcPage(QWidget):
             line.addLayout(_named(name, stepper))
         line.addStretch(1)
         length_box.addLayout(line)
-        length_box.addStretch(1)
 
         self.asked = QStackedWidget()
         self.asked.addWidget(fits)
         self.asked.addWidget(length)
-        self.asked.setFixedHeight(max(fits.sizeHint().height(), length.sizeHint().height()))
         box.addWidget(self.asked)
 
         self.picture = Segmented([(key, texts.FOUR_K if key == '2160' else f'{key}p') for key in logic.PICTURES], values['picture'])
@@ -236,6 +232,7 @@ class SizeCalcPage(QWidget):
         how_long = self.modes.value() == 'fits'
         self.asked.setCurrentIndex(0 if how_long else 1)
         self.custom.setVisible(self.target == logic.CUSTOM)
+        self.asked.setFixedHeight(self.asked.currentWidget().sizeHint().height())       # no gap below the lower one
         choice = (self.picture.value(), self.rate.value(), self.codec.value(), self.sound.isChecked())
         self.answers[MOST].setVisible(how_long)
         self.most_words.setVisible(how_long)

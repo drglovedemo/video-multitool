@@ -69,6 +69,13 @@ def test_every_change_to_a_clip_is_said():
                                                texts.NORMAL_COLOURS, texts.SILENT)))
 
 
+@pytest.mark.parametrize('pictures', ['same', 'other'])
+def test_the_place_is_left_out_and_it_says_so(pictures):
+    there = look(pictures=(pictures,))
+    there = replace(there, clip=replace(there.clip, tags={'location': '+19.4326-099.1332/'}))
+    assert plan.decide([look(), there]).notes == (texts.PLACE_LEFT,) and plan.decide([look(), look()]).notes == ()
+
+
 def test_subtitles_are_left_out_and_it_says_so():
     assert plan.decide([look(), look(subtitles=(SubtitleTrack(2, 'subrip', True),))]).notes == (texts.SUBTITLES_LEFT,)
 

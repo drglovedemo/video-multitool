@@ -255,3 +255,41 @@ def test_the_row_is_as_high_as_its_cards(window, wide):
     assert cards.height() == cards.heightForWidth(cards.width())
     for card in cards.cards.values():
         assert cards.rect().contains(card.geometry())
+
+
+@pytest.mark.parametrize('ratio', [1.0, 1.5, 2.0])         # (at 1.25 a small picture can stand one dot further: half a dot is rounded)
+@pytest.mark.parametrize('key', looks.KEYS)
+def test_the_kept_small_window_looks_like_one_drawn_on_the_spot(qtbot, key, ratio):
+    card = look_cards.LookCard(key)
+    qtbot.addWidget(card)
+    place = QRectF(look_cards.MARGIN, look_cards.MARGIN, 280, card.picture_height(288))
+
+    def on_paper(draw) -> QImage:
+        paper = QImage(round(288 * ratio), round((place.height() + 8) * ratio), QImage.Format.Format_ARGB32_Premultiplied)
+        paper.setDevicePixelRatio(ratio)
+        paper.fill(QColor(theme.PALETTE['ground']))
+        painter = QPainter(paper)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setClipRect(place)                              # as the card does
+        draw(painter)
+        painter.end()
+        return paper
+    kept = on_paper(lambda painter: painter.drawImage(place.topLeft(), card.small_window(place.width(), place.height(), ratio)))
+    direct = on_paper(lambda painter: look_cards.paint_window(painter, place, theme.LOOKS[key], theme.current()))
+    differ = max(max(abs(a - b) for a, b in zip(kept.pixelColor(x, y).getRgb(), direct.pixelColor(x, y).getRgb()))
+                 for x in range(kept.width()) for y in range(kept.height()))
+    assert differ <= 8
+
+
+def test_the_small_window_is_drawn_once_for_each_size_and_mode(qtbot, app_look, monkeypatch):
+    card, own, drawn_now = look_cards.LookCard(looks.KEYS[0]), look_cards.paint_window, []
+    qtbot.addWidget(card)
+    card.resize(288, card.heightForWidth(288))
+    monkeypatch.setattr(look_cards, 'paint_window', lambda *what: drawn_now.append(what[-1]) or own(*what))
+    first = card.grab().toImage()
+    assert card.grab().toImage() == first and len(drawn_now) == 1
+    theme.apply('light' if theme.current() == 'dark' else 'dark', look=theme.look().key)
+    assert card.grab().toImage() != first and drawn_now[1:] == [theme.current()]
+    card.resize(240, card.heightForWidth(240))
+    card.grab()
+    assert len(drawn_now) == 3

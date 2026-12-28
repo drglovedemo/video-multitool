@@ -121,7 +121,7 @@ class SetupWindow(QDialog):
         fonts.load()                    # the app's fonts, also if this window ever opens before the main window
         self.installs = installs
         # The language the main window was built in: a different choice needs a restart to show everywhere.
-        self.built_language = built_language or language.current()
+        self.built_language = self.language = built_language or language.current()      # ``language``: what setup speaks
         self.setMinimumWidth(560)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 18, 20, 18)
@@ -205,7 +205,8 @@ class SetupWindow(QDialog):
 
     def _show_look(self):
         self._clear()
-        self.look_step = step = LookStep(self.installs.ctx.settings, self.show_language, self.show_programs, self._where(2))
+        with self._borrowed():
+            self.look_step = step = LookStep(self.installs.ctx.settings, self.show_language, self.show_programs, self._where(2))
         step.look_picked.connect(self.look_chosen)
         step.appearance_picked.connect(self.appearance_chosen)
         self._show_step(step, step.go_on, texts.LOOK_TITLE)
@@ -247,13 +248,25 @@ class SetupWindow(QDialog):
         return across
 
     def choose_language(self):
-        """Save the chosen language, use it from here on (the rest of setup, new messages) and go on."""
+        """Save the chosen language, speak it from here on and go on. Only setup and what it downloads: the window behind it, and a
+        page that is opened there meanwhile, keep the language the app was started in."""
         code = self.language_choice.value()
         self.installs.ctx.settings.set(language.SETTING, code)
-        if code != language.current():
-            language.use(code)
+        self.speak(code)
         self.language_chosen.emit(code)
         self.show_look()
+
+    def speak(self, code: str):
+        self.language = code
+        language.use_only(None if code == language.current() else code, texts.__name__)
+
+    def _borrowed(self, *names: str):
+        """Texts of the app that setup shows too, in the language of setup."""
+        return language.speaking(self.language, *(names or (app_texts.__name__, core_texts.__name__)))
+
+    def _about(self, extra) -> tuple[str, str, str, str]:
+        with self._borrowed(type(extra).__module__.rpartition('.')[0] + '.texts'):
+            return extra.texts()
 
     def show_programs(self):
         with self._goes_over():
@@ -261,10 +274,11 @@ class SetupWindow(QDialog):
 
     def _show_programs(self):
         """The programs step, made again when the language changed since it was made (its texts are in the old one)."""
-        if self.programs_step is None or self._programs_language != language.current():
+        if self.programs_step is None or self._programs_language != self.language:
             if self.programs_step is not None:
                 self._drop(self.programs_step)
-            self._build_programs()
+            with self._borrowed():
+                self._build_programs()
         self._clear()
         for widget in (self.back_button, self.where):
             widget.setVisible(self._whole)
@@ -272,14 +286,15 @@ class SetupWindow(QDialog):
         self.setWindowTitle(texts.WINDOW_TITLE)
         chosen = language.saved(self.installs.ctx.settings) or language.current()
         changed = chosen != self.built_language
-        self.restart_note.setText(app_texts.LANGUAGE_RESTART.format(language=language.LANGUAGES[chosen]))
+        with self._borrowed():
+            self.restart_note.setText(app_texts.LANGUAGE_RESTART.format(language=language.LANGUAGES[chosen]))
         for widget in (self.restart_note, self.restart_button):
             widget.setVisible(changed)
         self.refresh()
         self._resize_to_step()
 
     def _build_programs(self):
-        self._programs_language = language.current()
+        self._programs_language = self.language
         self.programs_step = step = QWidget()
         column = QVBoxLayout(step)
         column.setContentsMargins(0, 0, 0, 0)
@@ -306,7 +321,7 @@ class SetupWindow(QDialog):
                                    sources.shown(recipe.publisher) if recipe else '', rows, self)
         self.extras = self.installs.extras()
         for unit, extra in self.extras.items():
-            name, about, publisher, _later = extra.texts()
+            name, about, publisher, _later = self._about(extra)
             self.rows[unit] = _Row(unit, name, about, publisher, rows, self)
         column.addWidget(group)
         self.summary = StatusLabel(texts.ALL_READY, 'ok')       # how the whole stands, and whether to go on
@@ -447,7 +462,7 @@ class SetupWindow(QDialog):
             row.say(self._why(job), 'warning')
             row.offer(texts.BUTTON_TRY_AGAIN)
         else:
-            row.say(texts.STATUS_CANCELLED if job is not None and job.state == CANCELLED else extra.texts()[3], 'dim')
+            row.say(texts.STATUS_CANCELLED if job is not None and job.state == CANCELLED else self._about(extra)[3], 'dim')
             row.offer(texts.BUTTON_INSTALL)
         return not here
 

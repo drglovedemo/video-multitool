@@ -88,6 +88,7 @@ The pages under **Extras**:
 | I, O | start or end the part here |
 | Delete | remove the part you are in |
 | Ctrl+Z, Ctrl+Y | undo, redo |
+| Ctrl+O, Ctrl+S | open a video, save |
 
 F1 lists all shortcuts.
 
@@ -96,10 +97,11 @@ F1 lists all shortcuts.
 - Results are in `Videos/Video Multitool` (Mac: `Movies/Video Multitool`). Change the folder at the bottom of the window.
 - Size and length limits of other services, such as Discord's or Instagram's, can change. The date they were looked up shows when you point at them.
 - HDR videos keep their HDR in H.265 and get normal colours in H.264, which plays everywhere.
+- HDR videos look darker and paler while they play in the app than they are. Saved files have the right colours.
 - In AVI files, the preview and an exact cut can be one or two pictures away from the mark. Other kinds of files are exact.
 - 4K videos play less smoothly in the preview on Adjust. Saved files are not affected.
-- Burned-in subtitles can have Latin, Greek, Cyrillic, Arabic, Hebrew, Thai and Hindi letters and common signs, but not Chinese, Japanese, Korean or
-  emoji. The page names letters it cannot draw. Subtitles that are put in have no such limit.
+- Subtitles that are always visible can have Latin, Greek, Cyrillic, Arabic, Hebrew, Thai and Hindi letters and common signs, but not Chinese, Japanese, Korean or
+  emoji. The page names letters it cannot draw. *Optional* subtitles have no such limit.
 - *Remove private info* finds what is stored beside the picture and sound. It does not look inside them: not for what can be seen or heard, such as
   a street sign, and not for data a camera hides in the picture stream itself. Some kinds of files (TS, WMV and a few others) cannot be looked at
   fully; the page says so. In HEIC photos the picture of the depth stays in the copy.

@@ -99,7 +99,17 @@ def test_a_folder_brings_both(page, qtbot, folder):
 
 
 def test_a_picture_alone_needs_a_song_first(page, folder):
+    opened = []
+    page.ctx.bus.show_tool.connect(opened.append)
     assert page.accept_files([str(folder / 'red.png')]) == texts.SONG_FIRST and not page.rows
+    assert opened == ['song_video']                     # sent from another page: this is where the song is added
+
+
+def test_only_a_damaged_song_is_not_called_none(page, qtbot, folder):
+    assert page.main.toolTip() == texts.NOTHING_TO_MAKE
+    (folder / 'broken.mp3').write_bytes(b'words ' * 99)
+    add(page, qtbot, folder / 'broken.mp3')
+    assert not page.main.isEnabled() and page.main.toolTip() == texts.NONE_READABLE
 
 
 def test_what_is_not_added_is_said(page, qtbot, folder):
@@ -174,6 +184,18 @@ def test_a_click_on_make_takes_the_time_that_still_stands_in_its_field(page, qtb
     qtbot.mousePress(page.main, Qt.MouseButton.LeftButton)
     assert page.row.song.end == 1.0 and not page.ends.editing
     qtbot.mouseRelease(page.main, Qt.MouseButton.LeftButton, pos=QPoint(-50, -50))       # beside it: nothing is made, and no later test finds it held
+
+
+def test_a_wrong_time_is_said_and_nothing_is_made(page, qtbot, folder):
+    add(page, qtbot, folder / 'a.mp3')
+    said = []
+    page.ctx.bus.message.connect(said.append)
+    for typed in ('soon', '9:00'):
+        page.ends.edit()
+        page.ends.field.setText(typed)
+        qtbot.mouseClick(page.main, Qt.MouseButton.LeftButton)
+        assert not page.working() and len(said) == 1 and page.ends.editing and page.ends.field.property('error'), typed
+        said.clear()
 
 
 def test_marking_a_part_with_the_buttons_and_the_strip(page, qtbot, folder):
@@ -274,6 +296,46 @@ def test_one_that_fails_says_why(page, qtbot, folder):
     first, second = listed(page)
     page.open_row(second)
     assert second.state == rows.FAILED and page.note.text() == texts.SONG_CHANGED and first.state == rows.DONE
+
+
+def test_a_failed_song_has_details(page, qtbot, folder, monkeypatch):
+    (folder / 'broken.mp3').write_bytes(b'words ' * 99)
+    add(page, qtbot, folder / 'broken.mp3', folder / 'a.mp3')
+    broken, good = listed(page)
+    menus = [[action.text() for action in page._menu(row, QPoint(5, 5)).actions()] for row in (good, broken)]
+    assert core_texts.DETAILS_MENU not in menus[0] and core_texts.DETAILS_MENU in menus[1]
+    broken.error.details = 'Header missing'
+    window = broken.show_details()
+    qtbot.addWidget(window)
+    text = window.body.toPlainText()
+    assert window.summary.text() == f'broken.mp3: {texts.FAILED}'
+    assert texts.NOT_A_SONG in text and 'Header missing' in text and str(folder / 'broken.mp3') in text
+    window.close()
+    seen = []
+    for row in (broken, good):
+        monkeypatch.setattr(row, 'show_details', lambda row=row: seen.append(row))
+        page.open_row(row)
+        row.setFocus()
+        qtbot.keyClick(row, Qt.Key.Key_I, Qt.KeyboardModifier.ControlModifier)
+    assert seen == [broken]
+
+
+def test_the_keys_for_files_and_for_the_start(page, qtbot, folder, monkeypatch):
+    made, chosen = [], []
+    monkeypatch.setattr(page, '_make', lambda rows_: made.append([row.song.end for row in rows_]))
+    monkeypatch.setattr(QFileDialog, 'getOpenFileNames', lambda *_: chosen.append(1) or ([], ''))
+    qtbot.keyClick(page, Qt.Key.Key_S, Qt.KeyboardModifier.ControlModifier)
+    qtbot.keyClick(page, Qt.Key.Key_O, Qt.KeyboardModifier.ControlModifier)
+    assert not made and chosen == [1]
+    add(page, qtbot, folder / 'a.mp3')
+    qtbot.mouseClick(page.ends, Qt.MouseButton.LeftButton)
+    qtbot.keyClicks(page.ends.field, '0:01')
+    qtbot.keyClick(page.ends.field, Qt.Key.Key_S, Qt.KeyboardModifier.ControlModifier)
+    assert made == [[1.0]]                          # the time that still stood in its field counts
+    with monkeypatch.context() as now:
+        now.setattr(page, 'working', lambda: True)
+        page._start_key()                           # it would stop the work
+    assert len(made) == 1
 
 
 def test_choices_are_remembered(page, qtbot, folder, ctx, monkeypatch):

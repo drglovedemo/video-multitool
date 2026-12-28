@@ -71,7 +71,10 @@ def _frame(name: str, content: bytes, notes: Notes):
     name = _OLD.get(name, name)
     if name == 'TXXX':
         found = _texts(content)
-        notes.tag(found[0] if found else 'TXXX', ' '.join(found[1:]))
+        if len(found) == 1:                         # words without a name, or a name without words: both are words
+            notes.tag('comment', found[0])
+        elif found:
+            notes.tag(found[0], ' '.join(found[1:]))
     elif name.startswith('T'):
         notes.tag(KEYS.get(name, f'ID3 {name}'), ' '.join(_texts(content)))
     elif name.startswith('W'):
@@ -93,7 +96,7 @@ def _frame(name: str, content: bytes, notes: Notes):
         notes.add('name', words(content.split(b'\0')[0][:80]))
     elif name in ('CHAP', 'CTOC'):
         notes.add('text', texts.CHAPTERS)
-    elif name != 'PCNT':
+    elif content.strip(b'\0'):                    # (a counter that stands at 0 says nothing)
         notes.add('other', f'ID3 {name}')
 
 

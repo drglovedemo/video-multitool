@@ -63,6 +63,7 @@ OTHER_ENCODING = 'Todos los idiomas (UTF-16)'
 HDR_NOTE = 'Este video tiene colores HDR. Con estos subtítulos quedan normales, que se ven bien en cualquier pantalla.'
 
 DO = {'put': 'Agregar subtítulos', 'burn': 'Agregar subtítulos', 'take': 'Guardar archivo'}
+SAVE = 'Guardar'
 STOP = 'Detener'
 STOPPING = 'Deteniendo…'
 OPEN_FIRST = 'Primero abre un video'
@@ -78,8 +79,8 @@ SAID = 'Texto'
 BEGINS, ENDS = 'Empieza', 'Termina'
 STILL = 'La imagen en la línea elegida'
 STOPS = 'Termina en {time}'
-STOPS_TIP = 'Este archivo no está completo, como cuando se detiene una descarga: no hay nada que ver después de {time}.'
-PUT_STOPS = 'El video no está completo, como cuando se detiene una descarga: termina en {time}.'
+STOPS_TIP = 'Este archivo no está completo, como cuando se detiene una descarga: después de {time} ya no hay imagen.'
+PUT_STOPS = 'Este video no está completo, como cuando se detiene una descarga: termina en {time}.'
 
 PLAY, PAUSE = 'Reproducir', 'Pausar'
 PLAY_LINE = 'Reproducir esta línea'

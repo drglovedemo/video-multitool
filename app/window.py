@@ -15,11 +15,12 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QPlainTextEdit, QSplit
                                QWidget)
 
 import core
-from core import applog, clipboard, language, media, motion, moves, proc, programs, safety, settings, startlog, theme
+from core import applog, clipboard, language, media, motion, moves, proc, programs, running, safety, settings, startlog, theme
 from core import texts as core_texts
 from core.bus import Bus
 from core.errors import MultitoolError, TooSlow, technical
 from core.jobs import DONE, FAILED, JobManager
+from core.subtitles import cues
 from core.theme import app_icon
 from core.toolkit import VIDEO, Context
 from core.widgets import add_shortcut, label, page
@@ -31,7 +32,7 @@ from .activity import ACTIVITY_KEYS, ActivityDrawer, BottomBar, LogView
 from .dropframe import DropFrame
 from .parts import ProblemBlock, ask as confirm, tell_error as error_box
 from .settings_page import SettingsPage
-from .setup import sources as setup_sources, texts as setup_texts
+from .setup import sources as setup_sources
 from .update import texts as update_texts
 
 
@@ -173,6 +174,7 @@ class MainWindow(QMainWindow):
         self.placement = placement.Placement(self, self.settings, MINIMUM_SIZE)
         self.placement.restore()
 
+        self._said_here: tuple | None = None    # words about the open page, and that page: they leave with it
         self.tabs.changed.connect(self._page_opened)
         startlog.note('window frame')
         self.tabs.before_open = self._build_at
@@ -192,7 +194,7 @@ class MainWindow(QMainWindow):
         self.bus.offers = self.takes_files
         self.bus.status.connect(self._page_says)
         self.bus.saves.connect(self._page_saves)
-        self.bus.message.connect(self.bottom_bar.show_message)
+        self.bus.message.connect(self._say_here)
         # The programs are looked for on a thread: on the window's thread the search can freeze it for a moment. The settings note follows "Ready".
         self._programs_said = ''                # what the bottom bar was last told about missing programs
         self._programs_missing: list | None = None      # the start-up check's answer, once it came
@@ -316,6 +318,7 @@ class MainWindow(QMainWindow):
         for widget in self.tool_widgets.values():
             self._tell(widget, 'shown' if widget is shown else 'hidden')
         self._last_tool = shown.property('tool_id') or self._last_tool
+        self._leave_words(shown)
         self.bottom_bar.show_page_line(self._page_lines.get(shown.property('tool_id'), ''))
         self.bottom_bar.show_elsewhere(self._page_places.get(shown.property('tool_id'), ''))
 
@@ -442,7 +445,27 @@ class MainWindow(QMainWindow):
         target = self.taker(paths, first)
         refusal = texts.NO_PAGE_TAKES if target is None else self.bus.send(target, paths, play=play, rest=rest)
         if refusal:
-            self.bottom_bar.show_message(refusal, error=True)
+            self._say_here(refusal, error=True)
+
+    def _say_here(self, text: str, error: bool = False):
+        """Words about what was just done on the open page. They can come a moment before the page changes ("Sent 1 file to Trim"), so
+        what counts is the page that is open right after."""
+        self.bottom_bar.show_message(text, error)
+        self._said_here = None
+
+        def settle():
+            if self.bottom_bar.message() == text:
+                self._said_here = text, self.stack.currentWidget()
+        QTimer.singleShot(0, self, settle)
+
+    def _leave_words(self, shown):
+        """Another page opened: what was said about the one before goes. What still matters (a missing program) comes back."""
+        said = self._said_here
+        if said is None or said[1] is shown:
+            return
+        self._said_here = None
+        if self.bottom_bar.message() == said[0]:                # nothing else was said since
+            self.bottom_bar.show_message(self._programs_said or texts.READY, error=bool(self._programs_said), announce=False)
 
     def open_paths(self, paths: list, more: bool = False):
         """Files the computer asked the app to open ("Open with", a double-click once the app is the default, or
@@ -565,7 +588,8 @@ class MainWindow(QMainWindow):
         if paths:
             event.acceptProposedAction()
             target = self.taker(paths)
-            self.bottom_bar.show_held(texts.NO_PAGE_TAKES if target is None else texts.LET_GO.format(
+            known = any(media.kind_of(path) or os.path.splitext(path)[1].lower() in cues.KINDS or os.path.isdir(path) for path in paths)
+            self.bottom_bar.show_held(texts.NO_PAGE_TAKES if target is None else (texts.LET_GO if known else texts.LET_GO_TO_TRY).format(
                 page=next(spec.title for spec in self.bus.tools if spec.id == target)), error=target is None)
             self.drop_frame.show_on(target is not None)
 
@@ -663,7 +687,7 @@ class MainWindow(QMainWindow):
         bar, said = self.bottom_bar, self._programs_said
         self._programs_said = ''
         if missing or broken:
-            self._programs_said = setup_texts.BAR_MISSING if missing else setup_texts.BAR_BROKEN
+            self._programs_said = texts.BAR_MISSING if missing else texts.BAR_BROKEN
             bar.show_message(self._programs_said, error=True)
         elif bar.message() in ('', said):           # never in the place of something else that was just said
             bar.show_message(texts.READY, announce=False)
@@ -797,6 +821,7 @@ class MainWindow(QMainWindow):
             return False
         if self.listener is not None:
             self.listener.stop_listening()          # else the new copy would hand its start back to this one
+        self.settings.flush()                       # it reads them: the new language, say
         try:
             launch.start_new_copy()
         except OSError as problem:
@@ -819,7 +844,9 @@ class MainWindow(QMainWindow):
         def work():
             try:
                 guard = safety.current_guard(root)
-                removed = safety.sweep_dead(self.settings.path.parent) + guard.sweep_workspaces() + safety.sweep_local()
+                config = self.settings.path.parent
+                removed = (safety.sweep_dead(config) + guard.sweep_workspaces()
+                           + safety.sweep_local(spare=running.in_use(config)))
             except Exception:
                 write('Clean-up of old temporary folders failed:\n' + applog.without_paths(traceback.format_exc()))
                 return
@@ -875,6 +902,7 @@ class MainWindow(QMainWindow):
         replaced is never left between its old and its new version. Not for ever: a job that hangs
         is given up after ``CLOSE_WAIT_S`` (``SWAP_WAIT_S`` while a file is being replaced). False: something still
         runs. Another start of the app opens a copy of its own meanwhile instead of waiting for this one."""
+        self.settings.flush(0)              # a new copy may start, and read them, as soon as this one takes no more files
         if self.listener is not None:
             self.listener.stop_listening()
         ended = self.jobs.stop(CLOSE_WAIT_S, SWAP_WAIT_S, safety.swap_running)

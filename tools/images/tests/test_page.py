@@ -70,7 +70,7 @@ def test_one_that_fails_does_not_stop_the_others(qtbot, tmp_path, page):
     row = page.rows[(folder / 'map.webp').resolve()]
     assert row.item.text(RESULT) == texts.FAILED
     row.item.setSelected(True)
-    assert page.state.words.text() == texts.NOT_READABLE.format(name='map.webp')
+    assert page.state.words.text() == f"{texts.NOT_READABLE.format(name='map.webp')} {texts.ALL_DONE.format(count=3)}"
 
 
 def test_a_file_that_was_moved_away_is_not_called_unreadable(qtbot, tmp_path, page):
@@ -108,6 +108,31 @@ def test_a_second_press_makes_nothing_twice(qtbot, tmp_path, page):
     next(iter(page.rows.values())).result.path.unlink()         # a file that is gone can be made again
     page._refresh()
     assert page.main.isEnabled() and page.main.text() == texts.CONVERT_ONE
+
+
+def test_a_format_that_is_made_already_is_not_made_again(qtbot, tmp_path, page):
+    listed(qtbot, page, tmp_path)
+    for format_ in ('jpg', 'png'):
+        page.formats.set_value(format_)
+        page.start()
+        settle(qtbot, page)
+    names = made_files()
+    page.formats.set_value('jpg')
+    assert not page.main.isEnabled() and page.main.toolTip() == texts.CONVERTED
+    assert all(row.result.path.suffix == '.jpg' for row in page.ready())        # the list shows these ones again
+    page.start()
+    assert not page.converting and made_files() == names
+
+
+def test_what_was_made_is_still_said_beside_a_failed_one(qtbot, tmp_path, page):
+    folder = listed(qtbot, page, tmp_path)
+    bad = next(row for row in page.rows.values() if row.problem)
+    bad.item.setSelected(True)
+    assert page.state.words.text() == bad.problem and not page.state.show_button.isVisibleTo(page)
+    page.start()
+    settle(qtbot, page)
+    assert page.state.words.text() == f'{bad.problem} {texts.ALL_DONE.format(count=4)}'
+    assert page.state.show_button.isVisibleTo(page) and len(page.state.paths) == 4 and folder.is_dir()
 
 
 def test_equal_names_are_given_in_the_order_of_the_list(qtbot, tmp_path, page, monkeypatch):

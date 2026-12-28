@@ -81,6 +81,12 @@ def show_details(parent: QWidget | None, title: str, summary: str, details: str 
     return dialog
 
 
+def show_problem(row: QWidget, name: str, state: str, error, path) -> DetailsDialog:
+    """Details of a row whose file did not work: what is wrong in full, the program's own words, and where the file is."""
+    parts = str(error or ''), getattr(error, 'details', ''), str(path)
+    return show_details(row.window(), texts.DETAILS, f'{name}: {state}', '\n\n'.join(filter(None, parts)))
+
+
 def add_details_key(view: QWidget, slot):
     """⌘I / Ctrl+I while ``view`` (a list) or something inside it has the focus: Details of its current row."""
     shortcut = add_shortcut(view, KEYS, slot, what=texts.DETAILS_KEY)

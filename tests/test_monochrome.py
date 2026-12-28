@@ -61,6 +61,7 @@ def test_choosing_a_look_saves_it_and_puts_it_on_at_once(window):
     choose(window, 'monochrome')
     assert theme.look().key == 'monochrome' and theme.PALETTE == theme.LOOKS['monochrome'].dark
     assert QApplication.instance().styleSheet() == theme.current_qss() and '/* ---------- Monochrome' in theme.current_qss()
+    assert window.settings.flush()
     assert json.loads(Path(window.settings.path).read_text('utf-8'))['look'] == 'monochrome'
     again = settings.Settings(window.settings.path)             # the next start
     again.load()

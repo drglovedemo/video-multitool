@@ -8,7 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QSize, Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
-from core import fonts, moves, page_texts, safety, theme, words
+from core import fonts, moves, page_texts, safety, theme, timefield, words
 from core.encode import damage
 from core.errors import Cancelled, MultitoolError
 from core.history import History
@@ -85,6 +85,7 @@ class GifsPage(OneVideoPage):
         self.strip.went.connect(self._went)
         self.strip.moved.connect(self._edge_moved)
         self.strip.typed.connect(self._typed)
+        self.strip.check = lambda side, seconds: '' if self._part_typed(side, seconds) else texts.NO_ROOM
         layout.addWidget(self.strip)
         return outer
 
@@ -161,7 +162,8 @@ class GifsPage(OneVideoPage):
                 ('Shift+Right', lambda: self._go(self.player.position + 1), texts.SECOND_ON, None),
                 ('Up', lambda: self._to_mark(-1), texts.MARK_BEFORE, self.keys['skip-back']),
                 ('Down', lambda: self._to_mark(1), texts.MARK_AFTER, self.keys['skip-forward']),
-                ('I', self.start_here, texts.START_HERE, self.start), ('O', self.end_here, texts.END_HERE, self.end)):
+                ('I', self.start_here, texts.START_HERE, self.start), ('O', self.end_here, texts.END_HERE, self.end),
+                ('Ctrl+O', self.choose_file, texts.CHOOSE_TITLE, self.another), ('Ctrl+S', self._make_key, texts.MAKE_KEY, None)):
             add_shortcut(self, keys, slot, shown_on=shown_on, what=what)
         add_undo_keys(self, self.undo, self.redo, self.back, self.again)
 
@@ -306,10 +308,13 @@ class GifsPage(OneVideoPage):
         if not dragging:
             self.history.settle()
 
+    def _part_typed(self, side: str, seconds: float):
+        return logic.typed(self.clip, self._part(), side, logic.snapped(self.clip, seconds))
+
     def _typed(self, side: str, seconds: float):
         if self.clip is None or self.working():
             return
-        part = logic.typed(self.clip, self._part(), side, logic.snapped(self.clip, seconds))
+        part = self._part_typed(side, seconds)
         if part is None:
             self.ctx.bus.message.emit(texts.NO_ROOM)
             self._refresh()                 # the time that was there is shown again
@@ -397,8 +402,15 @@ class GifsPage(OneVideoPage):
         if self.working():
             self.job.cancel()
             self._refresh()
+        elif problem := timefield.unsettled(self):
+            self.ctx.bus.message.emit(problem)
         elif self.clip is not None and not self._plan()[1]:
             self._make()
+
+    def _make_key(self):
+        """Ctrl+S makes it; it never stops what is being made."""
+        if not self.working():
+            self.press()
 
     def _make(self):
         self.player.pause()

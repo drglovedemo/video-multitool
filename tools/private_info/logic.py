@@ -78,9 +78,14 @@ def _check(copy: Path, findings, again, spoken: bytes = b'') -> None:
         raise PrivateError(texts.STILL_THERE.format(what='; '.join(still[:4])))
 
 
+def name_of(path: Path, longest: int) -> str:
+    """A very long name is cut before "(clean)", which has to stay."""
+    room = longest - len(texts.FILE_NAME.format(name='')) - len(path.suffix)
+    return f'{texts.FILE_NAME.format(name=path.stem[:max(1, room)].rstrip(". "))}{path.suffix}'
+
+
 def save(guard, path: Path, check=lambda: None, cancel=None) -> Path:
     """A checked copy without the details, in the page's folder. Nothing is written over."""
-    name = f'{texts.FILE_NAME.format(name=path.stem)}{path.suffix}'
     try:
         with guard.workspace(FOLDER) as temp:
             made = temp / f'copy{path.suffix}'
@@ -108,6 +113,7 @@ def save(guard, path: Path, check=lambda: None, cancel=None) -> Path:
             if not unchanged:
                 raise PrivateError(texts.CHANGED)
             check()
-            return guard.finalize(made, guard.folder(FOLDER), name, source=path, kind='private_info')
+            folder = guard.folder(FOLDER)
+            return guard.finalize(made, folder, name_of(path, guard.longest_name(folder)), source=path, kind='private_info')
     except OSError as error:
         raise any_file_problem(error) from None

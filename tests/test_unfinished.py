@@ -100,3 +100,16 @@ def test_a_folder_that_cannot_be_written_stops_no_job(folder):
     work.done(FILES[0])
     work.end()
     assert unfinished.left('convert') is None
+
+
+def test_a_note_that_cannot_be_read_for_a_moment_is_offered_the_next_time(folder, monkeypatch):
+    """A virus scanner or a backup is at it just as the app starts."""
+    work = unfinished.begin('convert', FILES)
+    crash()
+
+    def refuse(_path):
+        raise PermissionError(13, 'in use')
+    with monkeypatch.context() as held:
+        held.setattr(unfinished.Path, 'read_bytes', refuse)
+        assert unfinished.left('convert') is None
+    assert work.path.is_file() and unfinished.left('convert').files == FILES

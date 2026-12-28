@@ -3,6 +3,49 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.8.1 — 2026-12-28
+
+One round of polish. Nothing new to learn.
+
+**Every page**
+- A typed time that cannot be, such as one after the end, stays in its field with the reason, and nothing is saved until it is right. Before, it was
+  forgotten and the old time was used.
+- **Ctrl+O** opens or adds files and **Ctrl+S** saves on Trim, GIFs, Adjust, Subtitles, Join and Song to video too. F1 lists all keys.
+- Settings are saved in the background, so a slow disk no longer holds up the window, and Settings opens more quickly the first time.
+- What the bar at the bottom says about a page goes when you leave the page.
+- Clearer sentences: for files of an unknown kind, a drive that is not connected, a video that was moved.
+- On the first start only the setup window changes to the language you choose there. The rest follows after the restart.
+
+**Trim, Join and Convert**
+- Trim: one video made of several parts keeps which sound track plays by itself. A piece too short for a single picture no longer stops the whole.
+- Join says when the place where clips were taken is left out. **Delete** takes the selected clip off the list.
+- Join and Song to video: **Details** says all about a file that failed.
+- **Smaller** now converts H.264 videos with 10 bits or finer colours, which many phones and TVs cannot play.
+- **As it is** keeps the sound of Blu-rays and old QuickTime files in an MKV without loss.
+- Convert and Adjust: where ffmpeg makes WebM with ordinary colours only, as on many Macs, HDR now becomes normal colours and the page says so. Before,
+  the result was marked as HDR and showed stripes.
+- One small damaged spot no longer stops saving the sound as M4A.
+
+**Adjust and Subtitles**
+- Turning a phone video no longer waits behind a long conversion.
+- Added music sounds on the page as loud as in the saved video.
+- Dropping a file Adjust cannot use no longer asks about your unsaved changes, and a new crop frame says what to do.
+
+**Player and Library**
+- When several files are opened together, the first one that can be played plays, and missing ones are named.
+- Your own equalizer settings can no longer take the name of a ready-made preset.
+
+**Extras**
+- Image converter: going back to a format you already made makes no second copies. It says when a HEIC or AVIF loses its extra brightness for HDR screens.
+- **Remove private info** finds more hidden words in sound files, keeps "(clean)" in very long names, and says what stays inside a video's picture data.
+- Colour palette says when it opened only the first of several files. The size calculator has no gap in its form any more.
+
+**Repairs behind the scenes**
+- A job the computer cannot start says so instead of holding up all later ones.
+- The note that brings your work back after a crash is kept when another program holds it for a moment.
+- Settings that another program holds for a moment at the start are read all the same.
+- A second open copy of the app no longer clears away what the first one still uses.
+
 ## v.0.8.0 — 2026-12-28
 
 **What works differently now**

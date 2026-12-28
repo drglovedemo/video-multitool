@@ -26,6 +26,7 @@ class Source:
     picture: Image.Image                # upright, sRGB, RGBA
     clip: media.Clip | None = None      # for a video
     seconds: float = 0.0                # the moment of ``picture``
+    note: str = ''                      # what is to be said about the other files
 
 
 def _register_heif():
@@ -75,11 +76,11 @@ def open_source(paths, *, cancel=None) -> Source:
     taken = intake.take(paths, ('image', 'video'))
     if not taken.files:
         raise SourceError(taken.nothing())
-    path = taken.files[0]
+    path, note = taken.files[0], texts.ONE_AT_A_TIME if len(taken.files) > 1 else taken.note()
     if media.kind_of(path) == 'image':
-        return Source(path, read_picture(path))
+        return Source(path, read_picture(path), note=note)
     clip = media.read(path, cancel=cancel)
     if clip.video is None:
         raise SourceError(texts.NO_PICTURE.format(name=path.name))
     seconds = (clip.seconds or 0.0) * MOMENT
-    return Source(path, frame(clip, seconds, cancel=cancel), clip, seconds)
+    return Source(path, frame(clip, seconds, cancel=cancel), clip, seconds, note)

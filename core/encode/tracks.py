@@ -12,6 +12,9 @@ SOUND = {'mp4': frozenset('aac mp3 ac3 eac3 alac opus flac'.split()),
          'mov': frozenset('aac mp3 ac3 eac3 alac pcm_s16le pcm_s24le pcm_s32le pcm_f32le pcm_s16be pcm_s24be pcm_f32be pcm_u8 pcm_s8 '
                           'pcm_mulaw pcm_alaw adpcm_ima_qt'.split()),
          'webm': frozenset(('opus', 'vorbis')), 'mkv': None}
+# Sound MKV has to hold in another form, with nothing lost: raw sound as Blu-rays, DVDs and QuickTime store it, and an old packed kind.
+_RAW_IN_MKV = {'pcm_bluray': 'pcm_s24le', 'pcm_dvd': 'pcm_s24le', 'pcm_s8': 'pcm_s16le', 'pcm_s8_planar': 'pcm_s16le',
+               'pcm_f32be': 'pcm_f32le', 'pcm_f64be': 'pcm_f64le', 'adpcm_ima_qt': 'pcm_s16le'}
 # Pictures it can hold as they are.
 PICTURE = {'mp4': frozenset('h264 hevc av1 vp9 mpeg4 mpeg2video mpeg1video mjpeg'.split()),
            'mov': frozenset('h264 hevc mpeg4 mpeg2video prores mjpeg dnxhd h263'.split()),
@@ -114,7 +117,7 @@ def sound_args(tracks: Tracks, settings: Settings, stereo_kbps: int, begin: floa
         args += ['-map', f'0:{track.index}']
         whole = not begin and seconds is None and not settings.sound_filters
         if track.index in kept or settings.sound == 'copy' and whole and not settings.fit_bytes and holds(settings.format, track.codec):
-            args += [f'-c:a:{number}', 'copy']
+            args += [f'-c:a:{number}', _RAW_IN_MKV.get(track.codec, 'copy') if settings.format == 'mkv' else 'copy']
             continue
         wanted = 'opus' if settings.sound == 'opus' or settings.format == 'webm' else 'aac'
         count = channels(track, settings)

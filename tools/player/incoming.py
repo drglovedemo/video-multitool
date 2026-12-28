@@ -21,7 +21,8 @@ class Incoming:
     words: list[Path] = field(default_factory=list)         # subtitle files
     photos: int = 0
     skipped: int = 0                # not there, or neither video nor sound
-    elsewhere: int = 0              # lines of a playlist that name nothing this computer has
+    elsewhere: int = 0              # lines of a playlist that name something on another computer or in the web
+    missing: int = 0                # ... or a file that is not there
 
 
 def sort_out(paths, cancel=None) -> Incoming:
@@ -37,9 +38,11 @@ def sort_out(paths, cancel=None) -> Incoming:
         elif subtitle_files.is_one(path):
             found.words.append(path)
         elif suffix in PLAYLISTS:
-            named, lost = playlist(path)
-            plain += named
-            found.elsewhere += lost
+            listed = playlist(path)
+            plain += listed.files
+            found.elsewhere += listed.elsewhere
+            found.missing += listed.missing
+            found.skipped += listed.skipped
         elif _plays(path, cancel):
             plain.append(path)
         else:
@@ -58,37 +61,39 @@ def _plays(path: Path, cancel) -> bool:
     return bool(clip.audio) or clip.video is not None and clip.container != 'tty'       # (ffmpeg shows plain text as a video)
 
 
-def playlist(path: Path) -> tuple[list[Path], int]:
-    """(the videos and sounds a playlist names that are on this computer, how many of its lines were left out). Addresses are never opened, nor
+def playlist(path: Path) -> Incoming:
+    """The videos and sounds a playlist names that are on this computer, and how many of its lines were left out. Addresses are never opened, nor
     are other computers the list names: only its own may be one."""
     try:
         data = path.read_bytes()[:BIGGEST_LIST]
     except OSError:
-        return [], 1
+        return Incoming(skipped=1)
     try:
         text = data.decode('utf-8-sig')
     except UnicodeDecodeError:
         text = data.decode('cp1252', 'replace')
     if '#EXT-X-' in text:                           # a film cut into pieces for the web, not a list of files
-        return [], 1
-    found, lost = [], 0
+        return Incoming(elsewhere=1)
+    found = Incoming()
     for line in text.splitlines():
         line = line.strip()
         if not line or line.startswith('#') or '\0' in line:
             continue
         if '://' in line or _on_another_computer(line, path):
-            lost += 1
+            found.elsewhere += 1
             continue
         named = path.parent / (line if os.name == 'nt' else line.replace('\\', '/'))
         try:
-            there = media.kind_of(named) in KINDS and named.is_file()
+            there = named.is_file()
         except (OSError, ValueError):
             there = False
-        if there:
-            found.append(named)
+        if not there:
+            found.missing += 1
+        elif media.kind_of(named) in KINDS:
+            found.files.append(named)
         else:
-            lost += 1
-    return found, lost
+            found.skipped += 1
+    return found
 
 
 def _on_another_computer(line: str, path: Path) -> bool:

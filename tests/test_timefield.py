@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QPushButton, QWidget
+from PySide6.QtWidgets import QPushButton, QStackedWidget, QWidget
 
 from core import timefield, timefield_texts as texts
 from core.timefield import TimeMark, read
@@ -70,17 +70,66 @@ def test_a_wrong_time_stays_with_the_reason_and_esc_forgets_it(mark):
 
 
 @pytest.mark.gui
-def test_a_click_elsewhere_takes_a_time_and_forgets_what_is_none(mark):
+def test_a_click_elsewhere_takes_a_time_and_what_is_none_stays_to_be_seen(mark):
     mark.click()
     write(mark, '5')
     mark.field.clearFocus()
     assert mark.got == [5.0] and not mark.editing
     mark.click()
-    write(mark, 'x')
-    mark.field.clearFocus()
-    mark.click()
     mark.field.clearFocus()                             # nothing typed
     assert mark.got == [5.0] and not mark.editing
+    mark.click()
+    write(mark, 'x')
+    mark.field.clearFocus()
+    assert mark.got == [5.0] and mark.editing and mark.field.property('error') and mark.field.toolTip() == texts.WRONG
+    assert timefield.unsettled(mark.held) == texts.WRONG and mark.field.hasFocus()
+    write(mark, '7')                                    # all of it is selected: the next words take its place
+    assert timefield.unsettled(mark.held) == '' and mark.got == [5.0, 7.0] and not mark.editing
+
+
+@pytest.mark.gui
+def test_tab_takes_the_time(mark):
+    other = QPushButton('Other', mark.held)
+    tab_focus(other)
+    other.show()
+    mark.click()
+    write(mark, '9')
+    QTest.keyClick(mark.field, Qt.Key.Key_Tab)
+    assert mark.got == [9.0] and not mark.editing
+
+
+@pytest.mark.gui
+def test_the_page_can_refuse_a_time_with_its_own_reason(mark):
+    mark.check = lambda seconds: 'Taken' if seconds == 20 else ''
+    mark.click()
+    write(mark, '20')
+    QTest.keyClick(mark.field, Qt.Key.Key_Return)
+    assert mark.editing and mark.field.toolTip() == 'Taken' and mark.got == []
+    assert timefield.unsettled(mark.held) == 'Taken'
+    mark.move(80, 60)                                   # the words are elsewhere now: the field stays over them
+    assert mark.field.geometry().contains(mark.geometry().center())
+
+
+@pytest.mark.gui
+def test_a_change_of_the_page_takes_the_time_and_keeps_what_is_none(mark, qtbot):
+    stack = QStackedWidget()
+    qtbot.addWidget(stack)
+    stack.addWidget(mark.held)
+    stack.addWidget(QWidget())
+    stack.show()
+    mark.click()
+    write(mark, '11')
+    stack.setCurrentIndex(1)
+    assert mark.got == [11.0] and not mark.editing
+    stack.setCurrentIndex(0)
+    assert not mark.field.isVisible()
+    mark.click()
+    write(mark, 'x')
+    stack.setCurrentIndex(1)
+    assert mark.got == [11.0]
+    stack.setCurrentIndex(0)
+    assert mark.editing and mark.field.isVisible() and mark.field.property('error') and timefield.unsettled(stack) == texts.WRONG
+    mark.held.setParent(None)                           # both close on their own
 
 
 @pytest.mark.gui

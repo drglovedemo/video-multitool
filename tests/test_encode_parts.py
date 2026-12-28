@@ -150,6 +150,32 @@ def test_a_tail_of_sound_alone_and_a_part_of_nothing(tmp_path, guard):
         join(source, [(2.02, 2.4)], guard)
 
 
+@pytest.mark.parametrize('default', [0, 1])
+def test_the_sound_track_that_plays_by_itself_stays_the_same_one(tmp_path, guard, default):
+    source = tmp_path / 'two.mp4'
+    ffmpeg('-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=25:d=2', '-f', 'lavfi', '-i', 'sine=400:d=2', '-f', 'lavfi', '-i', 'sine=600:d=2', '-map', 0,
+           '-map', 1, '-map', 2, '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', f'-disposition:a:{1 - default}', 0,
+           f'-disposition:a:{default}', 'default', source)
+    assert [track.default for track in media.read(source).audio] == [default == 0, default == 1]
+    for kind in ('mp4', 'mkv'):
+        made = join(source, [(0, 0.5), (1, 1.5)], guard, Settings(format=kind, quality='high'))
+        assert [track.default for track in media.read(made.path).audio] == [default == 0, default == 1], kind
+
+
+@pytest.mark.parametrize('kind', ['mp4', 'mkv'])
+@pytest.mark.parametrize('limit', [None, 5_000_000])
+def test_a_piece_too_short_for_a_picture_does_not_stop_the_others(tmp_path, guard, kind, limit):
+    source = tmp_path / f'slow.{kind}'              # four pictures a second, and a little more sound: what is left after a cut can be a tenth of a second
+    ffmpeg('-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=4:d=4', '-f', 'lavfi', '-i', 'sine=400:d=4.1', '-c:v', 'libx264', '-preset', 'ultrafast',
+           '-c:a', 'aac', source)
+    whole = media.read(source).seconds
+    made = join(source, [(0, 1), (2, 2.1), (3, 3.5), (4.0, whole)], guard, Settings(quality='high', fit_bytes=limit))
+    assert media.read(made.path).video.seconds == pytest.approx(1.5, abs=0.05)
+    with pytest.raises(ConversionError) as error:
+        join(source, [(2, 2.1)], guard)
+    assert str(error.value) == texts.NOTHING_BETWEEN
+
+
 def test_a_file_that_was_cut_off_is_refused_and_nothing_is_left(tmp_path, guard):
     whole = tmp_path / 'whole.mp4'
     ffmpeg('-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=25:d=60', '-c:v', 'libx264', '-preset', 'ultrafast', '-g', 25, '-movflags', '+faststart', whole)

@@ -104,7 +104,14 @@ class Job(QObject):
         self.thread = thread
         if self.line is not None:
             self.line.join(self)
-        thread.start()
+        try:
+            thread.start()
+        except RuntimeError as error:           # the computer gives no more threads: it failed, and nobody waits for it
+            self.thread = None
+            if self.line is not None:
+                self.line.leave(self)
+            self._unexpected(error)
+            QTimer.singleShot(0, self, self._tell)      # whoever started it does not have it in hand yet
 
     def _run(self):
         begun = None
@@ -129,18 +136,25 @@ class Job(QObject):
             if problem is not None:      # disk full, access denied…: a message the user can act on
                 self._fail(problem)
             else:                        # unexpected: keep the app alive and log the details
-                self.state = FAILED
-                self.error = self.message = texts.UNEXPECTED
-                self.details = applog.without_paths(f'{type(error).__name__}: {error}')
-                self.log(applog.without_paths(traceback.format_exc()))
+                self._unexpected(error)
         finally:
             if self.line is not None:
                 self.line.leave(self)
         self.worked_s = 0.0 if begun is None else time.monotonic() - begun
+        self._tell()
+
+    def _tell(self):
+        """It is over."""
         self.changed.emit()
         if self.state == FAILED:
             self.failed.emit(self.error)
         self.finished.emit(self.result if self.state == DONE else None)
+
+    def _unexpected(self, error: Exception):
+        self.state = FAILED
+        self.error = self.message = texts.UNEXPECTED
+        self.details = applog.without_paths(f'{type(error).__name__}: {error}')
+        self.log(applog.without_paths(''.join(traceback.format_exception(error))))
 
     def _fail(self, error: MultitoolError):
         if type(error) is ProcessFailed:         # a program's own words are for Details

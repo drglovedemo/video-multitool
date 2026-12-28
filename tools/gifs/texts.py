@@ -81,6 +81,7 @@ MAKE_WEBP = 'Make WebP'
 SAVE_FRAME = 'Save frame'
 SAVE_STILLS = Plural('Save {count} picture', 'Save {count} pictures')
 MAKE_SHEET = 'Make sheet'
+MAKE_KEY = 'Make or save it'
 STOP = 'Stop'
 STOPPING = 'Stopping…'
 

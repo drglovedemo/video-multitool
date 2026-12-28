@@ -128,4 +128,5 @@ FOLDER_NOT_WHOLE_MAC = 'Escribe la ruta completa, empezando con / (o ~ para tu c
 FOLDER_IS_A_FILE = '“{name}” es un archivo, no una carpeta.'
 FOLDER_BAD_NAME = 'Windows no permite una carpeta llamada “{name}”. Quita < > : " | ? * o elige otro nombre.'
 FOLDER_IN_THE_APP = 'Eso está dentro de la app, y una actualización la reemplaza. Elige otra carpeta.'
+FOLDER_NO_DRIVE = 'No se encuentra la unidad “{drive}”. Conéctala o elige otra carpeta.'
 FOLDER_NOT_ALLOWED = 'Esta app no tiene permiso para escribir en “{folder}”. Elige otra carpeta.'

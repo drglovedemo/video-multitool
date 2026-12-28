@@ -52,9 +52,11 @@ class PartStrip(QWidget):
         self._held = None                       # what the mouse has: 'now', 'start' or 'end'
         self._near, self._from = None, 0.0      # the edge that was pressed, until it is pulled, and where the press was
         self.locked = False                     # nothing is moved while a job runs
+        self.check = lambda _side, _seconds: ''     # why a typed time cannot be, or '' (the page knows)
         self.times = {}                         # 'start' and 'end': the part's times, to type another one
         for side, name in (('start', texts.PART_START), ('end', texts.PART_END)):
             self.times[side] = mark = TimeMark(name, self)
+            mark.check = lambda seconds, side=side: self.check(side, seconds)
             mark.typed.connect(lambda seconds, side=side: self.typed.emit(side, seconds))
             mark.hide()
 

@@ -2,14 +2,16 @@
 the choices at the right."""
 from __future__ import annotations
 
+import tempfile
 from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QVBoxLayout, QWidget
 
-from core import media, moves, page_texts, safety, theme, words
-from core.errors import MediaError
+from core import media, moves, page_texts, running, safety, theme, words
+from core.bus import busy_note
+from core.errors import Cancelled, MediaError, MultitoolError
 from core.history import History
 from core.onevideo import OneVideoPage
 from core.playback import Player
@@ -32,6 +34,40 @@ class _Told(QObject):
     moved = Signal(float, object)
 
 
+def _let_go(listened):
+    if listened is not None and listened[3] is not None:
+        _delete(listened[3])
+
+
+def _delete(copies: tempfile.TemporaryDirectory, tries: int = 50):
+    """Windows does not delete a file that the player was just opening: then again in a moment. (If the app closes in that moment,
+    ``safety.sweep_local`` finds it at a later start.)"""
+    copies.cleanup()
+    if tries and Path(copies.name).exists():
+        QTimer.singleShot(100, lambda: _delete(copies, tries - 1))
+
+
+def _listen(clip, song, job):
+    """(the balance, how loud what the page plays is, that file, the folder it is in when it is a louder copy)"""
+    balance = save.listen(clip, song, job.token)
+    gain = logic.played_gain(balance, song.sound.channels)
+    if gain is None:
+        return balance, balance.music, song, None
+    folder = tempfile.TemporaryDirectory(prefix=safety.LOCAL_PREFIX, ignore_cleanup_errors=True)
+    running.uses(folder.name)
+    try:
+        longest = logic.result_seconds(clip.seconds, logic.Choices(speed=min(logic.SPEEDS)))
+        copy, loud = save.louder_copy(song, gain, longest, Path(folder.name), job.token)
+        return balance, loud, copy, folder
+    except Cancelled:
+        folder.cleanup()
+        raise
+    except MultitoolError as error:                     # no room for it, say: the song itself is played, a little too quietly
+        folder.cleanup()
+        job.log(str(error))
+        return balance, balance.music, song, None
+
+
 class AdjustPage(OneVideoPage):
     texts = texts
 
@@ -39,12 +75,15 @@ class AdjustPage(OneVideoPage):
         super().__init__(ctx, parent)
         self.choices = logic.Choices()
         self.shape = 'off'
+        self._new_frame = False                         # a crop frame nobody has moved yet: the page says how
         self.sound_job = self.outcome = None
         self.problem = self._waits = ''
         self._saved_choices = logic.Choices()
         self.history = History((self.choices, self.shape))
         self._settled = QTimer(self, interval=_SETTLED, singleShot=True, timeout=self.history.settle)
         self._own = None                                # logic.Balance of this video and the chosen song
+        self._played: float | None = None               # LUFS of what ``other`` plays: the song or its louder copy
+        self._copies: tempfile.TemporaryDirectory | None = None     # where that copy is
         self._heard: Path | None = None                 # the file ``other`` plays
         self.told = _Told(self)
         self.told.moved.connect(self._saving)
@@ -162,6 +201,9 @@ class AdjustPage(OneVideoPage):
                 ('Home', lambda: self._go(0.0), texts.TO_START, self.keys['skip-back']),
                 ('End', lambda: self._go(self.player.seconds), texts.TO_END, self.keys['skip-forward'])):
             add_shortcut(self, keys, slot, shown_on=shown_on, what=what)
+        add_shortcut(self, 'Ctrl+O', self._open_key, shown_on=self.another, what=texts.CHOOSE_TITLE)
+        add_shortcut(self, 'Ctrl+S', self._save_key, shown_on=self.save)
+        self._save_tip = self.save.toolTip()
         add_undo_keys(self, self.undo, self.redo, self.back, self.again)
 
     def resizeEvent(self, event):
@@ -176,11 +218,26 @@ class AdjustPage(OneVideoPage):
         return (self.clip is not None and logic.anything_to_do(self.clip, self.choices)
                 and self.choices != self._saved_choices)
 
-    def keeps(self) -> str | None:
-        given_up = not self.unsaved() or confirm(self, texts.OTHER_TITLE, texts.OTHER_QUESTION, yes=texts.OTHER_YES)
-        return None if given_up else texts.OTHER_KEPT
+    def _open_key(self):
+        if not self.saving():
+            self.choose_file()
 
     def show_clip(self, clip):
+        """The file could be read. Only now, when there is something to open, are unsaved changes asked about."""
+        if self.unsaved() or self.saving():
+            QTimer.singleShot(0, self, lambda: self._show_instead(clip))
+        else:
+            self._show(clip)
+
+    def _show_instead(self, clip):
+        if self.saving():                               # begun while the file was being read
+            self.ctx.bus.message.emit(busy_note(texts.TITLE))
+        elif not self.unsaved() or confirm(self, texts.OTHER_TITLE, texts.OTHER_QUESTION, yes=texts.OTHER_YES):
+            self._show(clip)
+        else:
+            self.ctx.bus.message.emit(texts.OTHER_KEPT)
+
+    def _show(self, clip):
         self.clip, self.outcome, self.problem = clip, None, ''
         self.choices = self._saved_choices = logic.Choices()
         self.shape = 'off'
@@ -256,7 +313,7 @@ class AdjustPage(OneVideoPage):
 
     @moves.gliding(lambda self: [] if self.player.playing else [(self.view, ())])
     def _choose_shape(self, key: str):
-        self.shape = key
+        self.shape, self._new_frame = key, key != 'off'
         size = logic.turned_size(self.clip, self.choices.turn)
         if key == 'off':
             crop = None
@@ -270,6 +327,7 @@ class AdjustPage(OneVideoPage):
 
     def _cropped(self, crop: logic.Crop):
         if not self.saving() and self.shape != 'off':
+            self._new_frame = False
             self.choices = replace(self.choices, crop=crop)
             self._changed('crop')
 
@@ -310,27 +368,34 @@ class AdjustPage(OneVideoPage):
             found = media.read(path, cancel=job.token)
             if found.sound is None:
                 raise MediaError(texts.NO_SOUND_IN.format(name=path.name))
-            return found, save.listen(clip, found, job.token) if music else None
+            return found, _listen(clip, found, job) if music else None
         self.sound_job = job = self.ctx.jobs.submit(texts.OPENING.rstrip('…'), texts.TITLE, read, ask_before_close=False,
                                                     start=False)
         self.listen(job, lambda result: self._sound_read(job, path, result))
         self._refresh()
 
     def _sound_read(self, job, path: Path, result):
+        found, listened = result or (None, None)
         if job is not self.sound_job:
+            _let_go(listened)
             return
         if result is None:
             if job.error:
                 self.problem = job.error
             self._refresh()
             return
-        found, balance = result
         self.problem = ''
         self.choices = replace(self.choices, new_sound=path)
         if self.choices.sound not in logic.WITH_FILE:       # something else was chosen while it was being read
+            _let_go(listened)
             return
-        self._own, self._heard = balance, path
-        self.other.open(found)
+        if listened is not None and self.choices.sound != 'music':
+            _let_go(listened)
+            listened = None
+        balance, loud, plays, copies = listened or (None, None, found, None)
+        self._own, self._played, self._heard = balance, loud, path
+        self.other.open(plays)
+        self._keep_copies(copies)
         self._open_new_sound()                              # music now, and not yet when it was read: listened to once more
         self._hear()
         self._changed()
@@ -338,12 +403,18 @@ class AdjustPage(OneVideoPage):
     def _close_sound(self):
         self.other.close()
         self._heard = None
+        self._keep_copies(None)
+
+    def _keep_copies(self, copies: tempfile.TemporaryDirectory | None):
+        if self._copies is not None:
+            _delete(self._copies)
+        self._copies = copies
 
     def _open_new_sound(self):
         wanted = self.choices.new_sound if self.choices.sound in logic.WITH_FILE else None
         if wanted is None:
             self._close_sound()
-        elif wanted != self._heard or self.choices.sound == 'music' and self._own is None:
+        elif wanted != self._heard or (self.choices.sound == 'music') != (self._own is not None):     # music may play from a louder copy
             self.use_sound(wanted)
 
     def _changed(self, joins: str | None = None):
@@ -357,11 +428,10 @@ class AdjustPage(OneVideoPage):
         self.player.set_muted(choices.sound in ('mute', 'replace'))
         own = min(1.0, choices.volume / 100) if choices.sound == 'volume' else 1.0
         if choices.sound == 'music' and self._own is not None:
-            music = logic.music_gain(self._own, choices.music)
-            most = max(1.0, music)                      # a player can only make quieter: then both are, and their balance is right
-            own = own / most
+            track = self.clip.sound
+            own, music = logic.played_volumes(self._own, self._played, track and track.channels, choices.music)
             length = logic.result_seconds(self.clip.seconds, choices)
-            self.other.set_volume(music / most * logic.faded(self.player.position / choices.speed, length))
+            self.other.set_volume(music * logic.faded(self.player.position / choices.speed, length))
         else:
             self.other.set_volume(1.0)
         self.player.set_volume(own)
@@ -422,6 +492,11 @@ class AdjustPage(OneVideoPage):
         elif self.clip is not None and logic.anything_to_do(self.clip, self.choices):
             self._save()
 
+    def _save_key(self):
+        """Ctrl+S starts; it never stops what is at work."""
+        if not self.saving():
+            self.press()
+
     def _save(self):
         self.player.pause()
         clip, choices, root, told, balance = self.clip, self.choices, safety.output_folder(), self.told, None
@@ -434,9 +509,19 @@ class AdjustPage(OneVideoPage):
                 job.report(percent)
                 told.moved.emit(percent, left)
             return save.save(clip, choices, self.ctx.guard(root), clip.path.stem, balance=balance, progress=progress,
-                             cancel=job.token, log=job.log)
+                             cancel=job.token, log=job.log, before_anew=lambda: queue(job))
+
+        def queue(job):
+            """The picture could not be copied. Making it anew is much work, so now it does wait for its turn."""
+            job.line = line
+            line.join(job)
+            line.wait(job)
+            job.changed.emit()
         self._waits = ''
         self.job = job = self.ctx.jobs.submit(texts.JOB, texts.TITLE, work, heavy=True, start=False)
+        line = job.line
+        if logic.copied(clip, choices):
+            job.line = None                             # done in seconds: no reason to wait for a long conversion
         job.changed.connect(self._turn_came)
         self.listen(job, lambda made: self._saved(job, choices, made))
         self.ctx.bus.status.emit('adjust', texts.STATUS)
@@ -476,9 +561,10 @@ class AdjustPage(OneVideoPage):
             shape = None if self.shape == 'off' else logic.SHAPES[self.shape]
             self.view.show_choices(choices, self.shape != 'off', shape)
             crop = logic.real_crop(clip, choices)
-            self.place.setText('' if crop is None else texts.CROP_PLACE.format(width=crop.width, height=crop.height,
-                                                                            x=crop.x, y=crop.y))
-            self.place.setVisible(crop is not None)
+            hint = texts.CROP_DRAG if self._new_frame and self.shape != 'off' and not saving and self.outcome is None else ''
+            where = '' if crop is None else texts.CROP_PLACE.format(width=crop.width, height=crop.height, x=crop.x, y=crop.y)
+            self.place.setText('\n'.join(filter(None, (hint, where))))
+            self.place.setVisible(bool(hint or where))
             self.clock.setText(words.clock(self.player.position / choices.speed, 2))
         stopping = saving and self.job.token.cancelled
         if not saving:
@@ -486,7 +572,7 @@ class AdjustPage(OneVideoPage):
         set_action(self.save, saving)
         self.save.setText(texts.STOPPING if stopping else texts.STOP if saving else texts.SAVE)
         self.save.setEnabled(not stopping if saving else ready)
-        self.save.setToolTip('' if ready or saving else self._choose_first() if logic.waits_for_file(choices) else texts.NOTHING_YET)
+        self.save.setToolTip('' if saving else self._save_tip if ready else self._choose_first() if logic.waits_for_file(choices) else texts.NOTHING_YET)
         self.back.setEnabled(not saving and self.history.can_undo)
         self.again.setEnabled(not saving and self.history.can_redo)
         self.anew.setVisible(clip is not None and not saving and self.outcome is None and not self.problem and logic.can_be_marked(clip, choices))
@@ -544,5 +630,5 @@ class AdjustPage(OneVideoPage):
     def shutdown(self):
         self.view.close_view()
         self.timeline.release()
-        self.other.close()
+        self._close_sound()
         self.player.close()

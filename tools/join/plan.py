@@ -8,6 +8,7 @@ from fractions import Fraction
 
 from core import media, proc
 from core.encode import picture
+from core.encode.tracks import has_place
 from core.errors import MediaError, MultitoolError
 
 from . import texts
@@ -34,7 +35,7 @@ class ClipProblem(MultitoolError):
     names_files = True
 
     def __init__(self, number: int, reason, at: float | None = None):
-        super().__init__(str(reason))
+        super().__init__(str(reason), details=getattr(reason, 'details', ''))
         self.number, self.at = number, at
 
 
@@ -268,6 +269,7 @@ def decide(looks, size: tuple[int, int] | None = None, *, may_copy: bool = True)
     clips = [one.clip for one in looks]
     shape = _shape(clips, size)
     notes = [texts.SUBTITLES_LEFT] if any(clip.subtitles for clip in clips) else []
+    notes += [texts.PLACE_LEFT] if any(has_place(clip) for clip in clips) else []
     same = len({one.pictures for one in looks}) == 1 and all(one.clean for one in looks) and _same_rate(clips)
     if same and may_copy and size in (None, usual_size(clips)):
         alike = len({one.sounds for one in looks}) == 1

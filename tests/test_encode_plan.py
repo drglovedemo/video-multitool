@@ -22,6 +22,9 @@ class FakeEngine:
     def graphics(self, codec):
         return f'{codec}_{self.card}' if self.card else None
 
+    def deep(self, codec):
+        return True
+
 
 def clip(width=1920, height=1080, fps=30, seconds=60.0, size=400_000_000, audio=1, codec='h264', colours=(), subtitles=(), **video):
     track = VideoTrack(0, codec, width, height, video.pop('coded_width', width), height, fps=Fraction(fps), seconds=seconds,

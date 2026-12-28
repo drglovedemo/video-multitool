@@ -35,7 +35,8 @@ _BLOCK = 1 << 20
 def make_parts(clip: media.Clip, parts, settings: Settings, guard, folder: str | tuple[str, ...], name: str, *, progress=None, notice=None,
                cancel=None, publish=nullcontext, log=None) -> Made:
     """One video of these ``parts`` ((start, end) in seconds), in this order. ``settings`` without ``start`` and ``end``; ``fit_bytes`` is for the
-    whole. Subtitles and chapters are left out, with a note. The other arguments and problems are those of ``encode.make``."""
+    whole. Subtitles and chapters are left out, with a note; parts too short
+    for a single picture without one. The other arguments and problems are those of ``encode.make``."""
     if not clip.current():
         clip = media.read(clip.path, cancel=cancel)
     if settings.stay or settings.graphics_card or settings.sound_filters:
@@ -102,6 +103,9 @@ class _Parts:
         self.kbps, self.sound_kbps, self.fitted = None, settings.sound_kbps, ''
         piece = replace(settings, fit_bytes=None, sound='none',
                         format='mp4' if settings.codec in ('h264', 'hevc') else settings.format)
+        parts = [(start, end) for start, end in parts if self._has_pictures(replace(piece, start=start, end=end), rate)]
+        if not parts:
+            raise ConversionError(texts.NOTHING_BETWEEN)
         if settings.fit_bytes:
             shown = settings.filtered_size or (clip.video.width, clip.video.height)
             lasts = sum(part.seconds for part in (_part(self.clip, replace(piece, start=start, end=end), rate) for start, end in parts))
@@ -122,6 +126,14 @@ class _Parts:
         self.fps: Fraction = self.pieces[0][1].fps
         self.size = self.pieces[0][1].size
         self.sounds = [_Samples(workspace / f'sound-{number}.pcm', track, settings) for number, track in enumerate(self.chosen.audio)]
+
+    def _has_pictures(self, wanted: Settings, rate: Fraction) -> bool:
+        """False for what is shorter than one picture, such as what is left between two cuts: the others are made without it."""
+        try:
+            _part(self.clip, wanted, rate)
+        except ConversionError:
+            return False
+        return True
 
     @property
     def seconds(self) -> float:
@@ -232,9 +244,11 @@ class _Parts:
         for sound in self.sounds:
             args += ['-f', 's16le', '-ar', RATE, '-ch_layout', sound.layout, '-i', sound.path.name]
         args += [*source(self.clip.path), '-map', '0:v:0', '-c:v', 'copy', *codecs.tag(self.settings.codec, container)]
+        first = next((number for number, sound in enumerate(self.sounds) if sound.track.default), 0)       # the one that plays by itself
         for number, sound in enumerate(self.sounds):
             kind = 'opus' if self.settings.sound == 'opus' or container == 'webm' else 'aac'
             args += ['-map', f'{number + 1}:a', *tracks.encoder(kind, sound.channels, tracks.kbps(sound.channels, self.sound_kbps), number)]
+            args += [f'-disposition:a:{number}', 'default' if number == first else 0]
             for key, words in (('language', sound.track.language), ('title', sound.track.title)):
                 args += [f'-metadata:s:a:{number}', f'{key}={words}'] if words else []
         result = self.workspace / f'whole.{container}'
