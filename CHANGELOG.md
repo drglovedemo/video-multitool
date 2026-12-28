@@ -15,6 +15,8 @@ breaking change raises MINOR.
 - Setup speaks plainly now, also when something goes wrong: it says what happened and what to do next. The technical details are in **Activity, Log**.
 - The bright button in setup is always the next step: **Install** while the video engine is missing, then **Continue**.
 - **Repaired:** in the setup window the lower edge of the letters was cut off while something was downloading.
+- **Repaired:** a download could stay at "Starting…" for minutes, and ignore **Cancel**, when some addresses of the site did not answer. It now goes
+  on to the next address after 4 seconds.
 
 ## v.0.6.2 — 2026-12-27
 

@@ -88,7 +88,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | `toolkit.py`, `bus.py`, `sendto.py`, `intake.py` | what a page declares and gets; news and files between pages; words for adding files |
 | `words.py` | sizes, times and time left, written the same everywhere |
 | `language.py` | English or Spanish; `Plural` |
-| `errors.py`, `applog.py`, `startlog.py`, `system.py`, `folders.py` | errors, logs, Windows/macOS differences, sorting |
+| `errors.py`, `applog.py`, `startlog.py`, `system.py`, `folders.py`, `web.py` | errors, logs, Windows/macOS differences, sorting, how downloads connect (an address that does not answer costs 4 seconds) |
 
 **`app/`: the window around the pages**
 

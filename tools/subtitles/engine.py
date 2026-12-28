@@ -26,7 +26,7 @@ from importlib.util import find_spec
 from pathlib import Path, PurePosixPath
 from urllib.parse import urljoin, urlparse
 
-from core import identity, proc, settings, system
+from core import identity, proc, settings, system, web
 from core.errors import MultitoolError, any_file_problem
 
 from . import texts
@@ -181,7 +181,7 @@ class _SecureOnly(urllib.request.HTTPRedirectHandler):
 
 def _open(url: str):
     """The answer to a request. It says nothing about the person or their files. Tests put a stand-in here."""
-    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=system.ssl_context()), _SecureOnly())
+    opener = urllib.request.build_opener(web.Https(), _SecureOnly())
     return opener.open(urllib.request.Request(url, headers={'User-Agent': identity.FILE_NAME}), timeout=WAIT)
 
 

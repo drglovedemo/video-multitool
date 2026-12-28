@@ -5,7 +5,7 @@ For each download (``app.setup.sources``):
 1. pin the "latest" address to the exact version it leads to (same site, https only);
 2. read the SHA-256 checksum the publisher published for that version;
 3. download into a hidden temporary folder inside the programs folder (``.setup-…``), over https with the
-   certificates checked (``core.system.ssl_context``), never larger than ``MAX_BYTES``;
+   certificates checked (``core.web``), never larger than ``MAX_BYTES``;
 4. compare the checksums; take only the needed programs out of the zip, under names the app chooses;
 5. Mac: mark them as programs, and check the publisher's signature where one is required;
 6. start each one with its version option and check the answer;
@@ -38,7 +38,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from urllib.parse import urljoin, urlparse
 
-from core import identity, programs, proc, system
+from core import identity, programs, proc, system, web
 from core.errors import MultitoolError, ProcessFailed, ToolMissing
 
 from . import sources, texts
@@ -124,7 +124,7 @@ class Web:
     same three methods instead."""
 
     def __init__(self):
-        https = urllib.request.HTTPSHandler(context=system.ssl_context())
+        https = web.Https()
         self._follow = urllib.request.build_opener(https, _HttpsOnlyRedirects())
         self._stay = urllib.request.build_opener(https, _NoRedirects())
 
