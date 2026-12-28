@@ -6,9 +6,10 @@ from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMenu, QScrollArea, QSizePolicy, QStackedWidget,
                                QVBoxLayout, QWidget)
 
-from core import encode, intake, media, motion, moves, parallel, safety, theme, words
+from core import encode, intake, media, motion, moves, parallel, safety, theme, timefield, words
 from core.bus import busy_note
 from core.encode import limits
+from core.details import add_details_action, add_details_key
 from core.emptypage import EmptyPage
 from core.errors import Cancelled, MultitoolError, any_file_problem
 from core.ingroups import InGroups
@@ -289,7 +290,9 @@ class SongVideoPage(QWidget):
         return outer
 
     def _shortcuts(self):
+        add_details_key(self, self._details_of_open)
         for keys, slot, what, shown_on in (
+                ('Ctrl+O', self.choose_files, texts.CHOOSE_TITLE, None), ('Ctrl+S', self._start_key, texts.MAKE.format(count=1), None),
                 ('Space', self.toggle, texts.PLAY, self.play), ('Home', self.to_start, texts.TO_START, self.back),
                 ('Left', lambda: self._go(self.player.position - 1), texts.SECOND_BACK, None),
                 ('Right', lambda: self._go(self.player.position + 1), texts.SECOND_ON, None),
@@ -358,6 +361,7 @@ class SongVideoPage(QWidget):
         if self.working():
             return busy_note(texts.TITLE)
         if not self.rows and all(media.kind_of(path) == 'image' for path in paths):
+            self.ctx.bus.show_tool.emit('song_video')       # (sent from another page: the song is added here)
             return texts.SONG_FIRST
         mine = []
 
@@ -508,12 +512,18 @@ class SongVideoPage(QWidget):
         self.drawer.forget({source for other in self.rows.values() for source in other.song.used})
         self._refresh()
 
+    def _details_of_open(self):
+        if self.row is not None and self.row.state == rows.FAILED:
+            self.row.show_details()
+
     def _menu(self, row, spot):
         menu = QMenu(self)
         menu.aboutToHide.connect(menu.deleteLater)
         if row.state == rows.DONE:
             add_result_actions(menu, self.ctx.bus, 'song_video', [row.made.path], self)
             menu.addSeparator()
+        if row.state == rows.FAILED:
+            add_details_action(menu, row.show_details)
         menu.addAction(texts.SHOW_ORIGINAL, lambda: show_file(row.song.path, self))
         menu.addSeparator()
         menu.addAction(texts.TAKE_OFF, lambda: self.take_off(row)).setEnabled(not self.working())
@@ -657,10 +667,17 @@ class SongVideoPage(QWidget):
         able = [row for row in self.rows.values() if row.song.clip is not None and row.song.used and row.state != rows.READING]
         return [row for row in able if row.state != rows.DONE] or able
 
+    def _start_key(self):
+        """Ctrl+S starts, with a time that is still being typed; it never stops what is at work."""
+        if not self.working():
+            self.press()
+
     def press(self):
         if self.working():
             self.job.cancel()
             self._refresh()
+        elif problem := timefield.unsettled(self):
+            self.ctx.bus.message.emit(problem)
         elif self.main.isEnabled() and (chosen := self._todo()):
             self._make(chosen)
 
@@ -828,7 +845,8 @@ class SongVideoPage(QWidget):
         self.main.setAccessibleName(self.main.text())
         self.main.setEnabled(not stopping if working else bool(todo) and not reading)
         self.main.setToolTip('' if self.main.isEnabled() or working else texts.STILL_READING if reading else
-                             texts.PICTURE_FIRST if any(row.lacks_picture() for row in self.rows.values()) else texts.NOTHING_TO_MAKE)
+                             texts.PICTURE_FIRST if any(row.lacks_picture() for row in self.rows.values()) else
+                             texts.NONE_READABLE if self.rows else texts.NOTHING_TO_MAKE)
 
     def resizeEvent(self, event):           # noqa: N802 (Qt's name)
         super().resizeEvent(event)

@@ -12,7 +12,7 @@
   also in the place of another. The file of the last time goes on where it was. The setting is the app's (`core.settings.PLAY_OPENED`).
 - With the files may come subtitle files (for the video with the same name, else for the open one) and playlists (.m3u, .m3u8: only files
   of this computer; addresses and other computers are never opened). Photos and what is neither video nor sound are left out with a sentence.
-- What cannot be played says why, is passed over when the queue goes on by itself, and offers "Send to Convert".
+- What cannot be played says why, is passed over when the queue goes on by itself or when several files were opened together, and offers "Send to Convert".
 
 **Needs** `core.playback` (`Player`, `Picture`, `equalizer`), `core.subtitles` (files beside a video, and reading them), `core.strip`, `core.frames`, `core.media`, `core.sendto`.
 

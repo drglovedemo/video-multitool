@@ -83,6 +83,32 @@ def _ends_with_a_frame(data, start: int, end: int, largest: int) -> bool:
     return False
 
 
+def _flac_block(data, kind: int, content: int, size: int, notes: Notes):
+    if kind == 1:
+        if not zeros(data, content, content + size):
+            notes.unread('FLAC/PADDING')
+    elif kind == 4:
+        comments(bytes(data[content:content + size]), notes, 'FLAC/VORBIS_COMMENT')
+    elif kind == 6:
+        notes.add('picture', texts.COVER)
+    elif kind not in (0, 3):
+        label = name_of(bytes(data[content:content + 4])) if kind == 2 else str(kind)
+        notes.unread(f'FLAC/{label}')
+
+
+def flac_in_mp4(data, start: int, end: int, notes: Notes):
+    """The same blocks as at the beginning of a FLAC file, in the description of an MP4's sound track."""
+    place = start
+    while end - place >= 4:
+        kind, size = data[place] & 0x7F, int.from_bytes(data[place + 1:place + 4], 'big')
+        if size > end - place - 4:
+            break
+        _flac_block(data, kind, place + 4, size, notes)
+        place += 4 + size
+    if not zeros(data, place, end):
+        notes.unread('FLAC')
+
+
 def _flac(data, start: int, end: int, notes: Notes):
     place, largest, last = start + 4, 0, False
     while not last:
@@ -98,16 +124,7 @@ def _flac(data, start: int, end: int, notes: Notes):
         notes.step()
         if kind == 0 and size >= 10:
             largest = int.from_bytes(data[content + 7:content + 10], 'big')
-        elif kind == 1:
-            if not zeros(data, content, content + size):
-                notes.unread('FLAC/PADDING')
-        elif kind == 4:
-            comments(bytes(data[content:content + size]), notes, 'FLAC/VORBIS_COMMENT')
-        elif kind == 6:
-            notes.add('picture', texts.COVER)
-        elif kind not in (0, 3):
-            label = name_of(bytes(data[content:content + 4])) if kind == 2 else str(kind)
-            notes.unread(f'FLAC/{label}')
+        _flac_block(data, kind, content, size, notes)
         place = content + size
     if not zeros(data, place, end) and not _ends_with_a_frame(data, place, end, largest):
         notes.unread('')

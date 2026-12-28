@@ -27,6 +27,7 @@ _COPY_TOLERANCE = 1.001
 _PHONE_LEVEL, _TV_LEVEL = 41, 42            # H.264's levels, as ffprobe says them: up to 1920 × 1080 at 30, at 60
 _PLAYS_KBPS = 20_000                        # and never more than this; what is made here stays far below
 _NAMES = {'mp4': 'MP4', 'mov': 'MOV', 'mkv': 'MKV', 'webm': 'WebM'}
+_USUAL_H264 = ('yuv420p', 'yuvj420p')       # how every player's H.264 stores its colours: 8 bits, one colour for four pixels
 _PROFILES = ('Constrained Baseline', 'Baseline', 'Main', 'High')
 
 
@@ -174,7 +175,8 @@ def _can_stay(clip: Clip, settings: Settings, stream: dict) -> bool:
             or settings.fps is not None and float(video.fps or 0) > settings.fps * _COPY_TOLERANCE):
         return False
     if settings.stay == 'any':
-        return video.codec in FORMATS[settings.format]
+        # Many phones and TVs cannot play H.264 with more than 8 bits or with finer colours, and their graphics chips neither.
+        return video.codec in FORMATS[settings.format] and not (video.codec == 'h264' and video.pixels not in _USUAL_H264)
     if (video.codec != settings.codec or video.pixels != 'yuv420p' or video.hdr or video.interlaced or not video.square
             or picture.fitted(size, None) != size):
         return False
@@ -250,7 +252,8 @@ def _encoded(clip: Clip, stream: dict, settings: Settings, engine: Engine, chose
             notes.append(texts.FITS_ALREADY.format(limit=megabytes(settings.fit_bytes)))
         size, fps, kbps, sound_kbps = found.size, found.fps, found.video_kbps, found.sound_kbps
 
-    deep = settings.codec != 'h264' and video.bits > 8
+    encoder = '' if settings.fit_bytes or not settings.graphics_card else engine.graphics(settings.codec) or ''
+    deep = settings.codec != 'h264' and video.bits > 8 and (bool(encoder) or engine.deep(settings.codec))
     colours = picture.colours(video, stream, keep_wide=deep)
     if colours.convert and 'zscale' not in engine.filters:
         raise ConversionError(texts.NO_HDR_FILTER)
@@ -258,7 +261,6 @@ def _encoded(clip: Clip, stream: dict, settings: Settings, engine: Engine, chose
         notes.append(texts.HDR_TO_NORMAL)
     elif video.dolby_vision:
         notes.append(texts.DOLBY_VISION_LEFT)
-    encoder = '' if settings.fit_bytes or not settings.graphics_card else engine.graphics(settings.codec) or ''
     pixels = ('p010le' if deep else 'nv12') if encoder else 'yuv420p10le' if deep else 'yuv420p'
 
     begin = part.start - part.read_from

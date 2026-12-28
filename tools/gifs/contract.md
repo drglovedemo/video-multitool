@@ -27,3 +27,4 @@ of their own inside it. Originals are only read.
 - A file that is cut off gives an error, never its last frame as a later moment.
 - In half a download the video is as long as there is something to see (`logic.ends_at`).
 - A stopped or failed job leaves nothing behind.
+- A typed time that cannot be stays in its field with the reason, and nothing is made until it is put right or left with Esc.

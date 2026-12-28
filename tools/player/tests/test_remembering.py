@@ -239,3 +239,17 @@ def test_choosing_thousands_is_quick(page, tmp_path):            # noqa: F811
     page.session.move(entries[2500:], 0)
     assert time.perf_counter() - begun < 3                  # it was 35 s
     assert len(page.queue.list.chosen()) == 2500 and page.queue.list.entries.shown[0] is entries[2500]
+
+
+def test_own_settings_never_take_the_name_of_a_ready_made_one(page, qtbot):
+    panel, said = page.equalizer, []
+    page.ctx.bus.message.connect(said.append)
+    page.session.set_equalizer(True, [7.0] * 10)
+    panel.ask_name()
+    panel.name.setText(' flat ')
+    panel._keep()
+    assert page.session.own == {} and said == [texts.PRESET_TAKEN.format(name='flat')]
+    assert not panel.keep.isHidden() and panel.preset.text() == texts.PRESETS['own']        # it waits for another name
+    panel.name.setText('Flatter')
+    panel._keep()
+    assert list(page.session.own) == ['Flatter'] and panel.keep.isHidden() and panel.preset.text() == 'Flatter'

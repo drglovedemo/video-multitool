@@ -6,7 +6,7 @@ import threading
 from PySide6.QtCore import QObject, QSize, Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QSizePolicy, QVBoxLayout, QWidget
 
-from core import media, moves, page_texts, safety, theme, words
+from core import media, moves, page_texts, safety, theme, timefield, words
 from core.encode import damage, limits
 from core.errors import Cancelled, MultitoolError
 from core.history import History
@@ -80,6 +80,7 @@ class TrimPage(OneVideoPage):
         self.strip.went.connect(self._went)
         self.strip.moved.connect(self._edge_moved)
         self.strip.typed.connect(self._typed)
+        self.strip.check = self._cannot
         self.strip.removed.connect(self.remove)
         layout.addWidget(self.strip)
         return outer
@@ -186,7 +187,8 @@ class TrimPage(OneVideoPage):
                 ('Up', lambda: self._to_mark(-1), texts.MARK_BEFORE, self.keys['skip-back']),
                 ('Down', lambda: self._to_mark(1), texts.MARK_AFTER, self.keys['skip-forward']),
                 ('I', self.start_here, texts.START_HERE, self.start), ('O', self.end_here, texts.END_HERE, self.end),
-                ('Delete', self.remove_here, texts.REMOVE_HERE, None)):
+                ('Delete', self.remove_here, texts.REMOVE_HERE, None),
+                ('Ctrl+O', self.choose_file, texts.CHOOSE_TITLE, self.another), ('Ctrl+S', self._save_key, texts.SAVE_NONE, None)):
             add_shortcut(self, keys, slot, shown_on=shown_on, what=what)
         add_undo_keys(self, self.undo, self.redo, self.back, self.again)
 
@@ -339,11 +341,21 @@ class TrimPage(OneVideoPage):
         if not dragging:
             self.history.settle()
 
+    def _put(self, parts, number: int, side: str, seconds: float) -> int | None:
+        return parts.put(number, side, min(logic.nearest_frame(self.clip, seconds), self.parts.length))
+
+    def _cannot(self, number: int, side: str, seconds: float) -> str:
+        """Why this time cannot be typed, or ''."""
+        if number >= len(self.parts):
+            return ''
+        tried = logic.Parts(self.parts.length)
+        tried.all = list(self.parts)
+        return texts.TAKEN if self._put(tried, number, side, seconds) is None else ''
+
     def _typed(self, number: int, side: str, seconds: float):
         if self.saving() or number >= len(self.parts):
             return
-        seconds = min(logic.nearest_frame(self.clip, seconds), self.parts.length)
-        if (number := self.parts.put(number, side, seconds)) is None:
+        if (number := self._put(self.parts, number, side, seconds)) is None:
             self.ctx.bus.message.emit(texts.TAKEN)
             self._refresh()                 # the time that was there is shown again
             return
@@ -410,24 +422,33 @@ class TrimPage(OneVideoPage):
         if self.saving():
             self.job.cancel()
             self._refresh()
+        elif problem := timefield.unsettled(self):
+            self.ctx.bus.message.emit(problem)
         elif self.save.isEnabled():
             self._save()
+
+    def _save_key(self):
+        """Ctrl+S saves; it never stops what is being saved."""
+        if not self.saving():
+            self.press()
 
     def _save(self):
         self.player.pause()
         clip, marked, parts, way, limit = self.clip, list(self.parts), self._wanted(), self.way, self._limit()
         how = logic.LOSSLESS if self._lossless() else logic.EXACT
-        keyframes, root, told, made = self.keyframes, safety.output_folder(), self.told, []
+        keyframes, root, told, made, whole = self.keyframes, safety.output_folder(), self.told, [], []
 
         def work(job):
             guard = self.ctx.guard(root)
             if way != logic.SEPARATE:
-                return logic.save_together(job, clip, parts, way, guard, FOLDER, told.moved.emit, limit)
+                whole.append(logic.save_together(job, clip, parts, way, guard, FOLDER, told.moved.emit, limit))
+                return whole[0]
             return logic.save(job, clip, parts, how, keyframes, guard, FOLDER, told.moved.emit, made, limit)
         self.outcome, self._waits = None, ''
         self.job = self.ctx.jobs.submit(
             texts.JOB.format(count=len(parts)) if way == logic.SEPARATE else texts.JOB_TOGETHER, texts.TITLE, work,
-            on_done=lambda outcome: self._saved(outcome or self._cut_short(made, way), marked, len(parts) if way == logic.SEPARATE else 1),
+            on_done=lambda outcome: self._saved(outcome or (whole[0] if whole else self._cut_short(made, way)), marked,
+                                                len(parts) if way == logic.SEPARATE else 1),
             heavy=True, start=False)
         self.job.changed.connect(self._turn)
         self.job.start()
@@ -449,7 +470,7 @@ class TrimPage(OneVideoPage):
     def _cut_short(self, made: list, way: str):
         """What there is to say after a Stop, or after an error that nobody expected: that one ends the whole work, not only its part."""
         if self.job.state != CANCELLED and self.job.error:
-            return logic.Outcome((*made, MultitoolError(self.job.error)), way)
+            return logic.Outcome((*made, MultitoolError(self.job.error)), way if made else logic.TOGETHER)        # nothing saved: the reason is enough
         return logic.Outcome(tuple(made)) if made or self.job.state == CANCELLED else None
 
     def _saved(self, outcome, marked: list, files: int):

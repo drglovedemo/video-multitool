@@ -195,6 +195,7 @@ def test_update_section_writes_only_when_a_value_changes(isolated_settings, monk
     isolated_settings.update_section('converter', bitrate=1)
     isolated_settings.update_section('converter', bitrate=1.0)
     assert len(saved) == 4
+    assert isolated_settings.flush()
     stored = json.loads(isolated_settings.path.read_bytes())
     assert stored['converter'] == {'preset': 'mp3', 'bitrate': 1.0}
 
@@ -212,6 +213,7 @@ def test_update_section_still_never_writes_over_an_unreadable_file(tmp_path, mon
     store = settings.Settings(path)
     monkeypatch.setattr(settings.Path, 'read_bytes', real)
     store.update_section('converter', preset='flac')
+    store.flush()
     assert path.read_bytes() == b'{}' and store.section('converter')['preset'] == 'flac'
 
 

@@ -209,3 +209,13 @@ def test_what_stays_in_a_phone_photo_is_said(qtbot, tmp_path, page):
     assert texts.HEIC_STAYS in page.note_line.text() and page.note_line.isVisibleTo(page)
     open_(qtbot, page, samples.picture(tmp_path, 'photo.jpg'))
     assert texts.HEIC_STAYS not in page.note_line.text()
+
+
+def test_what_stays_inside_the_picture_of_a_film_is_said(qtbot, tmp_path, page):
+    open_(qtbot, page, samples.film(tmp_path))
+    assert texts.FILM_STAYS in page.note_line.text() and page.note_line.isVisibleTo(page)
+    page.accept_files([samples.film(tmp_path), samples.picture(tmp_path, 'photo.jpg')])
+    settle(qtbot, page)
+    assert page.note_line.text().count(texts.FILM_STAYS) == 1
+    open_(qtbot, page, tmp_path / 'photo.jpg')
+    assert texts.FILM_STAYS not in page.note_line.text()

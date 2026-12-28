@@ -131,6 +131,7 @@ FOLDER_NOT_WHOLE_MAC = 'Type the whole path, starting with / (or ~ for your home
 FOLDER_IS_A_FILE = '“{name}” is a file, not a folder.'
 FOLDER_BAD_NAME = 'Windows does not allow a folder called “{name}”. Leave out < > : " | ? * or choose another name.'
 FOLDER_IN_THE_APP = 'That is inside the app itself, which an update replaces. Choose another folder.'
+FOLDER_NO_DRIVE = 'The drive “{drive}” cannot be found. Connect it, or choose another folder.'
 FOLDER_NOT_ALLOWED = 'This app is not allowed to write in “{folder}”. Choose another folder.'
 
 language.register(__name__)

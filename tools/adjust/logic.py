@@ -5,11 +5,13 @@ pixels of the picture as it is seen, after turning and mirroring. The preview an
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 
 from core.encode import picture, tracks
+from core.encode.engine import known_deep
 from core.encode.settings import FORMATS
 from core.media import Clip
 
@@ -34,6 +36,7 @@ _NOTHING_HEARD = -50.0          # LUFS: a sound track this quiet is as good as n
 _MOST_GAIN = 20.0               # dB
 FADE = 3.0                      # s: the music's end
 _PEAK_LIMIT = 0.89              # -1 dB: room for what packing the sound adds
+_CROWDED = -5.5                 # LUFS: about where the limit above holds a sum of two loud sounds
 _FORMATS = {'.mp4': 'mp4', '.m4v': 'mp4', '.mov': 'mov', '.mkv': 'mkv', '.webm': 'webm'}
 
 
@@ -174,6 +177,11 @@ def picture_changed(clip: Clip, choices: Choices) -> bool:
     return _more_than_turned(clip, choices) or bool(choices.turn % 360) and not marked(clip, choices)
 
 
+def copied(clip: Clip, choices: Choices) -> bool:
+    """The picture goes into the new file as it is: a matter of seconds, and hardly any work for the computer."""
+    return not picture_changed(clip, choices) and clip.path.suffix.lower().lstrip('.') in (file_format(clip.path), 'm4v')
+
+
 def _more_than_turned(clip: Clip, choices: Choices) -> bool:
     return bool(choices.mirror or real_crop(clip, choices) or resized(clip, choices) or choices.speed != 1)
 
@@ -217,7 +225,7 @@ def codec(clip: Clip) -> str:
 
 def deep(clip: Clip) -> bool:
     """More than 8 bits for each colour are kept. H.264 with them does not play widely."""
-    return clip.video.bits > 8 and codec(clip) != 'h264'
+    return clip.video.bits > 8 and codec(clip) != 'h264' and known_deep(codec(clip))
 
 
 def keeps_hdr(clip: Clip, choices: Choices) -> bool:
@@ -304,6 +312,10 @@ def sound_filters(choices: Choices) -> tuple[str, ...]:
     return tuple(chain)
 
 
+def made_louder(gain: float) -> list[str]:
+    return [f'volume={gain:.6f}', f'alimiter=limit={_PEAK_LIMIT}:level=0']
+
+
 def loudness_measure() -> str:
     return f'loudnorm=I={LOUDNESS}:TP={TRUE_PEAK}:LRA={RANGE}:print_format=json'
 
@@ -332,6 +344,31 @@ def music_gain(balance: Balance, place: int) -> float:
         wanted = LOUDNESS + (place - MUSIC_START) * (_MUSIC_STEP if place < MUSIC_START else _MUSIC_STEP_ALONE)
     change = 0.0 if balance.music is None else wanted - balance.music
     return 10 ** (min(_MOST_GAIN, change) / 20)
+
+
+def played_gain(balance: Balance, song_channels: int | None) -> float | None:
+    """A player can only make a sound quieter, and plays one channel 3 dB too quietly. A song for which that matters is played from a copy
+    in two channels that is this much louder. None: the song itself will do."""
+    most = music_gain(balance, 100)
+    return max(1.0, most) if balance.music is not None and (most > 1 or song_channels == 1) else None
+
+
+def played_volumes(balance: Balance, played: float | None, own_channels: int | None, place: int) -> tuple[float, float]:
+    """How loud the page's two players are set (0 to 1), for the video's sound and for the music, so that they sound like the saved
+    file. ``played``: how loud the song or its copy is, in LUFS."""
+    gain = music_gain(balance, place)
+    parts = [level for level in (balance.own, None if balance.music is None else balance.music + 20 * math.log10(gain)) if level is not None]
+    own = music = 1.0
+    if parts:
+        both = 10 * math.log10(sum(10 ** (level / 10) for level in parts))
+        held = -5 * math.log10(10 ** (-both / 5) + 10 ** (-_CROWDED / 5))        # the file's limit makes a loud sum quieter
+        own = music = 10 ** ((held - both) / 20)
+    if balance.music is not None and played is not None:
+        music *= gain * 10 ** ((balance.music - played) / 20)
+    if own_channels == 1:
+        own *= math.sqrt(2)                     # see ``played_gain``
+    most = max(1.0, own, music)
+    return own / most, music / most
 
 
 def fade_seconds(length: float) -> float:

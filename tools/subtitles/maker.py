@@ -109,6 +109,11 @@ def ends(clip, cancel=None) -> float | None:
     return last if last and last <= end - _CUT else None
 
 
+def _still_there(clip):
+    if not clip.current():
+        raise media.gone(clip.path) or MediaError(texts.VIDEO_CHANGED)
+
+
 # ----- put in -----
 
 _CONTAINERS = {'.mp4': 'mp4', '.m4v': 'mp4', '.mov': 'mov', '.webm': 'webm'}
@@ -144,8 +149,7 @@ def fitting(clip, words: Words, container: str) -> tuple[Words, tuple[str, ...]]
 
 def put(clip, words: Words, language: str, guard, folder: str, *, progress=None, cancel=None, log=None) -> encode.Made:
     """The video with the words as one more track, switched on. Picture and sound are the source's, bit for bit."""
-    if not clip.current():
-        raise MediaError(texts.VIDEO_CHANGED)
+    _still_there(clip)
     stop = ends(clip, cancel)
     if stop is not None:
         clip = replace(clip, seconds=stop)
@@ -228,8 +232,7 @@ def _same_words(made, held: Words, workspace: Path, cancel, log):
 
 def burn(clip, taken: Taken, style: drawn.Style, guard, folder: str, *, progress=None, cancel=None, log=None) -> encode.Made:
     """The video with the words in its picture. Its own subtitles are left out: they would be shown over them."""
-    if not clip.current():
-        raise MediaError(texts.VIDEO_CHANGED)
+    _still_there(clip)
     if missing := fonts.lacking(drawn.spoken(taken.words), taken.carried):
         raise MediaError(texts.NO_LETTERS.format(letters=' '.join(missing[:12])))
     if clip.seconds and min(cue.start for cue in taken.words.cues) >= clip.seconds:

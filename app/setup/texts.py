@@ -82,8 +82,7 @@ INSTALL_TIP = 'Downloads the video engine (ffmpeg) from {publisher} into the app
 REINSTALL_TIP = ('Downloads the video engine (ffmpeg) from {publisher} again. The copy that does not work is replaced once the new one has '
                  'been tried out.')
 UPDATE_TIP = ("Gets the newest video engine (ffmpeg) from {publisher}. The app's own copy is replaced once the new one has been tried out.")
-BAR_MISSING = 'The video engine is missing. Install it in Settings › Programs.'
-BAR_BROKEN = 'The video engine does not start. Install it again in Settings › Programs.'
+
 # ----- why an install failed (nothing is left behind in any of these cases) -----
 NOT_HERE = 'The app cannot install the video engine (ffmpeg) on this computer by itself. {manual}'
 NO_CONNECTION = 'The download site could not be reached: {reason}. Check the internet connection, then try again.'

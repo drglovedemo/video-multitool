@@ -4,7 +4,7 @@ Reading the list and converting are jobs; the originals are only read.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, Signal
@@ -68,6 +68,7 @@ class Row:
     info: convert.Info | None = None
     result: convert.Result | None = None
     made_with: convert.Options | None = None        # the choices of the result
+    made: dict = field(default_factory=dict)        # Options -> the result with these choices
     problem: str = ''
     working: bool = False
 
@@ -353,6 +354,11 @@ class ImagesPage(QWidget):
     # ----- choices -----
     def _chose(self, name: str, value):
         self.ctx.settings.update_section('images', **{name: value})
+        options = self.options()
+        for row in self.rows.values() if not self.converting else ():
+            if options in row.made and row.made_with != options:        # made with these choices before: that one is shown again
+                row.result, row.problem, row.made_with = row.made[options], '', options
+                self._show_row(row)
         self._refresh()
 
     def options(self) -> convert.Options:
@@ -372,8 +378,8 @@ class ImagesPage(QWidget):
     def pending(self) -> list[Row]:
         """What a press of the button makes: all but the pictures that are made with these very choices and still there."""
         options, ready = self.options(), self.ready()
-        todo = [row for row in ready if row.result is None or row.made_with != options]
-        return todo or [row for row in ready if not row.result.path.exists()]
+        todo = [row for row in ready if options not in row.made]
+        return todo or [row for row in ready if not row.made[options].path.exists()]
 
     def press(self):
         if self.converting:
@@ -389,6 +395,7 @@ class ImagesPage(QWidget):
         paths, pixels = [row.path for row in rows], [row.info.width * row.info.height for row in rows]
         for row in rows:
             row.result, row.problem, row.made_with = None, '', options
+            row.made.pop(options, None)
             self._show_row(row, waiting=True)
         self.failed = 0
         self.files, self.note = [], ''
@@ -433,6 +440,7 @@ class ImagesPage(QWidget):
         row = self.rows.get(path)
         if row is not None:
             row.working, row.result = False, result
+            row.made[row.made_with] = result
             self._show_row(row)
 
     def _failed(self, path, problem: str):
@@ -455,9 +463,11 @@ class ImagesPage(QWidget):
         elif self.failed:
             self.note, self.note_bad = texts.SOME_FAILED.format(count=len(self.files), failed=self.failed), True
         else:
-            self.note = texts.ALL_DONE_ONE if len(self.files) == 1 else texts.ALL_DONE.format(count=len(self.files))
-            self.note_bad = False
+            self.note, self.note_bad = self._done(), False
         self._refresh()
+
+    def _done(self) -> str:
+        return texts.ALL_DONE_ONE if len(self.files) == 1 else texts.ALL_DONE.format(count=len(self.files))
 
     def changeEvent(self, event):               # noqa: N802 (Qt's name)
         """Back from another program: a converted file may be gone, and its picture can be converted again."""
@@ -495,7 +505,8 @@ class ImagesPage(QWidget):
         self.clear.setEnabled(bool(self.rows) and not self.converting)
         row = self._selected()
         if row is not None and row.problem:
-            self.state.say(row.problem, sign='warning')
+            done = self.files if self.note and not self.converting else []       # what the others came to stays, with its buttons
+            self.state.say(f'{row.problem} {self._done()}' if done else row.problem, done, sign='warning')
         elif row is not None and row.result is not None:
             self.state.say(row.result.path.name, [row.result.path])
         elif self.note and not self.converting:

@@ -74,8 +74,7 @@ INSTALL_TIP = 'Descarga el motor de video (ffmpeg) de {publisher} a la carpeta d
 REINSTALL_TIP = ('Descarga otra vez el motor de video (ffmpeg) de {publisher}. La copia que no funciona se reemplaza cuando la nueva ya se '
                  'probó.')
 UPDATE_TIP = ('Consigue el motor de video (ffmpeg) más nuevo de {publisher}. La copia de la app se reemplaza cuando la nueva ya se probó.')
-BAR_MISSING = 'Falta el motor de video. Instálalo en Configuración › Programas.'
-BAR_BROKEN = 'El motor de video no arranca. Instálalo de nuevo en Configuración › Programas.'
+
 # ----- why an install failed -----
 NOT_HERE = 'La app no puede instalar sola el motor de video (ffmpeg) en esta computadora. {manual}'
 NO_CONNECTION = 'No se pudo llegar al sitio de descarga: {reason}. Revisa la conexión a internet e inténtalo de nuevo.'

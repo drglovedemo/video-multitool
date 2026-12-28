@@ -57,6 +57,7 @@ output folder, the fonts in `tools/subtitles/fonts`, and the folder `speech` bes
 
 **Rules for correcting and playing**
 
+- Ctrl+O opens another video, Ctrl+S does what the large button does. Neither does anything while the page works.
 - The list chooses rows as blocks and reads the choice from its ranges. Row by row, or with `selectedRows`, a whole film takes seconds.
 - A new line is only in the list until its words are there (`LineTable.fresh`): nothing without words can be saved.
 - What is half typed counts as soon as anything else happens to the lines (`LineTable.finish`).

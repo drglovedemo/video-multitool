@@ -11,12 +11,14 @@ How texts work:
 - A text with a singular and a plural form is a ``Plural``; ``.format(count=…)`` picks the form.
 
 The language is chosen before any widget is built (``app.main``) and changing it needs a restart: widgets keep the
-texts they were built with. ``use`` may be called again (the setup window's language step, the tests).
+texts they were built with. ``use`` may be called again (the tests). The setup window alone speaks the language chosen
+in it at once (``use_only``).
 """
 from __future__ import annotations
 
 import importlib
 import sys
+from contextlib import contextmanager
 
 ENGLISH = 'en'
 SPANISH = 'es-MX'
@@ -26,6 +28,7 @@ SETTING = 'language'            # settings.json: one of LANGUAGES, or None until
 
 _current = ENGLISH
 _english: dict[str, dict] = {}  # a registered module's name → its English constants
+_apart: dict[str, str] = {}      # texts modules that speak another language than the rest just now (``use_only``)
 missing: set[str] = set()       # 'module.NAME' texts that had no translation (noted once each)
 
 
@@ -77,8 +80,32 @@ def use(code: str):
     """Use this language for every registered texts module now (and for those registered later)."""
     global _current
     _current = code if code in LANGUAGES else ENGLISH
+    _apart.clear()
     for name in list(_english):
         _apply(name)
+
+
+def use_only(code: str | None, *names: str):
+    """These texts modules speak another language than the rest of the app, until ``use`` (None: that of the rest again)."""
+    for name in names:
+        if code is None:
+            _apart.pop(name, None)
+        else:
+            _apart[name] = code
+        if name in _english:
+            _apply(name)
+
+
+@contextmanager
+def speaking(code: str, *names: str):
+    """These texts modules speak this language meanwhile. For what is built or said at once, on the window's thread."""
+    before = {name: _apart.get(name) for name in names}
+    use_only(code, *names)
+    try:
+        yield
+    finally:
+        for name, other in before.items():
+            use_only(other, name)
 
 
 def register(name: str):
@@ -117,11 +144,12 @@ def _apply(name: str):
     module, english_texts = sys.modules[name], _english[name]
     for key, value in english_texts.items():         # English first: the fallback, and the way back from Spanish
         setattr(module, key, value)
-    if _current == ENGLISH:
+    code = _apart.get(name, _current)
+    if code == ENGLISH:
         return
-    translated = translation(name, _current)
+    translated = translation(name, code)
     if translated is None:
-        _note_missing(f'{name} (no {name}{suffix(_current)} module)')
+        _note_missing(f'{name} (no {name}{suffix(code)} module)')
         return
     for key, value in english_texts.items():
         if not hasattr(translated, key):

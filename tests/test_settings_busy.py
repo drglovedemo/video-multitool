@@ -51,7 +51,7 @@ def test_a_busy_file_is_no_error_and_is_saved_a_moment_later(tmp_path, busy):
     assert time.monotonic() - begun < 1                 # the window waits for it
     assert heard == ['animations', 'player'] and store.get('animations') is False
     busy.on = False
-    wait_until(lambda: (tmp_path / 'settings.json').exists() and store._retry is None)
+    wait_until(lambda: (tmp_path / 'settings.json').exists() and store._writer is None)
     assert saved(store.path)['animations'] is False and saved(store.path)['player'] == {'volume': 40}
     assert failures == []
 
@@ -61,12 +61,13 @@ def test_it_is_said_once_when_saving_keeps_failing(tmp_path, busy, monkeypatch):
     store, failures = Settings(tmp_path / 'settings.json'), []
     store.save_failed = failures.append
     store.set('appearance', 'dark')
-    wait_until(lambda: failures and store._retry is None)
+    wait_until(lambda: failures and store._writer is None)
     store.set('appearance', 'light')
-    wait_until(lambda: store._retry is None)
+    wait_until(lambda: store._writer is None)
     assert len(failures) == 1 and isinstance(failures[0], PermissionError)
     busy.on = False
     store.set('parallel_files', 2)                      # the next change saves everything
+    assert store.flush()
     assert saved(store.path)['appearance'] == 'light' and saved(store.path)['parallel_files'] == 2
     busy.on = True
     store.set('parallel_files', 3)                      # a new problem is said again
@@ -78,7 +79,7 @@ def test_closing_saves_what_could_not_be_saved_yet(tmp_path, busy, monkeypatch):
     store = Settings(tmp_path / 'settings.json')
     store.save_failed = lambda error: None
     store.set('appearance', 'dark')
-    wait_until(lambda: store._retry is None)
+    wait_until(lambda: store._writer is None)
     assert store.flush(0.05) is False
     threading.Timer(0.1, lambda: setattr(busy, 'on', False)).start()
     assert store.flush(5) is True and saved(store.path)['appearance'] == 'dark'

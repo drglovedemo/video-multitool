@@ -330,6 +330,16 @@ def test_a_graphics_card_is_tried_for_real_before_it_is_used(monkeypatch):
     assert engine() is engine()
 
 
+def test_hdr_becomes_normal_where_the_encoder_has_too_few_bits(tmp_path, guard, monkeypatch):
+    """The VP9 of some ffmpegs for the Mac makes 8 bits only."""
+    ffmpeg('-f', 'lavfi', '-i', 'color=gray:s=320x180:r=10:d=0.5,format=yuv420p10le', '-vf', 'setparams=color_primaries=bt2020:'
+           'color_trc=smpte2084:colorspace=bt2020nc:range=tv', '-c:v', 'libx265', '-preset', 'ultrafast', tmp_path / 'clip.mkv')
+    monkeypatch.setitem(engine()._deep, 'vp9', False)
+    made = convert(tmp_path / 'clip.mkv', Settings(format='webm', codec='vp9'), guard)
+    fact = stream(made.path)
+    assert (fact['pix_fmt'], fact['color_transfer']) == ('yuv420p', 'bt709') and texts.HDR_TO_NORMAL in made.notes
+
+
 def test_no_file_name_in_the_log_and_no_picture_without_a_word(tmp_path, guard):
     source, lines = make_clip(tmp_path / 'Secret party.mp4'), []
     make(media.read(source), presets.CUSTOM, guard, 'Convert', 'Secret result', log=lines.append)

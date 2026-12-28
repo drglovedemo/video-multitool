@@ -101,19 +101,21 @@ def test_sound_alone_is_no_video(page, qtbot, folder):
 
 def test_stop_and_go_on(page, qtbot, folder, monkeypatch):
     listed = add(page, qtbot, make_clip(folder / 'one.mp4', seconds=1), make_clip(folder / 'two.mp4', seconds=1))
-    real = encode.make
+    real, looked = encode.make, threading.Event()
 
     def slow(clip, *args, cancel, progress, **more):
         progress(30.0, 12.0)
-        while True:
-            cancel.check()
+        while not cancel.cancelled:
             time.sleep(0.01)
+        looked.wait(10)                         # else it can be over before the button is looked at
+        cancel.check()
     monkeypatch.setattr(encode, 'make', slow)
     page.press()
     qtbot.waitUntil(lambda: listed[0].state == rows.WORKING and listed[0].percent == 30, timeout=10000)
     assert listed[0].how.text() == '30%' and listed[1].state == rows.WAITING
     page.press()
     assert page.command.main.text() == texts.STOPPING
+    looked.set()
     over(page, qtbot)
     assert states(page) == [rows.STOPPED, rows.STOPPED]
     monkeypatch.setattr(encode, 'make', real)

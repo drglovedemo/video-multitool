@@ -185,6 +185,8 @@ class PalettePage(QWidget):
             self.problem = '' if self.colours else texts.NOTHING_SEEN.format(name=self.source.path.name)
             if opened:
                 self._show_moment()
+                if self.source.note:
+                    self.ctx.bus.message.emit(self.source.note)
             self.stage.show_picture(self.source.picture, self.source.path.name)
             self.swatches.show_colours(self.colours, percentages(self.colours))
         self._refresh()

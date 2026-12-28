@@ -1,10 +1,11 @@
 """When a video stays as it is: the picture is copied, not made anew, and what the user is told about it."""
 from dataclasses import replace
+from importlib import import_module
 
 import pytest
 
 from conftest import ffmpeg, make_clip
-from core import media
+from core import hidden, media, proc, words
 from core.encode import Settings, engine, plan, presets, texts
 from core.encode.settings import FORMATS
 from core.errors import ConversionError
@@ -27,7 +28,7 @@ def playable(**changes):
 # ----- "Smaller" -----
 
 @pytest.mark.parametrize('form', [dict(codec='hevc'), dict(codec='hevc', pixels='yuv420p10le', bits=10, hdr='hlg'),
-                                  dict(pixels='yuv420p10le', bits=10), dict(width=1079, height=607)])
+                                  dict(interlaced=True), dict(pixels='yuvj420p'), dict(width=1079, height=607)])
 def test_smaller_leaves_a_video_that_fits_already(form):
     made = plan(clip(size=5_000_000, **form), presets.smaller(100), FakeEngine())
     assert not made.encoder and made.bytes == 5_000_000 and made.notes == (texts.ALREADY_FITS.format(limit='100 MB'),)
@@ -35,9 +36,17 @@ def test_smaller_leaves_a_video_that_fits_already(form):
 
 @pytest.mark.parametrize('form, asked', [(dict(codec='mpeg2video'), {}), (dict(codec='vp9'), {}), (dict(codec='hevc'), dict(stay='same')),
                                          (dict(codec='hevc'), dict(box=(1280, 720))), (dict(codec='hevc', fps=60), dict(fps=30)),
-                                         (dict(codec='hevc', size=200_000_000), {})])
+                                         (dict(codec='hevc', size=200_000_000), {}), (dict(pixels='yuv420p10le', bits=10), {}),
+                                         (dict(pixels='yuv444p'), {}), (dict(pixels='yuv422p'), {})])
 def test_smaller_makes_a_new_picture_only_where_it_must(form, asked):
     assert plan(clip(**{'size': 5_000_000, **form}), replace(presets.smaller(100), **asked), FakeEngine()).encoder
+
+
+def test_smaller_makes_a_deep_h264_video_playable(tmp_path, guard):
+    source = noisy(tmp_path / 'deep.mp4', codec=(*FAST[:-1], 'yuv420p10le'))
+    assert media.read(source).video.bits == 10
+    made = convert(source, presets.smaller(100), guard)
+    assert media.read(made.path).video.pixels == 'yuv420p' and texts.FITS_ALREADY.format(limit='100 MB') in made.notes
 
 
 def test_smaller_never_makes_a_h265_video_bigger(tmp_path, guard):
@@ -52,11 +61,26 @@ def test_an_older_codec_never_comes_out_bigger(tmp_path, guard):
     assert made.size <= source.stat().st_size and texts.CAME_OUT_BIGGER not in made.notes
 
 
+@pytest.mark.parametrize('more, said', [(1.0001, False), (1.004, False), (1.02, True)])
+def test_a_few_bytes_more_are_not_called_bigger(tmp_path, guard, monkeypatch, more, said):
+    """The page says "same size" beside it."""
+    source = noisy(tmp_path / 'phone.mp4')
+    job = import_module('core.encode.make')._Job
+    real = job.encode
+
+    def padded(self, wanted):
+        made, path = real(self, wanted)
+        return replace(made, size=round(source.stat().st_size * more)), path
+    monkeypatch.setattr(job, 'encode', padded)
+    made = convert(source, presets.smaller(100), guard)
+    assert (texts.CAME_OUT_BIGGER in made.notes) == said
+
+
 def test_a_result_that_did_get_bigger_says_so_first(tmp_path, guard):
     source = noisy(tmp_path / 'tight.webm', codec=('-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-crf', '60', '-b:v', '0'),
                    sound=False)
     made = convert(source, presets.smaller(100), guard)
-    assert (made.size > source.stat().st_size) == (made.notes[0] == texts.CAME_OUT_BIGGER)
+    assert (words.shorter(source.stat().st_size, made.size).endswith('bigger')) == (made.notes[0] == texts.CAME_OUT_BIGGER)
 
 
 # ----- "Phone" and "TV" -----
@@ -102,6 +126,22 @@ def test_only_the_kind_of_file_changes(codec, suffix, format_, tmp_path, guard):
     before, after = media.read(source), media.read(made.path)
     assert after.video.codec == before.video.codec and after.audio[0].codec == before.audio[0].codec
     assert after.seconds == pytest.approx(before.seconds, abs=0.1)
+
+
+def played(path) -> str:
+    """The pictures and the sound themselves, however they are stored."""
+    return hidden.run([proc.exe('ffmpeg'), '-v', 'error', '-i', str(path), '-map', '0:v', '-map', '0:a', '-c:a', 'pcm_f64le', '-f', 'streamhash', '-'], capture_output=True,
+                      check=True, text=True).stdout
+
+
+@pytest.mark.parametrize('codec, suffix, stored', [('pcm_bluray', '.m2ts', 'pcm_s24le'), ('adpcm_ima_qt', '.mov', 'pcm_s16le'),
+                                                   ('pcm_f32be', '.mov', 'pcm_f32le'), ('pcm_s8', '.mov', 'pcm_s16le'),
+                                                   ('adpcm_ms', '.avi', 'adpcm_ms'), ('pcm_s16be', '.mov', 'pcm_s16be')])
+def test_mkv_takes_raw_and_old_sound_with_nothing_lost(codec, suffix, stored, tmp_path, guard):
+    source = noisy(tmp_path / f'film{suffix}', codec=(*FAST, '-c:a', codec, '-ac', '2'))
+    made = convert(source, replace(presets.AS_IT_IS, format='mkv'), guard)
+    assert media.read(made.path).audio[0].codec == stored and made.notes == (texts.ONLY_THE_KIND,)
+    assert played(made.path) == played(source)
 
 
 def test_all_the_sound_comes_along_and_only_what_cannot_stay_is_made_anew(tmp_path, guard):

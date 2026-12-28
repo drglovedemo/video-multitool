@@ -85,7 +85,7 @@ def make(clip: media.Clip, settings: Settings, guard, folder: str | tuple[str, .
             made, result = job.encode(wanted)
         for text in wanted.notes:
             tell(text)
-        if settings.fit_bytes and made.size > clip.size and wanted.start == 0 and settings.end is None:
+        if settings.fit_bytes and round((made.size / clip.size - 1) * 100) > 0 and wanted.start == 0 and settings.end is None:
             tell(texts.CAME_OUT_BIGGER)
             notes.insert(wanted.lost, notes.pop(notes.index(texts.CAME_OUT_BIGGER)))        # what matters most comes first
         with publish():

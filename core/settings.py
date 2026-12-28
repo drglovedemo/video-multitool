@@ -6,6 +6,7 @@ Set the VIDEO_MULTITOOL_CONFIG environment variable to use a different file
 """
 from __future__ import annotations
 
+import atexit
 import copy
 import json
 import logging
@@ -19,8 +20,10 @@ from pathlib import Path
 from . import identity, looks, system
 
 APP_NAME = identity.APP_NAME
-SAVE_TRIES, SAVE_STEP_S = 3, 0.02       # a save tries this often at once (it runs on the window's thread: never long),
-RETRY_S, RETRY_STEP_S = 5.0, 0.25       # then goes on in the background for this long
+SAVE_TRIES, SAVE_STEP_S = 3, 0.02       # a save tries this often at once,
+LOAD_TRIES, LOAD_STEP_S = 8, 0.05        # reading at the start tries this often
+RETRY_S, RETRY_STEP_S = 5.0, 0.25       # then goes on for this long
+WRITE_WAIT_S = 20.0                     # closing the app waits this long for a disk that is just writing
 
 KEEP_DATE = 'keep_original_date'       # new files get the date of the file they were made from (core.safety)
 TELL_WHEN_DONE = 'tell_when_done'     # a sign in the taskbar when long work is done and the window is not in front
@@ -110,15 +113,18 @@ def _merge(defaults, saved, wrong: list | None = None, inside: str = ''):
 class Settings:
     def __init__(self, path: Path | None = None):
         self.path = Path(path) if path else config_path()
-        self._lock = threading.RLock()
+        self._lock = threading.RLock()              # the values; never held while the disk works, or the window would wait for it
+        self._file = threading.Lock()               # the file: one writes at a time. Taken before _lock, never after it
         self._data = copy.deepcopy(DEFAULTS)
         self._listeners = []
         self.problem: tuple[str, Path | None, str] | None = None   # set by load(), see there
         self._hold_saves = False
-        self._unsaved = False                       # the newest values are not in the file yet (save() failed)
+        self._text = b''                            # the newest values as the file will hold them
+        self._change = 0                            # counts the saves that were asked for
+        self._unsaved = False                       # the newest values are not in the file yet
         self._save_error: OSError | None = None
         self._told = False                          # save_failed was called and nothing could be saved since
-        self._retry: threading.Thread | None = None
+        self._writer: threading.Thread | None = None        # runs while something is unsaved
         self.save_failed = None                     # called with the error (on any thread) when saving keeps failing
         self.load()
 
@@ -134,7 +140,7 @@ class Settings:
             self.problem = None
             self._hold_saves = False
             try:
-                raw = self.path.read_bytes()
+                raw = self._read()
             except FileNotFoundError:           # first start: nothing saved yet, or a damaged file was moved aside and nothing saved since
                 aside = self._last_damaged()
                 self._data[looks.SETTING] = looks.FOR_NEW if aside is None else _look_in(aside)
@@ -163,6 +169,18 @@ class Settings:
             if wrong:
                 self.problem = ('values', None, ', '.join(wrong))
 
+    def _read(self) -> bytes:
+        """A file that is held for a moment (a virus scanner, a copy of the app that is just ending) is tried a few times: nothing is
+        saved during a run that could not read it."""
+        for _ in range(LOAD_TRIES - 1):
+            try:
+                return self.path.read_bytes()
+            except FileNotFoundError:
+                raise
+            except OSError:
+                time.sleep(LOAD_STEP_S)
+        return self.path.read_bytes()
+
     def _last_damaged(self) -> bytes | None:
         """What the last damaged file held that was moved aside; None if there is none."""
         try:
@@ -188,53 +206,74 @@ class Settings:
         return None
 
     def save(self):
-        """Write settings.json. A file that is busy for a moment (a virus scanner, a backup) is not an error:
-        the values stay in use, a few quick tries follow, then more in the background, and only when those fail too is
-        ``save_failed`` told. The next change and closing the app (``flush``) try again."""
+        """Have settings.json written, in the background: a disk that is busy or asleep can take half a second. The newest values are
+        always the last ones written, and closing the app waits for them (``flush``). A file that is busy for a moment (a virus
+        scanner, a backup) is not an error: the values stay in use, a few quick tries follow, then slower ones, and only when those
+        fail too is ``save_failed`` told. The next change and closing the app try again."""
         with self._lock:
             if self._hold_saves:            # the saved file could not be read or kept: leave it alone
                 return
+            self._text = as_json(self._data, indent=2)
+            self._change += 1
             self._unsaved = True
-            for attempt in range(SAVE_TRIES):
-                if self._write():
-                    return
-                if attempt < SAVE_TRIES - 1:
-                    time.sleep(SAVE_STEP_S)
-            if self._retry is None:
-                self._retry = threading.Thread(target=self._keep_trying, name='save-settings', daemon=True)
-                self._retry.start()
+            if self._writer is not None:    # it goes on until the newest values are written
+                return
+            self._writer = threading.Thread(target=self._keep_writing, name='save-settings', daemon=True)
+            try:
+                self._writer.start()
+                return
+            except RuntimeError:            # no more threads: Python is ending
+                self._writer = None
+                self._write(0)
 
-    def _write(self) -> bool:
-        """One try at writing the file; False when the system refuses. Call with the lock held."""
-        text = as_json(self._data, indent=2)
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            temp = self.path.with_suffix('.tmp')
-            with open(temp, 'wb') as out:
-                out.write(text)
-                out.flush()
-                os.fsync(out.fileno())      # else a power cut can leave an empty file under the real name
-            os.replace(temp, self.path)
-        except OSError as error:
-            self._save_error = error
+    def _write(self, seconds: float = -1) -> bool:
+        """One try at writing the newest values; False when the system refuses, or another try did not end within ``seconds``
+        (-1: however long it takes). Call without the lock."""
+        if not self._file.acquire(timeout=seconds):
             return False
-        self._unsaved = self._told = False
-        return True
-
-    def _keep_trying(self):
-        end = time.monotonic() + RETRY_S
-        while True:
-            time.sleep(RETRY_STEP_S)
+        try:
             with self._lock:
-                if not self._unsaved or self._write():
-                    self._retry = None
+                if not self._unsaved:
+                    return True
+                text, change = self._text, self._change
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                temp = self.path.with_suffix('.tmp')
+                with open(temp, 'wb') as out:
+                    out.write(text)
+                    out.flush()
+                    os.fsync(out.fileno())      # else a power cut can leave an empty file under the real name
+                os.replace(temp, self.path)
+            except OSError as error:
+                self._save_error = error
+                return False
+            with self._lock:
+                self._told = False
+                if change == self._change:      # else there are newer values by now
+                    self._unsaved = False
+            return True
+        finally:
+            self._file.release()
+
+    def _keep_writing(self):
+        """On its own thread, until the newest values are in the file or saving has failed for ``RETRY_S``."""
+        tries, end = 0, time.monotonic() + RETRY_S
+        while True:
+            written = self._write()
+            with self._lock:
+                if not self._unsaved:
+                    self._writer = None
                     return
-                if time.monotonic() < end:
+                if written:                     # there are newer values by now
+                    tries, end = 0, time.monotonic() + RETRY_S
                     continue
-                self._retry = None
-                tell, self._told = not self._told, True
-                error = self._save_error
-            break
+                tries += 1
+                if tries >= SAVE_TRIES and time.monotonic() >= end:
+                    self._writer = None
+                    tell, self._told = not self._told, True
+                    error = self._save_error
+                    break
+            time.sleep(SAVE_STEP_S if tries < SAVE_TRIES else RETRY_STEP_S)
         if tell:
             if self.save_failed is not None:
                 self.save_failed(error)
@@ -242,15 +281,14 @@ class Settings:
                 logging.getLogger(__name__).warning('The settings could not be saved: %s', error)
 
     def flush(self, seconds: float = 1.0) -> bool:
-        """Closing the app: values that could not be saved yet get a last chance. False: they are lost."""
+        """Wait until the newest values are in the file (closing the app, before another copy starts). A disk that is just writing
+        gets ``WRITE_WAIT_S``, a file that refuses is tried for ``seconds``. False: the last changes are lost."""
         end = time.monotonic() + seconds
-        while True:
-            with self._lock:
-                if self._hold_saves or not self._unsaved or self._write():
-                    return True
+        while not self._write(max(seconds, WRITE_WAIT_S)):
             if time.monotonic() >= end:
                 return False
             time.sleep(RETRY_STEP_S / 5)
+        return True
 
     def get(self, key, default=None):
         with self._lock:
@@ -302,5 +340,15 @@ def current() -> Settings:
 def reset():
     """Forget the cached settings (used by tests)."""
     global _current
+    _flush_current()
     with _current_lock:
         _current = None
+
+
+def _flush_current():
+    """However Python ends (a start that failed, too): what was changed last is written first."""
+    if _current is not None:
+        _current.flush()
+
+
+atexit.register(_flush_current)

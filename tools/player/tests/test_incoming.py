@@ -37,11 +37,14 @@ def test_a_playlist_names_only_files_of_this_computer(tmp_path, videos):        
     plain = videos[0].parent / 'evening.m3u'
     plain.write_text(f'#EXTM3U\n#EXTINF:2,A\n{videos[0].name}\n{videos[1]}\nhttps://example.com/x.mp4\n\\\\server\\share\\y.mp4\n'
                      f'//server/share/y.mp4\nlost.mp4\nnote.txt\n', 'utf-8')
-    found, lost = incoming.playlist(plain)
-    assert [path.name for path in found] == ['a.mp4', 'b.mp4'] and lost == 5
+    (plain.parent / 'there.txt').write_text('words')
+    with plain.open('a', encoding='utf-8') as file:
+        file.write('there.txt\n')
+    found = incoming.playlist(plain)
+    assert [path.name for path in found.files] == ['a.mp4', 'b.mp4'] and (found.elsewhere, found.missing, found.skipped) == (3, 2, 1)
     web = tmp_path / 'web.m3u8'
     web.write_text('#EXTM3U\n#EXT-X-TARGETDURATION:4\na.mp4\n')
-    assert incoming.playlist(web) == ([], 1)
+    assert incoming.playlist(web) == incoming.Incoming(elsewhere=1)
 
 
 def test_other_computers_are_never_asked(tmp_path, monkeypatch):
@@ -49,7 +52,15 @@ def test_other_computers_are_never_asked(tmp_path, monkeypatch):
     monkeypatch.setattr(incoming.Path, 'is_file', lambda path: asked.append(str(path)) or False)
     file = tmp_path / 'a.m3u'
     file.write_bytes(b'\\\\server\\share\\y.mp4\n//server/share/z.mp4\nfile:///c:/x.mp4\n\\/server/share/w.mp4\n')
-    assert incoming.playlist(file) == ([], 4) and asked == []
+    assert incoming.playlist(file) == incoming.Incoming(elsewhere=4) and asked == []
+
+
+def test_a_file_missing_from_a_playlist_is_called_missing(page, qtbot, videos, heard):            # noqa: F811
+    file = videos[0].parent / 'evening.m3u'
+    file.write_text(f'{videos[0].name}\nlost.mp4\n', 'utf-8')
+    page.accept_files([file])
+    qtbot.waitUntil(lambda: any(texts.LIST_MISSING.format(count=1) in line for line in heard), timeout=10000)
+    assert not any(texts.LIST_LEFT_OUT.format(count=1) in line for line in heard)
 
 
 def test_photos_and_notes_leave_the_open_film_alone(page, qtbot, videos, tmp_path, heard):            # noqa: F811

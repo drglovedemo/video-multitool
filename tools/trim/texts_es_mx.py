@@ -40,7 +40,7 @@ END_HERE = 'Terminar parte aquí'
 SPLIT = 'Dividir…'
 SPLIT_TIP = 'Marca todo el video en pedazos de la misma duración'
 STOPS = 'Termina en {time}'
-STOPS_TIP = 'Este archivo no está completo, como cuando se detiene una descarga: no hay nada que ver después de {time}. Puedes guardar partes de antes.'
+STOPS_TIP = 'Este archivo no está completo, como cuando se detiene una descarga: después de {time} ya no hay imagen. Puedes guardar partes de antes.'
 
 # ----- split into equal pieces -----
 SPLIT_TITLE = 'Dividir en pedazos iguales'

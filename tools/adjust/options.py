@@ -154,11 +154,15 @@ class Options(QWidget):
 
         self.grid = QGridLayout()
         self.grid.setContentsMargins(0, 0, 0, 0)
-        self.grid.setHorizontalSpacing(10)
+        self.grid.setHorizontalSpacing(0)
         self.grid.setVerticalSpacing(ROWS)
-        self.grid.setColumnStretch(1, 1)
+        # The names, a gap, the room a switch keeps for its focus ring (so that its track begins where the boxes do), and the boxes.
+        self.grid.setColumnMinimumWidth(1, 10 - Switch.MARGIN)
+        self.grid.setColumnMinimumWidth(2, Switch.MARGIN)
+        self.grid.setColumnStretch(3, 1)
+        mirror_row = _row(self.mirror, None)
         self.volume_row, self.music_row = _row(self.volume, None), _row(self.music, self.music_place)
-        for number, (words, control) in enumerate(((texts.TURN, self.turn), (texts.MIRROR, _row(self.mirror, None)), (texts.CROP, self.shape),
+        for number, (words, control) in enumerate(((texts.TURN, self.turn), (texts.MIRROR, mirror_row), (texts.CROP, self.shape),
                                                    (texts.SIZE, self.size), (texts.SPEED, self.speed), (texts.SOUND, self.sound),
                                                    ('', self.choose_sound), ('', self.volume_row), (texts.MUSIC, self.music_row))):
             if words:
@@ -166,7 +170,8 @@ class Options(QWidget):
                 self.grid.addWidget(self.music_name, number, 0, Qt.AlignmentFlag.AlignVCenter)
             if not isinstance(control, (FileKey, QSlider)) and control not in (self.volume_row, self.music_row):
                 control.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            self.grid.addWidget(control, number, 1)
+            first = 2 if control is mirror_row else 3
+            self.grid.addWidget(control, number, first, 1, 4 - first)
         self.turn.setFixedHeight(theme.KEY)
 
         column = QVBoxLayout(self)

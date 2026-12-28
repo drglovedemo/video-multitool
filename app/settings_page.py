@@ -4,7 +4,7 @@ from __future__ import annotations
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
-from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtCore import Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLineEdit,
                                QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
@@ -388,8 +388,8 @@ class SettingsPage(QWidget):
             self.ctx.settings.set('tool_paths', values)
             self.check_programs()
 
-    def check_programs(self):
-        """Ask every program for its version in the background; show_programs() fills in the answers."""
+    def check_programs(self, *, after: float = 0):
+        """Ask every program for its version in the background, ``after`` ms from now; show_programs() fills in the answers."""
         self._checked_once = True
         self._check_number += 1
         number = self._check_number
@@ -407,7 +407,14 @@ class SettingsPage(QWidget):
             except RuntimeError:        # the window was closed while the programs were answering
                 pass
 
-        threading.Thread(target=work, name='multitool-program-check', daemon=True).start()
+        def begin():
+            if number == self._check_number:        # else a newer check began meanwhile
+                threading.Thread(target=work, name='multitool-program-check', daemon=True).start()
+
+        if after:
+            QTimer.singleShot(round(after), self, begin)
+        else:
+            begin()
 
     def show_programs(self, number: int, report: dict):
         if number != self._check_number:        # an older check finished after a newer one started
@@ -437,6 +444,10 @@ class SettingsPage(QWidget):
         """Install next to each missing program this computer can download, Reinstall next to a copy of the app's own
         that does not start, Update next to one that works (ffmpeg and ffprobe come together, so one Update
         for both); Cancel while its group installs."""
+        with language.speaking(self.built_language, setup_texts.__name__):     # setup may speak another one just now
+            self._show_install_buttons()
+
+    def _show_install_buttons(self):
         updating = set()
         for name, install in self.install_buttons.items():
             unit = setup_sources.unit_of(name)
@@ -502,11 +513,11 @@ class SettingsPage(QWidget):
         return self.setup_window
 
     def _setup_closed(self):
-        """The setup goes on in the language chosen there. The window keeps to its own until the restart, or half of it would change;
-        what was said in the meantime is said again."""
-        if language.current() == self.built_language:
+        """Setup spoke the language chosen there. The window keeps to its own until the restart, or half of it would change; what an
+        install said in the meantime is said again."""
+        if self.setup_window.language == self.built_language:
             return
-        language.use(self.built_language)
+        self.setup_window.speak(self.built_language)
         self.show_language_state(self.language.currentData())
         self.ctx.bus.message.emit(window_texts.READY)     # (a missing program comes after it, with ``changed``)
         self.installs.changed.emit()
@@ -736,8 +747,14 @@ class SettingsPage(QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
+        wait = 0
         if not self._checked_once:
-            self.check_programs()
+            # The first time the page is still coming in: programs that start now, and new words in it, would hold it up.
+            wait = 2 * motion.NORMAL if motion.enabled() else 0
+            self.check_programs(after=wait)
         self._show_switched_off()                  # it may have been changed in Task Manager meanwhile
         self.start_note.setVisible(bool(self.start_note.text()))
-        self.refresh()
+        if wait:
+            QTimer.singleShot(wait, self, self.refresh)
+        else:
+            self.refresh()

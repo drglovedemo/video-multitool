@@ -1,5 +1,6 @@
 """The page: its figures follow every choice, and it remembers the choices."""
 import pytest
+from PySide6.QtWidgets import QWidget
 
 from core import words
 from tools.size_calc import logic, texts
@@ -49,6 +50,16 @@ def test_another_size_and_one_too_small(page):
     page.picture.set_value('1080')
     assert figures(page)['high'] == words.clock(logic.seconds_under(1_000_000, 'high', '1080', '60', 'h264', True)) \
         or figures(page)['high'] == texts.UNDER_A_SECOND
+
+
+def test_the_choices_below_come_right_after_what_is_asked(page, qtbot):
+    """No gap under "Largest file", whether another size is typed beside it or not; and nothing is cut under "Length"."""
+    for change in (lambda: None, lambda: page.choose_target('custom'), lambda: page.modes.set_value('size')):
+        change()
+        qtbot.wait(10)
+        shown = page.asked.currentWidget()
+        lowest = max(part.mapTo(shown, part.rect().bottomLeft()).y() for part in shown.findChildren(QWidget) if part.isVisible())
+        assert shown.height() - 3 <= lowest + 1 <= shown.height()
 
 
 def test_how_big_it_gets(page):

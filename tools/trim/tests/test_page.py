@@ -4,10 +4,11 @@ import time
 
 import pytest
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QShortcut
+from PySide6.QtWidgets import QApplication, QFileDialog
 
 from conftest import ffmpeg, make_clip, snapshot
-from core import encode, media, texts as core_texts
+from core import encode, media, texts as core_texts, timefield_texts as field_texts
 from core.errors import ConversionError
 from core.jobs import Job
 from tools.trim import logic, texts
@@ -334,7 +335,8 @@ def test_a_stop_is_said(opened, qtbot, ctx, monkeypatch, way):
     monkeypatch.setattr(encode, 'make', goes_on)
     monkeypatch.setattr(encode, 'make_parts', goes_on)
     opened.parts.all = [logic.Part(1.0, 2.0), logic.Part(2.5, 3.0)]
-    opened.becomes.set_value(way)
+    opened.becomes.actions_[way].trigger()
+    assert opened.way == way
     opened._changed()
     opened.press()
     qtbot.waitUntil(begun.is_set, timeout=30000)
@@ -353,11 +355,12 @@ def test_an_error_nobody_expected_is_said_on_the_page(opened, qtbot, monkeypatch
     monkeypatch.setattr(encode, 'make', breaks)
     monkeypatch.setattr(encode, 'make_parts', breaks)
     opened.parts.all = [logic.Part(0.0, 1.0), logic.Part(2.0, 3.0)]
-    opened.becomes.set_value(way)
+    opened.becomes.actions_[way].trigger()
+    assert opened.way == way
     opened._changed()
     opened.press()
     qtbot.waitUntil(lambda: not opened.saving() and opened.outcome is not None, timeout=10000)
-    assert core_texts.UNEXPECTED in opened.result.text() and 'width' not in opened.result.text()
+    assert opened.result.text() == core_texts.UNEXPECTED
     assert opened.unsaved() and opened.save.isEnabled()
 
 
@@ -409,11 +412,11 @@ def test_a_time_can_be_typed(opened, qtbot):
     type_time(opened, 1, 'start', '0:02.5')
     assert opened.parts.all == [logic.Part(0.5, 1.0), logic.Part(2.5, 3.0)]
     qtbot.waitUntil(lambda: abs(opened.player.position - 2.5) < 0.05, timeout=10000)
-    said = []
-    opened.ctx.bus.message.connect(said.append)
-    type_time(opened, 1, 'start', '0:00.7')                         # another part is there
-    assert said == [texts.TAKEN] and opened.parts.all == [logic.Part(0.5, 1.0), logic.Part(2.5, 3.0)]
-    assert opened.strip._times[1][0].text() == '0:02.50'
+    type_time(opened, 1, 'start', '0:00.7')                         # another part is there: the field says so
+    mark = opened.strip._times[1][0]
+    assert mark.editing and mark.field.toolTip() == texts.TAKEN and opened.parts.all == [logic.Part(0.5, 1.0), logic.Part(2.5, 3.0)]
+    qtbot.keyClick(mark.field, Qt.Key.Key_Escape)
+    assert not mark.editing and mark.text() == '0:02.50'
 
 
 # ----- undo -----
@@ -528,6 +531,83 @@ def test_a_long_name_leaves_room_for_the_rest(in_language, app_look, opened, qtb
 
 
 # ----- waiting, and half a download -----
+
+def test_typed_times_count_or_nothing_is_saved(opened, qtbot):
+    opened.parts.all = [logic.Part(0.5, 1.5), logic.Part(2.0, 3.0)]
+    opened._changed()
+    said = []
+    opened.ctx.bus.message.connect(said.append)
+    started = []
+    opened._save = lambda: started.append(list(opened.parts))
+    mark = opened.strip._times[0][1]                                        # where the first part ends
+    for typed, why in (('later', field_texts.WRONG), ('0:09', field_texts.TOO_LATE.format(time='0:04.00')), ('0:02.5', texts.TAKEN)):
+        mark.edit()
+        mark.field.setText(typed)
+        qtbot.mouseClick(opened.save, Qt.MouseButton.LeftButton)
+        assert started == [] and said[-1] == why and mark.editing and mark.field.property('error'), typed
+        opened._save_key()
+        assert started == []
+    mark.field.setText('0:01')
+    qtbot.mouseClick(opened.save, Qt.MouseButton.LeftButton)
+    assert started == [[logic.Part(0.5, 1.0), logic.Part(2.0, 3.0)]] and not mark.editing
+    mark.edit()
+    mark.field.setText('0:01.2')
+    opened._save_key()
+    assert started[-1][0] == logic.Part(0.5, 1.2)
+
+
+def test_a_time_under_a_narrow_part_stays_while_the_video_moves_on(opened, qtbot):
+    opened.resize(1000, 560)
+    strip = opened.strip
+    short = 25 / strip._inside() * strip.length
+    opened.parts.all = [logic.Part(start, start + short) for start in (0.5, 0.5 + 1.5 * short, 3.0)]
+    opened._changed()
+    strip.set_now(0.5)
+    mark = strip._times[0][0]
+    assert mark.isVisibleTo(strip)
+    mark.edit()
+    mark.field.setText('0:00.3')
+    strip.set_now(2.0)
+    assert mark.editing
+    assert mark.field.take() and opened.parts[0].start == pytest.approx(0.3, abs=0.01)
+    strip.set_now(2.1)
+    assert not mark.isVisibleTo(strip)
+
+
+def test_the_keys_to_open_and_to_save(opened, qtbot, monkeypatch):
+    known = {shortcut.key().toString(): shortcut for shortcut in opened.findChildren(QShortcut)}
+    assert known['Ctrl+O'].whatsThis() and known['Ctrl+S'].whatsThis()
+    asked = []
+    monkeypatch.setattr(QFileDialog, 'getOpenFileName', lambda *_: asked.append(1) or ('', ''))
+    known['Ctrl+O'].activated.emit()
+    assert asked == [1]
+    known['Ctrl+S'].activated.emit()                        # nothing is marked
+    assert opened.job is None
+    opened.parts.all = [logic.Part(1.0, 2.0)]
+    opened._changed()
+    known['Ctrl+S'].activated.emit()
+    assert opened.saving()
+    known['Ctrl+S'].activated.emit()                        # it never stops
+    assert not opened.job.token.cancelled
+    over(opened, qtbot)
+    assert len(opened.outcome.saved) == 1
+
+
+def test_a_stop_that_comes_too_late_tells_what_was_saved(opened, qtbot, monkeypatch):
+    real = logic.save_together
+
+    def stopped_at_the_end(job, *args):
+        made = real(job, *args)
+        job.token.cancel()
+        return made
+    monkeypatch.setattr(logic, 'save_together', stopped_at_the_end)
+    opened.parts.all = [logic.Part(0.0, 1.0), logic.Part(2.0, 3.0)]
+    opened.becomes.actions_['together'].trigger()
+    opened._changed()
+    opened.press()
+    over(opened, qtbot)
+    assert len(opened.outcome.saved) == 1 and opened.result.show_button.isVisibleTo(opened) and texts.STOPPED not in opened.result.text()
+
 
 def test_a_stop_while_it_waits_is_said_too(opened, qtbot, ctx):
     held = threading.Event()

@@ -541,6 +541,34 @@ def test_playing_a_file_that_is_gone_says_so_and_plays_the_others(qtbot, page, v
     assert 'tape' not in shown(page)
 
 
+def test_what_is_gone_is_still_said_after_the_player_has_answered(qtbot, page, videos, monkeypatch):
+    with_player(page, monkeypatch)
+    said, bus = [], page.ctx.bus
+    bus.message.connect(said.append)
+    filled(qtbot, page, videos)
+    choose_these(page, 'Tides.mkv', 'tape.avi')
+    deleted(qtbot, videos / 'tape.avi')
+    page.play()
+    settled(qtbot, page)
+    lost = texts.GONE_CHOSEN.format(count=1)
+    bus.message.emit('Added 1 file.')
+    qtbot.wait(20)
+    assert said == [lost, 'Added 1 file.', f'Added 1 file. {lost}']
+    bus.message.emit('Something else.')                         # only its first answer
+    qtbot.wait(20)
+    assert said[-1] == 'Something else.'
+
+
+def test_closing_counts_only_videos_that_would_be_saved(qtbot, page, videos, monkeypatch):
+    filled(qtbot, page, videos)
+    page.list.selectAll()                                       # one of the four cannot be changed
+    page.edit()
+    page.panel.form.boxes['year'].setText('2001')
+    asked = []
+    monkeypatch.setattr(page_module, 'confirm', lambda _parent, _title, question, **_options: asked.append(question) or True)
+    assert len(page.list.videos()) == 4 and page.can_close() and asked == [texts.CLOSE_QUESTION.format(count=3)]
+
+
 def test_a_single_file_that_is_gone_is_no_missing_drive(qtbot, page, videos):
     filled(qtbot, page, videos / 'tape.avi', videos / 'beach.mp4')
     qtbot.waitUntil(lambda: not page.background.busy(), timeout=20000)

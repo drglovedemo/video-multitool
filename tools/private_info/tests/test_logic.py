@@ -1,5 +1,6 @@
 """Every kind of file: what it tells is found, the copy no longer tells it, and picture and sound are the same."""
 import io
+from pathlib import Path
 
 import pytest
 from PIL import Image, ImageCms
@@ -106,6 +107,14 @@ def test_a_box_stored_after_an_heic_goes_too(tmp_path, guard):
     source.write_bytes(source.read_bytes() + (len(extra) + 8).to_bytes(4, 'big') + b'mpvd' + extra)
     made = logic.save(guard, source)
     assert samples.PLACE.encode() not in made.read_bytes() and made.stat().st_size == source.stat().st_size
+
+
+def test_a_very_long_name_keeps_the_word_that_says_it_is_clean(tmp_path, guard):
+    source = tmp_path / f'{"n" * (230 - len(str(tmp_path)))}.jpg'
+    Image.new('RGB', (20, 20), 'red').save(source, comment=b'Made by somebody')
+    made = logic.save(guard, source)
+    assert made.stem.endswith('n (clean)') and made.suffix == '.jpg' and len(str(made)) <= 253
+    assert logic.name_of(Path('beach.mov'), 200) == 'beach (clean).mov'
 
 
 def test_a_moving_gif(tmp_path, guard):

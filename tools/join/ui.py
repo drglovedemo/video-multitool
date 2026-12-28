@@ -4,18 +4,19 @@ from __future__ import annotations
 from contextlib import contextmanager
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QMenu, QVBoxLayout, QWidget
 
 from core import intake, media, moves, parallel, safety, sendto, theme, words
 from core.bus import missing_note
+from core.details import add_details_action, add_details_key
 from core.emptypage import EmptyPage
 from core.errors import Cancelled, MultitoolError, any_file_problem
 from core.folders import in_order
 from core.ingroups import InGroups
 from core.jobs import CANCELLED
 from core.result import ResultRow
-from core.widgets import MenuButton, button, label, page, set_action, set_role, show_file
+from core.widgets import MenuButton, add_shortcut, button, label, page, set_action, set_role, show_file
 
 from . import leftover, plan, texts, work
 from .rows import Row, Rows
@@ -95,6 +96,11 @@ class JoinPage(QWidget):
         self.list.off.connect(self.take_off)
         self.list.menu_wanted.connect(self._menu)
         layout.addWidget(self.list, 1)
+        add_shortcut(self, 'Ctrl+O', self.choose_files, shown_on=self.add_files)
+        add_shortcut(self, 'Ctrl+S', self._start_key, what=texts.JOIN)
+        remove = add_shortcut(self.list, 'Delete', self._take_off_focused, what=texts.REMOVE_KEY)
+        remove.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        add_details_key(self.list, self._details_of_focused)
         theme.bind(self, self._refresh)
 
     # ----- the parts -----
@@ -167,7 +173,8 @@ class JoinPage(QWidget):
         adders = QHBoxLayout(self.adders)
         adders.setContentsMargins(12, 0, 0, 0)
         adders.setSpacing(0)
-        adders.addWidget(button(texts.ADD_FILES, self.choose_files))
+        self.add_files = button(texts.ADD_FILES, self.choose_files)
+        adders.addWidget(self.add_files)
         adders.addWidget(button(texts.ADD_FOLDER, self.choose_folder))
         adders.addWidget(button(texts.CLEAR, self.clear_list, tip=texts.CLEAR_TIP))
         line.addWidget(self.percent)
@@ -291,11 +298,37 @@ class JoinPage(QWidget):
             fresh.set_look(row.look)
             self._changed()
 
+    def _focused(self) -> Row | None:
+        """The clip whose button the Tab key has reached."""
+        found = self.focusWidget()
+        return next((row for row in self.list.rows if found is not None and row.isAncestorOf(found)), None)
+
+    def _take_off_focused(self):
+        row = self._focused()
+        if row is None or self.working():
+            return
+        at = self.list.rows.index(row)
+        self.take_off(row)
+        left = self.list.rows[at:at + 1] or self.list.rows[-1:]
+        if left:                                # so that the next one can go too
+            left[0].cross.setFocus(Qt.FocusReason.TabFocusReason)
+
+    def _details_of_focused(self):
+        if (row := self._focused()) is not None and row.error is not None:
+            row.show_details()
+
+    def _start_key(self):
+        """Ctrl+S starts; it never stops what is at work."""
+        if not self.working():
+            self.press()
+
     def _menu(self, row, spot):
         menu = QMenu(self)
         menu.aboutToHide.connect(menu.deleteLater)
         if row.ready and not self.working():
             menu.addAction(texts.TWICE, lambda: self.add_again(row))
+        if row.error is not None:
+            add_details_action(menu, row.show_details)
         menu.addAction(texts.SHOW_ORIGINAL, lambda: show_file(row.path, self))
         sendto.add_send_menu(menu, self.ctx.bus, 'join', lambda target: self._send(target, row.path))
         if not self.working():

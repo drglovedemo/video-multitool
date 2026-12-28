@@ -45,6 +45,16 @@ def listen(clip: media.Clip, song: media.Clip, cancel=None) -> logic.Balance:
     return logic.Balance(None if main is None else _loudness(clip, main, cancel), _loudness(song, song.sound, cancel))
 
 
+def louder_copy(song: media.Clip, gain: float, seconds: float, folder: Path, cancel=None) -> tuple[media.Clip, float | None]:
+    """The song (``seconds`` of it at most) in two channels and ``gain`` times as loud, for the page to play; and how loud that is."""
+    path = folder / 'song.flac'
+    chain = ['aresample=48000', *logic.both_sides(song.sound.channels), 'aformat=channel_layouts=stereo', *logic.made_louder(gain)]
+    run([*source(song.path), '-map', f'0:{song.sound.index}', '-t', f'{seconds:.3f}', '-af', ','.join(chain), '-c:a', 'flac', '-sample_fmt',
+         's16', path.name], seconds=min(seconds, song.seconds or seconds), cancel=cancel, cwd=folder)
+    copy = media.read(path, cancel=cancel)
+    return copy, _loudness(copy, copy.sound, cancel)
+
+
 def _loudness(clip: media.Clip, track, cancel) -> float | None:
     said: list[str] = []
 
@@ -65,9 +75,9 @@ def _loudness(clip: media.Clip, track, cancel) -> float | None:
 
 @in_words
 def save(clip: media.Clip, choices: logic.Choices, guard, name: str, *, balance: logic.Balance | None = None, progress=None,
-         cancel=None, log=None) -> Made:
+         cancel=None, log=None, before_anew=lambda: None) -> Made:
     """Make the adjusted video and put it in the output folder as ``name`` (without the file type). ``balance``: from ``listen``, when
-    the page has it already."""
+    the page has it already. ``before_anew``: called when the picture could not be copied, before it is made anew instead."""
     if not clip.current():
         clip = media.read(clip.path, cancel=cancel)
     video = clip.video
@@ -87,13 +97,13 @@ def save(clip: media.Clip, choices: logic.Choices, guard, name: str, *, balance:
     with guard.workspace(logic.FOLDER) as workspace:
         job = _Job(clip, choices, new, balance, container, workspace, guard, name, progress, cancel, log)
         # Copying keeps the picture untouched; a file that cannot be copied faultlessly is encoded instead.
-        same_kind = clip.path.suffix.lower().lstrip('.') in (container, 'm4v')
-        if not logic.picture_changed(clip, choices) and same_kind:
+        if logic.copied(clip, choices):
             try:
                 made, result, notes = job.build(copy=True)
             except FileProblem:
                 raise
             except ConversionError:
+                before_anew()
                 made, result, notes = job.build(copy=False)
         else:
             made, result, notes = job.build(copy=False)
@@ -185,6 +195,8 @@ class _Job:
         stream = next(one for one in clip.info['streams'] if one['index'] == video.index)
         if picture.only_dolby_vision(stream):
             raise ConversionError(encode_texts.DOLBY_VISION_ONLY)
+        if video.bits > 8:
+            engine().deep(codec)                    # asked here once, away from the window: ``logic.deep`` goes by it
         colours = picture.colours(video, stream, keep_wide=logic.deep(clip))
         if colours.convert and 'zscale' not in engine().filters:
             raise ConversionError(encode_texts.NO_HDR_FILTER)

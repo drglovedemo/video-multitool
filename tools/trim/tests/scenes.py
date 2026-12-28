@@ -94,6 +94,15 @@ def cut_out(window, temp):
     page._way_changed('cut_out')
 
 
+def wrong_time(window, temp):
+    """A typed time that cannot be: it stays, and nothing is saved."""
+    together(window, temp)
+    mark = _page(window).strip._times[0][1]
+    mark.edit()
+    mark.field.setText('1:75')
+    _page(window).press()
+
+
 def damaged(window, temp):
     from core.widgets import set_role
     from tools.trim import texts
@@ -116,4 +125,4 @@ def split(window, temp):
     small.show()
 
 
-SCENES = {'trim-together': together, 'trim-cut-out': cut_out, 'trim-damaged': damaged, 'trim-empty': empty, 'trim-unmarked': unmarked, 'trim-exact': exact, 'trim-lossless': lossless, 'trim-many': many, 'trim-saved': saved, 'trim-split': split}
+SCENES = {'trim-together': together, 'trim-cut-out': cut_out, 'trim-damaged': damaged, 'trim-wrong-time': wrong_time, 'trim-empty': empty, 'trim-unmarked': unmarked, 'trim-exact': exact, 'trim-lossless': lossless, 'trim-many': many, 'trim-saved': saved, 'trim-split': split}

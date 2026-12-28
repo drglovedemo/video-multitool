@@ -3,6 +3,7 @@ import time
 
 import pytest
 from PySide6.QtCore import QEvent, QObject
+from PySide6.QtGui import QShortcut
 from PySide6.QtWidgets import QApplication, QWidget
 
 from conftest import ffmpeg, make_clip
@@ -152,3 +153,42 @@ def test_nothing_on_the_page_becomes_a_window(ctx, qtbot, folder):              
     finally:
         QApplication.instance().removeEventFilter(watch)
     assert watch.seen == []
+
+
+# ----- a moved video, and the usual keys -----
+@pytest.mark.gui
+@pytest.mark.parametrize('how', ['put', 'burn'])
+def test_a_moved_video_is_not_called_changed(page, qtbot, folder, how):            # noqa: F811
+    film = folder / 'film.mp4'
+    add(page, qtbot, film, folder / 'words.en.srt')
+    page.how.buttons[how].click()
+    settle(page, qtbot)
+    film.rename(folder / 'moved.mp4')
+    press(page, qtbot)
+    assert str(page.outcome) == str(media.gone(film)) != texts.VIDEO_CHANGED
+    film.write_bytes((folder / 'moved.mp4').read_bytes() + b'more')
+    press(page, qtbot)
+    assert str(page.outcome) == texts.VIDEO_CHANGED
+
+
+@pytest.mark.gui
+def test_the_usual_keys(page, qtbot, folder, monkeypatch):            # noqa: F811
+    asked, keys = [], {one.key().toString(): one for one in page.findChildren(QShortcut)}
+    monkeypatch.setattr(page, 'choose_files', lambda: asked.append(1))
+    assert keys['Ctrl+O'].whatsThis() == texts.OPEN_ANOTHER and keys['Ctrl+S'].whatsThis() == texts.SAVE       # (their words in the list of keys)
+    keys['Ctrl+S'].activated.emit()                             # nothing to save yet
+    assert page.job is None
+    keys['Ctrl+O'].activated.emit()
+    add(page, qtbot, folder / 'film.mp4', folder / 'words.en.srt')
+    held = []
+
+    def start(*_args, **_options):
+        held.append(1)
+    monkeypatch.setattr(page, '_start', start)
+    keys['Ctrl+S'].activated.emit()
+    assert held == [1] and asked == [1]
+    monkeypatch.setattr(page, 'working', lambda: True)
+    keys['Ctrl+S'].activated.emit()                             # it starts, and never stops what is at work
+    keys['Ctrl+O'].activated.emit()
+    assert held == [1] and asked == [1]
+    monkeypatch.undo()

@@ -227,6 +227,18 @@ def test_files_held_over_the_window_show_where_they_go(window, qtbot, video, app
     assert window.bottom_bar.text.text() == said
 
 
+@using('trim', 'subtitles')
+@pytest.mark.parametrize('name, page, known', [('notes.txt', 'trim', False), ('beach.dav', 'trim', False), ('beach.srt', 'subtitles', True),
+                                               ('', 'trim', True)])
+def test_a_file_of_an_unknown_kind_is_not_promised_to_open(window, tmp_path, name, page, known):
+    if name:
+        (tmp_path / name).write_text('x')
+    window.show_tool(page)
+    title = next(spec.title for spec in window.bus.tools if spec.id == page)
+    hold(window, data(tmp_path / name))
+    assert window.bottom_bar.text.text() == (window_texts.LET_GO if known else window_texts.LET_GO_TO_TRY).format(page=title)
+
+
 def test_the_page_named_is_the_page_that_gets_them(window, qtbot, video, monkeypatch):
     taken = []
     monkeypatch.setattr(window, 'take_files', lambda paths, *rest, **more: taken.append(window.taker(paths)))

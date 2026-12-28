@@ -68,6 +68,7 @@ HDR_NOTE = 'This video has HDR colours. With these subtitles it gets normal ones
 
 # ----- the button and what comes of it -----
 DO = {'put': 'Add subtitles', 'burn': 'Add subtitles', 'take': 'Save file'}
+SAVE = 'Save'
 STOP = 'Stop'
 STOPPING = 'Stopping…'
 OPEN_FIRST = 'Open a video first'
@@ -83,7 +84,7 @@ BEGINS, ENDS = 'Begins', 'Ends'
 STILL = 'The picture at the chosen line'
 STOPS = 'Ends at {time}'
 STOPS_TIP = 'This file is not complete, as when a download stopped: there is nothing to see after {time}.'
-PUT_STOPS = 'The video is not complete, as when a download stopped: it ends at {time}.'
+PUT_STOPS = 'This video is not complete, as when a download stopped: it ends at {time}.'
 
 # ----- playing -----
 PLAY, PAUSE = 'Play', 'Pause'

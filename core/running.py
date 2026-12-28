@@ -84,15 +84,24 @@ def uses(path):
 def dead(folder: Path) -> dict[str, list[Path]]:
     """The copies that ended without ``stop``: {id: their temporary folders}. A copy that still runs is never in it. After dealing
     with one, ``forget`` it."""
-    found = {}
-    for lock in sorted((Path(folder) / FOLDER).glob('*.lock')):
-        if lock.stem != this() and not is_running(folder, lock.stem):
-            try:
-                names = lock.with_suffix('.txt').read_bytes().split(b'\n')
-            except OSError:
-                names = []
-            found[lock.stem] = [Path(name.decode('utf-8', 'surrogatepass')) for name in names if name]
-    return found
+    return {lock.stem: _named(lock) for lock in _locks(folder) if lock.stem != this() and not is_running(folder, lock.stem)}
+
+
+def in_use(folder: Path) -> set[Path]:
+    """The temporary folders of every copy that runs now, this one too."""
+    return {path for lock in _locks(folder) if is_running(folder, lock.stem) for path in _named(lock)}
+
+
+def _locks(folder: Path) -> list[Path]:
+    return sorted((Path(folder) / FOLDER).glob('*.lock'))
+
+
+def _named(lock: Path) -> list[Path]:
+    try:
+        names = lock.with_suffix('.txt').read_bytes().split(b'\n')
+    except OSError:
+        return []
+    return [Path(name.decode('utf-8', 'surrogatepass')) for name in names if name]
 
 
 def is_running(folder: Path, copy_id: str) -> bool:

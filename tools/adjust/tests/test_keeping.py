@@ -8,6 +8,7 @@ import pytest
 from conftest import ffmpeg
 from core import hidden, media, proc
 from core.encode import texts as encode_texts
+from core.encode.engine import engine
 from core.errors import ConversionError
 from tools.adjust import logic, preview, save
 
@@ -152,6 +153,17 @@ def test_hdr_in_webm_stays(tmp_path, guard):
     assert (fact['codec_name'], fact['pix_fmt'], fact['color_transfer']) == (
         ('vp9', 'yuv420p10le', 'smpte2084') if stays else ('vp9', 'yuv420p', 'bt709'))
     assert (encode_texts.HDR_TO_NORMAL in result.notes) != stays and (stays or sys.platform == 'darwin')
+
+
+def test_hdr_becomes_normal_where_webm_has_too_few_bits(tmp_path, guard, monkeypatch):
+    monkeypatch.setitem(engine()._deep, 'vp9', False)
+    ffmpeg('-f', 'lavfi', '-i', 'color=gray:s=320x180:r=10:d=0.5,format=yuv420p10le', '-vf', 'setparams=color_primaries=bt2020:'
+           'color_trc=smpte2084:colorspace=bt2020nc:range=tv', '-c:v', 'libsvtav1', '-preset', '12', tmp_path / 'clip.webm')
+    clip = media.read(tmp_path / 'clip.webm')
+    result = made(clip, logic.Choices(mirror=True), guard)
+    fact = streams(result.path, 'video')[0]
+    assert clip.video.hdr and not logic.keeps_hdr(clip, logic.Choices(mirror=True))
+    assert (fact['pix_fmt'], fact['color_transfer']) == ('yuv420p', 'bt709') and encode_texts.HDR_TO_NORMAL in result.notes
 
 
 # ----- the mirror -----

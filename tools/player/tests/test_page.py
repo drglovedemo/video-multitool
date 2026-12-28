@@ -109,6 +109,23 @@ def test_a_broken_file_is_skipped_while_playing_and_explained_when_chosen(page, 
     assert not page.convert.isVisibleTo(page)           # nothing Convert could do with it
 
 
+def test_of_several_opened_files_the_first_that_can_be_read_plays(page, qtbot, videos):
+    broken = videos[0].parent / 'a0.mp4'
+    broken.write_bytes(b'this is no video at all')
+    page.play_files([broken, *videos[1:]])
+    playing(page, qtbot, 'b.mp4')
+    assert page.session.queue.entries[0].problem and not page.session.notice
+
+
+def test_a_single_opened_file_that_cannot_be_read_is_explained(page, qtbot, videos):
+    add(page, qtbot, videos[:2])
+    broken = videos[0].parent / 'a0.mp4'
+    broken.write_bytes(b'this is no video at all')
+    page.play_files([broken])
+    qtbot.waitUntil(lambda: bool(page.session.notice), timeout=10000)
+    assert page.session.current.name == 'a0.mp4' and page.problem.isVisibleTo(page)
+
+
 def test_a_format_qt_cannot_play_offers_convert(page, qtbot, videos):
     offer_convert(page)
     add(page, qtbot, videos[:1])

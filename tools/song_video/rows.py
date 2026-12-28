@@ -6,6 +6,7 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
 
 from core import icons, page_texts, theme, words
+from core.details import show_problem
 from core.shortlabel import ShortLabel
 from core.widgets import button, label, set_icon, set_role
 
@@ -104,6 +105,10 @@ class Row(QWidget):
 
     def _say(self):
         self.setAccessibleName(texts.ROW_NAME.format(name=self.song.path.name, state=self.how.text()))
+
+    def show_details(self):
+        """All that is known about why this song failed, to read and to copy."""
+        return show_problem(self, self.song.path.name, self.how.text(), self.error, self.song.path)
 
     # ----- the mouse and the keyboard -----
     def mousePressEvent(self, event):       # noqa: N802 (Qt's name)

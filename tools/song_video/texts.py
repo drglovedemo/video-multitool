@@ -38,6 +38,7 @@ MAKE = Plural('Make video', 'Make {count} videos')
 STOP = 'Stop'
 STOPPING = 'Stopping…'
 NOTHING_TO_MAKE = 'Add a song first'
+NONE_READABLE = 'No song in the list can be read. Add another one'
 PICTURE_FIRST = 'Add a picture first'
 STILL_READING = 'The songs are still being read'
 

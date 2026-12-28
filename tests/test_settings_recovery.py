@@ -43,6 +43,7 @@ def test_damaged_file_is_kept_and_defaults_are_used(tmp_path, content):
     assert not path.exists()
     assert store.get('parallel_files') == DEFAULTS['parallel_files']
     store.set('parallel_files', 5)                       # saving afterwards does not touch the kept copy
+    assert store.flush()
     assert json.loads(path.read_text('utf-8'))['parallel_files'] == 5
     assert kept.read_bytes() == content
 
@@ -68,8 +69,23 @@ def test_damaged_file_that_cannot_be_set_aside_is_not_overwritten(tmp_path, monk
     store = Settings(path)
     assert store.problem[0] == 'damaged' and store.problem[1] is None
     store.set('parallel_files', 9)                       # works in memory, but nothing is written
+    store.flush(0)
     assert store.get('parallel_files') == 9
     assert path.read_bytes() == b'{broken'
+
+
+def test_a_file_held_for_a_moment_at_the_start_is_read_all_the_same(tmp_path, monkeypatch):
+    path, real, tries = tmp_path / 'settings.json', Path.read_bytes, []
+    path.write_text('{"parallel_files": 3}', encoding='utf-8')
+
+    def held(self):
+        if self == path and len(tries) < 3:
+            tries.append(1)
+            raise PermissionError(13, 'held')
+        return real(self)
+    monkeypatch.setattr(Path, 'read_bytes', held)
+    store = Settings(path)
+    assert len(tries) == 3 and store.problem is None and store.get('parallel_files') == 3
 
 
 def test_unreadable_file_is_left_alone_and_not_overwritten(tmp_path, monkeypatch):
@@ -87,6 +103,7 @@ def test_unreadable_file_is_left_alone_and_not_overwritten(tmp_path, monkeypatch
     assert store.problem[0] == 'unreadable'
     store.set('animations', False)
     monkeypatch.setattr(Path, 'read_bytes', real)
+    store.flush(0)
     assert json.loads(path.read_text('utf-8')) == {'parallel_files': 7}
     assert not broken_files(tmp_path)
 

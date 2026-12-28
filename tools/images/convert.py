@@ -139,12 +139,29 @@ _FOR_HDR = re.compile(rb'hdrgm|hdrgainmap|urn:iso:std:iso:ts:21496', re.IGNORECA
 
 
 def has_extra_brightness(path: Path) -> bool:
-    """A JPG with the second picture that makes it brighter on HDR screens. The converted one looks as on any other screen."""
+    """A JPG, HEIC or AVIF with the second picture that makes it brighter on HDR screens. The converted one looks as on any other
+    screen."""
     try:
         data = path.read_bytes()
     except OSError:
         return False
+    if data[4:8] == b'ftyp':
+        return _FOR_HDR.search(data) is not None or b'tmap' in _lists(data)
     return data[:2] == b'\xff\xd8' and _FOR_HDR.search(data) is not None
+
+
+def _lists(data: bytes) -> bytes:
+    """The parts of an HEIC or AVIF that say what is in it (not the pictures, where any four letters can come up)."""
+    found, at = b'', 0
+    while at + 8 <= len(data):
+        size, kind = int.from_bytes(data[at:at + 4], 'big'), data[at + 4:at + 8]
+        if size == 1:                           # a long one: its length follows
+            size = int.from_bytes(data[at + 8:at + 16], 'big')
+        size = size if size >= 8 else len(data) - at
+        if kind in (b'ftyp', b'meta'):
+            found += data[at:at + size]
+        at += size
+    return found
 
 
 def _to_srgb(picture: Image.Image, profile: bytes | None, mode: str) -> Image.Image:

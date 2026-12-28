@@ -198,6 +198,49 @@ def test_private_frames_in_a_sound_file(tmp_path, guard, name):
     clean_copy_of(guard, path)
 
 
+@pytest.mark.parametrize('frame, words_', [((b'TXXX', b'\x03\0' + samples.PERSON.encode()), samples.PERSON), ((b'TXXX', b'\x03' + samples.PERSON.encode() + b'\0'), samples.PERSON),
+                                           ((b'PCNT', b'\0\0\0\x07' + samples.PERSON.encode()), 'PCNT')])
+def test_words_in_odd_places_of_an_id3_tag(tmp_path, guard, frame, words_):
+    path = plain(tmp_path, 'a.mp3')
+    path.write_bytes(id3((b'PCNT', bytes(4))) + path.read_bytes())
+    assert not told(path)[0].findings                   # a counter that never counted
+    path.write_bytes(id3(frame) + path.read_bytes())
+    assert words_ in told(path)[1]
+    clean_copy_of(guard, path)
+
+
+@pytest.mark.parametrize('kind, content, words_', [
+    (b'cue ', (1).to_bytes(4, 'little') + bytes(24) + samples.PERSON.encode(), 'cue'), (b'smpl', bytes(36) + samples.PERSON.encode(), 'smpl'),
+    (b'inst', bytes(7) + samples.PERSON.encode(), 'inst'), (b'levl', bytes(32) + b'2019:06:07:13:55:40:967' + bytes(65), '2019')])
+def test_words_behind_the_numbers_of_a_wav(tmp_path, guard, kind, content, words_):
+    path = plain(tmp_path, 'take.wav')
+    numbers = {b'levl': bytes(120)}.get(kind, content[:content.find(samples.PERSON.encode())])
+    before = path.read_bytes()
+    into_riff(path, (kind, numbers))
+    assert not told(path)[0].findings
+    path.write_bytes(before)
+    into_riff(path, (kind, content))
+    assert words_ in told(path)[1]
+    clean_copy_of(guard, path)
+
+
+def test_the_comments_of_a_flac_inside_an_mp4(tmp_path, guard):
+    path = plain(tmp_path, 'song.mp4', '-vn', '-c:a', 'flac', '-strict', '-2')
+    assert not told(path)[0].findings
+    said = f'ARTIST={samples.PERSON}'.encode()
+    comments = bytes(4) + (1).to_bytes(4, 'little') + len(said).to_bytes(4, 'little') + said
+    new, data, place = b'\x84' + len(comments).to_bytes(3, 'big') + comments, bytearray(path.read_bytes()), 0
+    for name in (b'moov', b'trak', b'mdia', b'minf', b'stbl', b'stsd', b'fLaC', b'dfLa'):      # (``moov`` is the last box: nothing moves)
+        place = data.index(name, place) - 4
+        size = int.from_bytes(data[place:place + 4], 'big')
+        data[place:place + 4] = (size + len(new)).to_bytes(4, 'big')
+        place += 4
+    end = place - 4 + size
+    path.write_bytes(bytes(data[:end]) + new + bytes(data[end:]))
+    assert samples.PERSON in told(path)[1]
+    clean_copy_of(guard, path)
+
+
 def test_a_block_of_a_program_s_own_in_a_flac(tmp_path, guard):
     path = plain(tmp_path, 'song.flac')
     data = path.read_bytes()

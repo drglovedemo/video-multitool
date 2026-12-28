@@ -4,8 +4,14 @@
     self.begins.typed.connect(self._begins_typed)               # seconds
     self.begins.set_seconds(part.start, most=clip.seconds)      # what it shows, and the latest time that can be typed
 
-A click (or Tab and Enter) puts a field in its place. Enter or a click elsewhere takes what was typed, Esc leaves the time as it was. The page
-moves its mark and shows the time that came of it with ``set_seconds``.
+A click (or Tab and Enter) puts a field in its place. Enter, Tab, a click elsewhere or a change of the page takes what was typed; what cannot
+be the time stays in its field, in the colour of a mistake and with the reason, until it is put right or Esc leaves the time as it was. The page
+moves its mark and shows the time that came of it with ``set_seconds``. ``mark.check = lambda seconds: ...``: why the page cannot use that time,
+or ''. Before it saves, a page asks for what still stands in a field:
+
+    if problem := timefield.unsettled(self):                    # the field has the keyboard then, and nothing is saved
+        self.ctx.bus.message.emit(problem)
+        return
 """
 from __future__ import annotations
 
@@ -36,6 +42,15 @@ def read(text: str) -> float | None:
     return hours * 3600 + minutes * 60 + seconds
 
 
+def unsettled(page: QWidget) -> str:
+    """Take what stands in the fields of this page; '' or why one of them cannot be the time."""
+    for mark in page.findChildren(TimeMark):
+        if mark.editing and not mark.field.take():
+            mark.field.ask_again()
+            return mark.field.accessibleDescription()
+    return ''
+
+
 class TimeMark(QPushButton):
     """``typed(seconds)``: another time was typed. ``digits``: how many the seconds have behind the point."""
     typed = Signal(float)
@@ -48,6 +63,7 @@ class TimeMark(QPushButton):
         tab_focus(self)
         self.digits, self.seconds, self.most = digits, 0.0, None
         self.name = name
+        self.check = lambda _seconds: ''
         self.setToolTip(texts.TIP)
         self.field: _Field | None = None            # made when it is first needed
         self.clicked.connect(self.edit)
@@ -66,7 +82,7 @@ class TimeMark(QPushButton):
 
     @property
     def editing(self) -> bool:
-        return self.field is not None and self.field.isVisible()
+        return self.field is not None and self.field.is_open
 
     def edit(self):
         """The field in place of the words; as wide as the longest time that can stand in it."""
@@ -78,8 +94,7 @@ class TimeMark(QPushButton):
         if self.field.parentWidget() is not around:
             self.field.setParent(around)
         longest = max(self.text(), words.clock(self.most or 0.0, self.digits), key=len)
-        self.field.open(around, self.mapTo(around, QPoint(0, 0)) if around is not self else QPoint(0, 0),
-                        QFontMetrics(self.font()).horizontalAdvance(longest) + _AROUND)
+        self.field.open(around, QFontMetrics(self.font()).horizontalAdvance(longest) + _AROUND)
 
     def close_field(self):
         """Leave the time as it was (another video was opened, say)."""
@@ -88,7 +103,15 @@ class TimeMark(QPushButton):
 
     def hideEvent(self, event):             # noqa: N802 (Qt's name)
         super().hideEvent(event)
-        self.close_field()
+        if self.isHidden():
+            self.close_field()
+        elif self.editing and not event.spontaneous():          # the page was changed: a time counts, anything else waits here
+            self.field.take()
+
+    def moveEvent(self, event):             # noqa: N802
+        super().moveEvent(event)
+        if self.editing:
+            self.field.place()
 
     def problem_with(self, text: str) -> str:
         """Why this cannot be the time, or ''."""
@@ -97,7 +120,10 @@ class TimeMark(QPushButton):
             return texts.WRONG
         if self.most is not None and seconds > self.most + _NEARLY:
             return texts.TOO_LATE.format(time=words.clock(self.most, self.digits))
-        return ''
+        return self.check(self.meant(seconds))
+
+    def meant(self, seconds: float) -> float:
+        return seconds if self.most is None else min(seconds, self.most)
 
 
 class _Field(QLineEdit):
@@ -105,33 +131,38 @@ class _Field(QLineEdit):
         super().__init__()
         self.mark = mark
         self._keys = False                      # it was opened with the keyboard
-        self._open = False
+        self.is_open = False
         self.setProperty('role', 'figures')
         self.setMaxLength(16)
-        self.returnPressed.connect(lambda: self.take(True))
+        self.returnPressed.connect(self._entered)
         self.textEdited.connect(lambda _text: self._show_error(''))
 
-    def open(self, around: QWidget, corner: QPoint, width: int):
-        self._keys, self._open = on_keyboard() and self.mark.hasFocus(), True
+    def open(self, around: QWidget, width: int):
+        self._keys, self.is_open = on_keyboard() and self.mark.hasFocus(), True
         self.setText(self.mark.text())
         self.setAccessibleName(self.mark.name)
         self._show_error('')
-        height = self.sizeHint().height()
-        left = max(0, min(corner.x() - 9, around.width() - width))
-        top = max(0, min(corner.y() - (height - self.mark.height()) // 2, around.height() - height))
-        self.setGeometry(left, top, width, height)
+        self.resize(width, self.sizeHint().height())
+        self.place()
         moves.show(self, True, duration=motion.MENU)
         self.raise_()
         self.setFocus(Qt.FocusReason.OtherFocusReason)
         self.selectAll()
         QApplication.instance().installEventFilter(self)
 
+    def place(self):
+        """Over the words it stands for."""
+        around, mark = self.parentWidget(), self.mark
+        corner = mark.mapTo(around, QPoint(0, 0)) if around is not mark else QPoint(0, 0)
+        self.move(max(0, min(corner.x() - 9, around.width() - self.width())),
+                  max(0, min(corner.y() - (self.height() - mark.height()) // 2, around.height() - self.height())))
+
     def eventFilter(self, watched, event):      # noqa: N802 (Qt's name)
         """A click elsewhere takes what was typed before it does its own work: buttons and pictures never take the keyboard from here, and
         Save would save the time from before."""
-        if (event.type() == QEvent.Type.MouseButtonPress and self._open and isinstance(watched, QWidget) and watched is not self
+        if (event.type() == QEvent.Type.MouseButtonPress and self.is_open and isinstance(watched, QWidget) and watched is not self
                 and watched.window() is self.window()):
-            self.take(False)
+            self.take()
         return False
 
     def _show_error(self, words_: str):
@@ -141,25 +172,36 @@ class _Field(QLineEdit):
             self.setProperty('error', bool(words_))
             set_role(self, 'figures')
 
-    def take(self, entered: bool):
-        """Enter: a wrong time stays, with the reason. Elsewhere clicked: a wrong one is forgotten."""
-        if not self._open:
-            return
-        problem = '' if self.text() == self.mark.text() else self.mark.problem_with(self.text())
-        if problem and entered:
+    def _say_why(self):
+        QToolTip.showText(self.mapToGlobal(QPoint(0, self.height())), self.accessibleDescription(), self)
+
+    def _entered(self):
+        if not self.take():
+            self._say_why()
+
+    def ask_again(self):
+        self.setFocus(Qt.FocusReason.OtherFocusReason)
+        self.selectAll()
+        self._say_why()
+
+    def take(self) -> bool:
+        """The typed time counts and the field goes. False: it cannot be the time; it stays, with the reason."""
+        if not self.is_open:
+            return True
+        typed = self.text()
+        changed = typed != self.mark.text()
+        if changed and (problem := self.mark.problem_with(typed)):
             self._show_error(problem)
-            QToolTip.showText(self.mapToGlobal(QPoint(0, self.height())), problem, self)
-            return
-        changed = not problem and self.text() != self.mark.text()
-        seconds = read(self.text())
+            return False
         self.leave()
         if changed:
-            self.mark.typed.emit(seconds if self.mark.most is None else min(seconds, self.mark.most))
+            self.mark.typed.emit(self.mark.meant(read(typed)))
+        return True
 
     def leave(self):
-        if not self._open:
+        if not self.is_open:
             return
-        self._open = False
+        self.is_open = False
         QApplication.instance().removeEventFilter(self)
         seen = moves.picture_alone(self) if motion.enabled() else None      # with its frame, which goes with the focus
         QToolTip.hideText()
@@ -173,7 +215,7 @@ class _Field(QLineEdit):
     def focusOutEvent(self, event):         # noqa: N802
         super().focusOutEvent(event)
         if event.reason() not in (Qt.FocusReason.PopupFocusReason, Qt.FocusReason.ActiveWindowFocusReason):
-            self.take(False)
+            self.take()
 
     def event(self, event):
         # Every key without Ctrl is the field's own while it is open: the page's plain keys (Up, Down, Esc...) wait.

@@ -20,10 +20,11 @@ class Engine:
         self.filters = frozenset(re.findall(r'^\s*[.A-Z]{2,3}\s+(\S+)\s+\S+->\S+', self._ask('-filters'), re.M))
         self._works: dict[str, bool] = {}
         self._graphics: dict[str, str | None] = {}
+        self._deep: dict[str, bool] = {}
         self._lock = threading.Lock()
 
-    def _ask(self, what: str) -> str:
-        return proc.run([self.ffmpeg, '-hide_banner', what], timeout=_TEST_TIME).stdout
+    def _ask(self, *what: str) -> str:
+        return proc.run([self.ffmpeg, '-hide_banner', *what], timeout=_TEST_TIME).stdout
 
     def has(self, encoder: str) -> bool:
         return encoder in self.encoders
@@ -47,6 +48,12 @@ class Engine:
         except MultitoolError:          # it hangs
             return False
         return not done.returncode
+
+    def deep(self, codec: str) -> bool:
+        """Whether its software encoder makes more than 8 bits for each colour, as HDR needs. VP9 for the Mac often cannot."""
+        if codec not in self._deep:
+            self._deep[codec] = 'p10le' in self._ask('-h', f'encoder={SOFTWARE[codec]}')
+        return self._deep[codec]
 
     def find_graphics(self, codec: str) -> str | None:
         """The graphics-card encoder that really works here for this codec. Tries them the first time (a second or so)."""
@@ -77,3 +84,8 @@ def engine() -> Engine:
         if key not in _engines:
             _engines[key] = Engine(path)
         return _engines[key]
+
+
+def known_deep(codec: str) -> bool:
+    """What ``Engine.deep`` last found, without starting anything; True before."""
+    return all(found._deep.get(codec, True) for found in list(_engines.values())[-1:])

@@ -21,6 +21,7 @@ PICTURES_AND_VIDEOS = 'Pictures and videos'
 ALL_FILES = 'All files'
 MOMENT = 'Moment of the video'
 READING = 'Reading…'
+ONE_AT_A_TIME = 'Colour palette works on one file at a time. The first one was opened.'
 STATUS_READING = 'Reading the colours.'
 
 # ----- the colours -----

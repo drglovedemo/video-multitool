@@ -383,6 +383,9 @@ class PrivateInfoPage(QWidget):
         if any(entry.tells() and entry.path.suffix.lower() in ('.heic', '.heif') for entry in entries):
             self.note_line.setText(f'{texts.HEIC_STAYS} {self.note_line.text()}'.strip())
             shown = shown[0], True
+        if any(entry.report is not None and media.kind_of(entry.path) == 'video' for entry in entries):
+            self.note_line.setText(f'{self.note_line.text()} {texts.FILM_STAYS}'.strip())
+            shown = shown[0], True
         self.file_name.setVisible(bool(self.file_name.text()))
         self.tree.setVisible(shown[0])
         self.note_line.setVisible(shown[1])

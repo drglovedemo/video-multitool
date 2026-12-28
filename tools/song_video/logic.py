@@ -29,7 +29,7 @@ RESULT = 'result.mp4'
 def usable(saved: dict) -> dict:
     """The remembered choices; anything this version does not know becomes the usual one."""
     known = {'shape': SHAPES, 'fit': FITS, 'fade_in': FADES, 'fade_out': FADES}
-    choice = {key: saved.get(key) if saved.get(key) in options else DEFAULTS[key] for key, options in known.items()}
+    choice = {key: saved.get(key) if saved.get(key) in tuple(options) else DEFAULTS[key] for key, options in known.items()}
     colour = saved.get('colour')
     known = isinstance(colour, str) and (colour in COLOURS or re.fullmatch('#[0-9a-f]{6}', colour))
     choice['colour'] = colour if known else DEFAULTS['colour']

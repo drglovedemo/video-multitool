@@ -118,7 +118,7 @@ def left(page: str) -> Left | None:
 
 
 class _InUse(Exception):
-    """A running copy of the app is at it."""
+    """A running copy of the app is at it, or another program holds it for a moment: not to be touched."""
 
 
 def _read(path: Path, page: str, config: Path) -> Left | None:
@@ -133,7 +133,9 @@ def _read(path: Path, page: str, config: Path) -> Left | None:
         if data['version'] != VERSION or data['page'] != page or not isinstance(choices, dict) \
                 or not isinstance(files, list) or not all(isinstance(file, str) for file in files):
             return None
-    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+    except OSError as error:            # a virus scanner, a backup: offered at the next start
+        raise _InUse from error
+    except (ValueError, KeyError, TypeError, RecursionError):
         return None
     if isinstance(copy, str) and re.fullmatch('[0-9a-f]+', copy) and running.is_running(config, copy):
         raise _InUse

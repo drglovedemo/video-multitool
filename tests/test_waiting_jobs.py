@@ -148,3 +148,21 @@ def test_hidden_runs_tell_the_computer_nothing(monkeypatch, qapp):
     if hasattr(ctypes, 'windll'):
         monkeypatch.setattr(ctypes, 'windll', None)
     awake._tell(True, True)
+
+
+def test_a_job_the_system_gives_no_thread_fails_and_holds_nobody_up(qtbot, manager, monkeypatch):
+    def refuse(_thread):
+        raise RuntimeError("can't start new thread")
+    said = []
+    with monkeypatch.context() as short:
+        short.setattr(threading.Thread, 'start', refuse)
+        lost = manager.submit('Convert 1', 'Convert', Work(), heavy=True)
+    lost.finished.connect(said.append)              # as a page does, once it has the job
+    lost.failed.connect(said.append)
+    (work,), (after,) = begin(manager, 1)
+    qtbot.waitUntil(work.begun.is_set, timeout=5000)
+    qtbot.waitUntil(lambda: len(said) == 2, timeout=5000)
+    assert lost.state == FAILED and said == [texts.UNEXPECTED, None] and 'thread' in lost.details
+    assert manager.active() == [after]
+    work.end.set()
+    qtbot.waitUntil(lambda: after.state == DONE, timeout=5000)

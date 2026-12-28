@@ -3,6 +3,8 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -103,3 +105,22 @@ def test_a_folder_that_cannot_hold_the_note_stops_nothing(tmp_path):
     assert running.start(tmp_path) is False
     with OutputGuard(tmp_path / 'out').workspace('Converted') as work:
         assert work.is_dir()
+
+
+def test_what_a_copy_that_runs_uses_is_never_old(copy, tmp_path, monkeypatch):
+    """A page that stays open for days keeps its folder, also when another copy starts and clears up."""
+    crash, (_, used) = copy
+    config, later = tmp_path / 'config', time.time() + 2 * safety.STALE_AFTER
+    assert used in running.in_use(config)
+    here = tmp_path / 'temp'                    # only a folder of the test is cleared up, never the computer's own
+    here.mkdir()
+    monkeypatch.setattr(tempfile, 'tempdir', str(here))
+    kept, left = here / f'{safety.LOCAL_PREFIX}kept', here / f'{safety.LOCAL_PREFIX}left'
+    for place in (kept, left):
+        place.mkdir()
+    with open(next((config / 'running').glob('*.txt')), 'ab') as names:         # as if that copy had made it there
+        names.write(os.fsencode(kept) + b'\n')
+    assert safety.sweep_local(now=later, spare=running.in_use(config)) == [left] and kept.exists()
+    crash()
+    assert running.in_use(config) == set()
+    assert safety.sweep_local(now=later, spare=running.in_use(config)) == [kept]
