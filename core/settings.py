@@ -10,11 +10,12 @@ import copy
 import json
 import logging
 import os
+import re
 import threading
 import time
 from pathlib import Path
 
-from . import identity, system
+from . import identity, looks, system
 
 APP_NAME = identity.APP_NAME
 SAVE_TRIES, SAVE_STEP_S = 3, 0.02       # a save tries this often at once (it runs on the window's thread: never long),
@@ -34,8 +35,8 @@ DEFAULTS = {
     PLAY_OPENED: True,
     # Look of the window (core.theme): 'system' (follow Windows/macOS), 'light' or 'dark'.
     'appearance': 'system',
-    # Its look: one of core.looks.KEYS.
-    'look': 'monitors',
+    # Its look: one of core.looks.KEYS. (Not for a new installation: see Settings.load.)
+    looks.SETTING: looks.DEFAULT,
     # Self-update of the packaged app (app/update): when GitHub was last asked (seconds since 1970; at most once
     # a day at start-up), and the newer release found then (None: none).
     'update_checked': 0,
@@ -71,6 +72,12 @@ def _fits(standard, value) -> bool:
     return isinstance(value, type(standard))
 
 
+def _look_in(damaged: bytes) -> str:
+    """The look a damaged settings file names, if that part can still be read."""
+    found = re.search(rb'"%s":\s*"(\w+)"' % looks.SETTING.encode(), damaged)
+    return looks.usable(found.group(1).decode('ascii', 'replace') if found else None)
+
+
 def _merge(defaults, saved):
     result = copy.deepcopy(defaults)
     for key, value in saved.items():
@@ -100,14 +107,18 @@ class Settings:
         """Read settings.json. A file that is damaged (not valid settings) is moved aside as
         ``settings.broken-<date>.json`` and the standard settings are used, so the next save does not destroy it;
         ``problem`` then says what happened (the window shows it once), as it does for single values that cannot be
-        used (their standard values are used). A file that cannot be read right now (in use,
+        used (their standard values are used). Where nothing was ever saved, the app is new here and starts in the look for
+        new installations (``core.looks.FOR_NEW``); whoever used it before keeps their look, also when the file is damaged and the
+        look can still be read in it. A file that cannot be read right now (in use,
         no permission) is left as it is and is not written over during this run."""
         with self._lock:
             self.problem = None
             self._hold_saves = False
             try:
                 raw = self.path.read_bytes()
-            except FileNotFoundError:           # first start: nothing saved yet
+            except FileNotFoundError:           # first start: nothing saved yet, or a damaged file was moved aside and nothing saved since
+                aside = self._last_damaged()
+                self._data[looks.SETTING] = looks.FOR_NEW if aside is None else _look_in(aside)
                 return
             except OSError as error:
                 self._data = copy.deepcopy(DEFAULTS)
@@ -120,6 +131,7 @@ class Settings:
                     raise ValueError('settings.json does not hold a list of settings')
             except ValueError as error:         # includes bad text encoding
                 self._data = copy.deepcopy(DEFAULTS)
+                self._data[looks.SETTING] = _look_in(raw)
                 self.problem = ('damaged', self._move_aside(), str(error))
                 return
             # A value of the wrong kind (settings.json edited by hand, say) would stop the window from opening
@@ -128,6 +140,14 @@ class Settings:
             self._data = _merge(DEFAULTS, {key: value for key, value in saved.items() if key not in wrong})
             if wrong:
                 self.problem = ('values', None, ', '.join(wrong))
+
+    def _last_damaged(self) -> bytes | None:
+        """What the last damaged file held that was moved aside; None if there is none."""
+        try:
+            kept = max(self.path.parent.glob(f'{self.path.stem}.broken-*{self.path.suffix}'), default=None)
+            return None if kept is None else kept.read_bytes()
+        except OSError:
+            return b''
 
     def _move_aside(self) -> Path | None:
         """Keep a damaged settings file under a new name next to it; None if even that failed."""

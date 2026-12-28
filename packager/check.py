@@ -76,8 +76,7 @@ def problems(data: dict) -> list[str]:
 
 
 def look_problems(args: list[str], first: dict) -> list[str]:
-    """Without a saved look (a first start, or settings of a version before v.0.5.0: ``first``) the app opens in the default
-    one, and a saved look is there again after a start."""
+    """Settings that name no look (of a version before v.0.5.0: ``first``) open the app in the default one, and a saved look is there again after a start."""
     found = []
     for key in looks.KEYS:
         data = first if key == looks.DEFAULT else run_once(args, saved={looks.SETTING: key})[0]

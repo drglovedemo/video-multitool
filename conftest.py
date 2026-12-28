@@ -171,13 +171,15 @@ def fake_run_registry(monkeypatch):
 @pytest.fixture(autouse=True)
 def isolated_settings(tmp_path, monkeypatch):
     """Every test gets its own settings file and output folder, with English chosen as the language (as after the
-    first start; tests of the language step clear it) and in use."""
-    from core import language, settings
+    first start; tests of the language step clear it) and in use, and in the look the app always had (tests/test_first_look.py has
+    the new installations)."""
+    from core import language, looks, settings
     monkeypatch.setenv('VIDEO_MULTITOOL_CONFIG', str(tmp_path / 'settings' / 'settings.json'))
     settings.reset()
     assert settings.config_path().is_relative_to(tmp_path), 'tests would write into the real settings'
     settings.current().set('output_root', str(tmp_path / 'Output'))
     settings.current().set(language.SETTING, language.ENGLISH)
+    settings.current().set(looks.SETTING, looks.DEFAULT)
     yield settings.current()
     settings.reset()
     if language.current() != language.ENGLISH:

@@ -29,7 +29,8 @@ class Look:
 
 MONITORS, MONOCHROME = 'monitors', 'monochrome'
 KEYS = (MONITORS, MONOCHROME)
-DEFAULT = MONITORS
+DEFAULT = MONITORS              # for settings that name no look: whoever has them used the app when Monitors was the only one
+FOR_NEW = MONOCHROME            # where the app was never used before (core.settings)
 SETTING = 'look'
 
 
