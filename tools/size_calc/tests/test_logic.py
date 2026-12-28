@@ -59,3 +59,9 @@ def test_a_size_too_small_for_anything():
 
 def test_the_targets_are_convert_s():
     assert logic.target_bytes('free', 5) == DISCORD['free'].target and logic.target_bytes('custom', 5) == 5_000_000
+
+
+def test_the_sizes_and_the_sound_are_those_convert_offers():
+    convert = pytest.importorskip('tools.convert.logic')
+    assert logic.PICTURES == {key: size for key, size in convert.SIZES.items() if size}
+    assert logic.SOUND_KBPS == convert.SOUND_KBPS[convert.DEFAULTS['sound']]

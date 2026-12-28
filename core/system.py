@@ -16,7 +16,6 @@ IS_WINDOWS = os.name == 'nt'
 IS_MAC = sys.platform == 'darwin'
 
 FILE_MANAGER = 'Finder' if IS_MAC else 'Explorer'     # the name shown on buttons and menus
-ALT_KEY = 'Option' if IS_MAC else 'Alt'                # the key Qt calls Alt
 
 # macOS's Launch Services tool: registers an app's document types so Finder offers it in "Open with".
 LSREGISTER = ('/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/'

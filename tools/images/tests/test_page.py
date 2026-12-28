@@ -2,7 +2,7 @@
 import pytest
 
 from core import safety
-from tools.images import convert, texts
+from tools.images import convert, crowd, texts
 from tools.images.tests.scenes import samples
 from tools.images.ui import DEFAULTS, OTHER, RESULT, ImagesPage, usable
 
@@ -73,6 +73,87 @@ def test_one_that_fails_does_not_stop_the_others(qtbot, tmp_path, page):
     assert page.state.words.text() == texts.NOT_READABLE.format(name='map.webp')
 
 
+def test_a_file_that_was_moved_away_is_not_called_unreadable(qtbot, tmp_path, page):
+    folder = listed(qtbot, page, tmp_path)
+    (folder / 'map.webp').rename(tmp_path / 'elsewhere.webp')
+    page.start()
+    settle(qtbot, page)
+    page.rows[(folder / 'map.webp').resolve()].item.setSelected(True)
+    assert page.failed == 1 and page.state.words.text().startswith('map.webp is no longer where it was')
+
+
+def made_files():
+    return sorted(path.name for path in safety.output_folder().joinpath('Images').iterdir())
+
+
+def test_a_second_press_makes_nothing_twice(qtbot, tmp_path, page):
+    folder = listed(qtbot, page, tmp_path)
+    good = (folder / 'map.webp').read_bytes()
+    (folder / 'map.webp').write_bytes(b'broken since')
+    page.start()
+    settle(qtbot, page)
+    first = made_files()
+    assert len(first) == 3 and page.main.text() == texts.CONVERT_ONE and page.main.isEnabled()      # the one that failed
+    (folder / 'map.webp').write_bytes(good)
+    page.start()
+    settle(qtbot, page)
+    assert len(made_files()) == 4 and page.state.words.text() == texts.ALL_DONE_ONE
+    assert not page.main.isEnabled() and page.main.toolTip() == texts.CONVERTED
+    page.start()
+    assert not page.converting
+    page.level.set_value('small')                               # another choice: all of them again
+    assert page.main.isEnabled() and page.main.text() == texts.CONVERT_MANY.format(count=4)
+    page.level.set_value('good')
+    assert not page.main.isEnabled()
+    next(iter(page.rows.values())).result.path.unlink()         # a file that is gone can be made again
+    page._refresh()
+    assert page.main.isEnabled() and page.main.text() == texts.CONVERT_ONE
+
+
+def test_equal_names_are_given_in_the_order_of_the_list(qtbot, tmp_path, page, monkeypatch):
+    import time
+
+    from PIL import Image
+    for number in range(6):
+        (tmp_path / str(number)).mkdir()
+        Image.new('RGB', (40 + number, 30), 'red').save(tmp_path / str(number) / 'same.png')
+    real = convert.encode
+
+    def slow_first(picture, *args):
+        time.sleep(0.15 if picture.width < 42 else 0)
+        return real(picture, *args)
+    monkeypatch.setattr(convert, 'encode', slow_first)
+    page.accept_files([tmp_path / str(number) / 'same.png' for number in range(6)])
+    settle(qtbot, page)
+    page.start()
+    settle(qtbot, page)
+    folder = safety.output_folder() / 'Images'
+    names = ['same.jpg', *(f'same ({number}).jpg' for number in range(1, 6))]
+    assert [Image.open(folder / name).width for name in names] == [40, 41, 42, 43, 44, 45]
+
+
+def test_several_at_once_but_only_as_many_as_there_is_room_for():
+    import threading
+    import time
+
+    from core import parallel
+    many, lock = crowd.Crowd(room=100), threading.Lock()
+    at_work, most, order = [], [], []
+
+    def one(index, pixels):
+        with many.place(index, pixels):
+            with lock:
+                order.append(index)
+                at_work.append(pixels)
+                most.append(list(at_work))
+            time.sleep(0.03)
+            with lock:
+                at_work.remove(pixels)
+    parallel.run_all(one, [30, 30, 30, 500, 60, 60, 10], workers=3)
+    assert order == list(range(7))
+    assert max(map(len, most)) == 3 and all(sum(now) <= 100 or now == [500] for now in most)
+
+
 def test_stopping(qtbot, tmp_path, page, monkeypatch):
     import time
 
@@ -85,6 +166,7 @@ def test_stopping(qtbot, tmp_path, page, monkeypatch):
     monkeypatch.setattr(convert, 'convert', slow)
     page.start()
     assert page.main.text() == texts.STOP and page.saving() and not page.clear.isEnabled()
+    assert page.main.property('role') == 'line'            # as large and as outlined as "Stop" everywhere
     page.clear_list()
     assert page.rows
     page.press()

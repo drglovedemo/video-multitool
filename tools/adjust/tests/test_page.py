@@ -84,6 +84,7 @@ def test_nothing_to_save_until_something_changes(qtbot, clip, made_page):
     page.options.changed.emit('turn', 90)
     assert page.save.isEnabled() and page.has_unsaved()
     assert page.result.text().startswith('Result: 180×320')
+    assert texts.COPIED_TURNED in page.result.text() and page.anew.isVisible()
     page.options.changed.emit('turn', 0)
     page.options.changed.emit('sound', 'mute')
     assert texts.COPIED in page.result.text() and page.result.text().startswith('Result: 320×180')
@@ -182,7 +183,7 @@ def test_the_choices_follow_the_video(qtbot, tmp_path, made_page):
     helpers.quarters(tmp_path / 'silent.mp4', size=(1920, 1080), seconds=1, sound=False)
     page = made_page(tmp_path / 'silent.mp4')
     assert list(page.options.size.choices) == ['0', '720', '480', '360']
-    assert list(page.options.sound.choices) == ['keep', 'replace'] and page.options.note.text() == texts.NO_SOUND_HERE
+    assert list(page.options.sound.choices) == ['keep', 'music', 'replace'] and page.options.note.text() == texts.NO_SOUND_HERE
     page.options.changed.emit('size', 720)
     page.options.changed.emit('shape', 'free')
     page._cropped(logic.Crop(0, 0, 640, 400))
@@ -207,7 +208,7 @@ def test_sound_choices(qtbot, clip, tmp_path, made_page):
     ffmpeg('-f', 'lavfi', '-i', helpers.tone(1), tmp_path / 'new.wav')
     page.use_sound(tmp_path / 'new.wav')
     qtbot.waitUntil(lambda: page.choices.new_sound is not None, timeout=20000)
-    assert page.save.isEnabled() and page.options.sound_name.text() == 'new.wav'
+    assert page.save.isEnabled() and page.options.choose_sound.text() == 'new.wav'
     qtbot.waitUntil(lambda: page.other.clip is not None, timeout=20000)
 
 

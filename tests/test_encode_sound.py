@@ -8,7 +8,7 @@ from conftest import ffmpeg, make_clip
 from core import media
 from core.encode import Damaged, SoundOnly, make_sound, sound_only, texts
 from core.errors import ConversionError
-from tests.encode_help import first_loud
+from tests.encode_help import first_loud, spoil
 from tests.test_encode_make import left_behind, noisy
 
 
@@ -97,3 +97,28 @@ def test_the_expected_size_is_about_right(tmp_path, guard):
 
 
 FORMATS = tuple(sound_only.FORMATS)
+
+
+def test_sound_that_is_over_before_the_picture_is_not_damage(tmp_path, guard):
+    """These files do not say how long their sound is, only how long the whole is."""
+    source = tmp_path / 'short.flv'
+    ffmpeg('-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=10:d=6', '-f', 'lavfi', '-i', 'sine=d=3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', source)
+    assert media.read(source).audio[0].seconds is None
+    for kind in ('mp3', 'm4a'):
+        assert save(source, kind, guard).seconds == pytest.approx(3, abs=0.15)
+    cut = tmp_path / 'cut.flv'
+    ffmpeg('-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=10:d=12', '-f', 'lavfi', '-i', 'sine=d=12', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', cut)
+    cut.write_bytes(cut.read_bytes()[:cut.stat().st_size // 2])
+    with pytest.raises(Damaged):
+        save(cut, 'mp3', guard)
+
+
+@pytest.mark.parametrize('kind', ['mp3', 'm4a'])
+def test_what_is_before_the_damage_can_be_saved(kind, tmp_path, guard):
+    source = spoil(noisy(tmp_path / 'clip.mp4', seconds=8), 'a', 4, 6)
+    with pytest.raises(Damaged) as stopped:
+        save(source, 'mp3', guard)
+    assert 3.5 < stopped.value.at < 4.2
+    assert save(source, kind, guard, end=4.0).seconds == pytest.approx(4, abs=0.1)
+    with pytest.raises(ConversionError):
+        save(source, kind, guard, end=5.0)

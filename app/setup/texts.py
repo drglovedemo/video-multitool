@@ -36,7 +36,6 @@ ABOUT_SIZE = '{kind}, about {size}'
 FROM = 'Free, from {publisher}'
 # Publishers as shown (a recipe's publisher in app/setup/sources.py → its words here); a web address is shown as it is.
 PUBLISHERS = {"Gyan's GitHub releases": 'Gyan, on GitHub', 'ffmpeg.martin-riedl.de': 'Martin Riedl'}
-STATUS_FOUND = 'Installed'
 STATUS_INSTALLED = 'Installed'
 STATUS_MISSING = 'Not installed yet'
 STATUS_BROKEN = 'Installed, but it does not start. Click Reinstall to get a fresh copy.'

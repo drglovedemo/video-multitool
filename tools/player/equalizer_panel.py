@@ -5,7 +5,7 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QSlider, QVBoxLayout, QWidget
 
-from core import theme
+from core import motion, moves, theme
 from core.playback import equalizer
 from core.widgets import MenuButton, Switch, button, label
 
@@ -123,7 +123,7 @@ class EqualizerPanel(QWidget):
         line.setSpacing(8)
         self.name = Line(texts.PRESET_NAME)
         self.name.setMaxLength(logic.LONGEST_NAME)
-        self.name.over.connect(self.keep.hide)
+        self.name.over.connect(lambda: self._show_keep(False))
         self.name.returnPressed.connect(self._keep)
         line.addWidget(self.name, 1)
         line.addWidget(button(texts.SAVE, self._keep, 'line'))
@@ -134,13 +134,18 @@ class EqualizerPanel(QWidget):
         name = logic.own_name(self.session.gains, self.session.own)
         self.name.setText(name)
         self.name.selectAll()
-        self.keep.show()
+        self._show_keep(True)
         self.name.setFocus()
+
+    def _show_keep(self, on: bool):
+        if on is self.keep.isHidden():
+            with moves.change(self, lambda: moves.parts(self), duration=motion.QUICK):
+                self.keep.setVisible(on)
 
     def _keep(self):
         if self.name.text().strip():
             self.session.keep_preset(self.name.text())
-            self.keep.hide()
+            self._show_keep(False)
 
     def _fill(self):
         own = self.session.own

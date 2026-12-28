@@ -50,14 +50,14 @@ REFRESH_NAME = 'Recargar la lista de archivos creados'
 PROGRAMS = 'Motor de video (ffmpeg)'
 BUTTON_CHECK_AGAIN = 'Revisar de nuevo'
 CHECK_AGAIN_NAME = 'Revisar los programas de nuevo'
-PATH_NAME = 'Ruta del programa {name}'
+PATH_NAME = 'Dónde está {name}'
 PATH_PLACEHOLDER = 'Se encuentra solo'
 NOT_FOUND_INSTALL = 'No se encontró. Haz clic en {install} o elige su archivo con {browse}'
 NOT_FOUND_BROWSE = 'No se encontró. Instálalo y luego elige su archivo con {browse}'
-PATH_TIP = 'Déjalo vacío para usar la copia instalada. Pon una ruta solo para usar otra copia.'
+PATH_TIP = 'Déjalo vacío para usar la copia instalada. Elige un archivo aquí solo para usar otra copia.'
 BUTTON_BROWSE = 'Buscar…'
-BROWSE_NAME = 'Buscar {name}'
-LOCATE = 'Ubicar {name}'
+BROWSE_NAME = 'Elegir el archivo de {name}'
+LOCATE = 'Elegir el archivo de {name}'
 FILTER_PROGRAMS = 'Programas (*.exe)'
 FILTER_ALL = 'Todos los archivos (*)'
 SETUP = 'Configuración inicial'
@@ -73,12 +73,12 @@ LANGUAGE = 'Idioma'
 LANGUAGE_NOTE = 'Un idioma nuevo se ve después de reiniciar Video Multitool.'
 LANGUAGE_RESTART = 'Reinicia Video Multitool para usar {language}.'
 VIDEOS_AT_ONCE = 'Videos a la vez'
-VIDEOS_AT_ONCE_NOTE = 'Cuántos videos se procesan al mismo tiempo. Dos rara vez van más rápido que uno.'
+VIDEOS_AT_ONCE_NOTE = 'En cuántos videos se trabaja al mismo tiempo. Dos rara vez van más rápido que uno.'
 VIDEOS_AT_ONCE_TIP = 'Un solo video ya usa todo el procesador. Con dos, la computadora se vuelve más lenta de usar.'
 AUTOMATIC = 'Automático ({count})'
-APPEARANCE = 'Apariencia'
-APPEARANCE_NOTE = 'Sistema sigue a tu computadora y cambia con ella.'
-APPEARANCE_CHOICES = {'system': 'Sistema', 'light': 'Claro', 'dark': 'Oscuro'}
+APPEARANCE = 'Claro u oscuro'
+APPEARANCE_NOTE = 'La primera opción cambia junto con tu computadora.'
+APPEARANCE_CHOICES = {'system': 'Igual que esta computadora', 'light': 'Claro', 'dark': 'Oscuro'}
 LOOK = 'Estilo'
 LOOK_NOTE = 'Cómo se ve la app. Los dos tienen una versión clara y una oscura. Se aplica al instante.'
 LOOK_CHOICES = {'monitors': 'Monitores', 'monochrome': 'Monocromo'}
@@ -87,7 +87,7 @@ LOOK_NOTES = {'monitors': 'Esquinas rectas. Lo que está en curso se marca en ro
 ANIMATIONS = 'Animaciones'
 ANIMATIONS_NAME = 'Usar animaciones'
 ANIMATIONS_NOTE = 'Movimientos cortos y suaves cuando algo aparece o se mueve. Apagadas: todo cambia de golpe.'
-REDUCED_MOTION = 'Tu computadora pide menos movimiento, así que nada se mueve.'
+REDUCED_MOTION = 'Tu computadora está configurada para mostrar menos movimientos, así que nada se mueve.'
 BRING_FORWARD = 'Traer la ventana al frente cuando abro archivos'
 BRING_FORWARD_NOTE = ('Haz doble clic en un video en el Explorador o en Finder y la app pasa al frente, aunque esté '
                       'minimizada o en la bandeja. Apagado: el archivo se abre, pero la ventana se queda donde está.')
@@ -97,7 +97,7 @@ KEEP_DATE_NOTE = ('Un video de junio pasado que conviertes hoy se queda en junio
 TELL_WHEN_DONE = 'Avisar cuando termina un trabajo largo'
 TELL_WHEN_DONE_NOTE = ('Cuando termina un trabajo de más de 30 segundos y estás en otra app, el botón de la barra de tareas o del '
                        'Dock llama tu atención. No hace ningún sonido.')
-PLAY_OPENED = 'Reproducir automáticamente en Reproductor al hacer doble clic'
+PLAY_OPENED = 'Reproducir de inmediato al hacer doble clic en un video'
 PLAY_OPENED_NOTE = 'Haz doble clic en un video en el Explorador o en Finder y empieza a reproducirse. Apagado: se abre en pausa.'
 TRAY = 'El botón Cerrar deja la app abierta en la bandeja'
 TRAY_NOTE = ('La ventana se oculta en vez de cerrarse. Haz clic en el ícono de la bandeja para mostrarla; elige Salir '
@@ -106,12 +106,11 @@ NO_TRAY = 'Esta computadora no muestra una bandeja, así que la app no puede ocu
 START_WITH_WINDOWS = 'Iniciar con Windows'
 START_WITH_WINDOWS_NOTE = ('Se abre oculta en la bandeja cuando inicias sesión, así que el primer video que abras '
                            'aparece de inmediato.')
-START_READ_FAILED = 'No se pudo leer la lista de inicio de Windows: {error}'
-START_MOVED = ('Iniciar con Windows se configuró para otra copia de la app o de Python. Apágalo y vuelve a encenderlo '
-               'para usar esta.')
+START_READ_FAILED = 'La app no pudo ver si se inicia con Windows: {error}'
+START_MOVED = 'Esto se activó cuando la app estaba en otra carpeta. Apágalo y vuelve a encenderlo.'
 START_SWITCHED_OFF = ('Está desactivado en el Administrador de tareas › Aplicaciones de arranque, así que Windows no '
                       'lo inicia. Actívalo ahí para usarlo.')
-START_CHANGE_FAILED = 'No se pudo cambiar la lista de inicio de Windows: {error}'
+START_CHANGE_FAILED = 'Esto no se pudo cambiar: {error}'
 OPEN_WITH = 'Abrir archivos de video con Video Multitool'
 BUTTON_REMOVE = 'Quitar'
 REMOVE_TIP = 'Quita Video Multitool de “Abrir con”. Las otras apps no cambian.'
@@ -123,7 +122,7 @@ OPEN_WITH_WINDOWS_ABOUT = ('Agrega Video Multitool a “Abrir con” para archiv
                            'elegirlo; nada cambia hasta que lo hagas.')
 OPEN_WITH_WINDOWS_DONE = ('Listo. Para usarlo: haz clic derecho en un video › Abrir con › Elegir otra aplicación › '
                           'Video Multitool › Siempre. Vuelve a configurarlo si mueves esta carpeta.')
-OPEN_WITH_MOVED = 'Está configurado para otra carpeta u otro Python. Presiona Configurar de nuevo.'
+OPEN_WITH_MOVED = 'Esto se configuró cuando la app estaba en otra carpeta. Presiona Configurar de nuevo.'
 OPEN_WITH_MAC_ABOUT = 'Agrega Video Multitool a “Abrir con” para archivos de video. Nada cambia hasta que lo elijas.'
 OPEN_WITH_MAC_DONE = ('Listo. Para usarlo: selecciona un video en Finder, presiona ⌘I, elige Video Multitool en '
                       '“Abrir con” y luego Cambiar todo…. Vuelve a configurarlo si mueves esta carpeta.')
@@ -165,10 +164,10 @@ CHECK_TITLES = {'pages': 'Todas las páginas cargan', 'playing': 'Se pueden repr
                 'room': 'Hay espacio para archivos nuevos', 'saving': 'Los ajustes se pueden guardar'}
 CHECK_PAGES_BROKEN = 'Una parte de la app está dañada. Descarga la app otra vez y reemplaza esta copia.'
 CHECK_PLAYING_BROKEN = 'La parte que reproduce videos está dañada. Descarga la app otra vez y reemplaza esta copia.'
-CHECK_MAKING_BROKEN = 'ffmpeg no pudo crear un video pequeño. Instálalo otra vez en Configuración › Programas.'
+CHECK_MAKING_BROKEN = 'El motor de video no pudo crear un video pequeño. Instálalo otra vez en Configuración › Programas.'
 CHECK_SAVING_BROKEN = ('Los ajustes no se pueden guardar en este momento. Cierra otros programas que puedan estar usándolos y revisa '
                        'otra vez.')
-CHECK_FAILED = 'Esto no se pudo revisar. Abre Detalles, copia todo y envíalo.'
+CHECK_FAILED = 'Esto no se pudo revisar. Abre Detalles, copia todo y envíaselo a quien te ayude con la app.'
 TESTS_NOT_INSTALLED = ('Las herramientas de prueba no están instaladas. Instálalas con:\n'
                        'python -m pip install pytest pytest-qt')
 UNKNOWN_SUITE = 'Conjunto de pruebas desconocido: {suite}'
@@ -177,8 +176,7 @@ TESTS_PASSED_COUNT = Plural('{count} correcta', '{count} correctas')
 TESTS_FAILED_COUNT = Plural('{count} falló', '{count} fallaron')
 TESTS_FINISHED_IN = 'terminó en {seconds} s'
 TESTS_NONE = 'No se encontraron pruebas.'
-TESTS_COULD_NOT_RUN = ('Las pruebas no pudieron ejecutarse (código de salida {code}). Los detalles están en Actividad '
-                       '› Registro.')
+TESTS_COULD_NOT_RUN = ('Las pruebas no pudieron ejecutarse (error {code}). Los detalles están en Actividad › Registro.')
 LOG_TESTS_RUNNING = 'Ejecutando pruebas: {suite}'
 LOG_TESTS_FINISHED = 'Pruebas terminadas: {summary}'
 

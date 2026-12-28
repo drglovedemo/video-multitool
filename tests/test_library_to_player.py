@@ -1,8 +1,10 @@
 """Play in the Library really plays in the Player."""
 from app.window import MainWindow
 from conftest import make_clip
+from tests.pages import using
 
 
+@using('library', 'player')
 def test_play_goes_to_the_player_and_plays(qtbot, tmp_path):
     window = MainWindow()
     qtbot.addWidget(window)

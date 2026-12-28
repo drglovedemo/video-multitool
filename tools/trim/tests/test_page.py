@@ -4,9 +4,10 @@ import time
 
 import pytest
 from PySide6.QtCore import QPoint, Qt
+from PySide6.QtWidgets import QApplication
 
-from conftest import make_clip, snapshot
-from core import encode, media
+from conftest import ffmpeg, make_clip, snapshot
+from core import encode, media, texts as core_texts
 from core.errors import ConversionError
 from core.jobs import Job
 from tools.trim import logic, texts
@@ -48,7 +49,7 @@ def over(page, qtbot):
 
 def test_a_video_opens_with_its_facts(opened):
     assert opened.stack.currentIndex() == 1
-    assert (opened.name.text(), opened.facts.text(), opened.rate.text()) == ('beach.mp4', '160×90  0:04', '10 fps')
+    assert (opened.name.text(), opened.facts.text(), opened.rate.text()) == ('beach.mp4', '160×90  0:04', '10 frames/s')
     assert opened.keyframes == [0.0, 1.0, 2.0, 3.0]
     assert not opened.save.isEnabled() and opened.result.text() == texts.MARK_FIRST and opened.result.isVisibleTo(opened)
 
@@ -113,17 +114,77 @@ def test_dragging_on_the_strip(opened, qtbot):
     assert len(opened.parts) == 0 and not strip._crosses[0].isVisibleTo(strip)
 
 
-def test_parts_close_together_each_keep_their_cross(opened, qtbot):
+def test_a_click_beside_a_mark_goes_there_and_leaves_it(opened, qtbot):
+    opened.parts.all = [logic.Part(1.0, 2.0)]
+    opened._changed()
+    strip, middle = opened.strip, TOP + TALL // 2
+    went, moved = [], []
+    strip.went.connect(lambda seconds, dragging: went.append((seconds, dragging)))
+    strip.moved.connect(lambda *what: moved.append(what))
+    far = QApplication.startDragDistance()
+    for mark in (1.0, 2.0):
+        for beside in (-5, 0, 5):
+            went.clear()
+            x = round(strip.x_of(mark)) + beside
+            qtbot.mousePress(strip, Qt.MouseButton.LeftButton, pos=QPoint(x, middle))
+            qtbot.mouseMove(strip, QPoint(x + far - 1, middle))             # a hand that is not quite still
+            qtbot.mouseRelease(strip, Qt.MouseButton.LeftButton, pos=QPoint(x, middle))
+            assert went[-1] == (strip.seconds_at(x), False)
+    assert not moved and opened.parts.all == [logic.Part(1.0, 2.0)]
+    x = round(strip.x_of(2.0))
+    qtbot.mousePress(strip, Qt.MouseButton.LeftButton, pos=QPoint(x, middle))
+    qtbot.mouseMove(strip, QPoint(x + far, middle))
+    qtbot.mouseMove(strip, QPoint(x + 3, middle))                           # once pulled, it also goes a little way only
+    qtbot.mouseRelease(strip, Qt.MouseButton.LeftButton, pos=QPoint(x + 3, middle))
+    assert moved == [(0, 'end', strip.seconds_at(x + far), True)] + [(0, 'end', strip.seconds_at(x + 3), last) for last in (True, False)]
+
+
+def test_clicks_among_many_narrow_parts_change_none(opened, qtbot):
+    strip, middle = opened.strip, TOP + TALL // 2
+    opened._split(logic.pieces(opened.clip, opened.parts.length, into=40))
+    marks, moved = list(opened.parts), []
+    strip.moved.connect(lambda *what: moved.append(what))       # a short pull may end on the same picture: not seen in the marks
+    for x in range(round(strip.x_of(1.0)), round(strip.x_of(1.0)) + 60, 4):
+        qtbot.mouseClick(strip, Qt.MouseButton.LeftButton, pos=QPoint(x, middle))
+    assert not moved and list(opened.parts) == marks
+    qtbot.waitUntil(lambda: abs(opened.player.position - strip.seconds_at(x)) < 0.1, timeout=10000)
+
+
+def test_narrow_parts_are_all_named_and_can_all_be_removed(opened, qtbot):
     opened.resize(1000, 560)
     strip = opened.strip
     short = 25 / strip._inside() * strip.length             # 25 px wide: no room for a cross beside its number
     opened.parts.all = [logic.Part(start, start + short) for start in (0.5, 0.5 + 1.5 * short, 3.0)]
     opened._changed()
-    crosses = [cross for cross in strip._crosses if cross.isVisibleTo(strip)]
-    assert len(crosses) == 3
-    assert all(not a.geometry().intersects(b.geometry()) for a, b in zip(crosses, crosses[1:]))
-    crosses[1].click()
+    def shown():
+        return [number for number, cross in enumerate(strip._crosses) if cross.isVisibleTo(strip)]
+    assert shown() == [1, 2]                    # none beside the number of the first: the second one begins there
+    assert [(place.whole, place.number) for place in strip._label_places()] == [(False, True), (True, True), (True, True)]
+    for number in (0, 1):                       # go into a narrow one, and it has all of its words
+        go(opened, qtbot, opened.parts[number].start + short / 2)
+        assert number in shown() and strip._label_places()[number].whole
+        cross = strip._crosses[number].geometry()
+        assert not any(cross.intersects(strip._crosses[other].geometry()) for other in shown() if other != number)
+    strip._crosses[1].click()
     assert [round(part.start, 1) for part in opened.parts] == [0.5, 3.0]
+
+
+def test_a_hundred_parts_never_write_over_each_other(opened, qtbot, app_look):
+    strip = opened.strip
+    each = opened.clip.seconds / 100
+    opened.parts.all = [logic.Part(number * each, (number + 1) * each) for number in range(100)]
+    opened._changed()
+    for now in (0.0, 1.98, 3.99):
+        strip.set_now(now)
+        spans = []
+        for number, place in enumerate(strip._label_places()):
+            if place.whole:
+                spans.append((place.x, place.x + 120))
+                assert strip._crosses[number].isVisibleTo(strip)
+            elif place.number:
+                spans.append((place.x, place.x + 14))
+        spans.sort()
+        assert spans and all(a[1] <= b[0] + 2 for a, b in zip(spans, spans[1:])), now
 
 
 def test_the_keys(opened, qtbot):
@@ -249,6 +310,57 @@ def test_a_part_cannot_be_moved_while_it_is_saved(opened, qtbot, monkeypatch):
     assert opened.parts[0].end == pytest.approx(2.0, abs=0.05) and opened.unsaved()
 
 
+def test_a_click_on_save_takes_the_time_that_still_stands_in_its_field(opened, qtbot, monkeypatch):
+    saved = []
+    monkeypatch.setattr(opened, '_save', lambda: saved.append(list(opened.parts.all)))
+    opened.parts.all = [logic.Part(0.5, 3.0)]
+    opened._changed()
+    mark = opened.strip._times[0][1]
+    mark.edit()
+    mark.field.setText('0:02')
+    qtbot.mouseClick(opened.save, Qt.MouseButton.LeftButton)
+    assert saved == [[logic.Part(0.5, 2.0)]]
+
+
+@pytest.mark.parametrize('way', [logic.SEPARATE, logic.TOGETHER, logic.CUT_OUT])
+def test_a_stop_is_said(opened, qtbot, ctx, monkeypatch, way):
+    begun = threading.Event()
+
+    def goes_on(*_, cancel, **__):
+        begun.set()
+        while True:
+            cancel.check()
+            time.sleep(0.01)
+    monkeypatch.setattr(encode, 'make', goes_on)
+    monkeypatch.setattr(encode, 'make_parts', goes_on)
+    opened.parts.all = [logic.Part(1.0, 2.0), logic.Part(2.5, 3.0)]
+    opened.becomes.set_value(way)
+    opened._changed()
+    opened.press()
+    qtbot.waitUntil(begun.is_set, timeout=30000)
+    opened.press()
+    qtbot.waitUntil(lambda: not opened.saving() and opened.outcome is not None, timeout=10000)
+    assert opened.result.text() == texts.STOPPED and not opened.result.show_button.isVisibleTo(opened)
+    assert opened.unsaved() and opened.save.isEnabled()
+    opened.remove(0)                            # the next change takes the words away
+    assert opened.result.text() == ''
+
+
+@pytest.mark.parametrize('way', [logic.SEPARATE, logic.TOGETHER])
+def test_an_error_nobody_expected_is_said_on_the_page(opened, qtbot, monkeypatch, way):
+    def breaks(*_, **__):
+        raise KeyError('width')
+    monkeypatch.setattr(encode, 'make', breaks)
+    monkeypatch.setattr(encode, 'make_parts', breaks)
+    opened.parts.all = [logic.Part(0.0, 1.0), logic.Part(2.0, 3.0)]
+    opened.becomes.set_value(way)
+    opened._changed()
+    opened.press()
+    qtbot.waitUntil(lambda: not opened.saving() and opened.outcome is not None, timeout=10000)
+    assert core_texts.UNEXPECTED in opened.result.text() and 'width' not in opened.result.text()
+    assert opened.unsaved() and opened.save.isEnabled()
+
+
 def test_what_was_saved_before_a_stop_is_shown(opened, qtbot, monkeypatch):
     real, calls = encode.make, []
 
@@ -280,3 +392,184 @@ def test_a_job_that_is_over_at_once_is_heard(page, qtbot, tmp_path, monkeypatch)
     assert page.empty_words.text() == texts.DROP_HERE and page.empty_problem.isVisible()
     page.accept_files([tmp_path / 'empty folder'])
     assert not page.empty_problem.isVisible()               # about the file before: gone while the next one opens
+
+
+# ----- times that are typed -----
+
+def type_time(opened, number, side, text):
+    mark = opened.strip._times[number][0 if side == 'start' else 1]
+    mark.edit()
+    mark.field.setText(text)
+    mark.field.returnPressed.emit()
+
+
+def test_a_time_can_be_typed(opened, qtbot):
+    opened.parts.all = [logic.Part(0.5, 1.0), logic.Part(2.0, 3.0)]
+    opened._changed()
+    type_time(opened, 1, 'start', '0:02.5')
+    assert opened.parts.all == [logic.Part(0.5, 1.0), logic.Part(2.5, 3.0)]
+    qtbot.waitUntil(lambda: abs(opened.player.position - 2.5) < 0.05, timeout=10000)
+    said = []
+    opened.ctx.bus.message.connect(said.append)
+    type_time(opened, 1, 'start', '0:00.7')                         # another part is there
+    assert said == [texts.TAKEN] and opened.parts.all == [logic.Part(0.5, 1.0), logic.Part(2.5, 3.0)]
+    assert opened.strip._times[1][0].text() == '0:02.50'
+
+
+# ----- undo -----
+
+def test_undo_and_redo_of_the_marks(opened, qtbot):
+    go(opened, qtbot, 1.0)
+    opened.start_here()
+    go(opened, qtbot, 2.0)
+    opened.end_here()
+    assert opened.parts.all == [logic.Part(1.0, 2.0)]
+    for seconds in (2.2, 2.6, 3.0):                                 # one pull with the mouse is one step
+        opened._edge_moved(0, 'end', seconds, True)
+    opened._edge_moved(0, 'end', 3.0, False)
+    opened.remove(0)
+    assert not len(opened.parts) and not opened.again.isEnabled()
+    qtbot.keyClick(opened, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+    assert opened.parts.all == [logic.Part(1.0, 3.0)]
+    opened.back.click()
+    assert opened.parts.all == [logic.Part(1.0, 2.0)]
+    opened.again.click()
+    assert opened.parts.all == [logic.Part(1.0, 3.0)]
+    for _ in range(3):
+        opened.undo()
+    assert not len(opened.parts) and not opened.back.isEnabled()
+
+
+# ----- one video -----
+
+def test_the_marked_parts_become_one_video(opened, qtbot, video):
+    before = snapshot(video.parent)
+    opened.parts.all = [logic.Part(0.5, 1.2), logic.Part(2.3, 3.5)]
+    opened.how.set_value('lossless')
+    opened.becomes.actions_['together'].trigger()
+    assert not opened.how.buttons['lossless'].isEnabled() and opened.how.value() == 'exact'
+    assert texts.MADE_ANEW in opened.note.text() and opened.save.text() == texts.SAVE_TOGETHER
+    opened.press()
+    over(opened, qtbot)
+    (one,) = opened.outcome.saved
+    clip = media.read(one.path)
+    assert clip.path.name == 'beach, parts.mp4' and round(clip.video.seconds, 2) == 1.9
+    assert abs(clip.audio[0].seconds - clip.video.seconds) < 0.03
+    assert opened.result.isVisibleTo(opened) and not opened.unsaved() and snapshot(video.parent) == before
+    opened.becomes.actions_['separate'].trigger()
+    assert opened.how.value() == 'lossless' and opened.ctx.settings.section('trim', logic.DEFAULTS)['how'] == 'lossless'
+
+
+def test_what_is_marked_can_be_cut_out(opened, qtbot):
+    opened.parts.all = [logic.Part(1.0, 3.0)]
+    opened.becomes.actions_['cut_out'].trigger()
+    opened.press()
+    over(opened, qtbot)
+    (one,) = opened.outcome.saved
+    clip = media.read(one.path)
+    assert clip.path.name == 'beach, shorter.mp4' and round(clip.video.seconds, 2) == 2.0
+    opened.parts.all = [logic.Part(0.0, opened.parts.length)]
+    opened._changed()
+    assert not opened.save.isEnabled() and opened.note.text() == texts.NOTHING_LEFT
+
+
+# ----- a size, equal pieces -----
+
+def test_parts_fit_under_a_size(opened, qtbot, monkeypatch):
+    seen = []
+    real = encode.make
+    monkeypatch.setattr(encode, 'make', lambda clip, settings, *rest, **more: seen.append(settings) or real(clip, settings, *rest, **more))
+    opened.parts.all = [logic.Part(0.5, 2.5)]
+    opened.limit.setText('nothing')
+    assert not opened.save.isEnabled() and opened.note.text() == texts.LIMIT_WRONG
+    opened.limit.setText('0,2 MB')
+    assert opened.save.isEnabled() and '200 KB' in opened.note.text()
+    opened.press()
+    over(opened, qtbot)
+    assert seen[0].fit_bytes == 200_000 and opened.outcome.saved[0].path.stat().st_size <= 200_000
+    opened.how.set_value('lossless')
+    assert not opened.limit_row.isVisibleTo(opened) and opened._limit() is None
+
+
+def test_split_into_equal_pieces(opened, qtbot):
+    opened.becomes.actions_['cut_out'].trigger()
+    opened.ask_split()
+    window = opened.findChild(page_module.SplitWindow)
+    window.every.setText('0:01.5')
+    assert len(window.pieces()[0]) == 3 and window.main.isEnabled() and '1.0 s' in window.note.text()
+    window.every.setText('0:00.01')
+    assert not window.main.isEnabled()
+    window.way.set_value('into')
+    window.into.setValue(4)
+    window.main.click()
+    assert [(part.start, part.end) for part in opened.parts] == [(0, 1), (1, 2), (2, 3), (3, 4)] and opened.way == logic.SEPARATE
+    opened.undo()
+    assert not len(opened.parts)
+
+
+# ----- words -----
+
+def test_how_to_mark_is_said_until_something_is_marked(opened):
+    assert opened.strip.how_to.isVisibleTo(opened) and texts.START_HERE in opened.strip.how_to.text()
+    opened.start_here()
+    assert not opened.strip.how_to.isVisibleTo(opened)
+
+
+def test_a_long_name_leaves_room_for_the_rest(in_language, app_look, opened, qtbot):
+    from pathlib import Path
+    from types import SimpleNamespace
+    opened.resize(960, 524)                                         # 600 without the two bars
+    opened.clip = SimpleNamespace(path=Path('A long name of a video ' * 5 + 'end.mp4'), seconds=4.0, video=opened.clip.video)
+    opened._show_name()
+    side = opened.name.parentWidget()
+    side.layout().activate()
+    assert opened.name.height() >= opened.name.heightForWidth(196) and opened.name.text().endswith('end.mp4')
+    assert opened.another.geometry().bottom() < opened.clock.y() and opened.split.geometry().bottom() < side.height()
+
+
+# ----- waiting, and half a download -----
+
+def test_a_stop_while_it_waits_is_said_too(opened, qtbot, ctx):
+    held = threading.Event()
+    ctx.jobs.submit('Other work', 'Convert', lambda job: held.wait(20), heavy=True)
+    try:
+        opened.parts.all = [logic.Part(1.0, 2.0)]
+        opened._changed()
+        opened.press()
+        qtbot.waitUntil(lambda: 'Other work' in opened.result.text(), timeout=5000)
+        opened.press()
+        qtbot.waitUntil(lambda: not opened.saving() and opened.outcome is not None, timeout=5000)
+        assert opened.result.text() == texts.STOPPED and opened.save.isEnabled()
+    finally:
+        held.set()
+
+
+def test_it_waits_while_another_video_is_made(opened, qtbot, ctx):
+    held = threading.Event()
+    other = ctx.jobs.submit('Other work', 'Convert', lambda job: held.wait(20), heavy=True)
+    try:
+        opened.parts.all = [logic.Part(0.5, 1.5)]
+        opened._changed()
+        opened.press()
+        qtbot.waitUntil(lambda: 'Other work' in opened.result.text(), timeout=5000)
+        assert opened.save.text() == texts.STOP and opened.job.waiting
+    finally:
+        held.set()
+    qtbot.waitUntil(lambda: not other.active, timeout=5000)
+    over(opened, qtbot)
+    assert len(opened.outcome.saved) == 1
+
+
+def test_half_a_download_says_where_it_ends(page, qtbot, tmp_path):
+    whole = tmp_path / 'whole.mp4'
+    ffmpeg('-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=10:d=40', '-c:v', 'libx264', '-preset', 'ultrafast', '-g', 10, '-movflags', '+faststart', whole)
+    half = tmp_path / 'half.mp4'
+    half.write_bytes(whole.read_bytes()[:whole.stat().st_size // 2])
+    page.accept_files([half])
+    qtbot.waitUntil(lambda: page.stops is not None, timeout=30000)
+    assert 5 < page.stops < 35 and page.rate.text().startswith('Ends at') and page.parts.length == page.stops
+    page.parts.start_here(page.stops - 3)                           # to where it ends: this can be saved
+    page._changed()
+    page.press()
+    over(page, qtbot)
+    assert not page.outcome.problems and abs(media.read(page.outcome.saved[0].path).seconds - 3) < 0.3

@@ -165,7 +165,7 @@ class Segments:
             elif number == 0x4461 and len(raw) == 8:
                 since = int.from_bytes(raw, 'big', signed=True) / 1e9
                 if abs(since) < 1e10:
-                    notes.add('date', f'{datetime(2001, 1, 1) + timedelta(seconds=since):%Y-%m-%d %H:%M}')
+                    notes.add('date', f'{datetime(2001, 1, 1) + timedelta(seconds=since):%Y-%m-%d %H:%MZ}')
             elif number == 0x7BA9:
                 notes.tag('title', words(raw))
             elif number in (0x4D80, 0x5741):

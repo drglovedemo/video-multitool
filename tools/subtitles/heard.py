@@ -13,7 +13,7 @@ import re
 import textwrap
 from dataclasses import dataclass, replace
 
-from .cues import Cue
+from core.subtitles.cues import Cue
 
 PIECE = 28.0                    # seconds: Whisper listens to half a minute at a time
 BETWEEN = 0.4                   # seconds of silence between two stretches of a piece

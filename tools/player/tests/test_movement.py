@@ -89,3 +89,14 @@ def test_the_page_is_closed_on_the_way(opened, qtbot):
     opened.toggle_big()
     opened.shutdown()
     assert opened.big is None and not opened.flight.under_way and opened.picture.updatesEnabled()
+
+
+def test_a_pause_never_shows_the_place_where_playing_began(page, qtbot, videos):
+    add(page, qtbot, videos[:1])
+    page.session.toggle()
+    playing(page, qtbot)
+    qtbot.waitUntil(lambda: page.player.position > 0.4, timeout=10000)
+    told = []
+    page.player.state_changed.connect(lambda _on: told.append(page.player.position))
+    page.session.toggle()
+    assert len(told) == 1 and told[0] > 0.3 and abs(page.player.position - told[0]) < 0.2

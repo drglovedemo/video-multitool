@@ -7,8 +7,9 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from core.subtitles.cues import MARKS, Cue, Words, draws
+
 from . import fonts
-from .cues import MARKS, Cue, Words, draws
 
 OUTLINE, BOX, OWN = 'outline', 'box', 'own'             # OWN: as an ASS file says
 BOTTOM, TOP = 'bottom', 'top'
@@ -136,7 +137,7 @@ def _own(source: str, carried: tuple[fonts.Font, ...]) -> str:
             continue                                # (fonts inside the text itself: see ``carried``)
         lines.append(line)
     text = '\n'.join(lines)
-    from .cues import events
+    from core.subtitles.cues import events
     for match, fields in list(events(text)):
         said = fields.get('text', '')
         if match['what'].lower() == 'dialogue' and said:

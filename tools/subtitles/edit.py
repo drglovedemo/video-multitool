@@ -3,11 +3,13 @@ they were, so "Undo" is going back to them."""
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
 from dataclasses import replace
 
-from .cues import Cue, Words
+from core.subtitles.cues import Cue, Words
 
 SHORTEST = 0.1                  # seconds a line keeps, whatever is done to it
+LASTS, NEEDS = 2.5, 0.5         # a new line is up this long, and wants at least that much room
 
 
 def plain(text: str) -> str:
@@ -20,9 +22,13 @@ def _with(words: Words, cues) -> Words:
     return replace(words, kind='srt' if words.kind == 'ass' else words.kind, cues=kept, source='')
 
 
+def tidy(text: str) -> str:
+    return '\n'.join(filter(None, (' '.join(part.split()) for part in text.split('\n'))))
+
+
 def say(words: Words, row: int, text: str) -> Words:
     """Other words in one line. Empty: the same as taking it out."""
-    text = '\n'.join(filter(None, (' '.join(part.split()) for part in text.split('\n'))))
+    text = tidy(text)
     old = words.cues[row]
     if not text:
         return drop(words, [row])
@@ -32,6 +38,54 @@ def say(words: Words, row: int, text: str) -> Words:
     if whole and not re.search(r'</?[ibu]>', whole[2]):
         text = f'<{whole[1]}>{text}</{whole[1]}>'
     return _with(words, (*words.cues[:row], replace(old, text=text), *words.cues[row + 1:]))
+
+
+def seconds_of(text: str) -> float | None:
+    """A time as people type it: "1:02.5", "0:01:02,50", "62.5". None: it is no time."""
+    text = text.strip().replace(',', '.')
+    if not re.fullmatch(r'(\d+:){0,2}\d+(\.\d*)?', text):
+        return None
+    seconds = 0.0
+    for part in text.split(':'):
+        seconds = seconds * 60 + float(part)
+    return round(seconds, 3)
+
+
+def begin(words: Words, row: int, seconds: float) -> tuple[Words, int]:
+    """The line begins at this moment. It ends where it did; when that is over by then, it is up as long as before. Also says where the
+    line stands now."""
+    old = words.cues[row]
+    end = old.end if old.end - seconds >= SHORTEST else round(seconds + max(SHORTEST, old.end - old.start), 3)
+    return _instead(words, row, Cue(seconds, end, old.text))
+
+
+def end(words: Words, row: int, seconds: float) -> Words | None:
+    """The line ends at this moment. None: it does not begin before that."""
+    old = words.cues[row]
+    return None if seconds - old.start < SHORTEST - 0.0005 else _instead(words, row, replace(old, end=seconds))[0]
+
+
+def _instead(words: Words, row: int, cue: Cue) -> tuple[Words, int]:
+    if cue == words.cues[row]:
+        return words, row
+    return add(_with(words, (*words.cues[:row], *words.cues[row + 1:])), cue)
+
+
+def add(words: Words, cue: Cue) -> tuple[Words, int]:
+    """One more line, and where it stands."""
+    at = bisect_right([other.start for other in words.cues], cue.start)
+    return _with(words, (*words.cues[:at], cue, *words.cues[at:])), at
+
+
+def room(words: Words, seconds: float, last: float) -> Cue:
+    """The times for a new line at this moment: after the line that is up then, and before the next one begins. Where there is no gap it is
+    up together with others. ``last``: the length of the video."""
+    up = [cue.end for cue in words.cues if cue.start <= seconds < cue.end]
+    at = max([seconds, *up])
+    following = min((cue.start for cue in words.cues if cue.start >= at), default=last)
+    if at > last - NEEDS or following - at < NEEDS:
+        at, following = max(0.0, min(seconds, last - NEEDS)), last
+    return Cue(round(at, 3), round(max(at + SHORTEST, min(at + LASTS, following, last)), 3), '')
 
 
 def drop(words: Words, rows) -> Words:

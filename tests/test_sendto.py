@@ -10,7 +10,7 @@ from conftest import make_clip
 from core import sendto, texts
 from core.bus import Bus, busy_note
 from core.toolkit import ToolSpec
-from tests.pages import need
+from tests.pages import need, using
 
 SPECS = [loaded.spec for loaded in registry.discover()]
 TAKERS = [spec for spec in SPECS if 'video' in spec.accepts]
@@ -88,6 +88,7 @@ def right_click(page, row) -> dict:
     return {action.text().replace('&&', '&'): action for action in (submenu.actions() if submenu else [])}
 
 
+@using('convert', 'trim')
 @pytest.mark.gui
 def test_a_video_goes_from_convert_to_trim_and_a_refusal_is_said_where_it_was_sent_from(qtbot, window, tmp_path, monkeypatch):
     convert, trim = window.tool_widgets['convert'], window.tool_widgets['trim']
@@ -109,6 +110,7 @@ def test_a_video_goes_from_convert_to_trim_and_a_refusal_is_said_where_it_was_se
     assert window.stack.currentWidget() is convert                      # no switch to a page that took nothing
 
 
+@using('trim')
 @pytest.mark.gui
 def test_a_video_that_was_not_opened_after_all_does_not_count_as_sent(qtbot, window, tmp_path, monkeypatch):
     """Trim asks before it forgets marked parts. After "Cancel" the open video stays, and nobody says it was sent."""

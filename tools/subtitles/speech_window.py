@@ -10,16 +10,25 @@ from core import words
 from core.errors import MultitoolError
 from core.widgets import MenuButton, Pick, Segmented, Switch, button, label, set_role
 
-from . import engine, texts
+from . import engine, languages, texts
 
 DEFAULTS = {'speech_model': 'small', 'speech_language': '', 'only_speech': True}
 
 
-class SpeechWindow(QDialog):
-    """``go``: (model, language or '', listen only where somebody speaks). Nothing is fetched before that."""
-    go = Signal(str, str, bool)
+def track_names(clip) -> list[str]:
+    """What the sound tracks of a video are called in a menu."""
+    names = []
+    for number, track in enumerate(clip.audio, 1):
+        spoken = texts.LANGUAGES.get(languages.short(track.language), '')
+        names.append(f'{number}. {", ".join(filter(None, (spoken, track.title.strip()))) or texts.TRACK.format(number=number)}')
+    return names
 
-    def __init__(self, ctx, parent=None, *, tracks: int = 1):
+
+class SpeechWindow(QDialog):
+    """``go``: (model, language or '', listen only where somebody speaks, which sound track). ``tracks``: their names. Nothing is fetched before that."""
+    go = Signal(str, str, bool, int)
+
+    def __init__(self, ctx, parent=None, *, tracks=(), track: int = 0):
         super().__init__(parent)
         self.ctx = ctx
         saved = ctx.settings.section('subtitles', DEFAULTS)
@@ -29,9 +38,6 @@ class SpeechWindow(QDialog):
         layout.setContentsMargins(20, 18, 20, 16)
         layout.setSpacing(0)
         layout.addWidget(label(texts.SPEECH_ABOUT, wrap=True))
-        if tracks > 1:
-            layout.addSpacing(8)
-            layout.addWidget(label(texts.FIRST_TRACK.format(count=tracks), 'warning', wrap=True))
         layout.addSpacing(16)
         model = saved['speech_model'] if saved['speech_model'] in engine.MODELS else 'small'
         self.model = Segmented(list(texts.EXACTS.items()), model)
@@ -39,9 +45,12 @@ class SpeechWindow(QDialog):
         self.language = Pick({'': texts.FIND_OUT, **texts.LANGUAGES}, texts.SPOKEN,
                              saved['speech_language'] if saved['speech_language'] in texts.LANGUAGES else '')
         self.language.setProperty('low', True)
+        self.track = Pick({str(number): name for number, name in enumerate(tracks)} or {'0': ''}, texts.SOUND_TRACK, str(track))
+        self.track.setProperty('low', True)
         self.only = Switch('', bool(saved['only_speech']))
         self.only.setAccessibleName(texts.ONLY_SPEECH)
-        for name, item in ((texts.EXACT, self.model), (texts.SPOKEN, self.language), (texts.ONLY_SPEECH, self.only)):
+        several = ((texts.SOUND_TRACK, self.track),) if len(tracks) > 1 else ()
+        for name, item in ((texts.EXACT, self.model), *several, (texts.SPOKEN, self.language), (texts.ONLY_SPEECH, self.only)):
             line = QHBoxLayout()
             line.addWidget(label(name), 1)
             line.addWidget(item)
@@ -113,4 +122,4 @@ class SpeechWindow(QDialog):
         model, language, only = self.model.value(), self.language.value, self.only.isChecked()
         self.ctx.settings.update_section('subtitles', speech_model=model, speech_language=language, only_speech=only)
         self.accept()
-        self.go.emit(model, language, only)
+        self.go.emit(model, language, only, int(self.track.value))

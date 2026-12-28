@@ -12,7 +12,7 @@ from pathlib import Path
 from core import intake, media
 from core.errors import any_file_problem
 
-from . import films, pictures, texts
+from . import films, pictures, plain, texts
 from .findings import Finding, PrivateError
 
 FOLDER = 'Without private info'          # the page's folder in the output folder (tool.py says the same)
@@ -25,13 +25,15 @@ class Report:
     picture: bool
     findings: tuple[Finding, ...]
     partial: bool = False       # some of the file could not be looked at: "nothing found" would not be true
+    profile: str = ''           # the name of a picture's colour profile, which stays, when it could say something
 
 
-def choose(paths) -> Path:
+def choose(paths) -> tuple[list[Path], str]:
+    """(every picture, video and sound file of these files and folders, what was left out and why)."""
     taken = intake.take(paths, ('video', 'image', 'audio'))
     if not taken.files:
         raise PrivateError(taken.nothing())
-    return taken.files[0]
+    return taken.files, taken.note()
 
 
 def _is_picture(path: Path) -> bool:
@@ -40,14 +42,15 @@ def _is_picture(path: Path) -> bool:
 
 def read(path: Path, cancel=None) -> Report:
     try:
+        profile = ''
         if _is_picture(path):
             _data, _cleaned, findings = pictures.clean(path)
-            whole = True
+            whole, profile = True, pictures.own_profile(path)
         else:
             _info, _kept, findings, whole = films.scan(path, cancel)
     except OSError as error:
         raise any_file_problem(error) from None
-    return Report(path, _is_picture(path), tuple(findings), not whole)
+    return Report(path, _is_picture(path), tuple(findings), not whole, profile)
 
 
 def _count(data, word: bytes) -> int:
@@ -59,7 +62,8 @@ def _count(data, word: bytes) -> int:
 
 def left_in(path: Path, findings, spoken: bytes = b'') -> list[str]:
     """Which of the old words are still somewhere in the file. ``spoken``: the parts that stay and may have words, such as the
-    subtitles: a film's title may be said in them. The file may have a word as often as they do, and not once more."""
+    subtitles: a film's title may be said in them, and a picture's colour profile names the maker of the phone. The file may have a word
+    as often as they do, and not once more."""
     if not path.stat().st_size:
         return []
     with path.open('rb') as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
@@ -69,7 +73,7 @@ def left_in(path: Path, findings, spoken: bytes = b'') -> list[str]:
 
 
 def _check(copy: Path, findings, again, spoken: bytes = b'') -> None:
-    still = [f'{texts.KINDS[one.kind]}: {one.says}' for one in again] or left_in(copy, findings, spoken)
+    still = [f'{texts.KINDS[one.kind]}: {one.says}' for one in plain.lines(again)] or left_in(copy, findings, spoken)
     if still:
         raise PrivateError(texts.STILL_THERE.format(what='; '.join(still[:4])))
 
@@ -86,7 +90,8 @@ def save(guard, path: Path, check=lambda: None, cancel=None) -> Path:
                 made.write_bytes(cleaned)
                 check()
                 _old, _again, again = pictures.clean(made)
-                _check(made, findings, again)
+                _check(made, [one for one in findings if one.kind != 'device'], again)
+                _check(made, [one for one in findings if one.kind == 'device'], (), pictures.profiles(made))
                 try:
                     unchanged = pictures.pixels(data) == pictures.pixels(made.read_bytes())
                 except (OSError, ValueError, SyntaxError, RuntimeError, EOFError):

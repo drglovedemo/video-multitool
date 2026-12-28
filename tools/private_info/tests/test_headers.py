@@ -2,7 +2,7 @@
 import pytest
 
 from core import media
-from tools.private_info import logic, texts
+from tools.private_info import logic
 from tools.private_info.inside import headers
 from tools.private_info.inside.notes import Notes
 from tools.private_info.tests.samples import PERSON

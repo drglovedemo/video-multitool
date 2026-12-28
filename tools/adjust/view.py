@@ -1,4 +1,4 @@
-"""The picture of the result, live: the player's picture turned and cropped at once, and as soon as it stands still the
+"""The picture of the result, live: the player's picture turned, mirrored and cropped at once, and as soon as it stands still the
 exact picture ffmpeg makes with the filters of the saved file. While the crop is on and nothing plays, the whole picture is
 shown with the frame to drag on it."""
 from __future__ import annotations
@@ -20,6 +20,7 @@ _STEP, _BIG_STEP = 2, 16        # px of the video one arrow key moves the frame
 
 class View(Picture):
     cropped = Signal(object)        # a logic.Crop the user made by dragging or with the keys
+    let_go = Signal()               # the end of that: the mouse or the key is let go
 
     def __init__(self, player: Player, parent=None):
         super().__init__(player, parent)
@@ -84,7 +85,7 @@ class View(Picture):
         ratio = self.devicePixelRatioF()
         choices = self.choices
         crop = None if self.editing() else logic.real_crop(self.clip, choices)
-        return (str(self.clip.path), round(self.player.position, 3), choices.turn, crop,
+        return (str(self.clip.path), round(self.player.position, 3), choices.turn, choices.mirror, crop,
                 logic.result_size(self.clip, choices) if not self.editing() else None,
                 round(self.width() * ratio), round(self.height() * ratio))
 
@@ -135,8 +136,8 @@ class View(Picture):
         picture = self.shown()
         if picture is None:
             return
-        if self.choices.turn:
-            picture = picture.transformed(QTransform().rotate(self.choices.turn))
+        if self.choices.turn or self.choices.mirror:            # (Qt does the last one named first: turn, then mirror)
+            picture = picture.transformed(QTransform().scale(-1 if self.choices.mirror else 1, 1).rotate(self.choices.turn))
         width, height = self._turned()
         crop = None if self.editing() else logic.real_crop(self.clip, self.choices)
         source = QRectF(picture.rect())
@@ -226,7 +227,14 @@ class View(Picture):
             self.cropped.emit(logic.move_crop(crop, round(now[0] - start[0]), round(now[1] - start[1]), size))
 
     def mouseReleaseEvent(self, _event):
-        self._held = None
+        if self._held is not None:
+            self._held = None
+            self.let_go.emit()
+
+    def keyReleaseEvent(self, event):
+        super().keyReleaseEvent(event)
+        if event.key() in self._ARROWS and not event.isAutoRepeat():
+            self.let_go.emit()
 
     _ARROWS = {Qt.Key.Key_Left: (-1, 0), Qt.Key.Key_Right: (1, 0), Qt.Key.Key_Up: (0, -1), Qt.Key.Key_Down: (0, 1)}
 

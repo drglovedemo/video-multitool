@@ -75,7 +75,7 @@ def still(clip, seconds: float, *, max_width: int, max_height: int, cancel=None)
     picture = (_picture(clip, (start + before) / 2, size, [], cancel, exact=True)
                or _last_before(clip, seconds, size, [], cancel))
     if picture is None:
-        raise _unreadable(clip)
+        raise media.gone(clip.path) or _unreadable(clip)
     return picture
 
 

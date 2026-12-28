@@ -1,4 +1,5 @@
 """What a crash left undone: written down while Convert works, offered at the next start, never started by itself."""
+import errno
 import threading
 
 import pytest
@@ -76,6 +77,19 @@ def test_what_ends_while_it_is_being_written_is_crossed_off(monkeypatch):
         return work
     monkeypatch.setattr(unfinished, 'begin', slow)
     notes.write()
+    crash()
+    assert leftover.found().files == [PATHS[0], PATHS[2]]
+
+
+def test_a_full_drive_keeps_what_was_written_before(monkeypatch):
+    def full(_handle):
+        raise OSError(errno.ENOSPC, 'No space left on device')
+    notes = noted()
+    with monkeypatch.context() as patch:
+        patch.setattr(unfinished.os, 'fsync', full)
+        notes.put(9, 'C:/late.mp4')
+        notes.write()
+    notes.done(1)
     crash()
     assert leftover.found().files == [PATHS[0], PATHS[2]]
 

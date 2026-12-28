@@ -3,11 +3,12 @@ from dataclasses import replace
 
 import pytest
 
-from conftest import ffmpeg
+from conftest import ffmpeg, make_clip
 from core import media
 from core.encode import Settings, engine, plan, presets, texts
 from core.encode.settings import FORMATS
 from core.errors import ConversionError
+from tests.encode_help import seconds_of
 from tests.test_encode_make import FAST, convert, left_behind, noisy
 from tests.test_encode_plan import FakeEngine, clip
 
@@ -142,3 +143,28 @@ def test_as_it_is_means_as_it_is():
         with pytest.raises(ValueError):
             replace(presets.AS_IT_IS, **change)
     assert set(FORMATS) == {'mp4', 'mov', 'mkv', 'webm'} and Settings().stay == ''        # a page that asks for nothing gets a new picture
+
+
+# ----- what a copy must not bring back, and what it needs -----
+
+def test_a_beginning_that_was_cut_off_does_not_come_back_in_another_kind_of_file(tmp_path, guard):
+    """An MP4 can hold pictures it says not to show; an MKV cannot say so."""
+    source = tmp_path / 'cut.mp4'
+    ffmpeg('-ss', 1.4, '-i', make_clip(tmp_path / 'whole.mp4', seconds=4), '-c', 'copy', source)
+    assert any(packet.hidden for packet in media.packets(source, 0)) and seconds_of(source)[0] == 1
+    shown = seconds_of(source)
+    with pytest.raises(ConversionError, match='as it is'):
+        convert(source, replace(presets.AS_IT_IS, format='mkv'), guard)
+    assert not left_behind(guard)
+    made = convert(source, replace(presets.smaller(100), format='mkv'), guard)
+    assert seconds_of(made.path) == pytest.approx(shown) and media.read(made.path).seconds == pytest.approx(media.read(source).seconds, abs=0.1)
+    kept = convert(source, replace(presets.AS_IT_IS, format='mov'), guard)
+    assert seconds_of(kept.path) == shown and picture_of(kept.path) == picture_of(source)
+
+
+@pytest.mark.parametrize('format_', ['mkv', 'mp4'])
+def test_a_file_that_does_not_say_when_each_picture_is_shown_can_be_copied(format_, tmp_path, guard):
+    source = tmp_path / 'old.mpg'
+    ffmpeg('-i', make_clip(tmp_path / 'clip.mp4', seconds=3), '-c:v', 'mpeg2video', '-bf', 2, '-c:a', 'mp2', source)
+    made = convert(source, replace(presets.AS_IT_IS, format=format_), guard)
+    assert media.read(made.path).video.codec == media.read(source).video.codec and seconds_of(made.path) == seconds_of(source)

@@ -5,15 +5,16 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QSize, Qt, Signal
+from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QVBoxLayout, QWidget
 
-from core import media, moves, safety, theme, words
+from core import media, moves, page_texts, safety, theme, words
 from core.errors import MediaError
+from core.history import History
 from core.onevideo import OneVideoPage
 from core.playback import Player
 from core.result import ResultRow
-from core.widgets import add_shortcut, button, confirm, label, set_action, set_icon
+from core.widgets import add_shortcut, add_undo_keys, button, confirm, label, set_action, set_icon
 
 from . import logic, save, texts
 from .options import Name, Options
@@ -22,6 +23,8 @@ from .view import View
 
 LEFT, RIGHT, BETWEEN = 176, 264, 18         # px: the two columns and the space beside the picture
 _DRIFT = 0.3                                # s the new sound may be beside the picture before it is moved
+_LOW = 640                                  # px: in a page lower than this the choices stand closer together
+_SETTLED = 900                              # ms without a change of the volume or the music: the next one is a step of its own for Undo
 
 
 class _Told(QObject):
@@ -37,15 +40,19 @@ class AdjustPage(OneVideoPage):
         self.choices = logic.Choices()
         self.shape = 'off'
         self.sound_job = self.outcome = None
-        self.problem = ''
+        self.problem = self._waits = ''
         self._saved_choices = logic.Choices()
+        self.history = History((self.choices, self.shape))
+        self._settled = QTimer(self, interval=_SETTLED, singleShot=True, timeout=self.history.settle)
+        self._own = None                                # logic.Balance of this video and the chosen song
+        self._heard: Path | None = None                 # the file ``other`` plays
         self.told = _Told(self)
         self.told.moved.connect(self._saving)
         self.player = Player(self)
         self.player.moved.connect(self._player_moved)
         self.player.state_changed.connect(self._show_playing)
         self.player.failed.connect(lambda text: self.ctx.bus.message.emit(text))
-        self.other = Player(self)                       # plays a replacing sound beside the picture
+        self.other = Player(self)                       # plays the chosen sound file beside the picture
         self.other.opened.connect(self._follow)
         self.lay_out(self._work())
         self._shortcuts()
@@ -64,6 +71,7 @@ class AdjustPage(OneVideoPage):
         top.setSpacing(BETWEEN)
         self.view = View(self.player)
         self.view.cropped.connect(self._cropped)
+        self.view.let_go.connect(self.history.settle)
         top.addWidget(self._left())
         top.addWidget(self.view, 1)
         seen.addLayout(top, 1)
@@ -85,6 +93,7 @@ class AdjustPage(OneVideoPage):
         self.facts, self.rate = label('', 'data'), label('', 'data')
         self.another = button(texts.OPEN_ANOTHER, self.choose_file, 'words')
         self.place = label('', 'dim', wrap=True)
+        self.back, self.again = button(page_texts.UNDO, self.undo, 'words'), button(page_texts.REDO, self.redo, 'words')
         self.clock = label('', 'clock')
         self.clock.setAccessibleName(texts.NOW)
         keys = QHBoxLayout()
@@ -109,6 +118,12 @@ class AdjustPage(OneVideoPage):
         column.addWidget(self.rate)
         column.addSpacing(8)
         column.addWidget(self.another, 0, Qt.AlignmentFlag.AlignLeft)
+        steps = QHBoxLayout()
+        steps.setSpacing(6)
+        steps.addWidget(self.back)
+        steps.addWidget(self.again)
+        steps.addStretch(1)
+        column.addLayout(steps)
         column.addSpacing(10)
         column.addWidget(self.place)
         column.addStretch(1)
@@ -127,10 +142,12 @@ class AdjustPage(OneVideoPage):
         self.options.changed.connect(self._chose)
         self.result = ResultRow(self.ctx.bus, 'adjust')
         self.save = button(texts.SAVE, self.press, 'main')
+        self.anew = button(texts.MAKE_ANEW, self._make_anew, 'words', texts.MAKE_ANEW_TIP)
         column.addWidget(self.options)
         column.addStretch(1)
         column.addSpacing(8)
         column.addWidget(self.result)
+        column.addWidget(self.anew, 0, Qt.AlignmentFlag.AlignLeft)
         column.addSpacing(8)
         column.addWidget(self.save)
         return side
@@ -145,6 +162,11 @@ class AdjustPage(OneVideoPage):
                 ('Home', lambda: self._go(0.0), texts.TO_START, self.keys['skip-back']),
                 ('End', lambda: self._go(self.player.seconds), texts.TO_END, self.keys['skip-forward'])):
             add_shortcut(self, keys, slot, shown_on=shown_on, what=what)
+        add_undo_keys(self, self.undo, self.redo, self.back, self.again)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.options.be_close(self.height() < _LOW)
 
     # ----- opening -----
     def saving(self) -> bool:
@@ -162,8 +184,9 @@ class AdjustPage(OneVideoPage):
         self.clip, self.outcome, self.problem = clip, None, ''
         self.choices = self._saved_choices = logic.Choices()
         self.shape = 'off'
-        self.sound_job = None                           # one still being read belongs to the video before
-        self.other.close()
+        self.history.start((self.choices, self.shape))
+        self.sound_job = self._own = None               # one still being read belongs to the video before
+        self._close_sound()
         self.player.set_rate(1.0)
         video = clip.video
         self.name.show_name(clip.path.name)
@@ -184,6 +207,8 @@ class AdjustPage(OneVideoPage):
         choices = self.choices
         if key == 'turn':
             self._turn(value)
+        elif key == 'mirror':
+            self._mirror(value)
         elif key == 'shape':
             self._choose_shape(value)
         elif key == 'size':
@@ -196,20 +221,38 @@ class AdjustPage(OneVideoPage):
             self._open_new_sound()
         elif key == 'volume':
             self.choices = replace(choices, volume=value)
+        elif key == 'music':
+            self.choices = replace(choices, music=value)
         elif key == 'choose_sound':
             self.choose_sound()
             return
         self._hear()
-        self._changed()
+        together = key in ('volume', 'music')
+        self._changed(key if together else None)
+        if together:
+            self._settled.start()
 
     @moves.gliding(lambda self: [] if self.player.playing else [(self.view, ())])
     def _turn(self, turn: int):
         choices = self.choices
-        step = (turn - choices.turn) % 360
+        step = (turn - choices.turn) * (-1 if choices.mirror else 1) % 360      # a mirrored picture is seen turning the other way
         crop = choices.crop and logic.turn_crop(choices.crop, logic.turned_size(self.clip, choices.turn), step)
         if step in (90, 270):
             self.shape = logic.turned_shape(self.shape)
         self.choices = replace(choices, turn=turn, crop=crop)
+
+    @moves.gliding(lambda self: [] if self.player.playing else [(self.view, ())])
+    def _mirror(self, on: bool):
+        choices = self.choices
+        if on != choices.mirror:
+            crop = choices.crop and logic.mirror_crop(choices.crop, logic.turned_size(self.clip, choices.turn))
+            self.choices = replace(choices, mirror=on, crop=crop)
+
+    def _make_anew(self):
+        """For players that do not follow the mark; and back."""
+        if self.clip is not None and not self.saving():
+            self.choices = replace(self.choices, anew=not self.choices.anew)
+            self._changed()
 
     @moves.gliding(lambda self: [] if self.player.playing else [(self.view, ())])
     def _choose_shape(self, key: str):
@@ -228,51 +271,83 @@ class AdjustPage(OneVideoPage):
     def _cropped(self, crop: logic.Crop):
         if not self.saving() and self.shape != 'off':
             self.choices = replace(self.choices, crop=crop)
-            self._changed()
+            self._changed('crop')
 
+    # ----- undo -----
+    def undo(self):
+        if not self.saving():
+            self._go_back(self.history.undo())
+
+    def redo(self):
+        if not self.saving():
+            self._go_back(self.history.redo())
+
+    @moves.gliding(lambda self: [] if self.player.playing else [(self.view, ())])
+    def _go_back(self, state):
+        if state is None or self.clip is None:
+            return
+        self.choices, self.shape = state
+        self.player.set_rate(self.choices.speed)
+        self._open_new_sound()
+        self._hear()
+        self.outcome, self.problem = None, ''
+        self._refresh()
+
+    # ----- another sound file -----
     def choose_sound(self):
         kinds = ' '.join(f'*{suffix}' for suffix in sorted(media.suffixes_of(('audio', 'video'))))
         where = str((self.choices.new_sound or self.clip.path).parent)
-        chosen, _ = QFileDialog.getOpenFileName(self, texts.CHOOSE_SOUND_TITLE, where,
+        chosen, _ = QFileDialog.getOpenFileName(self, texts.CHOOSE_SONG_TITLE if self.choices.sound == 'music' else texts.CHOOSE_SOUND_TITLE, where,
                                                 f'{texts.SOUND_FILES} ({kinds});;{texts.ALL_FILES} (*)')
         if chosen:
             self.use_sound(Path(chosen))
 
     def use_sound(self, path: Path):
-        """Read the file (in the background) and take its sound, if it has some."""
+        """Read the file (in the background) and take its sound, if it has some. For music, listen how loud the two sounds are."""
+        clip, music = self.clip, self.choices.sound == 'music'
+
         def read(job):
             found = media.read(path, cancel=job.token)
             if found.sound is None:
                 raise MediaError(texts.NO_SOUND_IN.format(name=path.name))
-            return found
+            return found, save.listen(clip, found, job.token) if music else None
         self.sound_job = job = self.ctx.jobs.submit(texts.OPENING.rstrip('…'), texts.TITLE, read, ask_before_close=False,
                                                     start=False)
-        self.listen(job, lambda found: self._sound_read(job, path, found))
+        self.listen(job, lambda result: self._sound_read(job, path, result))
+        self._refresh()
 
-    def _sound_read(self, job, path: Path, found):
+    def _sound_read(self, job, path: Path, result):
         if job is not self.sound_job:
             return
-        if found is None:
+        if result is None:
             if job.error:
                 self.problem = job.error
-                self._refresh()
+            self._refresh()
             return
+        found, balance = result
         self.problem = ''
-        if self.choices.sound != 'replace':             # something else was chosen while it was being read
-            self.choices = replace(self.choices, new_sound=path)
-            return
         self.choices = replace(self.choices, new_sound=path)
+        if self.choices.sound not in logic.WITH_FILE:       # something else was chosen while it was being read
+            return
+        self._own, self._heard = balance, path
         self.other.open(found)
+        self._open_new_sound()                              # music now, and not yet when it was read: listened to once more
         self._hear()
         self._changed()
 
-    def _open_new_sound(self):
-        if self.choices.sound != 'replace':
-            self.other.close()
-        elif self.choices.new_sound is not None and self.other.clip is None:
-            self.use_sound(self.choices.new_sound)
+    def _close_sound(self):
+        self.other.close()
+        self._heard = None
 
-    def _changed(self):
+    def _open_new_sound(self):
+        wanted = self.choices.new_sound if self.choices.sound in logic.WITH_FILE else None
+        if wanted is None:
+            self._close_sound()
+        elif wanted != self._heard or self.choices.sound == 'music' and self._own is None:
+            self.use_sound(wanted)
+
+    def _changed(self, joins: str | None = None):
+        self.history.change((self.choices, self.shape), joins)
         self.outcome, self.problem = None, ''
         self._refresh()
 
@@ -280,13 +355,25 @@ class AdjustPage(OneVideoPage):
     def _hear(self):
         choices = self.choices
         self.player.set_muted(choices.sound in ('mute', 'replace'))
-        self.player.set_volume(min(1.0, choices.volume / 100) if choices.sound == 'volume' else 1.0)
+        own = min(1.0, choices.volume / 100) if choices.sound == 'volume' else 1.0
+        if choices.sound == 'music' and self._own is not None:
+            music = logic.music_gain(self._own, choices.music)
+            most = max(1.0, music)                      # a player can only make quieter: then both are, and their balance is right
+            own = own / most
+            length = logic.result_seconds(self.clip.seconds, choices)
+            self.other.set_volume(music / most * logic.faded(self.player.position / choices.speed, length))
+        else:
+            self.other.set_volume(1.0)
+        self.player.set_volume(own)
 
     def _follow(self, *_):
-        """Keep the replacing sound beside the picture: it plays at its own speed, along the result's time."""
+        """Keep the chosen sound beside the picture: it plays at its own speed, along the result's time; music begins again."""
         if self.other.clip is None:
             return
         wanted = self.player.position / self.choices.speed
+        if self.choices.sound == 'music' and self.other.seconds:
+            wanted %= self.other.seconds
+            self._hear()                                # the fade at the end
         if not self.player.playing:
             self.other.pause()
             if not self.other.playing:
@@ -337,22 +424,34 @@ class AdjustPage(OneVideoPage):
 
     def _save(self):
         self.player.pause()
-        clip, choices, root, told = self.clip, self.choices, safety.output_folder(), self.told
+        clip, choices, root, told, balance = self.clip, self.choices, safety.output_folder(), self.told, None
+        if self._heard == choices.new_sound:            # else a file is still being read: the job listens itself
+            balance = self._own
         self.outcome, self.problem = None, ''
 
         def work(job):
             def progress(percent, left):
                 job.report(percent)
                 told.moved.emit(percent, left)
-            return save.save(clip, choices, self.ctx.guard(root), clip.path.stem, progress=progress, cancel=job.token,
-                             log=job.log)
-        self.job = job = self.ctx.jobs.submit(texts.JOB, texts.TITLE, work, start=False)
+            return save.save(clip, choices, self.ctx.guard(root), clip.path.stem, balance=balance, progress=progress,
+                             cancel=job.token, log=job.log)
+        self._waits = ''
+        self.job = job = self.ctx.jobs.submit(texts.JOB, texts.TITLE, work, heavy=True, start=False)
+        job.changed.connect(self._turn_came)
         self.listen(job, lambda made: self._saved(job, choices, made))
         self.ctx.bus.status.emit('adjust', texts.STATUS)
         self._refresh()
 
+    def _turn_came(self):
+        """Another video is being made: this one waits until that is over, and says so."""
+        waits = self.job.message if self.saving() and self.job.waiting else ''
+        if waits != self._waits:
+            self._waits = waits
+            self.ctx.bus.status.emit('adjust', waits or (texts.STATUS if self.saving() else ''))
+            self._refresh()
+
     def _saving(self, percent: float, left):
-        if self.saving():
+        if self.saving() and not self._waits:
             self.timeline.show_progress(percent)
             self.ctx.bus.status.emit('adjust', f'{texts.STATUS} {words.about_left(left)}'.rstrip())
 
@@ -387,22 +486,36 @@ class AdjustPage(OneVideoPage):
         set_action(self.save, saving)
         self.save.setText(texts.STOPPING if stopping else texts.STOP if saving else texts.SAVE)
         self.save.setEnabled(not stopping if saving else ready)
-        waits = choices.sound == 'replace' and choices.new_sound is None
-        self.save.setToolTip('' if ready or saving else texts.CHOOSE_SOUND_FIRST if waits else texts.NOTHING_YET)
+        self.save.setToolTip('' if ready or saving else self._choose_first() if logic.waits_for_file(choices) else texts.NOTHING_YET)
+        self.back.setEnabled(not saving and self.history.can_undo)
+        self.again.setEnabled(not saving and self.history.can_redo)
+        self.anew.setVisible(clip is not None and not saving and self.outcome is None and not self.problem and logic.can_be_marked(clip, choices))
+        self.anew.setText(texts.COPY_INSTEAD if choices.anew else texts.MAKE_ANEW)
+        self.anew.setToolTip(texts.MAKE_ANEW_TIP)
         for item in (self.options, self.another):
             item.setEnabled(not saving)
         self._show_result()
 
+    def _choose_first(self) -> str:
+        return texts.CHOOSE_SONG_FIRST if self.choices.sound == 'music' else texts.CHOOSE_SOUND_FIRST
+
     def _show_result(self):
         clip, choices = self.clip, self.choices
-        lines, role, made, sign = [], 'dim', [], None
-        if clip is not None and self.problem:
+        lines, role, made, sign, tip = [], 'dim', [], None, ''
+        if self._waits and self.saving():
+            lines = [self._waits]
+        elif clip is not None and self.problem:
             lines, role, sign = [self.problem], None, 'warning'
         elif self.outcome is not None:
-            lines, role = [texts.SAVED.format(name=Path(self.outcome.path).name), *self.outcome.notes[:2]], None
+            # Beside a chosen sound file and its loudness there is room for one note in a low window: all are in the tooltip.
+            few = 1 if choices.sound in logic.WITH_FILE and self.height() < _LOW else 2
+            lines, role = [texts.SAVED.format(name=Path(self.outcome.path).name), *self.outcome.notes[:few]], None
+            tip = '\n'.join(self.outcome.notes)
             made = [self.outcome.path]
-        elif clip is not None and choices.sound == 'replace' and choices.new_sound is None:
-            lines = [texts.CHOOSE_SOUND_FIRST]
+        elif clip is not None and self.sound_job is not None and self.sound_job.active:
+            lines = [texts.LISTENING if choices.sound == 'music' else texts.OPENING]
+        elif clip is not None and logic.waits_for_file(choices):
+            lines = [self._choose_first()]
         elif clip is not None and not logic.anything_to_do(clip, choices):
             lines = [texts.NOTHING_YET]
         elif clip is not None:
@@ -410,9 +523,11 @@ class AdjustPage(OneVideoPage):
             lines = [texts.RESULT.format(width=width, height=height, length=words.clock(logic.result_seconds(clip.seconds,
                                                                                                             choices)))]
             if not logic.picture_changed(clip, choices):
-                lines.append(texts.COPIED)
+                lines.append(texts.COPIED_TURNED if choices.turn else texts.COPIED)
+            elif clip.video.hdr:
+                lines.append(texts.HDR_STAYS if logic.keeps_hdr(clip, choices) else texts.HDR_LOST)
             role = None
-        self.result.say('\n'.join(lines), made, sign=sign, role=role)
+        self.result.say('\n'.join(lines), made, sign=sign, role=role, tip=tip)
 
     # ----- what the window calls -----
     def hidden(self):

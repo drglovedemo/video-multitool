@@ -17,6 +17,7 @@ PICTURES = 'Pictures'
 ALL_FILES = 'All files'
 
 # ----- the command line -----
+SHAPES = {'9:16': 'Upright 9:16', '4:5': '4:5', '1:1': 'Square 1:1', '16:9': 'Wide 16:9'}
 SHAPE_TIPS = {
     '9:16': 'Upright, for Reels, TikTok, Shorts and Stories (1080 × 1920)',
     '4:5': 'A little higher than wide, for the Instagram feed (1080 × 1350)',
@@ -44,7 +45,7 @@ STILL_READING = 'The songs are still being read'
 COUNT = Plural('{count} song', '{count} songs')
 ADD_SONGS = 'Add songs…'
 CLEAR = 'Clear list'
-CLEAR_TIP = 'Takes the songs off this list. The files stay where they are.'
+CLEAR_TIP = 'Empty the list. The files stay where they are.'
 READING = 'Reading'
 READY = 'Ready'
 WAITING = 'Waiting'
@@ -55,7 +56,7 @@ NO_PICTURE = 'No picture'
 PERCENT = '{percent}%'
 PART_OF = '{part} of {whole}'
 SHOW_ORIGINAL = 'Show the song'
-TAKE_OFF = 'Take off the list'
+TAKE_OFF = 'Remove from the list'
 ROW_NAME = '{name}, {state}'
 
 # ----- pictures of the open song -----
@@ -66,7 +67,7 @@ NONE_YET = 'No picture yet'
 ADD_PICTURES = 'Add pictures…'
 EARLIER = 'Show this picture earlier'
 LATER = 'Show this picture later'
-REMOVE_PICTURE = 'Take this picture out'
+REMOVE_PICTURE = 'Remove this picture'
 ASK_PICTURE = 'This song has no cover. Drop a picture here.'
 PREVIEW = 'The video’s picture'
 
@@ -85,7 +86,9 @@ START_HERE = 'Start here'
 END_HERE = 'End here'
 WHOLE_SONG = 'Whole song'
 WHOLE_LENGTH = 'Whole song, {length}'
-PART_LENGTH = '{start} to {end}, {length}'
+PART_BETWEEN = 'to'           # between the two times: 0:42.0 to 1:27.5
+BEGINS = 'The video starts at'
+ENDS = 'The video ends at'
 SECOND_BACK = 'One second back'
 SECOND_ON = 'One second on'
 SONG_BEFORE = 'The song above'
@@ -103,6 +106,13 @@ HINT_LONG_WIDE = 'Over 3 minutes: Instagram shows a Reel only to your followers.
 HINT_TIP = ('Looked up on {date}; the sites can change this at any time. YouTube blocks a Short over 1 minute when its music is claimed '
             'by someone else.')
 
+# ----- after a crash -----
+LEFT_ALL = Plural('Last time {count} video was not finished.', 'Last time {count} videos were not finished.')
+LEFT_SOME = Plural('Last time {count} of {total} videos was not finished.', 'Last time {count} of {total} videos were not finished.')
+PUT_BACK = Plural('Bring the song back', 'Bring the songs back')
+PUT_BACK_TIP = 'Back on the list, with their pictures, parts and choices. Nothing starts until you press Make'
+FORGET = 'No, thanks'
+
 # ----- problems -----
 IS_VIDEO = 'This is a video. This page takes songs and pictures.'
 NOT_A_SONG = 'This file cannot be read as a song. It is damaged, incomplete, or something else.'
@@ -111,11 +121,11 @@ NOTHING_TO_HEAR = 'The sound in this file cannot be played. The file may be dama
 ENDS_EARLY = 'The song ends earlier than its file says. It may be damaged.'
 PICTURE_BROKEN = 'The picture “{name}” cannot be opened. It may be damaged.'
 COVER_BROKEN = 'The cover inside this song cannot be opened. Add a picture instead.'
-PICTURE_KIND = '“{name}” was not added: pictures can be PNG, JPG or WebP.'
+PICTURE_KIND = '“{name}” was not added: pictures can be JPG, PNG, WebP, HEIC or AVIF.'
 ALREADY = Plural('That song is already in the list.', 'Those songs are already in the list.')
 SONG_FIRST = 'Add a song first, then its pictures.'
 NO_PICTURE_NOTE = 'This song has no picture yet. Add one to make its video.'
-SONG_CHANGED = 'The song was changed after it was added. Take it off the list and add it again.'
+SONG_CHANGED = 'The song was changed after it was added. Remove it from the list and add it again.'
 
 # ----- jobs -----
 JOB_ADD = 'Add songs'

@@ -2,21 +2,23 @@
 from __future__ import annotations
 
 import re
-import tempfile
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from core import encode, frames, media, proc
+from core import encode, frames, media, proc, safety
 from core.encode import tracks
+from core.encode.damage import stops_at
 from core.encode.progress import Meter
 from core.encode.run import explain, source
 from core.errors import ConversionError, MediaError, ProcessFailed, any_file_problem
-from core.identity import PREFIX
+from core.subtitles import cues
+from core.subtitles.cues import Cue, Words
+from core.words import clock
 
-from . import cues, drawn, fonts, languages, texts
-from .cues import Cue, Words
+from . import drawn, fonts, languages, texts
 
 _SAME = 0.05                    # s; how far a moment may be off after a file has counted it its own way
+_CUT = 1.0                      # s; less than this gone at the end is not worth a word
 _FONT_KINDS = ('.ttf', '.otf', '.ttc')
 BURNED = encode.Settings(format='mp4', codec='h264', quality='high', sound='copy')
 
@@ -82,6 +84,31 @@ def save(clip, words: Words, kind: str, language: str, guard, folder: str) -> Pa
         return guard.finalize(file, guard.folder(folder), name, source=clip.path, kind='subtitles')
 
 
+# ----- a video that was cut off -----
+
+def ends(clip, cancel=None) -> float | None:
+    """Where half a download really ends (it still names its whole length); None for a whole video, or when it cannot be told.
+    ``stops_at`` leaves short videos and changing frame rates to the encoder, which would come upon the end; here nothing is encoded."""
+    if (stop := stops_at(clip, cancel)) is not None:
+        return stop
+    if not clip.jumps or clip.video.seconds is None:
+        return None
+    end, zero = clip.video.start + clip.video.seconds, media.clip_zero(clip.info)
+
+    def reached(track, begin=None) -> float | None:
+        """The end of the last thing stored from ``begin`` on, or in the whole file."""
+        around = None if begin is None else (max(0.0, begin) + zero, end + zero)
+        found = [one for one in media.packets(clip.path, track.index, around=around, cancel=cancel) if one.time is not None]
+        if clip.video.variable and any(not one.seconds for one in found):
+            return None                                 # nobody knows how long its last picture stays
+        return max((one.time + one.seconds for one in found), default=0.0)
+    near = reached(clip.video, end - 2 * _CUT)
+    if near is None or near > end - _CUT:
+        return None
+    last = reached(clip.video)
+    return last if last and last <= end - _CUT else None
+
+
 # ----- put in -----
 
 _CONTAINERS = {'.mp4': 'mp4', '.m4v': 'mp4', '.mov': 'mov', '.webm': 'webm'}
@@ -119,8 +146,13 @@ def put(clip, words: Words, language: str, guard, folder: str, *, progress=None,
     """The video with the words as one more track, switched on. Picture and sound are the source's, bit for bit."""
     if not clip.current():
         raise MediaError(texts.VIDEO_CHANGED)
+    stop = ends(clip, cancel)
+    if stop is not None:
+        clip = replace(clip, seconds=stop)
     container = container_of(clip)
     held, notes = fitting(clip, words, container)
+    if stop is not None:
+        notes = texts.PUT_STOPS.format(time=clock(stop)), *notes
     chosen = tracks.choose(clip, container)
     guard.check_room(round(clip.size * 1.02) + 1_000_000)
     meter = Meter(progress, [0.5, 0.5])
@@ -151,7 +183,7 @@ def _put_args(clip, chosen, held: Words, file: str, language: str, container: st
     args = ['-fflags', '+genpts', *source(clip.path), '-i', file, '-map', f'0:{clip.video.index}']
     for track in chosen.audio:
         args += ['-map', f'0:{track.index}']
-    args += ['-c', 'copy', *tracks.other_args(chosen, container, places=True)]
+    args += ['-c', 'copy', *tracks.other_args(chosen, container)]
     number = len(chosen.subtitles)
     codec = {'mp4': 'mov_text', 'mov': 'mov_text', 'webm': 'webvtt'}.get(container, 'copy')
     args += ['-map', '1:0', f'-c:s:{number}', codec, f'-metadata:s:s:{number}', f'language={languages.long(language)}']
@@ -221,8 +253,7 @@ def still(picture: frames.Picture, size: tuple[int, int], taken: Taken, style: d
         words = replace(words, cues=tuple(cue for cue in words.cues if cue.start <= seconds < cue.end))
         if not words.cues:
             return picture
-    with tempfile.TemporaryDirectory(prefix=PREFIX) as place:
-        folder = Path(place)
+    with safety.local_workspace() as folder:
         (folder / 'frame.ppm').write_bytes(b'P6 %d %d 255\n' % (picture.width, picture.height) + picture.rgb)
         wanted = drawn.prepare(folder, words, style, size, taken.carried)
         done = proc.run([proc.exe('ffmpeg'), '-v', 'error', '-nostdin', '-i', folder / 'frame.ppm', '-vf',

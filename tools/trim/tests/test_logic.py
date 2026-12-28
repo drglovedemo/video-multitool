@@ -3,7 +3,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from core import encode
+from conftest import make_clip
+from core import encode, media
 from core.errors import Cancelled, ConversionError
 from tools.trim import logic
 
@@ -130,3 +131,58 @@ def test_stop_ends_all_of_it(monkeypatch):
     monkeypatch.setattr(logic.cut, 'cut_lossless', cut)
     with pytest.raises(Cancelled):
         logic.save(Job(), clip(), [logic.Part(0, 5)], logic.LOSSLESS, [0.0], None, 'Trimmed', lambda *_: None)
+
+
+# ----- typed times, one video, pieces, a size -----
+
+def marks(*places, length=100.0):
+    parts = logic.Parts(length)
+    parts.all = [logic.Part(*place) for place in places]
+    return parts
+
+
+def places(parts):
+    return [(part.start, part.end) for part in parts]
+
+
+@pytest.mark.parametrize(('number', 'side', 'seconds', 'wanted', 'now'), [
+    (0, 'start', 5, [(5, 20), (50, 60)], 0),
+    (0, 'end', 49, [(10, 49), (50, 60)], 0),
+    (0, 'start', 25, [(25, 35), (50, 60)], 0),          # after its own end: it goes there with its length
+    (0, 'start', 45, [(45, 50), (50, 60)], 0),          # as long as there is room
+    (0, 'start', 70, [(50, 60), (70, 80)], 1),          # over another part: it is the second one now
+    (1, 'end', 9, [(0, 9), (10, 20)], 0),
+    (0, 'end', 5, [(0, 5), (50, 60)], 0),
+])
+def test_a_typed_time_moves_the_part(number, side, seconds, wanted, now):
+    parts = marks((10, 20), (50, 60))
+    assert parts.put(number, side, seconds) == now
+    assert places(parts) == wanted
+
+
+@pytest.mark.parametrize(('number', 'side', 'seconds'), [(0, 'start', 55), (0, 'end', 55), (1, 'start', 15), (0, 'start', 100), (0, 'end', 0)])
+def test_a_typed_time_inside_another_part_changes_nothing(number, side, seconds):
+    parts = marks((10, 20), (50, 60))
+    assert parts.put(number, side, seconds) is None
+    assert places(parts) == [(10, 20), (50, 60)]
+
+
+def test_what_is_kept_when_the_marks_are_cut_out():
+    parts = marks((0, 10), (20, 30), (30, 40), (99.95, 100))
+    assert places(logic.wanted(parts, logic.CUT_OUT, 100.0)) == [(10, 20), (40, 99.95)]
+    assert logic.wanted(marks((0, 100)), logic.CUT_OUT, 100.0) == []
+    assert logic.wanted(parts, logic.TOGETHER, 100.0) == parts.all
+
+
+def test_pieces_cover_the_whole_video(tmp_path):
+    clip = media.read(make_clip(tmp_path / 'a.mp4', seconds=4))
+    for ways, count in (({'every': 1.5}, 3), ({'into': 3}, 3), ({'every': 4}, 1), ({'every': 1.99}, 2)):
+        found = logic.pieces(clip, 4.0, **ways)
+        assert len(found) == count and found[0].start == 0 and found[-1].end == 4.0
+        assert all(a.end == b.start for a, b in zip(found, found[1:])), ways
+
+
+@pytest.mark.parametrize(('typed', 'size'), [('', None), ('  ', None), ('20', 20_000_000), ('1,5 GB', 1_500_000_000), ('500 kb', 500_000),
+                                             ('14MB', 14_000_000), ('abc', False), ('0', False), ('-5', False), ('nan', False), ('1 KB', False)])
+def test_a_size_somebody_types(typed, size):
+    assert logic.read_limit(typed) is size or logic.read_limit(typed) == size

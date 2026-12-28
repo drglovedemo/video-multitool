@@ -50,7 +50,8 @@ def _open(window, temp):
         clips.wait_for(lambda: not page.job.active)
     page.choices, page.shape, page.outcome, page.problem = logic.Choices(), 'off', None, ''
     page.job = None
-    page.other.close()
+    page.history.start((page.choices, page.shape))
+    page._close_sound()
     page._hear()
     page._refresh()
     return page
@@ -112,6 +113,55 @@ def new_sound_chosen(window, temp):
     page.use_sound(song)
     clips.wait_for(lambda: page.choices.new_sound is not None)
     _settle(page)
+
+
+def turned(window, temp):
+    """A turn alone: copied, with the other way offered. (The sample is copied into the kind of file phones make.)"""
+    page = _open(window, temp)
+    page.options.changed.emit('turn', 90)
+    _settle(page)
+    stored, page.clip = page.clip, replace(page.clip, path=page.clip.path.with_suffix('.mp4'))
+    page._refresh()
+    page.clip = stored
+
+
+def mirrored(window, temp):
+    page = _open(window, temp)
+    page.options.changed.emit('mirror', True)
+    page.options.changed.emit('shape', '4:5')
+    _settle(page)
+
+
+def music(window, temp):
+    from design import clips
+    page = _open(window, temp)
+    song = Path(temp) / 'a long name of a song that someone saved from a trip to the mountains.m4a'
+    if not song.exists():
+        from conftest import ffmpeg
+        ffmpeg('-f', 'lavfi', '-i', 'sine=duration=20', song)
+    page.options.changed.emit('sound', 'music')
+    page.use_sound(song)
+    clips.wait_for(lambda: page.choices.new_sound is not None)
+    _settle(page)
+
+
+def music_saved(window, temp):
+    """The most the right column has to hold."""
+    from core.encode import texts as encode_texts
+    from core.encode.make import Made
+    music(window, temp)
+    page = window.tool_widgets['adjust']
+    page.outcome = Made(Path(temp) / 'cape drive.webm', 1, 1.0, (encode_texts.HDR_TO_NORMAL, encode_texts.SUBTITLES_LEFT.format(count=2)))
+    page._refresh()
+
+
+def waits(window, temp):
+    from core import texts as core_texts
+    working(window, temp)
+    page = window.tool_widgets['adjust']
+    page._waits = core_texts.JOB_WAITING.format(title='Convert 12 videos')
+    page.ctx.bus.status.emit('adjust', page._waits)
+    page._refresh()
 
 
 def working(window, temp):
@@ -185,5 +235,6 @@ def long_name(window, temp):
 SCENES = {'adjust_empty': empty, 'adjust_wrong_file': wrong_file, 'adjust_loading': loading, 'adjust_opened': opened,
           'adjust_cropping': cropping, 'adjust_several': several, 'adjust_evened': evened, 'adjust_new_sound': new_sound,
           'adjust_new_sound_chosen': new_sound_chosen, 'adjust_working': working, 'adjust_done': done, 'adjust_crowded': crowded,
-          'adjust_failed': failed,
+          'adjust_failed': failed, 'adjust_turned': turned, 'adjust_mirrored': mirrored, 'adjust_music': music,
+          'adjust_music_saved': music_saved, 'adjust_waits': waits,
           'adjust_long_name': long_name}

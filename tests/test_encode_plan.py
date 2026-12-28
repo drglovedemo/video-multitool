@@ -132,7 +132,7 @@ def test_hdr_becomes_normal_only_where_it_cannot_stay():
     with pytest.raises(ConversionError):
         plan(phone, presets.PHONE, bare)
     only = {**HDR, 'side_data_list': [{'side_data_type': 'DOVI configuration record', 'dv_profile': 5}]}
-    with pytest.raises(ConversionError, match='profile 5'):
+    with pytest.raises(ConversionError, match='Dolby Vision'):
         plan(clip(codec='hevc', bits=10, dolby_vision=True, colours=only), presets.PHONE, FakeEngine())
 
 
@@ -151,6 +151,16 @@ def test_tracks_that_cannot_come_along_are_named():
     assert '0:8' in words(mp4) and '0:9' not in words(mp4) and 'mov_text' in words(mp4)
     mkv = plan(clip(audio=3, subtitles=blu_ray), Settings(format='mkv'), FakeEngine())
     assert not mkv.notes and mkv.sounds == 3 and '0:9' in words(mkv)
+
+
+def test_what_is_missing_is_said_before_the_rest():
+    film = clip(size=5_000_000, audio=2)
+    lost, place = texts.SOUND_TRACKS_LEFT.format(count=1), texts.PLACE_LEFT
+    copied = plan(replace(film, tags={'location': '+12.3-045.6/'}), presets.smaller(100), FakeEngine())
+    assert copied.notes == (lost, texts.ALREADY_FITS.format(limit='100 MB'), place) and copied.lost == 1 and not copied.encoder
+    made = plan(clip(3840, 2160, 60, audio=2), presets.smaller(30), FakeEngine())
+    assert made.notes[0] == lost and len(made.notes) == 2 and made.lost == 1
+    assert plan(clip(size=5_000_000), presets.smaller(100), FakeEngine()).lost == 0
 
 
 def test_marks_are_moved_to_the_nearest_picture():
@@ -195,7 +205,8 @@ def test_a_full_drive_is_noticed_before_the_work(guard, monkeypatch):
     assert isinstance(stop.value, MultitoolError) and not guard.root.exists()
 
 
-@pytest.mark.parametrize('asked', [{}, {'places': True}])
-def test_no_page_can_keep_the_place(asked):
-    args = tracks.other_args(tracks.choose(clip(), 'mp4'), 'mp4', **asked)
-    assert {f'{name}=' for name in tracks.PLACES} <= set(args)
+def test_no_page_can_keep_the_place():
+    chosen = tracks.choose(clip(), 'mp4')
+    assert {f'{name}=' for name in tracks.PLACES} <= set(tracks.other_args(chosen, 'mp4'))
+    with pytest.raises(TypeError):          # nor ask for it
+        tracks.other_args(chosen, 'mp4', places=True)

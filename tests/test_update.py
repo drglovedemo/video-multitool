@@ -187,13 +187,13 @@ def test_a_wrong_checksum_is_refused_and_nothing_is_left(installed, no_start_che
     release = dataclasses.replace(release_of(), sha256=sha(b'something else'))
     with pytest.raises(prepare.UpdateFailed) as failure:
         prepare.prepare(release, installed, web=FakeSource([], {release.url: APP_ZIP}), cancel=CancelToken())
-    assert 'does not match the checksum' in str(failure.value)
+    assert 'arrived damaged or changed' in str(failure.value)
     assert leftovers(installed.folder.parent) == [] and no_start_check == []
 
 
 def test_a_release_without_a_checksum_is_refused(installed, no_start_check):
     release = dataclasses.replace(release_of(), sha256='')
-    with pytest.raises(prepare.UpdateFailed, match='no checksum'):
+    with pytest.raises(prepare.UpdateFailed, match='is the real download'):
         prepare.prepare(release, installed, web=FakeSource([], {release.url: APP_ZIP}), cancel=CancelToken())
     assert leftovers(installed.folder.parent) == []
 
@@ -323,7 +323,7 @@ def test_the_new_copys_start_check_must_report_the_expected_version(tmp_path, mo
     assert report['version'] == '0.4.5'
     with pytest.raises(prepare.UpdateFailed, match='says it is version 0.4.0, not 0.4.5'):
         prepare.start_check([sys.executable, script, '0.4.0'], '0.4.5', tmp_path / 'two', None, CancelToken())
-    with pytest.raises(prepare.UpdateFailed, match='closed without reporting'):
+    with pytest.raises(prepare.UpdateFailed, match='closed too early'):
         prepare.start_check([sys.executable, script, 'crash'], '0.4.5', tmp_path / 'three', None, CancelToken())
 
 

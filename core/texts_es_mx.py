@@ -8,8 +8,8 @@ ACCESS = ('La app no tuvo permiso para abrir “{name}”. Revisa que el archivo
           'otra carpeta de salida en Configuración.')
 IN_USE = '“{name}” está abierto en otro programa. Ciérralo ahí e inténtalo de nuevo.'
 TOO_LONG = ('El nombre o la ruta de la carpeta de “{name}” es demasiado largo. Usa un nombre de archivo más corto o una '
-            'carpeta de salida más cerca de la raíz de la unidad.')
-READ_ONLY = ('La unidad es de solo lectura, así que no se pudo escribir “{name}”. Elige otra carpeta de salida en '
+            'carpeta de salida que esté dentro de menos carpetas.')
+READ_ONLY = ('En esta unidad no se puede escribir, así que no se pudo guardar “{name}”. Elige otra carpeta de salida en '
              'Configuración.')
 FILE_GONE = ('No se encontró “{name}”. Si está en una unidad externa o de red, revisa que esté conectada e inténtalo de '
              'nuevo.')
@@ -23,8 +23,8 @@ SOURCE_DAMAGED = ('El archivo está dañado o incompleto, así que no se hizo na
                   'consigue otra copia.')
 NOT_MADE = ('No se pudo hacer. El original no cambió. Inténtalo de nuevo; si vuelve a pasar, prueba con otro archivo u otras '
             'opciones.')
-UNEXPECTED = ('Algo salió mal dentro de la app, así que esto no se terminó. Inténtalo de nuevo. Si vuelve a pasar, abre Detalles, '
-              'copia todo y envíalo.')
+UNEXPECTED = ('Algo salió mal dentro de la app, así que esto no se terminó. Inténtalo de nuevo. Si vuelve a pasar, abre '
+              'Detalles, copia todo y envíaselo a quien te ayude con la app.')
 UNKNOWN_FILE_PROBLEM = 'Algo salió mal con “{name}”: {reason}'
 A_FILE = 'un archivo'
 A_TEMPORARY_FILE = 'un archivo temporal en {folder}'
@@ -45,13 +45,13 @@ TAKEN_MEANWHILE = ('Otro programa puso un archivo nuevo en “{name}” mientras
                    'y tu cambio no se guardó ahí. La versión anterior está a salvo en {where}.')
 
 # ----- core.proc -----
-PATH_GONE = '{name}: la ruta indicada en Configuración no existe: {path}'
+PATH_GONE = '{name} no está donde dice Configuración: {path}'
 NOT_FOUND = 'Falta el motor de video (ffmpeg). Instálalo en Configuración › Programas.'
 CANNOT_START = '{program} está dañado o no puede iniciarse en esta computadora. Vuelve a instalarlo en Configuración › Programas.'
 CANNOT_START_DETAILS = 'No se puede iniciar {program}: {reason}'
 NOT_A_PROGRAM = 'el archivo está dañado o no es un programa.'
 TOO_SLOW = '{program} tardó más de {seconds} s y se detuvo.'
-FAILED = '{program} falló (código de salida {code}): {output}'
+FAILED = '{program} falló (error {code}): {output}'
 
 # ----- core.widgets -----
 STEP_LESS = 'Menos'
@@ -103,7 +103,7 @@ SEND_NOTHING = 'No hay nada que enviar.'
 
 # ----- core.media -----
 MEDIA_NOT_FOUND = '{name} (no encontrado)'
-MEDIA_NOT_A_FILE = 'No es un archivo: {path}'
+MEDIA_NOT_A_FILE = '{path.name} ya no está donde estaba. ¿Se movió, cambió de nombre o se borró?'
 MEDIA_EMPTY = '{name} está vacío (0 bytes).'
 MEDIA_NOT_MEDIA = 'No se pudo leer {name}: está dañado, incompleto o no es un video.'
 MEDIA_FFPROBE_FAILED = 'No se pudo leer {name}. Puede que esté dañado o incompleto, o que sea de un tipo que esta app no conoce.'
@@ -112,7 +112,7 @@ MEDIA_NO_ROOM = ('No hay suficiente espacio libre: se necesitan unos {needed} GB
                  'otra carpeta de salida en Configuración.')
 
 # ----- jobs (core/jobs.py, shown in Activity and Details) and the Play / Add to queue note (core/bus.py) -----
-JOB_STATES = {'Queued': 'En cola', 'Running': 'En curso', 'Done': 'Terminado', 'Failed': 'Falló',
+JOB_STATES = {'Queued': 'En espera', 'Running': 'En curso', 'Done': 'Terminado', 'Failed': 'Falló',
               'Cancelled': 'Cancelado'}
 JOB_CANCELLING = 'Cancelando…'
 LIST_DAMAGED = ('La lista de archivos que creó la app ({name} en la carpeta de salida) está dañada y no se pudo respaldar, así que '
@@ -126,5 +126,6 @@ FOLDER_EMPTY = 'Escribe una carpeta o usa Elegir….'
 FOLDER_NOT_WHOLE_WINDOWS = 'Escribe la ruta completa, empezando con la letra de la unidad (por ejemplo, C:\\).'
 FOLDER_NOT_WHOLE_MAC = 'Escribe la ruta completa, empezando con / (o ~ para tu carpeta personal).'
 FOLDER_IS_A_FILE = '“{name}” es un archivo, no una carpeta.'
+FOLDER_BAD_NAME = 'Windows no permite una carpeta llamada “{name}”. Quita < > : " | ? * o elige otro nombre.'
 FOLDER_IN_THE_APP = 'Eso está dentro de la app, y una actualización la reemplaza. Elige otra carpeta.'
 FOLDER_NOT_ALLOWED = 'Esta app no tiene permiso para escribir en “{folder}”. Elige otra carpeta.'

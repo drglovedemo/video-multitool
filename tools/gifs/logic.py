@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from core import frames
-from core.encode import picture
+from core.encode import limits, picture
 
 from . import texts
 
@@ -58,20 +58,7 @@ def usable(saved: dict) -> dict:
 
 def read_limit(text: str) -> int | None | bool:
     """What is typed beside "Fit under": bytes; None when nothing is (no limit); False when it is no size."""
-    typed = text.strip().lower().replace(',', '.')
-    if not typed:
-        return None
-    unit = MB
-    for name, value in (('kb', 1000), ('mb', MB), ('gb', 1000 * MB), ('k', 1000), ('m', MB), ('g', 1000 * MB)):
-        if typed.endswith(name):
-            typed, unit = typed[:-len(name)].strip(), value
-            break
-    try:
-        number = float(typed)
-    except ValueError:
-        return False
-    size = number * unit
-    return round(size) if math.isfinite(size) and 10_000 <= size <= 2000 * MB else False
+    return limits.read_size(text, 10_000, 2000 * MB)
 
 
 # ----- the part -----
@@ -132,6 +119,22 @@ def moved(clip, part: Part, side: str, at: float) -> Part:
     if side == 'start':
         return Part(min(max(0.0, at), part.end - SHORTEST_PART), part.end)
     return Part(part.start, max(min(whole, at), part.start + SHORTEST_PART))
+
+
+def typed(clip, part: Part, side: str, at: float) -> Part | None:
+    """A time was typed for one side. Past the other side the part goes there and keeps its length, as far as there is room; None: no room."""
+    whole = length(clip)
+    at = min(whole, max(0.0, at))
+    if side == 'start':
+        found = Part(at, part.end if at <= part.end - SHORTEST_PART else min(whole, at + part.seconds))
+    else:
+        found = Part(part.start if at >= part.start + SHORTEST_PART else max(0.0, at - part.seconds), at)
+    return found if found.seconds >= SHORTEST_PART else None
+
+
+def ends_at(clip, stop: float):
+    """The clip as long as there is something to see: half a download still names its whole length."""
+    return replace(clip, seconds=stop, video=replace(clip.video, seconds=max(0.0, stop - clip.video.start)))
 
 
 def shown_time(clip, seconds: float, *, cancel=None) -> float:

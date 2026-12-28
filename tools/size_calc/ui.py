@@ -126,6 +126,7 @@ class SizeCalcPage(QWidget):
         self.target = values['target']
         self.target_button = MenuButton(target_words(self.target), role='menu',
                                         tip=texts.TARGET_TIP.format(date=LOOKED_UP))
+        self.target_button.setProperty('words', 'true')
         for target in logic.TARGETS:
             action = self.target_button.add_action(target_words(target),
                                                    lambda _checked=False, target=target: self.choose_target(target))
@@ -174,7 +175,7 @@ class SizeCalcPage(QWidget):
         self.asked.setFixedHeight(max(fits.sizeHint().height(), length.sizeHint().height()))
         box.addWidget(self.asked)
 
-        self.picture = Segmented([(key, f'{key}p') for key in logic.PICTURES], values['picture'])
+        self.picture = Segmented([(key, texts.FOUR_K if key == '2160' else f'{key}p') for key in logic.PICTURES], values['picture'])
         self.rate = Segmented([(rate, rate) for rate in logic.RATES], values['rate'])
         self.codec = Segmented(list(logic.CODECS.items()), values['codec'])
         for key, item in self.codec.buttons.items():

@@ -14,6 +14,8 @@ from app import bars, look_cards, registry, texts, texts_es_mx
 from app.window import MainWindow
 from core import icons, looks, motion, settings, theme, widgets
 from core.stepper import Stepper
+from core.toolkit import VIDEO
+from tests.pages import using
 
 pytestmark = pytest.mark.gui
 ROOT = Path(__file__).resolve().parent.parent
@@ -131,6 +133,7 @@ def test_no_page_keeps_anything_of_the_look_before(window, mode, monkeypatch):
     assert [title for title in before if before[title] != after[title] and title != settings_page] == []
 
 
+@using('song_video')
 def test_what_is_measured_or_drawn_once_is_done_again_for_another_look(window):
     """The number box in Settings, and the colour square of Song to video."""
     window.settings_page.set_appearance('dark')
@@ -307,6 +310,7 @@ def drawn_in(icon, mode=QIcon.Mode.Normal) -> tuple[set, int]:
     return {point.name() for point in points if point.alpha() == 255}, sum(point.alpha() > 0 for point in points)
 
 
+@using('size_calc')
 @pytest.mark.parametrize('mode', MODES)
 def test_the_menus_at_the_top_show_each_pages_picture(window, monkeypatch, mode):
     """Extras, and More in a narrow window; in the colour of the line's words, filled for the open page. Monitors has none."""
@@ -316,8 +320,9 @@ def test_the_menus_at_the_top_show_each_pages_picture(window, monkeypatch, mode)
     choose(window, 'monochrome')
     QApplication.processEvents()
     tabs, seen = window.tabs, 0
+    in_the_bar = next(number for number, page in enumerate(tabs.pages) if page.section == VIDEO)
     for button in (tabs.extras, tabs.more):
-        tabs.open(0)
+        tabs.open(in_the_bar)
         numbers = tabs.menu_pages(button)
         rest = [action.icon() for action in tabs.open_menu(button).actions()]
         assert len(rest) == len(numbers) and not any(icon.isNull() for icon in rest)
@@ -332,7 +337,8 @@ def test_the_menus_at_the_top_show_each_pages_picture(window, monkeypatch, mode)
             again = [action.icon() for action in tabs.open_menu(button).actions()]
             assert drawn_in(again[-1])[1] != drawn_in(rest[-1])[1] and drawn_in(again[0]) == drawn_in(rest[0])
         seen += len(rest)
-    assert seen >= 5
+    if len(tabs.pages) > 10:                    # fewer all fit into the bar
+        assert tabs.menu_pages(tabs.more) and seen >= 5, 'both menus had some'
     choose(window, 'monitors')
     assert all(action.icon().isNull() for action in tabs.open_menu(tabs.extras).actions())
 
@@ -366,6 +372,7 @@ def test_nothing_square_shows_behind_an_open_list(qtbot, app_look):
 
 # ---------- the page's one action ----------
 
+@using('convert')
 @pytest.mark.parametrize('app_look', looks.KEYS, indirect=True)
 def test_stop_keeps_its_letters_when_the_look_changes_meanwhile(window, app_look):
     """"Stop" stands in the place of the main action, in the same letters, also after light/dark or the look changes during a job."""

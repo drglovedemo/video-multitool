@@ -8,8 +8,10 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFileDialog, QLineEdit, QPushButton, QScrollArea, QStackedWidget, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
+from app import registry
 from app.window import MainWindow
 from core import looks, theme, widgets
+from tests.pages import using
 
 pytestmark = pytest.mark.gui
 
@@ -203,6 +205,7 @@ def window(qtbot, app_look, monkeypatch):
     return made
 
 
+@using('qr')
 @pytest.mark.parametrize('app_look', looks.KEYS, indirect=True)
 def test_no_ring_in_the_app_after_a_click_on_another_page(window, qtbot):
     """From the text box of a page to every other page, with the mouse alone."""
@@ -255,7 +258,7 @@ def part_of(window, widget) -> int:
 
 def test_tab_goes_through_every_page_as_it_is_read(qtbot, window):
     ids = [tool_id for tool_id in window.tool_widgets]
-    assert len(ids) > 8
+    assert ids and sorted(ids) == sorted(page.spec.id for page in registry.discover())
     for tool_id in [*ids, 'settings']:
         window.show_tool(tool_id)
         QApplication.processEvents()

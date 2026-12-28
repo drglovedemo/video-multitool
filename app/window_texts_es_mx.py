@@ -27,7 +27,7 @@ CHANGE_TIP = 'Elegir la carpeta donde se guardan los resultados'
 # ----- Activity -----
 CLOSE_ACTIVITY = 'Cerrar Actividad'
 ACTIVITY = 'Actividad'
-ACTIVITY_TIP = 'Muestra todos los trabajos y el registro técnico.'
+ACTIVITY_TIP = 'Muestra todo en lo que la app trabaja y su registro.'
 MESSAGE_TIP = 'Haz clic para abrir Actividad.'
 COPY_MESSAGE = 'Copiar mensaje'
 ACTIVITY_RUNNING = 'Actividad · {count} en curso'
@@ -40,7 +40,7 @@ TAB_LOG = 'Registro'
 JOBS_COLUMNS = ('Trabajo', 'Estado', 'Progreso')
 JOBS_NAME = 'Trabajos'
 JOBS_EMPTY = 'Todavía nada. Aquí aparece lo que la app está haciendo.'
-LOG_NAME = 'Registro técnico'
+LOG_NAME = 'Registro'
 LOG_EMPTY = 'Todavía nada. Aquí se guardan notas que ayudan a encontrar un problema.'
 LOG_COPY = 'Copiar'
 LOG_COPY_TIP = 'Copia todo el registro, para pegarlo en otro lugar.'
@@ -61,7 +61,7 @@ JOB_SHOW_FILES = 'Mostrar archivos'
 JOB_SHOW_NAME = '{show}: {title}'
 JOB_STATUS = '{state} · {message}'
 JOB_RUNNING_LINE = '{title} · {message}'
-JOB_FAILED_LINE = '{title} falló: {message}'
+JOB_FAILED_LINE = '{title}: falló. {message}'
 JOB_DETAILS_TITLE = 'Detalles del trabajo'
 JOB_OPEN_SETTINGS = 'Abrir Configuración'
 CANCEL_ALL = 'Cancelar todo'
@@ -92,7 +92,8 @@ SETTINGS_WRONG_VALUES = 'Algunos ajustes tenían valores que no se pueden usar, 
 SETTINGS_NOT_SAVED = ('No se pudieron guardar tus ajustes: quizá otro programa está usando el archivo de ajustes o el disco '
                       'está lleno. Siguen como los dejaste mientras la app esté abierta, y se intentará guardarlos de '
                       'nuevo con tu próximo cambio y cuando cierres la app.')
-FILES_NOT_ADDED = 'No se pudieron agregar los archivos (el registro técnico en Actividad dice por qué).'
-CLOSE_QUESTION = Plural('Todavía hay {count} trabajo en curso. ¿Cancelarlo y cerrar?',
-                        'Todavía hay {count} trabajos en curso. ¿Cancelarlos y cerrar?')
-UNEXPECTED_ERROR = 'Algo salió mal dentro de la app. Si vuelve a pasar, abre Actividad › Registro y envía lo que dice.'
+FILES_NOT_ADDED = 'No se pudieron agregar los archivos. Actividad › Registro dice por qué.'
+CLOSE_QUESTION = Plural('Todavía hay {count} trabajo sin terminar. ¿Cancelarlo y cerrar?',
+                        'Todavía hay {count} trabajos sin terminar. ¿Cancelarlos y cerrar?')
+UNEXPECTED_ERROR = ('Algo salió mal dentro de la app. Si vuelve a pasar, abre Actividad › Registro, cópialo y envíaselo a '
+                    'quien te ayude con la app.')

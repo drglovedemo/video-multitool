@@ -6,7 +6,7 @@ TITLE = 'Colour palette'
 DESCRIPTION = 'The main colours of a picture or a video frame'
 
 # ----- the command line -----
-CHOOSE = 'Choose a file…'
+CHOOSE = 'Choose file…'
 COUNT_NAME = 'How many colours'
 FORMATS = {'png': 'PNG', 'txt': 'Text'}
 FORMAT_TIPS = {'png': 'The picture with its colours and their codes', 'txt': 'Only the codes, to paste elsewhere'}

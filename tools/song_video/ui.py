@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from PySide6.QtCore import QObject, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPixmap
-from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMenu, QScrollArea, QStackedWidget, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMenu, QScrollArea, QSizePolicy, QStackedWidget,
+                               QVBoxLayout, QWidget)
 
 from core import encode, intake, media, motion, moves, parallel, safety, theme, words
 from core.bus import busy_note
@@ -16,9 +16,10 @@ from core.jobs import FAILED
 from core.playback import Player
 from core.result import ResultRow, add_result_actions
 from core.shortlabel import ShortLabel
+from core.timefield import TimeMark
 from core.widgets import Pick, Segmented, add_shortcut, button, label, page, set_action, set_icon, show_file
 
-from . import logic, maker, pictures, rows, sound, texts
+from . import leftover, logic, maker, pictures, rows, sound, texts
 from .drawer import Drawer
 from .preview import LARGEST_SHARE, Preview
 from .songstrip import SongStrip
@@ -39,10 +40,14 @@ class _Told(QObject):
 
 
 class _Teller:
-    """maker.make_all's ``tell``: plain calls turned into signals."""
+    """maker.make_all's ``tell``: plain calls turned into signals. What is over is also crossed off the ``notes``."""
 
-    def __init__(self, told: _Told):
-        self.began, self.moved, self.ended = told.began.emit, told.moved.emit, told.ended.emit
+    def __init__(self, told: _Told, orders: dict, notes):
+        self.began, self.moved, self._told, self._orders, self._notes = told.began.emit, told.moved.emit, told, orders, notes
+
+    def ended(self, key: int, outcome):
+        self._notes.done(self._orders[key].clip.path)
+        self._told.ended.emit(key, outcome)
 
 
 class SongVideoPage(QWidget):
@@ -54,6 +59,9 @@ class SongVideoPage(QWidget):
         self.rows: dict[int, rows.Row] = {}
         self.row: rows.Row | None = None            # the open one
         self._next_key = 1
+        self.notes = None                           # what the job at work still has to do (core/unfinished.py)
+        self.before = leftover.found()              # what a crash left undone, until it is answered
+        self._again: dict = {}                      # path -> how the song stood in the list before the crash
         self._early: dict = {}                      # songs that were read before their row was there
         self._coming = InGroups(self, self._put_in, self._refresh)
         self._soon = QTimer(self)                   # many are read at once: the page is brought up to date for several together
@@ -80,11 +88,13 @@ class SongVideoPage(QWidget):
         self.stack = QStackedWidget()
         self.stack.addWidget(EmptyPage(texts.DROP_HERE, texts.DESCRIPTION, [(texts.CHOOSE_FILES, self.choose_files)], texts.DROP_NOTE,
                                        under_keys=True))
-        self.stack.addWidget(self._work())
+        self.work = self._work()
+        self.stack.addWidget(self.work)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(self._command_line())
+        layout.addWidget(self._offer())
         layout.addWidget(self.stack, 1)
         self._shortcuts()
         self._refresh()
@@ -99,7 +109,7 @@ class SongVideoPage(QWidget):
         line = QHBoxLayout(outer)
         line.setContentsMargins(theme.SIDE, 16, theme.SIDE, 8)
         line.setSpacing(0)
-        self.shape = Segmented([(key, key) for key in logic.SHAPES], self.choice['shape'], big=True)
+        self.shape = Segmented([(key, texts.SHAPES[key]) for key in logic.SHAPES], self.choice['shape'], big=True)
         for key, item in self.shape.buttons.items():
             item.setToolTip(texts.SHAPE_TIPS[key])
         self.shape.on_change(lambda key: self._choose('shape', key))
@@ -121,6 +131,38 @@ class SongVideoPage(QWidget):
         self._show_colour()
         theme.bind(self.swatch, self._draw_colour)          # drawn again in another look
         return outer
+
+    def _offer(self) -> QWidget:
+        """After a crash: what was not finished then. It is only offered; nothing starts by itself."""
+        self.offer = QWidget()
+        line = QHBoxLayout(self.offer)
+        line.setContentsMargins(theme.SIDE, 4, theme.SIDE - 9, 8)
+        line.setSpacing(8)
+        count, total = (len(self.before.songs), self.before.total) if self.before else (0, 0)
+        self.offer_words = label((texts.LEFT_SOME if count < total else texts.LEFT_ALL).format(count=count, total=total))
+        line.addWidget(self.offer_words)
+        line.addSpacing(8)
+        self.put_back = button(texts.PUT_BACK.format(count=count), lambda: self._answer(True), 'outlined', texts.PUT_BACK_TIP)
+        self.forget = button(texts.FORGET, lambda: self._answer(False))
+        line.addWidget(self.put_back)
+        line.addWidget(self.forget)
+        line.addStretch(1)
+        return self.offer
+
+    def _answer(self, wanted: bool):
+        """To the offer. The question does not come again, whatever the answer is."""
+        before, self.before = self.before, None
+        before.forget()
+        with moves.change(self):
+            self._refresh()
+        if wanted:
+            for key in ('shape', 'fit', 'colour'):
+                self._choose(key, before.choice[key])
+            self.shape.set_value(self.choice['shape'])
+            self.fit.set_value(self.choice['fit'])
+            self._show_colour()
+            self._again.update(before.songs)
+            self._take([str(path) for path in before.songs])
 
     def _work(self) -> QWidget:
         outer = QWidget()
@@ -223,6 +265,11 @@ class SongVideoPage(QWidget):
         self.clock.setAccessibleName(texts.NOW)
         self.start = button(texts.START_HERE, self.start_here, 'outlined')
         self.end = button(texts.END_HERE, self.end_here, 'outlined')
+        self.begins = TimeMark(texts.BEGINS, outer, digits=1)       # a click makes a field of it: 12:30
+        self.begins.typed.connect(lambda seconds: self._time_typed('start', seconds))
+        self.ends = TimeMark(texts.ENDS, outer, digits=1)
+        self.ends.typed.connect(lambda seconds: self._time_typed('end', seconds))
+        self.between = label(texts.PART_BETWEEN, 'data')
         self.length = label('', 'data')
         self.whole = button(texts.WHOLE_SONG, self.whole_song)
         for item in (self.back, self.play):
@@ -233,6 +280,9 @@ class SongVideoPage(QWidget):
         line.addWidget(self.start)
         line.addWidget(self.end)
         line.addSpacing(10)
+        for item in (self.begins, self.between, self.ends):
+            line.addWidget(item)
+        line.addSpacing(6)
         line.addWidget(self.length)
         line.addWidget(self.whole)
         line.addStretch(1)
@@ -356,7 +406,11 @@ class SongVideoPage(QWidget):
         self._refresh()
 
     def _put_in(self, path):
-        row = rows.Row(self._next_key, logic.Song(path, fade_in=self.choice['fade_in'], fade_out=self.choice['fade_out']))
+        song = logic.Song(path, fade_in=self.choice['fade_in'], fade_out=self.choice['fade_out'])
+        if (again := self._again.get(path)) is not None:
+            song.pictures = [logic.Source(one) for one in again.pictures]       # (one that is gone is taken out, and it is said)
+            song.fade_in, song.fade_out = again.fade_in, again.fade_out
+        row = rows.Row(self._next_key, song)
         row.opened.connect(self.open_row)
         row.action.connect(lambda row: show_file(row.made.path, self))
         row.off.connect(self.take_off)
@@ -381,12 +435,14 @@ class SongVideoPage(QWidget):
         elif not self._soon.isActive():
             self._soon.start()
 
-    @staticmethod
-    def _was_read(row, outcome):
+    def _was_read(self, row, outcome):
+        again = self._again.pop(row.song.path, None)
         if isinstance(outcome, Exception):
             row.set_state(rows.FAILED, error=outcome)
         else:                                       # what was given to it while it was read stays
             outcome.pictures, outcome.fade_in, outcome.fade_out = row.song.pictures, row.song.fade_in, row.song.fade_out
+            if again is not None:
+                again.onto(outcome)
             row.song = outcome
             row.set_state(rows.READY)
 
@@ -399,14 +455,17 @@ class SongVideoPage(QWidget):
     def open_row(self, row):
         if row is self.row or row.key not in self.rows:
             return
-        self.row = row
-        for other in self.rows.values():
-            other.set_open(other is row)
+        with moves.change(self.work, duration=motion.QUICK, pressed=True):      # all of it is about another song now
+            self.row = row
+            for other in self.rows.values():
+                other.set_open(other is row)
+            self._open_song()
+            self._refresh()
         QTimer.singleShot(0, row, lambda: moves.scroll_into_view(self.scroll, row))
-        self._open_song()
-        self._refresh()
 
     def _open_song(self):
+        for item in (self.begins, self.ends):
+            item.close_field()
         self.player.close()
         song = self.row.song
         self._heard = song.start
@@ -566,6 +625,13 @@ class SongVideoPage(QWidget):
             self.row.song.mark(end=self.player.position)
             self._changed()
 
+    def _time_typed(self, side: str, seconds: float):
+        if self._can_mark():
+            song = self.row.song
+            song.mark(**{side: seconds})
+            self._go(song.start if side == 'start' else song.end)
+            self._changed()
+
     def whole_song(self):
         if self._can_mark():
             self.row.song.mark_whole()
@@ -604,7 +670,8 @@ class SongVideoPage(QWidget):
         for row in chosen:
             row.made_from = orders[row.key]
             row.set_state(rows.WAITING)
-        tell, root = _Teller(self.told), safety.output_folder()
+        self.notes = leftover.begin(orders.values(), self.look)
+        tell, root = _Teller(self.told, orders, self.notes), safety.output_folder()
         self.job = self.ctx.jobs.submit(texts.JOB_MAKE.format(count=len(orders)), texts.TITLE,
                                         lambda job: maker.make_all(job, orders, self.ctx.guard(root), FOLDER, tell),
                                         on_done=lambda _made: self._over(), heavy=True, start=False)
@@ -645,6 +712,8 @@ class SongVideoPage(QWidget):
 
     def _over(self):
         """The job ended: done, stopped, or failed as a whole."""
+        if self.notes is not None:
+            self.notes.end()
         self.ctx.bus.status.emit('song_video', '')
         failed = self.job.state == FAILED
         for row in self.rows.values():
@@ -676,6 +745,9 @@ class SongVideoPage(QWidget):
         working, song = self.working(), self.row.song if self.row else None
         readable = song is not None and song.clip is not None
         self.stack.setCurrentIndex(1 if self.rows else 0)
+        self.offer.setVisible(self.before is not None and not working)
+        across, unseen = self.work.sizePolicy().horizontalPolicy(), QSizePolicy.Policy.Ignored
+        self.work.setSizePolicy(across, QSizePolicy.Policy.Preferred if self.rows else unseen)      # (takes no height while empty)
         for item in (self.swatch, self.colour):
             item.setVisible(self.choice['fit'] == logic.PLAIN)
         self.count.setText(texts.COUNT.format(count=len(self.rows)))
@@ -683,17 +755,19 @@ class SongVideoPage(QWidget):
             row.show_state()
         for item in (self.shape, self.fit, self.colour, self.add_songs, self.clear, self.add_pictures):
             item.setEnabled(not working)
-        for item in (*self.fades.values(), self.start, self.end, self.whole):
+        for item in (*self.fades.values(), self.start, self.end, self.begins, self.ends, self.whole):
             item.setEnabled(readable and not working)
         for item in (self.play, self.back):
             item.setEnabled(readable)
-        self.length.setVisible(readable)
+        for item in (self.begins, self.between, self.ends, self.length):
+            item.setVisible(readable)
         self.whole.setVisible(readable and not song.whole)
         if readable:
             length = texts.FADE_SECONDS.format(seconds=f'{song.end - song.start:.1f}') if song.end - song.start < 60 else \
                 words.clock(song.end - song.start)
-            self.length.setText(texts.WHOLE_LENGTH.format(length=length) if song.whole else texts.PART_LENGTH.format(
-                start=words.clock(song.start, 1), end=words.clock(song.end, 1), length=length))
+            self.length.setText(texts.WHOLE_LENGTH.format(length=length) if song.whole else length)
+            for mark, seconds in ((self.begins, song.start), (self.ends, song.end)):
+                mark.set_seconds(seconds, most=song.seconds)
         else:
             self.clock.setText(words.clock(0, 1))
         busy = self.row is not None and self.row.state == rows.WORKING
@@ -765,6 +839,8 @@ class SongVideoPage(QWidget):
         self.player.pause()
 
     def shutdown(self):
+        if self.notes is not None:
+            self.notes.end()                        # closed by hand: nothing to offer
         self._coming.stop()
         self._soon.stop()
         self.drawer.stop()

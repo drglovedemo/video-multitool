@@ -5,7 +5,7 @@ from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QFontMetrics, QPainter
 from PySide6.QtWidgets import QApplication, QFileDialog, QHBoxLayout, QLineEdit, QMenu, QSizePolicy, QSlider, QToolTip, QVBoxLayout, QWidget
 
-from core import strip, theme, words
+from core import motion, moves, strip, theme, words
 from core.playback import Picture
 from core.subtitles.cues import KINDS as SUBTITLES
 from core.widgets import MenuButton, button, label, set_icon
@@ -15,6 +15,7 @@ from .session import Session
 
 FAST_PICTURE = False        # large videos drawn by the graphics card (core.playback): off until it was seen on a real screen
 WAITS = 220                 # ms after a click on the picture: the second one of a double click may come
+SLOW = 300                  # ms a file may take to open before the page says that it does
 NOTCH = 120                 # what one step of a mouse wheel turns; a touchpad sends many small parts of it
 LINE = 22                   # px: the height of the plain seek line
 
@@ -57,6 +58,7 @@ class Screen(Picture):
         self._clicked = False                   # the click before did something that a double click takes back
         self._click = QTimer(self, singleShot=True, interval=min(WAITS, QApplication.doubleClickInterval()), timeout=self._was_click)
         self._cover = None, None, None          # the song's cover, the room it has, and how it looks there
+        self._slow = QTimer(self, singleShot=True, interval=SLOW, timeout=lambda: self.hint.setText(texts.OPENING))
         session.changed.connect(self._say)
         self._say()
 
@@ -65,7 +67,13 @@ class Screen(Picture):
         if self.session.cover is not self._cover[0]:
             self._cover = self.session.cover, None, None
             self.update()
-        self.hint.setText(texts.OPENING if self.session.opening else '' if self.session.cover is not None else
+        if self.session.opening:                # over the picture of the video before it would only flash up
+            if not self._slow.isActive() and self.hint.text() != texts.OPENING:
+                self.hint.setText('')
+                self._slow.start()
+            return
+        self._slow.stop()
+        self.hint.setText('' if self.session.cover is not None else
                           texts.ONLY_SOUND if clip is not None and clip.video is None else
                           texts.CHOOSE_ONE if clip is None and not self.session.notice else '')
 
@@ -158,10 +166,11 @@ class SeekStrip(QWidget):
     def _changed(self):
         clip = self.session.clip
         if self.with_frames and (self.frames.clip if self.frames else None) is not clip:
-            self.release()
-            if clip is not None and clip.video is not None and clip.seconds:
-                self.frames = strip.Frames.of(clip)
-                self.frames.ready.connect(self.update)
+            with moves.change(self, pressed=True):      # from one video to the next it does not fall to a line in between
+                self.release()
+                if clip is not None and clip.video is not None and clip.seconds:
+                    self.frames = strip.Frames.of(clip)
+                    self.frames.ready.connect(self.update)
         self.update()
 
     def release(self):
@@ -451,7 +460,7 @@ class Sign(QWidget):
         super().__init__(parent)
         self.text = ''
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self._goes = QTimer(self, singleShot=True, interval=self.STAYS, timeout=self.hide)
+        self._goes = QTimer(self, singleShot=True, interval=self.STAYS, timeout=lambda: moves.show(self, False))
         self.hide()
         session.said.connect(self.say)
 
@@ -467,7 +476,7 @@ class Sign(QWidget):
         self.resize(min(room, metrics.horizontalAdvance(self.text) + 24), metrics.height() + 14)
         self.move((self.parentWidget().width() - self.width()) // 2, theme.SIDE)
         self._goes.start(max(self.STAYS, 45 * len(text)))
-        self.show()
+        moves.show(self, True, duration=motion.MENU)
         self.raise_()
         self.update()
 

@@ -9,6 +9,7 @@ _SOUND_PIECE = 0.021        # s; about what one stored piece of sound holds
 _HICCUP = 0.4               # s of picture or sound gone that are only worth a word, and for long recordings (from TV, say):
 _SHARE = 0.005              # ... this share of the length, up to
 _MOST = 10.0                # ... so many seconds
+_HARDLY = 0.1               # s of hidden pictures that nobody would notice
 _BEFORE = 1.0               # s; start looking for the place this much before it came up ...
 _LOOKED_THROUGH = 120       # ... and look through so many
 _WORTH_A_LOOK = 20.0        # s; a shorter clip is worked through as quickly as looked at
@@ -41,6 +42,14 @@ def first_damage(clip: Clip, near: float, cancel=None) -> float:
             looked, *source(clip.path), '-map', f'0:{clip.video.index}', '-map', '0:a?', '-f', 'null', '-']
     code = proc.stream(args, on_stdout=on_stdout, cancel=cancel, gentle=True)
     return begin + reached if code else near
+
+
+def hides_pictures(clip: Clip, cancel=None) -> bool:
+    """Whether the file holds pictures that it says not to show (a beginning that was cut off without a new encode, say). An MKV cannot
+    say so: copied into one, they would be seen again."""
+    if not any(name in clip.container.split(',') for name in ('mp4', 'mov')):
+        return False
+    return sum(packet.seconds for packet in packets(clip.path, clip.video.index, cancel=cancel) if packet.hidden) > _HARDLY
 
 
 def stops_at(clip: Clip, cancel=None) -> float | None:

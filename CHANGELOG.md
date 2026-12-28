@@ -3,6 +3,96 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.8.0 — 2026-12-28
+
+**What works differently now**
+- **Remove private info** takes all the files you give it, not only the first one.
+- **Image converter:** pressing **Convert** again makes only what is missing. To make all of them again, change a choice.
+- **Trim, GIFs, Adjust and Subtitles** also wait while another video is being made, as Convert, Join and Song to video do. The page says what it waits
+  for, and Stop works meanwhile. Still pictures, sheets, and subtitles that are only put in do not wait.
+- **Size calculator** counts 128 kbps for the sound, as Convert does (it was 160). Its answers are a little different.
+
+**Plainer words**
+- Trim: **Lossless** is now called **Fast**. It still keeps the original quality.
+- Subtitles: **Put in**, **Burn in** and **Take out** are now **Optional**, **Always visible** and **As a file**.
+- GIFs: **Stills** are now **Pictures**. New files are called "picture sheet", "pictures" and "with fixed subtitles" instead of "contact sheet",
+  "stills" and "burned in".
+- "Codec" is now "Video type", and the same thing has the same name on every page. The Spanish was gone over as well.
+- Buttons in questions have an outline and say what they do, such as **Open without saving**.
+- Remove private info says that extra pictures for depth or brightness stay in the copy of a phone photo (HEIC).
+
+**Trim**
+- Save the marked parts as **One video**, or **Cut out the marks** and keep the rest as one video.
+- **Fit under** makes each part, or the one video, fit a size you type.
+- **Split…** marks the whole video in equal pieces, by length or by number.
+- A line says how to mark a part, and many short parts no longer write over each other.
+
+**Trim and GIFs**
+- Click a time under the strip and type another one, such as 12:30.
+- Undo and redo for the marks (Ctrl+Z, Ctrl+Y).
+- They say where a half download ends.
+- A click beside a mark only goes there. A mark moves when you pull it.
+- Stop says that nothing was saved, and so does an unexpected error.
+- The choices on GIFs stand in one tidy column.
+
+**Adjust**
+- A sideways phone video is turned in seconds and without any loss (MP4 and MOV).
+- H.265 and its HDR are kept, and the page says before saving what happens to HDR.
+- Undo and Redo for every change.
+- **Mirror**, for selfie videos with the writing the wrong way round.
+- **Add music** under the video's own sound. It starts well under the voices, repeats, and fades out at the end.
+- The choices at the right stand in one tidy column.
+
+**Subtitles**
+- Play the video with its subtitles on the page, or just the chosen line, to hear if it fits.
+- **Write yourself:** write subtitles or a title by hand, add lines, and type when a line begins and ends.
+- Corrected lines that were not saved are offered again after a crash or a power cut.
+- Moving thousands of lines, and undoing it, no longer freezes the window.
+- Subtitle files beside a video are on the list by themselves.
+- With several sound tracks you choose which one is written down.
+- More room for the picture while a video has no subtitles.
+- It says where a half download ends, and at once when files cannot be added because it is working.
+
+**Join and Song to video**
+- Join keeps the date and title of the first clip and adds a chapter for each clip, so you can jump between them.
+- Join finds a clip that was cut off before it starts, and says where it stops.
+- Song to video takes HEIC and AVIF photos and keeps the song's title, artist and album.
+- Song to video: click the start or end time to type it, such as 1:30.
+- After a crash or a power cut both offer to put everything back on the list. Nothing starts by itself.
+
+**Extras**
+- **Remove private info** says dates and places in plain words, and names every file it could not clean.
+- Phone photos with a second picture inside (depth, brightness for HDR screens) can be cleaned; in JPG photos the second picture goes too.
+- **Remove private info** finds more: details in unusual places of HEIC, AVIF, BMP, moving WebP and other pictures, and in some films. An unusual
+  colour profile stays, because the colours would change without it, and the page now says what it is called.
+- The image converter keeps the wide colours of HEIC and AVIF photos that came out duller before, and says so when a picture was made for HDR screens.
+- The image converter works on up to three pictures at once.
+- The size calculator has 4K and 1440p.
+
+**Cutting and converting**
+- A part of a slideshow or a screen recording begins with the picture that was on the screen at that moment, not with the next one.
+- What was cut off the beginning of an MP4 no longer comes back when the video is put into an MKV without a new encode.
+- MPG files can be put into an MKV or MP4 as they are.
+- **Only the sound** no longer calls a healthy video damaged when its sound ends before its picture.
+- The check that a copy's picture is exactly the original's looked only at the turn mark of videos filmed upright, with the newest video engine.
+  It compares the picture itself again.
+- After damage in a file, **Save up to** that place works every time.
+
+**Convert**
+- It says which files it left out, and its list says first when a sound or subtitle track is missing in the result.
+
+**Every page**
+- What is new also moves softly: messages, the bar at the bottom, time fields, rows in Activity. Changing pages is a little quicker.
+- Nothing jumps under **Stop** any more: it is as high as the button it replaces.
+- A file that was moved or deleted is said in plain words.
+- A typed time counts as soon as you click somewhere else, such as Save. Enter is no longer needed.
+- "holiday" comes before "holiday2" in every list.
+- Music dropped on a video page opens in Song to video. A folder goes to the page that is open.
+- Settings refuses an output folder with a name that Windows does not allow.
+- After choosing Spanish on the first start, the window stays in one language until the restart.
+- A full drive no longer takes away the notes that bring your work back after a crash.
+- Subtitles leaves no folder with its words behind when it is closed while it reads.
+
 ## v.0.7.0 — 2026-12-28
 
 **What works differently now**

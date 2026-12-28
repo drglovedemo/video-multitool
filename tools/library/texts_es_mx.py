@@ -20,10 +20,10 @@ FORGET_FOLDER = 'Quitar de la lista'
 FORGET_TIP = 'La carpeta y sus videos se quedan como están'
 LOOK_AGAIN = 'Volver a revisar'
 LOOK_AGAIN_TIP = 'Buscar videos nuevos, cambiados o quitados'
-CHOOSE_FOLDER_TITLE = 'Elige una carpeta de videos'
+CHOOSE_FOLDER_TITLE = 'Elegir una carpeta de videos'
 
 # ----- nada que mostrar -----
-DROP_HERE = 'Suelta aquí una carpeta de videos'
+DROP_HERE = 'Arrastra aquí una carpeta de videos'
 CHOOSE_FOLDER = 'Elegir carpeta…'
 LOOKING = 'Buscando videos…'
 NOTHING_FOUND = 'Ningún video coincide con “{words}”.'
@@ -39,7 +39,7 @@ GONE_TIP = 'Se borró, se movió o cambió de nombre. En Carpetas puedes quitarl
 
 # ----- la lista -----
 COLUMNS = {'cover': 'Portada', 'title': 'Título', 'year': 'Año', 'show': 'Serie', 'season': 'Temp.', 'episode': 'Episodio',
-           'length': 'Duración', 'picture': 'Imagen', 'codec': 'Códec', 'size': 'Tamaño', 'added': 'Agregado',
+           'length': 'Duración', 'picture': 'Tamaño de imagen', 'codec': 'Tipo de video', 'size': 'Peso', 'added': 'Agregado',
            'file': 'Nombre del archivo', 'folder': 'Carpeta'}
 LIST_NAME = 'Lista de videos'
 NOT_READ = 'Ilegible'
@@ -75,22 +75,22 @@ ONLY_EPISODE = 'Episodio {episode}'
 EDIT = 'Editar datos…'
 CONVERT = 'Convertir…'
 CONVERT_TIP = 'Abre Convertir con este video en su lista'
-PLAYS = {'phone': 'Se ve en prácticamente cualquier teléfono', 'tv': 'Se ve desde una memoria USB en la mayoría de las teles'}
-MAY_NOT_PLAY = {'phone': 'Quizá no se vea bien en un teléfono', 'tv': 'Quizá no se vea bien en una tele'}
-WHY_FILE_PHONE = 'No todos los teléfonos abren archivos {kind}.'
-WHY_FILE_TV = 'No todas las teles abren archivos {kind}.'
-WHY_NEW_PHONE = '{codec} solo se ve en teléfonos más nuevos.'
-WHY_NEW_TV = '{codec} solo se ve en teles más nuevas.'
-WHY_NEWEST_TV = '{codec} solo se ve en las teles más recientes.'
-WHY_CODEC_PHONE = 'Casi ningún teléfono reproduce {codec}.'
-WHY_CODEC_TV = 'Casi ninguna tele actual reproduce {codec}.'
+PLAYS = {'phone': 'Se ve en prácticamente cualquier celular', 'tv': 'Se ve desde una memoria USB en la mayoría de las TV'}
+MAY_NOT_PLAY = {'phone': 'Quizá no se vea bien en un celular', 'tv': 'Quizá no se vea bien en una TV'}
+WHY_FILE_PHONE = 'No todos los celulares abren archivos {kind}.'
+WHY_FILE_TV = 'No todas las TV abren archivos {kind}.'
+WHY_NEW_PHONE = '{codec} solo se ve en celulares más nuevos.'
+WHY_NEW_TV = '{codec} solo se ve en TV más nuevas.'
+WHY_NEWEST_TV = '{codec} solo se ve en las TV más recientes.'
+WHY_CODEC_PHONE = 'Casi ningún celular reproduce {codec}.'
+WHY_CODEC_TV = 'Casi ninguna TV actual reproduce {codec}.'
 WHY_COLOURS = 'Sus colores están guardados con más detalle del que leen casi todos los aparatos.'
-WHY_4K = 'Su imagen es más grande que Full HD y necesita una tele 4K.'
+WHY_4K = 'Su imagen es más grande que Full HD y necesita una TV 4K.'
 WHY_HUGE = 'Su imagen es más grande que 4K.'
 WHY_FAST = 'Tiene más de 60 cuadros por segundo.'
-WHY_HDR = 'Es HDR: en una pantalla sin HDR los colores se ven pálidos.'
-WHY_SOUND_PHONE = 'Quizá no se oiga: casi ningún teléfono reproduce {codec}.'
-WHY_SOUND_TV = 'Quizá no se oiga: muchas teles no reproducen {codec}.'
+WHY_HDR = 'Tiene colores HDR: en una pantalla sin HDR se ven pálidos.'
+WHY_SOUND_PHONE = 'Quizá no se oiga: casi ningún celular reproduce {codec}.'
+WHY_SOUND_TV = 'Quizá no se oiga: muchas TV no reproducen {codec}.'
 VIDEO = 'Imagen'
 SOUND = 'Sonido'
 SUBTITLES = 'Subtítulos'
@@ -116,7 +116,7 @@ FIELDS = {'title': 'Título', 'show': 'Serie', 'season': 'Temporada', 'episode':
 ONLY_SOME = 'Los archivos {kind} solo pueden guardar: {fields}.'
 CANNOT_HOLD = 'Los archivos {kind} no tienen lugar para esto'
 CHOOSE_PICTURE = 'Elegir imagen…'
-CHOOSE_PICTURE_TITLE = 'Elige una portada'
+CHOOSE_PICTURE_TITLE = 'Elegir una portada'
 PICTURES = 'Imágenes'
 TAKE_OUT = 'Quitar'
 NO_COVER_YET = 'Sin portada'
@@ -156,7 +156,7 @@ CONFIRM_SEVERAL = Plural(
 CONFIRM_SEVERAL_YES = 'Cambiar los archivos'
 BINS = {'windows': 'Papelera de reciclaje', 'mac': 'Papelera'}
 CONFIRM_YES = 'Cambiar el archivo'
-OTHER_NAME = 'Este archivo tiene además otro nombre en la unidad (un enlace físico). Con ese nombre queda la versión anterior.'
+OTHER_NAME = 'El mismo archivo tiene además otro nombre en esta unidad. Con ese nombre queda la versión anterior.'
 STOP = 'Detener'
 STOPPING = 'Deteniendo…'
 JOB_COPY = 'Guardar una copia con datos'
@@ -186,17 +186,18 @@ FAILED = {'copy': 'No se guardó ninguna copia', 'original': 'El original no cam
 SEVERAL_DONE = {'copy': Plural('{count} copia guardada en la carpeta Library', '{count} copias guardadas en la carpeta Library'),
                 'original': Plural('{count} original cambiado', '{count} originales cambiados')}
 SEVERAL_SOME = {'copy': '{done} de {count} copias guardadas', 'original': '{done} de {count} originales cambiados'}
-SEVERAL_STOPPED = {'copy': 'Detenido. {done} de {count} copias guardadas.', 'original': 'Detenido. {done} de {count} originales cambiados.'}
+SEVERAL_STOPPED = {'copy': 'Se detuvo. {done} de {count} '
+                           'copias guardadas.', 'original': 'Se detuvo. {done} de {count} originales cambiados.'}
 SEVERAL_SAME = Plural('{count} ya tenía estos datos.', '{count} ya tenían estos datos.')
 SEVERAL_NOT = 'Sin guardar:'
 SEVERAL_FAILED = '{name}: {reason}'
 SEVERAL_BIN = 'Las versiones anteriores están en la {bin}.'
 SEVERAL_KEPT = 'Hay versiones anteriores en “{folder}”, en tu carpeta de salida.'
 SEVERAL_OTHER_NAMES = Plural(
-    '{count} archivo tiene además otro nombre en la unidad (un enlace físico). Con ese nombre queda la versión anterior.',
-    '{count} archivos tienen además otro nombre en la unidad (un enlace físico). Con ese nombre queda la versión anterior.')
-STOPPED = {'copy': 'Detenido. No se guardó ninguna copia.', 'original': 'Detenido. El original no cambió.',
-           'back': 'Detenido. No cambió nada.'}
+    '{count} archivo tiene además otro nombre en su unidad. Con ese nombre queda la versión anterior.',
+    '{count} archivos tienen además otro nombre en su unidad. Con ese nombre queda la versión anterior.')
+STOPPED = {'copy': 'Se detuvo. No se guardó ninguna copia.', 'original': 'Se detuvo. El original no cambió.',
+           'back': 'Se detuvo. No cambió nada.'}
 CHANGED_HERE = 'Cambiaste este archivo aquí el {date}.'
 PUT_BACK = 'Regresar la versión anterior…'
 PUT_BACK_TITLE = 'Regresar la versión anterior'

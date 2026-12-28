@@ -8,25 +8,30 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QSize, Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
-from core import fonts, moves, safety, theme, words
-from core.errors import MultitoolError
+from core import fonts, moves, page_texts, safety, theme, words
+from core.encode import damage
+from core.errors import Cancelled, MultitoolError
+from core.history import History
 from core.jobs import CANCELLED
 from core.onevideo import OneVideoPage
 from core.playback import Picture, Player
+from core.proc import CancelToken
 from core.result import ResultRow
-from core.widgets import add_shortcut, button, label, set_action, set_icon, set_role
+from core.widgets import add_shortcut, add_undo_keys, button, label, set_action, set_icon, set_role
 
 from . import animate, logic, stills, texts
 from .options import Options
 from .partstrip import PartStrip
 
 LEFT, RIGHT, BETWEEN = 196, 240, 20         # px: the two columns and the space beside the picture
+LOW = 640                                   # px: in a page lower than this the choices take less room
 LONG = 3600                                 # s: from here on the clock shows tenths, to fit its column
 
 
 class _Told(QObject):
     """Brings news from the working threads to the window's thread."""
     webp = Signal(bool)
+    stops = Signal(object, float)       # the clip, where it ends too early
     moved = Signal(float, str)          # percent, words for the bottom bar
 
 
@@ -45,10 +50,14 @@ class GifsPage(OneVideoPage):
         super().__init__(ctx, parent)
         self.marked: logic.Part | None = None
         self.outcome: Outcome | None = None
+        self.history = History(None)            # the marks, for Undo
+        self._look = CancelToken()              # stops looking where the video ends
+        self._waits = ''                        # what a job says while another video is being made
         self.webp = True                        # until ffmpeg says otherwise
         self.choice = logic.usable(ctx.settings.section('gifs', logic.DEFAULTS))
         self.told = _Told(self)
         self.told.webp.connect(self._found_webp)
+        self.told.stops.connect(self._found_end)
         self.told.moved.connect(self._moved)
         self.player = Player(self)
         self.player.moved.connect(self._player_moved)
@@ -75,6 +84,7 @@ class GifsPage(OneVideoPage):
         self.strip = PartStrip()
         self.strip.went.connect(self._went)
         self.strip.moved.connect(self._edge_moved)
+        self.strip.typed.connect(self._typed)
         layout.addWidget(self.strip)
         return outer
 
@@ -107,12 +117,18 @@ class GifsPage(OneVideoPage):
         self.start = button(texts.START_HERE, self.start_here, 'line')
         self.end = button(texts.END_HERE, self.end_here, 'line')
         self.clear_mark = button(texts.CLEAR_MARK, self.clear, 'words')
+        self.back, self.again = button(page_texts.UNDO, self.undo, 'words'), button(page_texts.REDO, self.redo, 'words')
+        more = QHBoxLayout()
+        more.setSpacing(12)
+        more.addWidget(self.back)
+        more.addWidget(self.again)
+        more.addStretch(1)
         for item, space in ((self.name, 4), (self.facts, 2), (self.rate, 8), (self.another, 0), (None, 0), (self.clock, 6),
-                            (keys, 10), (self.start, 6), (self.end, 6), (self.clear_mark, 0)):
+                            (keys, 10), (self.start, 6), (self.end, 4), (self.clear_mark, 0), (more, 0)):
             if item is None:
                 column.addStretch(1)
-            elif item is keys:
-                column.addLayout(keys)
+            elif item in (keys, more):
+                column.addLayout(item)
             else:
                 column.addWidget(item)
             column.addSpacing(space)
@@ -133,7 +149,7 @@ class GifsPage(OneVideoPage):
         column.addStretch(1)
         column.addWidget(self.note)
         column.addWidget(self.result)
-        column.addSpacing(8)
+        column.addSpacing(6)
         column.addWidget(self.make)
         return side
 
@@ -147,20 +163,57 @@ class GifsPage(OneVideoPage):
                 ('Down', lambda: self._to_mark(1), texts.MARK_AFTER, self.keys['skip-forward']),
                 ('I', self.start_here, texts.START_HERE, self.start), ('O', self.end_here, texts.END_HERE, self.end)):
             add_shortcut(self, keys, slot, shown_on=shown_on, what=what)
+        add_undo_keys(self, self.undo, self.redo, self.back, self.again)
+
+    def resizeEvent(self, event):           # noqa: N802 (Qt's name)
+        super().resizeEvent(event)
+        self.options.be_close(self.height() < LOW)
 
     # ----- opening -----
     def show_clip(self, clip):
+        self._look.cancel()
+        self._look = CancelToken()
         self.clip, self.marked, self.outcome = clip, None, None
+        self.history.start(None)
         video = clip.video
         self.name.setText(self.name.fontMetrics().elidedText(clip.path.name, Qt.TextElideMode.ElideMiddle, LEFT - 4))
         self.name.setToolTip(clip.path.name)
         self.facts.setText(texts.FACTS.format(width=video.width, height=video.height, length=words.clock(clip.seconds)))
         self.rate.setText(texts.RATE.format(rate=f'{float(video.fps):.4g}') if video.fps else '')
+        self.rate.setToolTip('')
+        set_role(self.rate, 'data')
         self.strip.set_clip(clip, logic.length(clip))
         self.player.open(clip)
         self._player_moved(0.0)
         self.stack.setCurrentIndex(1)
         self._look_for_webp()
+        self._look_for_the_end()
+        self._refresh()
+
+    def _look_for_the_end(self):
+        clip, token = self.clip, self._look
+
+        def look():
+            try:
+                if (stop := damage.stops_at(clip, token)) is not None:
+                    self.told.stops.emit(clip, stop)
+            except (Cancelled, MultitoolError, OSError, RuntimeError):      # (RuntimeError: the window is gone)
+                pass
+        threading.Thread(target=look, name='frames-end', daemon=True).start()
+
+    def _found_end(self, clip, stop: float):
+        """Half a download names its whole length: only what is there can be used."""
+        if clip is not self.clip or self.working():
+            return
+        self.clip = logic.ends_at(clip, stop)
+        if self.marked is not None:
+            part = logic.Part(self.marked.start, min(self.marked.end, stop))
+            self.marked = part if part.seconds >= logic.SHORTEST_PART else None
+            self.history.change(self.marked)
+        time = words.clock(stop, 0)
+        self.rate.setText(texts.STOPS.format(time=time))
+        self.rate.setToolTip(texts.STOPS_TIP.format(time=time))
+        set_role(self.rate, 'warning')
         self._refresh()
 
     def _look_for_webp(self):
@@ -249,7 +302,32 @@ class GifsPage(OneVideoPage):
         part = logic.moved(self.clip, self._part(), side, logic.snapped(self.clip, seconds))
         self.marked = part
         self._go(part.start if side == 'start' else part.end, exact=not dragging)
-        self._changed()
+        self._changed(side)
+        if not dragging:
+            self.history.settle()
+
+    def _typed(self, side: str, seconds: float):
+        if self.clip is None or self.working():
+            return
+        part = logic.typed(self.clip, self._part(), side, logic.snapped(self.clip, seconds))
+        if part is None:
+            self.ctx.bus.message.emit(texts.NO_ROOM)
+            self._refresh()                 # the time that was there is shown again
+            return
+        self._mark(part)
+        self._go(part.start if side == 'start' else part.end)
+
+    def undo(self):
+        self._go_back(self.history.can_undo, self.history.undo)
+
+    def redo(self):
+        self._go_back(self.history.can_redo, self.history.redo)
+
+    def _go_back(self, can: bool, step):
+        if can and self.clip is not None and not self.working():
+            self.marked = step()            # (None is a state too: nothing marked)
+            self.outcome = None
+            self._refresh()
 
     # ----- the choices -----
     def _chosen(self, key: str, value):
@@ -260,8 +338,10 @@ class GifsPage(OneVideoPage):
             self.ctx.settings.update_section('gifs', **{key: value})
         self._changed()
 
-    def _changed(self):
+    def _changed(self, joins=None):
+        """The marks or the choices are other ones. ``joins``: changes of the marks that are one step for Undo."""
         self.outcome = None
+        self.history.change(self.marked, joins)
         self._refresh()
 
     def _kind(self) -> str:
@@ -355,11 +435,23 @@ class GifsPage(OneVideoPage):
                 def moved(number, count):
                     told.moved.emit(number / count * 100, texts.STATUS_STILLS.format(number=number, count=count))
                 return stills.save_stills(job, clip, times, choice['picture'], self.ctx.guard(root), moved=moved)
-        self.job = job = self.ctx.jobs.submit(title, texts.TITLE, work, on_done=lambda result: self._done(job, mode, result))
+        self._waits = ''
+        self.job = job = self.ctx.jobs.submit(title, texts.TITLE, work, on_done=lambda result: self._done(job, mode, result),
+                                              heavy=mode == logic.ANIMATION, start=False)      # (a few pictures need not wait)
+        job.changed.connect(self._turn)
+        job.start()
         self._refresh()
 
+    def _turn(self):
+        """Another video is being made: this one waits until that is over, and says so."""
+        waits = self.job.message if self.working() and self.job.waiting else ''
+        if waits != self._waits:
+            self._waits = waits
+            self.ctx.bus.status.emit('gifs', waits)
+            self._refresh()
+
     def _moved(self, percent: float, said: str):
-        if self.working():
+        if self.working() and not self._waits:
             self.strip.show_working(percent)
             self.ctx.bus.status.emit('gifs', said)
 
@@ -367,6 +459,7 @@ class GifsPage(OneVideoPage):
         if job is not self.job:
             return
         self.ctx.bus.status.emit('gifs', '')
+        self._waits = ''
         if result is not None:
             self.outcome = self._said(mode, result)
         elif job.state == CANCELLED:
@@ -395,7 +488,7 @@ class GifsPage(OneVideoPage):
         self.options.show_choice(self.choice, self.clip, self.webp)
         note, wrong, marks = self._plan() if self.clip is not None else ('', '', [])
         outcome = self.outcome
-        self.note.setText(wrong or note)
+        self.note.setText(self._waits or wrong or note)
         set_role(self.note, 'warning' if wrong else 'dim')
         self.note.setVisible(outcome is None and bool(wrong or note))
         if outcome is not None:
@@ -414,11 +507,14 @@ class GifsPage(OneVideoPage):
         for item in (self.start, self.end, self.options, self.another, self.clear_mark):
             item.setEnabled(not working)
         self.clear_mark.setVisible(self.marked is not None)
+        self.back.setEnabled(not working and self.history.can_undo)
+        self.again.setEnabled(not working and self.history.can_redo)
 
     # ----- what the window calls -----
     def hidden(self):
         self.player.pause()
 
     def shutdown(self):
+        self._look.cancel()
         self.strip.release()
         self.player.close()

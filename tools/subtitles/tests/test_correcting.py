@@ -4,16 +4,18 @@ import threading
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QItemSelectionModel, Qt
+from PySide6.QtCore import QItemSelectionModel
 from PySide6.QtWidgets import QLabel
 
 from conftest import make_clip
 from core import proc, safety
 from core.errors import MediaError
-from tools.subtitles import cues, engine, speech, texts
+from core.subtitles import cues
+from tools.subtitles import engine, speech, texts
 from tools.subtitles import speech_window as window_module
 from tools.subtitles import ui as page_module
-from tools.subtitles.cues import Cue, Words
+from core.subtitles.cues import Cue, Words
+from tools.subtitles.lines import WORDS
 from tools.subtitles.tests.test_page import add, folder, page, press, settle      # noqa: F401 (fixtures)
 
 pytestmark = pytest.mark.gui
@@ -33,13 +35,13 @@ def starts(page):               # noqa: F811
 
 @pytest.fixture
 def opened(page, qtbot, folder):        # noqa: F811
-    add(page, qtbot, folder / 'film.mp4', folder / 'film.en.srt')
+    add(page, qtbot, folder / 'film.mp4', folder / 'words.en.srt')
     return page
 
 
 def test_other_words_in_a_line(opened, qtbot):
     page = opened               # noqa: F811
-    index = page.lines.index(1, 1)
+    index = page.lines.index(1, WORDS)
     page.table.edit(index)
     box = page.table.focusWidget() if page.table.state() == page.table.State.EditingState else None
     assert page.table.state() == page.table.State.EditingState and box is not None
@@ -83,13 +85,13 @@ def test_moving_dividing_and_deleting(opened, qtbot):
 
 def test_the_corrected_lines_are_saved_and_the_first_file_stays(opened, qtbot, folder):        # noqa: F811
     page = opened               # noqa: F811
-    before = (folder / 'film.en.srt').read_bytes()
+    before = (folder / 'words.en.srt').read_bytes()
     page.correcting.later.click()
     page.how.set_value('take')
     page._choose('how', 'take')
     assert page.has_unsaved()
     press(page, qtbot)
-    assert cues.read(page.outcome).cues[0].start == 1 and (folder / 'film.en.srt').read_bytes() == before and not page.has_unsaved()
+    assert cues.read(page.outcome).cues[0].start == 1 and (folder / 'words.en.srt').read_bytes() == before and not page.has_unsaved()
 
 
 def test_corrections_are_not_lost_without_a_question(opened, qtbot, folder, monkeypatch):       # noqa: F811
@@ -114,7 +116,7 @@ def test_corrections_are_not_lost_without_a_question(opened, qtbot, folder, monk
 
 @pytest.fixture
 def whisper(monkeypatch):
-    """What would happen, written down: ('fetch', model), ('write', model, language, detector)."""
+    """What would happen, written down: ('fetch', model), ('write', model, language, detector, sound track)."""
     done = []
     monkeypatch.setattr(engine, 'can_run', lambda: True)
     monkeypatch.setattr(engine, 'missing', lambda model: () if ('fetch', model) in done else (engine.MODELS[model], engine.SILENCE))
@@ -123,9 +125,9 @@ def whisper(monkeypatch):
         progress(50)
         done.append(('fetch', model))
 
-    def write(clip, model, folder, *, language, detector, progress, cancel, log):       # noqa: F811
+    def write(clip, model, folder, *, language, detector, track, progress, cancel, log):       # noqa: F811
         progress(40, 5)
-        done.append(('write', model, language, detector))
+        done.append(('write', model, language, detector, track))
         return HEARD, language or 'en'
     monkeypatch.setattr(engine, 'fetch', fetch)
     monkeypatch.setattr(speech, 'write', write)
@@ -161,12 +163,12 @@ def test_speech_becomes_a_corrected_and_saved_file(film, qtbot, whisper, ctx):
     window.main.click()
     qtbot.waitUntil(lambda: not film.working(), timeout=20000)
     settle(film, qtbot)
-    assert whisper == [('fetch', 'small'), ('write', 'small', 'es', False)]
+    assert whisper == [('fetch', 'small'), ('write', 'small', 'es', False, 0)]
     entry = film.entry
     assert entry.heard and entry.name.text() == texts.BY_COMPUTER and entry.unsaved and film.language.value == 'es'
     assert film.note.text() == texts.CHECK_IT and film.lines.rowCount() == 2 and film.main.isEnabled()
     assert ctx.settings.section('subtitles', window_module.DEFAULTS)['only_speech'] is False
-    film.lines.setData(film.lines.index(0, 1), 'Hello there.')
+    film.lines.setData(film.lines.index(0, WORDS), 'Hello there.')
     qtbot.waitUntil(lambda: film.lines.cues[0].text == 'Hello there.', timeout=5000)
     film._choose('how', 'take')
     press(film, qtbot)
@@ -202,13 +204,19 @@ def test_stop_and_failure(film, qtbot, whisper, monkeypatch):
 
 
 @pytest.mark.parametrize('tracks', [1, 2])
-def test_only_the_first_of_several_sound_tracks_is_heard_and_that_is_said(page, qtbot, tmp_path, whisper, tracks):       # noqa: F811
+def test_one_of_several_sound_tracks_is_chosen(page, qtbot, tmp_path, whisper, tracks):       # noqa: F811
     make_clip(tmp_path / 'one.mp4', seconds=2, size=(320, 180), sound=True)
     proc.run([proc.exe('ffmpeg'), '-v', 'error', '-nostdin', '-i', str(tmp_path / 'one.mp4'), '-map', '0:v', *['-map', '0:a'] * tracks, '-c', 'copy',
               str(tmp_path / 'talk.mp4')], timeout=60)
     add(page, qtbot, tmp_path / 'talk.mp4')
-    said = [line.text() for line in ask(page).findChildren(QLabel)]
-    assert (texts.FIRST_TRACK.format(count=2) in said) == (tracks == 2)
+    window = ask(page)
+    said = [line.text() for line in window.findChildren(QLabel)]
+    assert (texts.SOUND_TRACK in said) == (tracks == 2) and len(window.track.names) == tracks
+    if tracks == 2:
+        window.track.set_value('1')
+    window.main.click()
+    qtbot.waitUntil(lambda: not page.working() and page.entry is not None, timeout=20000)
+    assert whisper[-1][-1] == page.still.sound == tracks - 1        # and it is the one that is heard when it plays
 
 
 def test_a_video_without_sound_is_said_at_once(page, qtbot, tmp_path):        # noqa: F811

@@ -14,7 +14,7 @@ MINIMIZE = 'Minimize'
 MAXIMIZE = 'Maximize'
 RESTORE = 'Restore'
 CLOSE = 'Close'
-FULLSCREEN = 'Fullscreen, on or off'
+FULLSCREEN = 'Full screen, on or off'
 
 # ----- the menu at the top of a Mac's screen (app/macmenu.py) -----
 MENU_FILE = 'File'
@@ -33,7 +33,7 @@ CHANGE_TIP = 'Choose the folder where results are saved'
 # ----- Activity: every job and the technical log -----
 CLOSE_ACTIVITY = 'Close Activity'
 ACTIVITY = 'Activity'
-ACTIVITY_TIP = 'Show every job and the technical log.'
+ACTIVITY_TIP = 'Show everything the app is working on, and its log.'
 MESSAGE_TIP = 'Click to open Activity.'
 COPY_MESSAGE = 'Copy message'
 ACTIVITY_RUNNING = 'Activity · {count} running'
@@ -46,7 +46,7 @@ TAB_LOG = 'Log'
 JOBS_COLUMNS = ('Job', 'Status', 'Progress')
 JOBS_NAME = 'Jobs'
 JOBS_EMPTY = 'Nothing yet. What the app works on is listed here.'
-LOG_NAME = 'Technical log'
+LOG_NAME = 'Log'
 LOG_EMPTY = 'Nothing yet. Notes that help to find a problem are kept here.'
 LOG_COPY = 'Copy'
 LOG_COPY_TIP = 'Copy the whole log, to paste it elsewhere.'
@@ -98,9 +98,10 @@ SETTINGS_WRONG_VALUES = 'Some settings had values that cannot be used, so their 
 SETTINGS_NOT_SAVED = ('Your settings could not be saved: another program may be using the settings file, or the disk is '
                       'full. They stay as you set them while the app is open, and saving is tried again with your next '
                       'change and when you close the app.')
-FILES_NOT_ADDED = 'The files could not be added (the technical log under Activity says why).'
-CLOSE_QUESTION = Plural('{count} job is still running. Cancel it and close?',
-                        '{count} jobs are still running. Cancel them and close?')
-UNEXPECTED_ERROR = 'Something went wrong inside the app. If it happens again, open Activity › Log and send what it says.'
+FILES_NOT_ADDED = 'The files could not be added. Activity › Log says why.'
+CLOSE_QUESTION = Plural('{count} job is not finished. Cancel it and close?',
+                        '{count} jobs are not finished. Cancel them and close?')
+UNEXPECTED_ERROR = ('Something went wrong inside the app. If it happens again, open Activity › Log, copy it and send it to '
+                    'whoever helps you with the app.')
 
 language.register(__name__)

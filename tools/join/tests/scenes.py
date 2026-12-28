@@ -109,4 +109,16 @@ def subtitles(window, temp):
     page._changed()
 
 
-SCENES = {f'join-{scene.__name__}': scene for scene in (empty, reading, match, short_sound, differ, subtitles, unreadable, working, done, failed)}
+def left(window, temp):
+    """The app starts again after a crash."""
+    from core import moves, unfinished
+    from tools.join import leftover, texts
+    page = _page(window)
+    page.before = leftover.Before(['a.mp4'] * 12, None, unfinished.Left(temp / 'none.json', [], {}, 12))
+    page.offer_words.setText(texts.LEFT.format(count=12))
+    page._show()
+    moves.finish(page)
+    page.before = None                  # (for the next picture)
+
+
+SCENES = {f'join-{scene.__name__}': scene for scene in (empty, reading, match, short_sound, differ, subtitles, unreadable, working, done, failed, left)}

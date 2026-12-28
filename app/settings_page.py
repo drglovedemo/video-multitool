@@ -494,11 +494,24 @@ class SettingsPage(QWidget):
             self.setup_window.look_chosen.connect(self.set_look)
             self.setup_window.appearance_chosen.connect(lambda mode: self.appearance.setCurrentIndex(self.appearance.findData(mode)))
             self.setup_window.restart_wanted.connect(self.restart_wanted)
+            self.setup_window.finished.connect(self._setup_closed)
         self.setup_window.begin(language_step)
         self.setup_window.show()
         self.setup_window.raise_()
         self.setup_window.activateWindow()
         return self.setup_window
+
+    def _setup_closed(self):
+        """The setup goes on in the language chosen there. The window keeps to its own until the restart, or half of it would change;
+        what was said in the meantime is said again."""
+        if language.current() == self.built_language:
+            return
+        language.use(self.built_language)
+        self.show_language_state(self.language.currentData())
+        self.ctx.bus.message.emit(window_texts.READY)     # (a missing program comes after it, with ``changed``)
+        self.installs.changed.emit()
+        if self._checked_once:
+            self.check_programs()
 
     def set_appearance(self, mode: str):
         """Save light, dark or the computer's own and switch the whole app to it now (no restart)."""

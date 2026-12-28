@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 
-from conftest import make_clip
 from core.widgets import shortcut_text
 from tools.player import logic, places, session as session_module, texts
 

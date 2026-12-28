@@ -2,14 +2,17 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QGridLayout, QLineEdit, QSizePolicy, QVBoxLayout, QWidget
 
+from core import theme
 from core.stepper import Stepper
-from core.widgets import MenuButton, Segmented, label, set_role
+from core.widgets import MenuButton, Segmented, label
 
 from . import logic, texts
 
-LIMIT_WIDTH = 108           # px: the box for "Fit under"
+ROW, GAP = theme.KEY, 8                             # px: every row's box is this high, and all of them are as wide as the widest
+ROW_LOW, GAP_LOW = theme.SMALL_KEY + 2, 6           # in a low window, where a long result has to fit under them
+BOX = 124                    # px: at least so wide
 
 
 class Pick(MenuButton):
@@ -18,7 +21,8 @@ class Pick(MenuButton):
 
     def __init__(self, name: str):
         super().__init__('', role='menu', tip=name)
-        self.setProperty('words', 'false')
+        self.setProperty('words', 'true')
+        self.setProperty('low', True)
         self.name = name
         self.names: dict[str, str] = {}
         self._value = ''
@@ -70,9 +74,7 @@ class Options(QWidget):
         self.limit.setPlaceholderText(texts.LIMIT_HINT)
         self.limit.setAccessibleName(texts.LIMIT)
         self.limit.setToolTip(texts.LIMIT_TIP)
-        self.limit.setFixedWidth(LIMIT_WIDTH)
         self.limit.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.limit.setProperty('role', 'figures')
         self.limit.textChanged.connect(self._typed)
         self.which = Segmented(list(texts.WHICHES.items()), choice['which'])
         for key, item in self.which.buttons.items():
@@ -90,8 +92,8 @@ class Options(QWidget):
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(10)
-        grid.setVerticalSpacing(3)
         grid.setColumnStretch(0, 1)
+        grid.setColumnMinimumWidth(1, BOX)
         self.rows: dict[str, tuple] = {}
         for place, (key, name) in enumerate((('format', texts.FORMAT), ('size', texts.SIZE), ('rate', texts.FPS),
                                              ('loop', texts.LOOP), ('limit', texts.LIMIT), ('which', texts.WHICH),
@@ -100,17 +102,35 @@ class Options(QWidget):
             words = label(name, 'dim', wrap=True)
             control = getattr(self, key)
             words.setBuddy(control)
+            wide = QSizePolicy.Policy.Ignored if control is self.limit else QSizePolicy.Policy.Expanding       # (Qt wants 140 px for any text box)
+            control.setSizePolicy(wide, QSizePolicy.Policy.Expanding)
             grid.addWidget(words, place, 0)
-            grid.addWidget(control, place, 1, Qt.AlignmentFlag.AlignRight)
+            grid.addWidget(control, place, 1)
             self.rows[key] = words, control
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
-        top = QHBoxLayout()
-        top.addWidget(self.mode)
-        top.addStretch(1)
-        layout.addLayout(top)
+        self.mode.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)          # as wide as the choices below it
+        layout.addWidget(self.mode)
         layout.addLayout(grid)
+        for tray in (self.format, self.which, self.picture):
+            for item in tray.buttons.values():
+                item.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.MinimumExpanding)
+        self.every.box.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding)
+        self.across.box.setSizePolicy(self.every.box.sizePolicy())
+        self.down.box.setSizePolicy(self.every.box.sizePolicy())
+        self.grid, self._close = grid, None
+        self.be_close(False)
+
+    def be_close(self, close: bool):
+        """In a low window the rows are lower and stand closer together."""
+        if close == self._close:
+            return
+        self._close = close
+        self.grid.setVerticalSpacing(GAP_LOW if close else GAP)
+        for words, control in self.rows.values():
+            words.setMinimumHeight(ROW_LOW if close else ROW)       # (it gives the row its height: a box alone could be lower)
+            control.setMaximumHeight(ROW_LOW if close else ROW)
 
     def _stepper(self, choice: dict, key: str, low: int, high: int, name: str) -> Stepper:
         box = Stepper()
@@ -124,7 +144,8 @@ class Options(QWidget):
         wrong = logic.read_limit(text) is False
         if bool(self.limit.property('error')) != wrong:
             self.limit.setProperty('error', wrong)
-            set_role(self.limit, 'figures')
+            self.limit.style().unpolish(self.limit)
+            self.limit.style().polish(self.limit)
         self.limit.setToolTip(texts.LIMIT_WRONG if wrong else texts.LIMIT_TIP)
         self.changed.emit('limit', text)
 

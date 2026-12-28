@@ -13,9 +13,9 @@ from core import encode, proc
 from core.encode.progress import Meter
 from core.encode.run import explain, source
 from core.errors import ConversionError, MediaError, ProcessFailed, any_file_problem
+from core.subtitles.cues import Words
 
 from . import engine, heard, texts
-from .cues import Words
 from .heard import Stretch
 
 RATE = 16000                        # what Whisper listens to
@@ -29,16 +29,16 @@ _PERCENT = re.compile(r'progress =\s*(\d+)%')
 _LANGUAGE = re.compile(r'auto-detected language: (\w+)')
 
 
-def write(clip, model: str, folder: Path, *, language: str = '', detector: bool = True, progress=None, cancel=None,
-          log=None) -> tuple[Words, str]:
+def write(clip, model: str, folder: Path, *, language: str = '', detector: bool = True, track: int = 0, progress=None,
+          cancel=None, log=None) -> tuple[Words, str]:
     """The lines of what is said in ``clip`` and the language ('en'). ``language``: '' lets Whisper find out. ``detector``: look for
-    speech first. ``folder``: a workspace for the sound; an hour takes about 200 MB there while this runs."""
+    speech first. ``track``: which of the sound tracks. ``folder``: a workspace for the sound; an hour takes about 200 MB there while this runs."""
     if not clip.audio:
         raise MediaError(texts.NO_SOUND)
     tell = progress or (lambda percent, left=None: None)
     programs = engine.ready(model)
     try:
-        sound = _sound(clip, folder, lambda percent, left=None: tell(percent * SOUND_SHARE / 100), cancel, log)
+        sound = _sound(clip, track, folder, lambda percent, left=None: tell(percent * SOUND_SHARE / 100), cancel, log)
         if detector:
             stretches = find(programs, sound, cancel)
             if not stretches:
@@ -92,11 +92,11 @@ def _placed(programs, sound: Path, pieces, listened, language: str, tell, cancel
     return [one.best() for one in whole]
 
 
-def _sound(clip, folder: Path, progress, cancel, log) -> Path:
-    """The first sound track, as Whisper wants it. It begins with the picture: a sound that starts late has silence before it."""
+def _sound(clip, track: int, folder: Path, progress, cancel, log) -> Path:
+    """One sound track, as Whisper wants it. It begins with the picture: a sound that starts late has silence before it."""
     file = folder / 'sound.wav'
     try:
-        encode.run([*source(clip.path), '-map', '0:a:0', '-vn', '-af', f'aresample={RATE}:async=1:first_pts=0', '-ac', '1', '-c:a', 'pcm_s16le',
+        encode.run([*source(clip.path), '-map', f'0:{clip.audio[track].index}', '-vn', '-af', f'aresample={RATE}:async=1:first_pts=0', '-ac', '1', '-c:a', 'pcm_s16le',
                     file.name], seconds=clip.seconds, progress=progress, cancel=cancel, log=log, cwd=folder)
     except ProcessFailed as error:
         raise explain(error, clip.path, file.name) from error

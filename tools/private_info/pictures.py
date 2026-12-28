@@ -5,25 +5,43 @@ they lie (HEIC, AVIF). The camera's turn and the colour profile stay, or the pic
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import re
 import struct
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageCms
+
+from core import media
 
 from . import texts
 from .findings import Finding, PrivateError, add
+from .inside import mp4
+from .inside.notes import Notes
 
 SUFFIXES = {'.jpg': 'jpeg', '.jpeg': 'jpeg', '.png': 'png', '.webp': 'webp', '.gif': 'gif', '.heic': 'heif',
             '.heif': 'heif', '.avif': 'heif', '.bmp': 'bmp'}
 ORIENTATION = 274
 _OPENING = (OSError, ValueError, SyntaxError, RuntimeError, EOFError, KeyError, IndexError, struct.error, MemoryError,
             Image.DecompressionBombError)
+_USUAL_PROFILE = re.compile(r'$|(e-)?s-?rgb|c2(ci)?$|display p3|adobe rgb|prophoto|romm|apple rgb|colormatch|wide gamut|dci|(itu-r )?(bt|rec)\b|image p3'
+                            r'|generic|gr[ae]y|dot gain|u\.s\. web|coated|uncoated|swop|fogra|gracol|japan color|iso ?coated|linear|rgb built-in'
+                            r'|color lcd$', re.IGNORECASE)
 PNG_HEAD = b'\x89PNG\r\n\x1a\n'
 PNG_KEPT = {b'IHDR', b'PLTE', b'IDAT', b'IEND', b'tRNS', b'gAMA', b'cHRM', b'sRGB', b'iCCP', b'sBIT', b'bKGD', b'pHYs',
             b'cICP', b'mDCv', b'cLLi', b'acTL', b'fcTL', b'fdAT'}
+PNG_LENGTHS = {b'pHYs': 9, b'gAMA': 4, b'cHRM': 32, b'sRGB': 1, b'cICP': 4, b'mDCv': 24, b'cLLi': 8, b'acTL': 8, b'fcTL': 26, b'IEND': 0,
+               b'sBIT': 4, b'bKGD': 6}          # the most each of these can say
 WEBP_KEPT = {b'VP8 ', b'VP8L', b'VP8X', b'ALPH', b'ANIM', b'ANMF', b'ICCP'}
+
+
+# HEIC and AVIF: the parts of the list of pictures, what may be said about how one looks, and the tables of a moving one
+_HEIF_META = {b'hdlr', b'pitm', b'iloc', b'iinf', b'iref', b'dinf', b'ipro', b'grpl'}
+_HEIF_LOOKS = {b'ispe', b'pixi', b'colr', b'pasp', b'irot', b'imir', b'clap', b'auxC', b'hvcC', b'lhvC', b'av1C', b'avcC', b'vvcC', b'jpgC',
+               b'j2kH', b'uncC', b'cmpd', b'lsel', b'tols', b'oinf', b'a1op', b'a1lx', b'rloc', b'rref', b'mdcv', b'clli', b'cclv', b'amve',
+               b'reve', b'ndwt', b'iscl', b'cmin', b'cmex', b'ccst'}
+_MOVING = {b'hdlr', b'dref', b'stsd', b'stsz', b'stsc', b'stco', b'co64'}
 
 
 def _orientation_exif(turn: int) -> bytes:
@@ -63,13 +81,20 @@ def _jpeg(data: bytes, turn: int) -> tuple[bytes, list]:
                 cut.append('preview')
                 segment = b'\xff\xe0\x00\x10' + body[:12] + b'\x00\x00'
             out.append(segment)
-        elif marker == 0xE2 and body.startswith(b'ICC_PROFILE\x00') or marker == 0xEE and body.startswith(b'Adobe'):
+        elif marker == 0xE2 and body.startswith(b'ICC_PROFILE\x00'):
+            out.append(segment)
+        elif marker == 0xEE and body.startswith(b'Adobe'):
+            if len(body) > 12:                          # it only says how the colours are stored
+                cut.append('unknown')
+                segment = b'\xff\xee\x00\x0e' + body[:12]
             out.append(segment)
         elif 0xE0 <= marker <= 0xEF or marker == 0xFE:
             if marker == 0xE1 and body.startswith(b'Exif\x00'):
                 if wanted and body[6:] == exif:
                     continue                            # our own, put back below
                 cut.append('exif')
+                if b'\xff\xd8\xff' in body:
+                    cut.append('preview')
             elif marker == 0xE1:
                 cut.append('xmp')
             elif marker == 0xED:
@@ -119,6 +144,9 @@ def _png(data: bytes, turn: int) -> tuple[bytes, list]:
             out.append(whole)
             if wanted:
                 out.append(chunk(b'eXIf', exif))
+        elif length > PNG_LENGTHS.get(kind, length):
+            cut.append('unknown')
+            out.append(chunk(kind, whole[8:8 + PNG_LENGTHS[kind]]))
         elif kind in PNG_KEPT:
             out.append(whole)
         elif kind == b'eXIf':
@@ -137,6 +165,18 @@ def _png(data: bytes, turn: int) -> tuple[bytes, list]:
     return b''.join(out), cut
 
 
+def _webp_frame(body: bytes) -> bytes:
+    """One picture of a moving WebP: where it goes and how long it stays, then its pixels in parts of their own, and nothing else."""
+    out, place = [body[:16]], 16
+    while place + 8 <= len(body):
+        length = struct.unpack('<I', body[place + 4:place + 8])[0]
+        after = place + 8 + length + (length & 1)
+        if body[place:place + 4] in (b'VP8 ', b'VP8L', b'ALPH'):
+            out.append(body[place:after])
+        place = after
+    return b''.join(out)
+
+
 def _webp(data: bytes, turn: int) -> tuple[bytes, list]:
     if data[:4] != b'RIFF' or data[8:12] != b'WEBP':
         raise ValueError('not a WebP')
@@ -150,7 +190,12 @@ def _webp(data: bytes, turn: int) -> tuple[bytes, list]:
         if len(body) != length:
             raise ValueError('cut off')
         place += 8 + length + (length & 1)
-        if kind in WEBP_KEPT:
+        if kind == b'ANMF':
+            shown = _webp_frame(body)
+            if shown != body:
+                cut.append('unknown')
+            chunks.append((kind, shown))
+        elif kind in WEBP_KEPT:
             chunks.append((kind, body))
         elif kind == b'EXIF':
             if not (wanted and body.removeprefix(b'Exif\x00\x00') == exif):
@@ -199,7 +244,12 @@ def _gif(data: bytes, _turn: int) -> tuple[bytes, list]:
         elif lead == 0x21:
             label, end = data[place + 1], blocks(place + 2)
             whole = data[place:end]
-            if label == 0xF9 or label == 0xFF and whole[3:14] in (b'NETSCAPE2.0', b'ANIMEXTS1.0'):
+            if label == 0xFF and whole[3:14] in (b'NETSCAPE2.0', b'ANIMEXTS1.0'):
+                if whole[14:16] == b'\x03\x01' and len(whole) > 19:         # how often it moves, and more behind that
+                    cut.append('unknown')
+                    whole = whole[:18] + b'\x00'
+                out.append(whole)
+            elif label == 0xF9:
                 out.append(whole)
             elif label == 0xFF and whole[3:14] == b'ICCRGBG1012':
                 out.append(whole)
@@ -258,34 +308,46 @@ def _metadata_items(data, content: int, end: int) -> list[tuple[str, list]]:
     return [(items[number], spots) for number, spots in _spots(data, inside, set(items))]
 
 
-def _spots(data, inside: dict, wanted: set) -> list[tuple[int, list]]:
-    """(number, [(start, length)]) of where the wanted items lie."""
+def _places(data, inside: dict):
+    """(number, method, [(start, length)], where in the file the starts are written) of every item in the list of places. Method 0: counted
+    from the beginning of the file, 1: inside ``idat``."""
+    if b'iloc' not in inside:
+        return
     start, _stop = inside[b'iloc']
     version = data[start]
     sizes = data[start + 4], data[start + 5]
     offset_size, length_size, base_size = sizes[0] >> 4, sizes[0] & 15, sizes[1] >> 4
     index_size = sizes[1] & 15 if version else 0
     count, place = _number(data, start + 6, 2 if version < 2 else 4)
-    found = []
     for _ in range(count):
         number, place = _number(data, place, 2 if version < 2 else 4)
         method = 0
         if version:
             method, place = _number(data, place, 2)
         _reference, place = _number(data, place, 2)
+        written = [(place, base_size)]
         base, place = _number(data, place, base_size)
         extents, place = _number(data, place, 2)
         spots = []
         for _extent in range(extents):
             _index, place = _number(data, place, index_size)
+            if not base:
+                written.append((place, offset_size))
             offset, place = _number(data, place, offset_size)
             length, place = _number(data, place, length_size)
             spots.append((base + offset, length))
+        if method == 1 and b'idat' in inside:
+            first = inside[b'idat'][0]
+            spots = [(first + offset, length) for offset, length in spots]
+        yield number, method, spots, [one for one in written if one[1]]
+
+
+def _spots(data, inside: dict, wanted: set) -> list[tuple[int, list]]:
+    """(number, [(start, length)]) of where the wanted items lie."""
+    found = []
+    for number, method, spots, _written in _places(data, inside):
         if number in wanted:
-            if method == 1:
-                first = inside[b'idat'][0]
-                spots = [(first + offset, length) for offset, length in spots]
-            elif method:
+            if method > 1 or method and b'idat' not in inside:
                 raise ValueError('details kept in a way that cannot be blanked')
             if any(length == 0 or offset + length > len(data) for offset, length in spots):
                 raise ValueError('details of unknown length')
@@ -328,6 +390,37 @@ def _blank_previews(data: bytes, out: bytearray, content: int, end: int) -> bool
     return True
 
 
+def _named(data: bytes) -> list | None:
+    """(from, to) of everything the file's own lists name: its pictures, their details, the pictures of a moving one. None when a list
+    is written in a way that cannot be added up here."""
+    named = []
+    for kind, _at, content, end in _boxes(data, 0, len(data)):
+        if kind == b'meta':
+            for _number_of, method, spots, _written in _places(data, _inside(data, content, end)):
+                if method < 2:
+                    named += [(start, start + length if length else len(data)) for start, length in spots]
+        elif kind == b'moov':
+            notes = Notes([])
+            movie = mp4.Movie(data, notes)
+            movie.walk(b'', 0, len(data), '')
+            if movie.fragmented or not notes.full:
+                return None
+            named += movie.used
+    return sorted(named)
+
+
+def _blank_between(out: bytearray, named: list, place: int, end: int) -> bool:
+    """Blank what lies in this part of the file and is named nowhere: nothing shows it, but it can be read."""
+    found = False
+    for start, stop in [*named, (end, end)]:
+        start = min(start, end)
+        if start > place and out[place:start].strip(b'\x00'):
+            out[place:start] = bytes(start - place)
+            found = True
+        place = max(place, stop)
+    return found
+
+
 def _blank_exif(length: int) -> bytes:
     empty = b'\x00\x00\x00\x00MM\x00*\x00\x00\x00\x08\x00\x00\x00\x00\x00\x00'
     return (empty + bytes(length))[:length]
@@ -341,7 +434,20 @@ def _heif(data: bytes, _turn: int) -> tuple[bytes, list]:
             cut.append(name)
         out[at + 4:at + 8] = b'free'
         out[content:end] = bytes(end - content)
-    seen = set()
+    def moving(parent: bytes, start: int, end: int):
+        """The tables of a moving picture: only boxes that are known stay, and without the times they were made."""
+        for kind, at, content, stop in _boxes(data, start, end):
+            if kind in (b'mvhd', b'tkhd', b'mdhd'):
+                times = slice(content + 4, content + (20 if data[content] else 12))
+                if out[times].strip(b'\x00'):
+                    cut.append('time')
+                    out[times] = bytes(times.stop - times.start)
+            elif kind in mp4.INSIDE.get(parent, ()):
+                moving(kind, content, stop)
+            elif kind not in mp4.KNOWN.get(parent, ()) and kind not in _MOVING:
+                free(at, content, stop, 'unknown')
+
+    seen, named = set(), _named(data)
     for kind, at, content, end in _boxes(data, 0, len(data)):
         seen.add(kind)
         if kind == b'meta':
@@ -354,23 +460,65 @@ def _heif(data: bytes, _turn: int) -> tuple[bytes, list]:
                         cut.append(name)
                         out[offset:offset + length] = blank
             for inner, inner_at, begin, stop in _boxes(data, content + 4, end):
-                if inner in (b'udta', b'uuid'):
+                if inner == b'iprp':
+                    for deeper, deeper_at, first, last in _boxes(data, begin, stop):
+                        if deeper == b'ipco':
+                            for one, one_at, one_begin, one_stop in _boxes(data, first, last):
+                                if one not in _HEIF_LOOKS:          # its place in the list stays: the others are counted
+                                    free(one_at, one_begin, one_stop, 'unknown')
+                        elif deeper != b'ipma':
+                            free(deeper_at, first, last, 'unknown')
+                elif inner == b'idat':
+                    if named is not None and _blank_between(out, named, begin, stop):
+                        cut.append('unknown')
+                elif inner not in _HEIF_META:
                     free(inner_at, begin, stop, 'unknown')
         elif kind == b'moov':
-            for inner, inner_at, begin, stop in _boxes(data, content, end):
-                if inner in (b'udta', b'uuid', b'meta'):
-                    free(inner_at, begin, stop, 'unknown')
-        elif kind not in (b'ftyp', b'mdat', b'free', b'skip'):
-            free(at, content, end, 'xmp' if kind == b'uuid' else 'after')
+            moving(b'moov', content, end)
+        elif kind == b'mdat':
+            if named is not None and _blank_between(out, named, content, end):
+                cut.append('unknown')
+        elif kind != b'ftyp':
+            free(at, content, end, {b'uuid': 'xmp', b'free': 'unknown', b'skip': 'unknown'}.get(kind, 'after'))
     if b'ftyp' not in seen:
         raise ValueError('not an HEIC or AVIF file')
     return bytes(out), sorted(set(cut))
 
 
 def _bmp(data: bytes, _turn: int) -> tuple[bytes, list]:
+    """The head, the colours, the pixels and a colour profile stay; whatever else lies in the file is blanked, or cut off behind them."""
     if data[:2] != b'BM':
         raise ValueError('not a BMP')
-    return data, []
+    start, size = struct.unpack('<II', data[10:18])
+    if size == 12:                      # the oldest kind, from OS/2
+        width, height, _planes, bits = struct.unpack('<HHHH', data[18:26])
+        packed, stated, colours, each = 0, 0, 0, 3
+    elif size >= 40:
+        width, height, _planes, bits, packed, stated, _x, _y, colours = struct.unpack('<iiHHIIiiI', data[18:50])
+        each = 4
+    else:
+        raise ValueError('a BMP of an unknown kind')
+    table = 14 + size + ({3: 12, 6: 16}.get(packed, 0) if size == 40 else 0) + each * (colours or (1 << bits if bits <= 8 else 0))
+    length = (width * bits + 31) // 32 * 4 * abs(height)
+    if packed not in (0, 3, 6):         # packed pixels: only the file knows how long they are
+        length = stated or len(data) - start
+    kept, out, cut = [(0, min(table, start)), (start, start + length)], bytearray(data), []
+    if size == 124 and data[70:74] == b'DEBM':
+        at, long = struct.unpack('<II', data[126:134])
+        kept.append((14 + at, 14 + at + long))
+    elif size == 124 and data[70:74] == b'KNIL':        # not a profile, but where one is kept on a computer
+        out[70:74] = b'BGRs'
+        cut.append('unknown')
+    end = max(stop for _start, stop in kept)
+    if _blank_between(out, sorted(kept), 0, min(end, len(out))) or data[6:10].strip(b'\x00'):      # (four bytes for the program's own use)
+        cut.append('unknown')
+    if out[end:].strip(b'\x00'):
+        cut.append('after')
+    if not cut:
+        return data, []
+    del out[end:]
+    out[2:10] = struct.pack('<II', len(out), 0)
+    return bytes(out), cut
 
 
 CUTTERS = {'jpeg': _jpeg, 'png': _png, 'webp': _webp, 'gif': _gif, 'heif': _heif, 'bmp': _bmp}
@@ -439,8 +587,6 @@ def _told_by(picture, data: bytes, cut: list) -> list[Finding]:
             add(findings, 'other', texts.BLOCK_CAMERA)
         if not findings:
             add(findings, 'other', texts.BLOCK_CAMERA)
-    if 'exif' in cut and data[:2] == b'\xff\xd8' and re.search(rb'\xff\xd8\xff', data[2:65_536 * 2]):
-        add(findings, 'picture', texts.PREVIEW_PICTURE)
     if 'preview' in cut:
         add(findings, 'picture', texts.PREVIEW_PICTURE)
     if 'xmp' in cut:
@@ -484,18 +630,41 @@ def clean(path: Path) -> tuple[bytes, bytes, list[Finding]]:
             cleaned, cut = CUTTERS[kind](data, turn if isinstance(turn, int) else 1)
             findings = _told_by(picture, data, cut) if cut else []
     except _OPENING:
-        raise PrivateError(texts.NOT_READABLE.format(name=path.name)) from None
+        raise media.gone(path) or PrivateError(texts.NOT_READABLE.format(name=path.name)) from None
     return data, cleaned, findings
 
 
+def own_profile(path: Path) -> str:
+    """What the colour profile is called, when it is not one of the usual ones: that of a calibrated screen can name the screen, its owner
+    and the day. It stays, or the colours would change."""
+    try:
+        with Image.open(path) as picture:
+            profile = picture.info.get('icc_profile')
+        name = ImageCms.getProfileDescription(ImageCms.ImageCmsProfile(io.BytesIO(profile))).strip(' \x00\r\n') if profile else ''
+    except (*_OPENING, ImageCms.PyCMSError):
+        return ''
+    return '' if _USUAL_PROFILE.match(name) else ' '.join(name.split())[:120]
+
+
+def profiles(path: Path) -> bytes:
+    """The colour profiles in a picture. They stay, and name who made them: "Copyright Apple Inc." is not the camera's maker."""
+    data = path.read_bytes()
+    if kind_of(path) == 'heif':
+        spots = [(spot.end(), int.from_bytes(data[spot.start() - 4:spot.start()], 'big')) for spot in re.finditer(rb'colr(?:prof|rICC)', data)]
+        return b''.join(data[start:start + max(0, size - 12)] for start, size in spots)
+    with Image.open(io.BytesIO(data)) as picture:
+        return picture.info.get('icc_profile') or b''
+
+
 def pixels(data: bytes) -> list:
-    """Every frame as it is stored, to compare a copy with its original."""
+    """Every frame as it is stored (its sum: all of a long animation would fill the memory), to compare a copy with its original. Of a JPG only the picture itself: what phones store
+    after it (depth, extra brightness, a second picture) is one of the things a copy leaves out."""
     _register_heif()
     frames = []
     with Image.open(io.BytesIO(data)) as picture:
-        for number in range(getattr(picture, 'n_frames', 1)):
+        for number in range(1 if data[:2] == b'\xff\xd8' else getattr(picture, 'n_frames', 1)):
             picture.seek(number)
             picture.load()
-            frames.append((picture.mode, picture.size, picture.tobytes(), picture.getexif().get(ORIENTATION, 1),
+            frames.append((picture.mode, picture.size, hashlib.sha256(picture.tobytes()).digest(), picture.getexif().get(ORIENTATION, 1),
                            picture.info.get('icc_profile')))
     return frames

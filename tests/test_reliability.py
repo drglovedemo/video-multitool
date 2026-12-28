@@ -37,7 +37,7 @@ def disk_full(name='video.mkv'):
 @pytest.mark.parametrize('error, words', [
     (disk_full(), 'drive is full'),
     (PermissionError(errno.EACCES, 'Permission denied', 'video.mkv'), 'not allowed'),
-    (OSError(errno.EROFS, 'Read-only file system', 'video.mkv'), 'read-only'),
+    (OSError(errno.EROFS, 'Read-only file system', 'video.mkv'), 'Nothing can be written'),
     (OSError(errno.ENAMETOOLONG, 'File name too long', 'video.mkv'), 'too long'),
     (OSError(errno.EBUSY, 'Device or resource busy', 'video.mkv'), 'open in another program'),
 ])

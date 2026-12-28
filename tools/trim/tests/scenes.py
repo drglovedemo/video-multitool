@@ -19,6 +19,9 @@ def _open(window, temp):
         clips.wait_for(lambda: page.clip is not None and page.keyframes is not None)
         clips.wait_for_frames()
     page.parts.all = []
+    page.limit.clear()
+    page.becomes.set_value('separate')
+    page._way_changed('separate')
     return page
 
 
@@ -73,4 +76,44 @@ def saved(window, temp):
     page._refresh()
 
 
-SCENES = {'trim-empty': empty, 'trim-unmarked': unmarked, 'trim-exact': exact, 'trim-lossless': lossless, 'trim-many': many, 'trim-saved': saved}
+def together(window, temp):
+    page = _open(window, temp)
+    page.how.set_value('exact')
+    page.limit.setText('100 MB')
+    _mark(page, (0.14, 0.32), (0.55, 0.76))
+    page._way_changed('together')
+    page.becomes.set_value('together')
+    _go(page, 0.3)
+
+
+def cut_out(window, temp):
+    together(window, temp)
+    page = _page(window)
+    page.limit.clear()
+    page.becomes.set_value('cut_out')
+    page._way_changed('cut_out')
+
+
+def damaged(window, temp):
+    from core.widgets import set_role
+    from tools.trim import texts
+    unmarked(window, temp)
+    page = _page(window)
+    page.rate.setText(texts.STOPS.format(time='0:04'))
+    set_role(page.rate, 'warning')
+
+
+def split(window, temp):
+    """The small window by itself: pictures are taken of the page, so it lies on it here."""
+    from PySide6.QtCore import Qt
+    from tools.trim.split_window import SplitWindow
+    page = _open(window, temp)
+    _mark(page, (0.14, 0.32))
+    small = SplitWindow(page.clip, page.parts.length, True, page)
+    small.setWindowFlags(Qt.WindowType.Widget)
+    small.setAutoFillBackground(True)
+    small.move(250, 120)
+    small.show()
+
+
+SCENES = {'trim-together': together, 'trim-cut-out': cut_out, 'trim-damaged': damaged, 'trim-empty': empty, 'trim-unmarked': unmarked, 'trim-exact': exact, 'trim-lossless': lossless, 'trim-many': many, 'trim-saved': saved, 'trim-split': split}

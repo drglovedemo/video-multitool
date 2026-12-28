@@ -1,10 +1,10 @@
 """Spanish (Mexico) texts of ``texts.py``: same names, same {fields}. Informal "tú"."""
 
 TITLE = 'Ajustar'
-DESCRIPTION = 'Recorta el cuadro, gira o reduce un video, cambia su velocidad o su sonido'
+DESCRIPTION = 'Recorta el cuadro, gira, voltea o reduce un video, cambia su velocidad o su sonido'
 
 # ----- nothing open -----
-DROP_HERE = 'Arrastra un video aquí'
+DROP_HERE = 'Arrastra aquí un video'
 CHOOSE_FILE = 'Elegir archivo…'
 CHOOSE_TITLE = 'Elegir un video'
 VIDEO_FILES = 'Videos'
@@ -15,20 +15,20 @@ LENGTH_UNKNOWN = 'No se puede leer cuánto dura {name}, así que no se puede aju
 ONE_AT_A_TIME = 'Ajustar trabaja con un video a la vez. Se abrió el primero.'
 OTHER_TITLE = '¿Abrir otro video?'
 OTHER_QUESTION = 'Los cambios que hiciste todavía no están guardados y se olvidarán.'
-OTHER_YES = 'Abrirlo'
+OTHER_YES = 'Abrir sin guardar'
 OTHER_KEPT = 'Sigue abierto el video que ya estaba.'
 CLOSE_TITLE = '¿Cerrar sin guardar los cambios?'
 CLOSE_YES = 'Cerrar'
 CLOSE_NO = 'Seguir trabajando'
 
 # ----- left -----
-RATE = '{rate} fps'
+RATE = '{rate} cuadros/s'
 OPEN_ANOTHER = 'Abrir otro…'
 NOW = 'En qué momento va el video'
 TO_START = 'Ir al principio'
 FRAME_BACK = 'Un cuadro atrás'
 PLAY = 'Reproducir'
-PAUSE = 'Pausa'
+PAUSE = 'Pausar'
 FRAME_ON = 'Un cuadro adelante'
 TO_END = 'Ir al final'
 SECOND_BACK = 'Un segundo atrás'
@@ -37,8 +37,10 @@ SECOND_ON = 'Un segundo adelante'
 # ----- the choices -----
 TURN = 'Girar'
 TURN_TIPS = {0: 'Como está', 90: 'Un cuarto de vuelta a la derecha', 180: 'De cabeza', 270: 'Un cuarto de vuelta a la izquierda'}
+MIRROR = 'Espejo'
+MIRROR_TIP = 'La izquierda y la derecha cambian de lugar. Para videos tipo selfie en los que las letras salen al revés.'
 CROP = 'Encuadre'
-CROP_OFF = 'No'
+CROP_OFF = 'Completo'
 CROP_ANY = 'Cualquier forma'
 CROP_PLACE = '{width}×{height}, a {x} de la izquierda y {y} de arriba'
 CROP_HELP = ('Arrastra el marco o sus esquinas sobre la imagen. Las flechas lo mueven; Ctrl y flechas cambian su tamaño.')
@@ -47,11 +49,18 @@ SIZE_SAME = 'Como está'
 SPEED = 'Velocidad'
 SPEED_NORMAL = 'Sin cambio'
 SOUND = 'Sonido'
-SOUNDS = {'keep': 'Como está', 'volume': 'Más fuerte o más bajo', 'level': 'Emparejar el volumen', 'mute': 'Sin sonido',
+SOUNDS = {'keep': 'Como está', 'volume': 'Más fuerte o más bajo', 'level': 'Emparejar el volumen',
+          'music': 'Agregar música', 'mute': 'Sin sonido',
           'replace': 'Otro archivo de sonido'}
 VOLUME = 'Volumen en porcentaje'
 CHOOSE_SOUND = 'Elegir sonido…'
 CHOOSE_SOUND_TITLE = 'Elegir el sonido nuevo'
+CHOOSE_SONG = 'Elegir canción…'
+CHOOSE_SONG_TITLE = 'Elegir la música'
+MUSIC = 'Música'
+MUSIC_LOUD = 'Qué tan fuerte suena la música'
+MUSIC_TIP = 'Qué tan fuerte suena la música. A la mitad queda bastante más baja que el sonido del video.'
+LISTENING = 'Midiendo qué tan fuertes son los dos…'
 SOUND_FILES = 'Archivos de sonido y video'
 NO_SOUND_HERE = 'Este video no tiene sonido.'
 LEVEL_NOTE = 'Deja los videos bajos y fuertes con el mismo volumen. Se escucha en el archivo guardado.'
@@ -63,17 +72,25 @@ TOO_QUIET = 'Una pista en silencio no se puede emparejar, así que quedó como e
 
 # ----- the result -----
 RESULT = 'Resultado: {width}×{height}, {length}'
-COPIED = 'Solo cambia el sonido: la imagen se copia sin perder nada.'
+COPIED = 'Solo cambia el sonido. La imagen se copia con la misma calidad.'
 NOTHING_YET = 'Todavía no hay ningún cambio.'
+COPIED_TURNED = 'Solo se gira: la imagen se copia con la misma calidad.'
+MAKE_ANEW = 'Mejor convertirlo'
+MAKE_ANEW_TIP = ('Algunos reproductores muy viejos muestran acostado un video copiado. Convertido se ve derecho en todos, '
+                 'pero tarda más y pierde un poco de calidad.')
+COPY_INSTEAD = 'Copiar con la misma calidad'
+HDR_STAYS = 'Los colores vivos de HDR se conservan.'
+HDR_LOST = 'Los colores vivos de HDR pasan a normales: este tipo de video no los puede conservar aquí.'
 CHOOSE_SOUND_FIRST = 'Primero elige el sonido nuevo.'
+CHOOSE_SONG_FIRST = 'Primero elige la música.'
 SAVE = 'Guardar video'
 STOP = 'Detener'
 STOPPING = 'Deteniendo…'
-SAVED = '{name} se guardó.'
+SAVED = 'Guardado como {name}.'
 
 # ----- the picture and the strip -----
 PICTURE = 'Imagen del resultado'
-CROP_FRAME = 'Marco de recorte'
+CROP_FRAME = 'Marco del encuadre'
 STRIP = 'El video de principio a fin'
 STRIP_HELP = 'Haz clic o arrastra para ir a un momento.'
 

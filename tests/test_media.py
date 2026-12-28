@@ -1,6 +1,7 @@
 """core.media: what a file holds, as a player shows it."""
 import shutil
 from fractions import Fraction
+from types import SimpleNamespace
 
 import pytest
 
@@ -99,6 +100,14 @@ def test_a_key_frame_the_file_hides_is_no_place_to_cut(tmp_path):
     clip = media.read(tmp_path / 'hides.mp4')
     assert clip.seconds == pytest.approx(2.5, abs=0.05)
     assert media.keyframes(clip.path, clip.video.index) == pytest.approx([0.5, 1.5], abs=0.001)
+
+
+@pytest.mark.parametrize('line', ['0,v,SHA256={picture}', '0,        7649, {picture}', '0,        7649, {picture}, S=1,       36, {turn}'])
+def test_the_checksum_is_that_of_the_picture_and_not_of_its_turn(tmp_path, monkeypatch, line):
+    """As ffmpeg 8, ffmpeg 9, and ffmpeg 9 with a video that was filmed upright say it."""
+    said = f"#extradata 0,   46, {'c' * 64}\n{line.format(picture='a' * 64, turn='b' * 64)}\n1,       9000, {'d' * 64}\n"
+    monkeypatch.setattr(media.proc, 'run', lambda *_, **__: SimpleNamespace(returncode=0, stdout=said))
+    assert media.stream_hashes(tmp_path / 'clip.mp4') == {0: 'a' * 64, 1: 'd' * 64}
 
 
 def test_stream_hashes_prove_a_copy(tmp_path, sources):
