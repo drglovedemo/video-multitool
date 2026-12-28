@@ -1,12 +1,12 @@
-"""The setup window: the language, then everything the app downloads, a row each: what it is for, whether it is needed, how
+"""The setup window: the language, the look (``look_step``), then everything the app downloads, a row each: what it is for, whether it is needed, how
 large it is and whose it is, with Install / Cancel / Try again. The needed ones come first; then what pages offer
 (``core.toolkit.Extra``: Whisper), which is optional and never opens this window. While a needed one is missing its Install is
 the main button, afterwards Continue is. It opens a moment after the main window whenever a needed program is missing
 (``MainWindow.offer_setup``), and from Settings → Programs → Run setup again. It does not wait for an answer: the
 app stays usable, and installs keep running in Activity when it is closed. Texts: ``app.setup.texts``.
 
-The language step, with a welcome, shows on the first start, even when the programs are found, and with Run setup again: two choices,
-each written in its own language, the computer's language picked to begin with. The choice is saved and the rest of
+All three steps show on the first start, even when the programs are found, and with Run setup again, and Back leads to the one
+before; when only a program is missing the window opens with the downloads. The language step has a welcome on the first start: two choices, each written in its own language, the computer's language picked to begin with. The choice is saved and the rest of
 setup shows in it at once (Run setup again has no welcome). The main window keeps the language it was built in until a restart:
 when they differ, the program step says so and offers Restart now.
 """
@@ -22,6 +22,7 @@ from core.widgets import Segmented, button, label, on_keyboard, set_icon, set_ro
 from .. import texts as app_texts
 from ..parts import StatusLabel, set_problem
 from . import runner, sources, texts
+from .look_step import LookStep
 
 LOGO = 48                   # px, beside the welcome
 
@@ -96,6 +97,8 @@ class _Row:
 
 class SetupWindow(QDialog):
     language_chosen = Signal(str)       # the language step saved this language
+    look_chosen = Signal(str)           # the look step: this look, or light, dark, the computer's own; Settings saves and applies them
+    appearance_chosen = Signal(str)
     restart_wanted = Signal()           # Restart now: the main window restarts the app in the new language
 
     def __init__(self, installs: runner.Installs, parent: QWidget | None = None, built_language: str | None = None):
@@ -108,33 +111,36 @@ class SetupWindow(QDialog):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 18, 20, 18)
         self.language_step: QWidget | None = None
+        self.look_step: LookStep | None = None
+        self._welcoming = self._whole = False       # the first start; from the first step on (with Back)
         self.programs_step: QWidget | None = None
         self._programs_language = None
         self._sized = False
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)      # it can hold the focus itself (``_lead_to``)
         self._main = None                   # the bright button Enter presses
         self.show_programs()
+        theme.signals.changed.connect(self._look_changed)
         installs.changed.connect(self.refresh)
         installs.checked.connect(self.refresh)
         installs.progress.connect(self.show_progress)
 
     # ----- the steps -----
     def begin(self, language_step: bool = True):
-        """Start with the language (the first start, Run setup again) or with the programs (a program is missing)."""
+        """All three steps: language, look, programs (the first start, Run setup again), or only the programs (one is missing)."""
+        self._whole = language_step
+        self._welcoming = language.saved(self.installs.ctx.settings) is None
         if language_step:
             self.show_language()
         else:
             self.show_programs()
 
     def show_language(self):
-        if self.language_step is not None:
-            self._drop(self.language_step)
+        self._clear()
         self.language_step = step = QWidget()
         column = QVBoxLayout(step)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(16)
-        first = language.saved(self.installs.ctx.settings) is None
-        if first:
+        if self._welcoming:
             column.addLayout(self._welcome())
         else:
             column.addWidget(label(texts.LANGUAGE_TITLE, 'title'))
@@ -152,14 +158,36 @@ class SetupWindow(QDialog):
         self.language_continue = button(texts.BUTTON_CONTINUE, self.choose_language, 'primary')
         buttons.addWidget(self.language_continue)
         column.addLayout(buttons)
+        self._show_step(step, self.language_continue, texts.WELCOME_TITLE if self._welcoming else texts.LANGUAGE_TITLE)
+
+    def show_look(self):
+        self._clear()
+        self.look_step = step = LookStep(self.installs.ctx.settings, self.show_language, self.show_programs)
+        step.look_picked.connect(self.look_chosen)
+        step.appearance_picked.connect(self.appearance_chosen)
+        self._show_step(step, step.go_on, texts.LOOK_TITLE)
+
+    def _show_step(self, step: QWidget, go_on, title: str):
+        """One of the steps before the programs, which wait hidden (what they are downloading goes on)."""
         self.layout().addWidget(step)
-        if self.programs_step is not None:
-            self.programs_step.setVisible(False)
-            self.done_button.setDefault(False)
-        self.language_continue.setDefault(True)
-        self._lead_to(self.language_continue)
-        self.setWindowTitle(texts.WELCOME_TITLE if first else texts.LANGUAGE_TITLE)
+        step.setVisible(True)               # now, not when Qt gets to it: the window is measured below
+        self.programs_step.setVisible(False)
+        self.done_button.setDefault(False)
+        go_on.setDefault(True)
+        self._lead_to(go_on)
+        self.setWindowTitle(title)
         self._resize_to_step()
+
+    def _clear(self):
+        """Take away the step before the programs that is shown now."""
+        for step in (self.language_step, self.look_step):
+            if step is not None:
+                self._drop(step)
+        self.language_step = self.look_step = None
+
+    def _look_changed(self):
+        if self.look_step is not None:      # the other look's letters and keys need another height
+            self._resize_to_step()
 
     def _welcome(self) -> QHBoxLayout:
         """The logo, and in one line what the app does."""
@@ -182,7 +210,7 @@ class SetupWindow(QDialog):
         if code != language.current():
             language.use(code)
         self.language_chosen.emit(code)
-        self.show_programs()
+        self.show_look()
 
     def show_programs(self):
         """The programs step, made again when the language changed since it was made (its texts are in the old one)."""
@@ -190,9 +218,8 @@ class SetupWindow(QDialog):
             if self.programs_step is not None:
                 self._drop(self.programs_step)
             self._build_programs()
-        if self.language_step is not None:
-            self._drop(self.language_step)
-            self.language_step = None
+        self._clear()
+        self.back_button.setVisible(self._whole)
         self.programs_step.setVisible(True)
         self.setWindowTitle(texts.WINDOW_TITLE)
         changed = language.current() != self.built_language
@@ -237,13 +264,15 @@ class SetupWindow(QDialog):
         column.addWidget(self.summary)
         column.addStretch()
         buttons = QHBoxLayout()
+        self.back_button = button(texts.BUTTON_BACK, self.show_look, 'outlined')
+        buttons.addWidget(self.back_button)
         buttons.addStretch()
         self.done_button = button(texts.BUTTON_CONTINUE, self.close, 'primary', texts.CONTINUE_TIP)
         buttons.addWidget(self.done_button)
         column.addLayout(buttons)
         self.layout().addWidget(step)
         # Hidden only once they are in the window (a widget shown without a parent becomes a window)
-        for widget in (self.restart_note, self.restart_button):
+        for widget in (self.restart_note, self.restart_button, self.back_button):
             widget.setVisible(False)
 
     def _drop(self, step: QWidget):
@@ -274,7 +303,7 @@ class SetupWindow(QDialog):
         super().showEvent(event)
         self.fit(exactly=not self._sized)
         self._sized = True
-        if self.language_step is None:
+        if self.programs_step.isVisible():
             self._lead_to(self._main)
 
     # ----- installing -----
@@ -307,7 +336,7 @@ class SetupWindow(QDialog):
         self.intro.setText(texts.INTRO if lacking else texts.INTRO_READY)
         # One bright button: what is missing first, then Continue. It is also the one Enter presses.
         set_role(self.done_button, 'outlined' if installs else 'primary')
-        if self.language_step is None:      # on that step its own Continue is the default
+        if self.language_step is None and self.look_step is None:      # on those steps their own Continue is the default
             main = self.rows[installs[0]].action if installs else self.done_button
             if self.isVisible() and (main is not self._main or held is None or held.isHidden()):
                 self._lead_to(main)

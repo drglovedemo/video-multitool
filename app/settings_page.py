@@ -481,6 +481,8 @@ class SettingsPage(QWidget):
             from .setup.window import SetupWindow
             self.setup_window = SetupWindow(self.installs, self.window(), self.built_language)
             self.setup_window.language_chosen.connect(self.language_chosen)
+            self.setup_window.look_chosen.connect(self.set_look)
+            self.setup_window.appearance_chosen.connect(lambda mode: self.appearance.setCurrentIndex(self.appearance.findData(mode)))
             self.setup_window.restart_wanted.connect(self.restart_wanted)
         self.setup_window.begin(language_step)
         self.setup_window.show()

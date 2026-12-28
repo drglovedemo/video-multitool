@@ -627,7 +627,7 @@ def test_a_missing_program_opens_the_setup_window_and_install_works(qtbot, empty
 
 
 @pytest.mark.gui
-def test_setup_has_two_steps_the_language_and_the_program(qtbot, empty_path, windows_recipes, isolated_settings):
+def test_setup_leads_from_the_language_over_the_look_to_the_programs(qtbot, empty_path, windows_recipes, isolated_settings):
     from app.setup.window import SetupWindow
     window = window_with(qtbot)
     setup = window.settings_page.open_setup()
@@ -635,7 +635,9 @@ def test_setup_has_two_steps_the_language_and_the_program(qtbot, empty_path, win
     assert setup.language_choice.isVisible() and not setup.programs_step.isVisible()
     setup.language_choice.set_value(language.SPANISH)
     setup.language_continue.click()
-    assert setup.language_step is None and setup.programs_step.isVisible()
+    assert setup.language_step is None and setup.look_step.isVisible() and not setup.programs_step.isVisible()
+    setup.look_step.go_on.click()
+    assert setup.look_step is None and setup.programs_step.isVisible()
     assert isolated_settings.get(language.SETTING) == language.SPANISH
     assert setup.windowTitle() == texts.WINDOW_TITLE and setup.restart_button.isVisible()
 

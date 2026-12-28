@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import QLocale
 from PySide6.QtGui import QRawFont
-from PySide6.QtWidgets import QAbstractButton, QApplication, QFileDialog
+from PySide6.QtWidgets import QAbstractButton, QRadioButton, QApplication, QFileDialog
 
 from app import registry
 from core import fonts, language, programs
@@ -251,6 +251,7 @@ def test_first_start_without_a_language_shows_the_language_step_first(qtbot, iso
 
     setup.language_choice.set_value(language.SPANISH)
     setup.language_continue.click()
+    setup.look_step.go_on.click()
     assert isolated_settings.get(language.SETTING) == language.SPANISH
     assert language.current() == language.SPANISH
     assert setup.language_step is None and setup.programs_step.isVisible() and setup.done_button.isDefault()
@@ -270,6 +271,7 @@ def test_the_language_step_starts_with_the_computers_language(qtbot, isolated_se
     setup = win.settings_page.open_setup()
     assert setup.language_choice.value() == language.SPANISH and setup.windowTitle() == 'Te damos la bienvenida a Video Multitool'
     setup.language_continue.click()                               # the same as the window: no restart needed
+    setup.look_step.go_on.click()
     assert isolated_settings.get(language.SETTING) == language.SPANISH
     assert setup.programs_step.isVisible() and not setup.restart_button.isVisible()
 
@@ -280,6 +282,7 @@ def test_run_setup_again_shows_the_language_step_and_a_missing_program_does_not(
     setup = win.settings_page.open_setup()                         # Run setup again
     assert setup.language_step is not None and setup.language_step.isVisible()
     setup.language_continue.click()                                # English again: nothing to restart
+    setup.look_step.go_on.click()
     assert setup.programs_step.isVisible() and not setup.restart_button.isVisible()
     setup.close()
     monkeypatch.setattr(programs, 'missing', lambda *names: ['ffmpeg'])
@@ -366,10 +369,13 @@ def test_the_setup_window_in_spanish_has_no_cut_off_buttons(qtbot, app_look, iso
     win.show()
     setup = win.settings_page.open_setup()
     qtbot.waitExposed(setup)
-    for step in ('language', 'programs'):
+    for step in ('language', 'look', 'programs'):
         visible = [b for b in setup.findChildren(QAbstractButton) if b.isVisible() and b.text().strip()]
-        assert visible and all(b.width() >= b.sizeHint().width() for b in visible), step
+        assert visible and all(b.width() >= b.minimumSizeHint().width() if isinstance(b, QRadioButton) else
+                               b.width() >= b.sizeHint().width() for b in visible), step          # (a look card is as wide as it may be)
         assert setup.height() >= setup.layout().totalHeightForWidth(setup.width()) - 1, step
         if step == 'language':
             setup.language_continue.click()
+        elif step == 'look':
+            setup.look_step.go_on.click()
     assert setup.windowTitle() == texts.WINDOW_TITLE

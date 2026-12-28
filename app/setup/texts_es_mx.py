@@ -6,6 +6,14 @@ WELCOME_INTRO = 'Convierte, recorta, une y reproduce los videos de esta computad
 LANGUAGE_TITLE = 'Idioma'
 LANGUAGE_INTRO = 'Elige tu idioma. Puedes cambiarlo después en Configuración › Aplicación.'
 
+# ----- the second step: the look -----
+LOOK_TITLE = 'Elige cómo se ve la app'
+LOOK_INTRO = 'Haz clic en una imagen y toda la app cambia al instante.'
+APPEARANCE_TITLE = 'Claro u oscuro'
+APPEARANCE_CHOICES = {'system': 'Igual que esta computadora', 'light': 'Claro', 'dark': 'Oscuro'}
+LOOK_LATER = 'Puedes cambiarlo después en Configuración › Aplicación.'
+BUTTON_BACK = 'Atrás'
+
 # ----- the setup window -----
 WINDOW_TITLE = 'Prepara la app'
 INTRO = ('Para trabajar con videos, la app necesita un programa de ayuda gratuito. Haz clic en Instalar y se descarga a la carpeta '

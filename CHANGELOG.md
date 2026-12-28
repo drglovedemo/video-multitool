@@ -7,6 +7,9 @@ breaking change raises MINOR.
 
 - **First start:** the setup window welcomes you and lists everything the app downloads, with its size before you click: the video engine (ffmpeg),
   which is needed, and Whisper, which writes subtitles from speech and is optional. You can still get Whisper later on the Subtitles page.
+- **Setup lets you choose the look:** Monochrome or Monitors, each with a small picture, and light, dark or the same as the computer. A click changes
+  the whole app at once, and **Back** leads to the step before. You can change it later in **Settings, App**.
+- New installations start in Monochrome. If you already use the app, it looks as before.
 - Setup speaks plainly now, also when something goes wrong: it says what happened and what to do next. The technical details are in **Activity, Log**.
 - The bright button in setup is always the next step: **Install** while the video engine is missing, then **Continue**.
 - **Repaired:** in the setup window the lower edge of the letters was cut off while something was downloading.

@@ -71,7 +71,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | File | What it does |
 |---|---|
 | `identity.py` | every name the app goes by: folders, ids, addresses |
-| `settings.py` | settings as JSON; `section(name, defaults)` per page |
+| `settings.py` | settings as JSON; `section(name, defaults)` per page. No file yet = a new installation, which starts in Monochrome; a file without a look means Monitors |
 | `safety.py` | `OutputGuard`: workspaces, final names, free space, clean-up after a crash |
 | `media.py` | finding videos, reading them (`Clip`), key frames and packets |
 | `encode/` | making videos (section 4): `engine` what this ffmpeg can do, `presets`, `settings`, `limits`, `plan`, `fit`, `picture`, `codecs`, `tracks`, `make`, `cut`, `checks`, `damage`, `run`, `progress`, `problems` |
@@ -103,7 +103,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | `taborder.py` | where Tab goes in the main window: as the window is read |
 | `tray.py`, `autostart.py`, `fileassoc.py`, `shortcut.py`, `placement.py` | tray, start with Windows, "Open with", shortcut, window place |
 | `lostfiles.py`, `startcheck.py`, `startfail.py` | originals left out of place; the packaged app's own check; a start that failed |
-| `setup/`, `update/` | the first start: language, installing ffmpeg, and what pages offer to download (`core.toolkit.Extra`); the app's own updates (`docs/packaging.md`) |
+| `setup/`, `update/` | the first start in three steps: language, look (`look_step.py`), installing ffmpeg and what pages offer to download (`core.toolkit.Extra`); the app's own updates (`docs/packaging.md`) |
 
 **`tools/<id>/`: the pages.** `tool.py` what the app must know, `contract.md`, `logic.py` the work, `ui.py` the page, `texts*.py`, `tests/`
 (`tests/scenes.py`: its pictures).

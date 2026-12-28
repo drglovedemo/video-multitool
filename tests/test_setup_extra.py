@@ -94,6 +94,7 @@ def test_run_setup_again_shows_what_is_there(qtbot, setup, whisper):
     page = setup.parent().settings_page
     assert page.open_setup() is setup and setup.windowTitle() == texts.LANGUAGE_TITLE      # no welcome a second time
     setup.language_continue.click()
+    setup.look_step.go_on.click()
     assert [row.status.text() for row in setup.rows.values()] == [texts.STATUS_INSTALLED] * 2
     assert setup.summary.text() == texts.ALL_READY
 
@@ -124,6 +125,7 @@ def test_the_first_start_says_welcome(qtbot, empty_path, windows_recipes, whispe
     assert setup.windowTitle() == texts.WELCOME_TITLE
     assert any(not shown.pixmap().isNull() for shown in setup.language_step.findChildren(QLabel))
     setup.language_continue.click()
+    setup.look_step.go_on.click()
     assert setup.windowTitle() == texts.WINDOW_TITLE and setup.rows['ffmpeg'].action.isDefault()
 
 

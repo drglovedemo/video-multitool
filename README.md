@@ -31,7 +31,8 @@ On the [Releases page](https://github.com/drglovedemo/video-multitool/releases/l
 - **Mac with Apple silicon, macOS 14 or newer:** drag `Video Multitool.app` into Applications and open it. The first time, macOS refuses because the app is not
   signed: open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
-The first time it starts, a setup window lists what the app can download, each free and with its size. Nothing is downloaded without a click:
+The first time it starts, a setup window asks for your language and your look (Monochrome or Monitors, light or dark; you can change both later
+in **Settings → App**). Then it lists what the app can download, each free and with its size. Nothing is downloaded without a click:
 
 - **Video engine (ffmpeg)**, needed: it does the work on videos (about 265 MB on Windows, 57 MB on a Mac).
 - **Subtitles from speech (Whisper)**, optional: it writes down what people say in a video (about 200 MB). You can also get it later on the Subtitles page.

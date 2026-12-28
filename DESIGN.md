@@ -118,7 +118,8 @@ read: the pages' names, the page, Activity, the bottom bar. State is never colou
 ## The second look: "Monochrome" (soft keys)
 
 **Picked on 2026-12-26**, both from pictures: the look (soft keys) and its bar at the top (tabs). It is chosen in Settings,
-Look; "Monitors" stays the default. Changing it works at once, without a restart.
+Look, and on the second step of setup, where it stands first. New installations start in it (since v.0.6.3); whoever used the app before
+keeps their look, and settings that name none mean "Monitors". Changing it works at once, without a restart.
 
 - **Direction:** black, white and grey, and every control a soft, filled key with round corners and a thin rim. References:
   cobalt (one tray with a white chosen part), Blender and DaVinci Resolve (tools as a row of tabs that belong to the page
