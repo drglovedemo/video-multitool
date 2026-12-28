@@ -304,16 +304,16 @@ class Navigator(QWidget):
             return self.width() - left - bar.before_ends - wide(ends, bar.ends_gap) - (bar.end if bar.ends_right else 0)
         names = [page.button for page in videos]
         brand = self.brand.sizeHint().width()
-        spare = 0           # what Extras may grow by: opening a page there must not make pictures or the app's name go
-        if has_extras and bar.paints:
-            titles = [self.pages[number].title for number in self.menu_pages(self.extras)]
+        spare = 0           # what Extras may still grow by: opening a page there must not make pictures, pages or the app's name go
+        if has_extras:
+            titles = [texts.EXTRAS] + [self.pages[number].title for number in self.menu_pages(self.extras)]
             spare = max(self._menu_width(self.extras, title, pictures) for title in titles) - bar.width(self.extras, pictures)
         if pictures and wide(names) + spare > room():
             pictures = False
         fits = len(videos)
-        if wide(names) > room():
+        if wide(names) + spare > room():
             longest = max(self._menu_width(self.more, page.title, pictures) for page in videos) + bar.gap
-            while fits and wide(names[:fits]) + longest > room():
+            while fits and wide(names[:fits]) + longest + spare > room():
                 fits -= 1
         for number, button in enumerate(names):
             button.setVisible(number < fits)
@@ -339,7 +339,7 @@ class Navigator(QWidget):
             until = self.width()
         at = until - brand - 10
         self.brand.setGeometry(at, 0, brand, self.height())
-        self.brand.setVisible(bar.brand and at > x + theme.SIDE)
+        self.brand.setVisible(bar.brand and at > x + spare + theme.SIDE)
         if bar.paints and self.parentWidget() is not None:
             self.parentWidget().update()            # the bar under the names is painted by where they stand
 

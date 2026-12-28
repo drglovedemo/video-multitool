@@ -28,13 +28,11 @@ COPY_ALL = 'Copiar todos los códigos'
 COPIED = 'Copiaste {code}'
 COPIED_ALL = 'Copiaste todos los códigos'
 SAVED = 'Guardado como {name}'
-SHOW_FILE = 'Mostrar archivo'
 
 # ----- what went wrong -----
 NOT_READABLE = '“{name}” no se pudo leer como imagen.'
 NOTHING_SEEN = '“{name}” es transparente por todos lados: no hay colores que leer.'
 NO_PICTURE = '“{name}” solo tiene sonido, así que no hay colores que leer.'
-NOT_HERE = 'No se encontró ninguna imagen ni video en lo que elegiste.'
 
 # ----- saving -----
 JOB_SAVE = 'Guardar una paleta'

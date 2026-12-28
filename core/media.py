@@ -10,6 +10,7 @@ from pathlib import Path
 
 from . import proc, texts
 from .errors import MediaError
+from .folders import natural_key
 from .identity import HIDDEN_PREFIXES
 
 # File types picked up when a folder is added, and offered in "Open with" (a file added by itself is always tried).
@@ -34,7 +35,8 @@ def kind_of(path) -> str | None:
 
 def folder_files(path, suffixes) -> tuple[Path, list[Path]]:
     """An added folder, resolved, and the files inside it at any depth whose extension is in ``suffixes``
-    (Mac ``._`` copies and hidden work files (``identity.HIDDEN_PREFIXES``) left out), sorted by path, each as a full resolved path.
+    (Mac ``._`` copies and hidden work files (``identity.HIDDEN_PREFIXES``) left out), in the order people count in
+    (``folders.natural_key``), each as a full resolved path.
 
     The folder is resolved once and the names found are joined to it: ``Path.resolve()`` on every file was
     ~70 % of the time on Windows. A file that is itself a link is still resolved on its own, and a Windows
@@ -65,7 +67,7 @@ def folder_files(path, suffixes) -> tuple[Path, list[Path]]:
                         continue
         except OSError:
             continue
-    found.sort(key=lambda p: str(p).casefold())
+    found.sort(key=natural_key)
     return folder, found
 
 
@@ -98,24 +100,10 @@ class Places:
 
 
 def collect(paths, kinds=('video',)) -> tuple[list[Path], list[str]]:
-    """Files as given (each once), plus the files of these ``kinds`` inside folders at any depth. Also returns what could
-    not be found, as words for the user."""
-    suffixes = suffixes_of(kinds)
-    files, skipped, seen = [], [], Places()
-    for raw in paths:
-        path = Path(raw)
-        if path.is_dir():
-            found = folder_files(path, suffixes)[1]
-        elif path.is_file():
-            found = [path.resolve()]
-        else:
-            skipped.append(texts.MEDIA_NOT_FOUND.format(name=path.name))
-            continue
-        for resolved in found:
-            if resolved not in seen:
-                seen.add(resolved)
-                files.append(resolved)
-    return files, skipped
+    """``intake.take`` in short: the files, and what could not be used (not found, or plainly something else), as words for the user."""
+    from . import intake
+    taken = intake.take(paths, kinds)
+    return taken.files, [*(texts.MEDIA_NOT_FOUND.format(name=Path(name).name) for name in taken.missing), *(path.name for path in taken.left_out)]
 
 
 # How ffprobe says that a file holds no audio or video it can make out, and the memory address it puts before its lines.
@@ -139,11 +127,11 @@ def _probe(path, chapters: bool, cancel, level: str) -> tuple[dict, str]:
         if any(sign in result.stderr for sign in _NOT_MEDIA):
             raise MediaError(texts.MEDIA_NOT_MEDIA.format(name=path.name))
         reason = _ADDRESS.sub('', result.stderr).strip()[-400:]
-        raise MediaError(texts.MEDIA_FFPROBE_FAILED.format(name=path.name, reason=reason))
+        raise MediaError(texts.MEDIA_FFPROBE_FAILED.format(name=path.name), details=reason)
     try:
         return json.loads(result.stdout or '{}'), result.stderr
     except ValueError as error:
-        raise MediaError(texts.MEDIA_FFPROBE_UNREADABLE.format(name=path.name)) from error
+        raise MediaError(texts.MEDIA_FFPROBE_UNREADABLE.format(name=path.name), details=str(error)) from error
 
 
 def probe(path, *, chapters: bool = False, cancel=None) -> dict:

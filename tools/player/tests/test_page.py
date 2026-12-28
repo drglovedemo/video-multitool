@@ -8,7 +8,7 @@ from conftest import make_clip, snapshot
 from core import theme
 from tools.player import logic, texts
 from tools.player.queue_list import state_of
-from tools.player.session import track_names
+from tools.player.names import track_names
 from tools.player.tests.helpers import (Speaker, add, film, let_go, loudness, new_page, offer_convert, page, playing, read, ready,  # noqa: F401
                                         stay, videos)
 
@@ -294,7 +294,7 @@ def test_speed(page, qtbot, videos):
 def test_sound_tracks_and_subtitles_are_offered_by_name_and_chosen(page, qtbot, film, videos, tmp_path):
     add(page, qtbot, [film])
     assert [action.text() for action in page.sound.menu.actions()] == ['English', 'Español']
-    assert [action.text() for action in page.subtitles.menu.actions()] == [texts.SUBTITLES_OFF, 'English', 'Español']
+    assert [action.text() for action in page.subtitles.menu.actions()] == [texts.SUBTITLES_OFF, 'English', 'Español', '', texts.CHOOSE_WORDS]
     page.sound.menu.actions()[1].trigger()
     page.subtitles.menu.actions()[2].trigger()
     assert (page.player.sound_track, page.player.subtitle_track) == (1, 1)
@@ -316,7 +316,7 @@ def test_sound_tracks_and_subtitles_are_offered_by_name_and_chosen(page, qtbot, 
     qtbot.waitUntil(lambda: page.session.current.name == 'a.mp4', timeout=10000)
     ready(page, qtbot)
     assert not page.sound.isEnabled() and page.sound.toolTip() == texts.ONE_SOUND
-    assert not page.subtitles.isEnabled() and page.subtitles.toolTip() == texts.NO_SUBTITLES
+    assert page.subtitles.isEnabled() and page.subtitles.toolTip() == texts.NO_SUBTITLES     # a file can be chosen
 
 
 def test_names_of_tracks(film):
@@ -471,7 +471,19 @@ def test_a_click_on_the_picture_plays_and_pauses(page, qtbot, videos):
     qtbot.mouseClick(page.picture, Qt.MouseButton.LeftButton)
     playing(page, qtbot)
     qtbot.mouseClick(page.picture, Qt.MouseButton.LeftButton)
-    assert not page.player.playing
+    qtbot.waitUntil(lambda: not page.player.playing, timeout=2000)
+
+
+def test_a_double_click_does_not_stop_the_film_for_a_moment(page, qtbot, videos):
+    add(page, qtbot, videos[2:])
+    page.session.toggle()
+    playing(page, qtbot)
+    told = []
+    page.player.state_changed.connect(told.append)
+    qtbot.mouseClick(page.picture, Qt.MouseButton.LeftButton)
+    qtbot.mouseDClick(page.picture, Qt.MouseButton.LeftButton)
+    stay(qtbot, 500)
+    assert page.big is not None and told == [] and page.player.playing
 
 
 def test_the_speaker_shows_that_the_sound_is_off(page):
@@ -486,3 +498,22 @@ def test_the_speaker_shows_that_the_sound_is_off(page):
     assert name == texts.UNMUTE and picture != before[1] and not picture.isNull()
     page.session.set_muted(False)
     assert looks() == before
+
+
+def test_the_late_part_of_a_selection_goes_to_its_places(page, qtbot, tmp_path):
+    """Explorer hands over a selection in pieces: what arrives a moment later stands where it belongs, not at the end."""
+    films = {name: make_clip(tmp_path / f'{name}.mp4', seconds=1) for name in ('Extra', 'Part 1', 'Part 2', 'Part 10', 'Zoo')}
+
+    def names():
+        return [entry.path.stem for entry in page.session.queue.entries]
+
+    page.accept_files([films['Extra']])
+    qtbot.waitUntil(lambda: len(names()) == 1, timeout=10000)
+    page.accept_files([films['Part 1'], films['Part 10']])
+    qtbot.waitUntil(lambda: len(names()) == 3, timeout=10000)
+    page.session.add([films['Part 2']], rest=True)
+    qtbot.waitUntil(lambda: len(names()) == 4, timeout=10000)
+    assert names() == ['Extra', 'Part 1', 'Part 2', 'Part 10']
+    page.accept_files([films['Zoo']])
+    qtbot.waitUntil(lambda: len(names()) == 5, timeout=10000)
+    assert names()[-1] == 'Zoo'

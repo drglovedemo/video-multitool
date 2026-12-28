@@ -14,19 +14,20 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QPlainTextEdit, QSplit
                                QWidget)
 
 import core
-from core import applog, language, media, motion, moves, proc, programs, safety, settings, startlog, theme
+from core import applog, clipboard, language, media, motion, moves, proc, programs, safety, settings, startlog, theme
 from core import texts as core_texts
 from core.bus import Bus
-from core.errors import MultitoolError, TooSlow
-from core.jobs import JobManager
+from core.errors import MultitoolError, TooSlow, technical
+from core.jobs import DONE, FAILED, JobManager
 from core.theme import app_icon
 from core.toolkit import VIDEO, Context
 from core.widgets import add_shortcut, label, page
 
-from . import focus, keys_window, launch, lostfiles, navigator, placement, registry, taborder, titlebar, tray
+from . import focus, keys_window, launch, lostfiles, made, navigator, placement, registry, taborder, titlebar, tray
 from . import texts as app_texts
 from . import window_texts as texts
 from .activity import ACTIVITY_KEYS, ActivityDrawer, BottomBar, LogView
+from .dropframe import DropFrame
 from .parts import ProblemBlock, ask as confirm, tell_error as error_box
 from .settings_page import SettingsPage
 from .setup import sources as setup_sources, texts as setup_texts
@@ -37,6 +38,7 @@ OPENED_FILES_GO_TO = 'player'     # the page for files opened with the app ("Ope
 DEFAULT_SIZE = (1440, 900)
 MINIMUM_SIZE = (960, 600)       # fits a 1366×768 screen with the taskbar and title bar
 SETUP_AFTER_SHOW_MS = 250       # after a hidden start, when the language step opens once the window is shown
+LONG_WORK_S = 30        # work that took this long is told of when it ends (``_work_ended``)
 CLOSE_WAIT_S = 15               # closing waits this long at most for the cancelled jobs to end, and
 HELPER_PATIENCE_S = 20           # closing for an update took longer than this: its helper gets a new start
 SWAP_WAIT_S = 45                # this long while a file is being replaced (an update's helper waits 60 s for the app to close)
@@ -64,7 +66,7 @@ class LogSink(QObject):
 
     def show(self, text: str):
         """Only the Log tab: a job's lines (``Job.log`` writes them into the file itself)."""
-        self.line.emit(str(text))
+        self.line.emit(applog.without_paths(str(text)))
 
 
 class ToolError(QWidget):
@@ -114,8 +116,10 @@ class MainWindow(QMainWindow):
         self.settings.save_failed = self._settings_failed
         self.bus = Bus()
         self.jobs = JobManager(log=self.sink.show)
+        self.jobs.ended.connect(self._work_ended)
+        self._long_work = False                 # long work ended while the window was not in front
         self.ctx = Context(settings=self.settings, jobs=self.jobs, bus=self.bus, log=self.sink.write,
-                           guard=safety.current_guard)
+                           guard=made.guard)
         self.tool_widgets: dict[str, QWidget] = {}     # the pages built so far
         self._waiting: dict[str, tuple] = {}            # tool id → (spec, empty page in its place)
         # Only the real start opens on the page of last time (not the tests and pictures); never Settings, which starts
@@ -142,6 +146,7 @@ class MainWindow(QMainWindow):
         self.split.setChildrenCollapsible(False)
         self.page_area = navigator.PageArea(self.stack)
         self.split.addWidget(self.page_area)
+        self.drop_frame = DropFrame(self.page_area)
         self.middle = QWidget()                 # holds it: what is laid over a splitter itself would become one more of its parts
         middle = QVBoxLayout(self.middle)
         middle.setContentsMargins(0, 0, 0, 0)
@@ -180,6 +185,7 @@ class MainWindow(QMainWindow):
         first = self.tool_widgets.get(self._first) if self._first else None
         self.tabs.open(self.stack.indexOf(first) if first is not None else 0)
         self._add_shortcuts()
+        self._add_mac_menu()
         self.bus.show_tool.connect(self.show_tool)
         self.bus.receiver = self.route_files
         self.bus.offers = self.takes_files
@@ -348,7 +354,13 @@ class MainWindow(QMainWindow):
                      what=texts.ACTIVITY)
         if titlebar.IS_WINDOWS:
             add_shortcut(self, 'F11', self.title_bar.toggle_fullscreen, what=texts.FULLSCREEN).setAutoRepeat(False)
+        clipboard.paste_key(self, self.take_files, self.bottom_bar.show_message)
         add_shortcut(self, keys_window.KEY, self.show_shortcuts, what=texts.SHORTCUTS).setAutoRepeat(False)
+
+    def _add_mac_menu(self):
+        if titlebar.IS_MAC:
+            from . import macmenu
+            self.mac_menu = macmenu.add(self)
 
     def show_shortcuts(self):
         """F1, or Settings → App: every keyboard shortcut, page by page."""
@@ -421,10 +433,10 @@ class MainWindow(QMainWindow):
         able = [spec.id for spec in self.bus.tools if kinds & set(spec.accepts) and self.takes_files(spec.id)]
         return next((page for page in (first, self.current_id(), *able) if page in able), None)
 
-    def take_files(self, paths: list, first: str | None = None, play: bool = False):
-        """Hand files to the page they belong to (``taker``), and say so if it does not take them."""
+    def take_files(self, paths: list, first: str | None = None, play: bool = False, rest: bool = False):
+        """Hand files to the page they belong to (``taker``), and say so if it does not take them. ``rest``: see ``Bus.send``."""
         target = self.taker(paths, first)
-        refusal = texts.NO_PAGE_TAKES if target is None else self.bus.send(target, paths, play=play)
+        refusal = texts.NO_PAGE_TAKES if target is None else self.bus.send(target, paths, play=play, rest=rest)
         if refusal:
             self.bottom_bar.show_message(refusal, error=True)
 
@@ -436,7 +448,7 @@ class MainWindow(QMainWindow):
         play = not more and self.ctx.settings.get(settings.PLAY_OPENED) is not False
         if play and self._lacking != []:         # programs not looked for yet, or missing: see _play_when_ready
             self._opened = list(paths)
-        self.take_files(paths, first=OPENED_FILES_GO_TO, play=play)
+        self.take_files(paths, first=OPENED_FILES_GO_TO, play=play, rest=more)
         if focus.enabled(self.ctx.settings) and not more:
             self.bring_forward()
 
@@ -543,10 +555,20 @@ class MainWindow(QMainWindow):
     # ----- drag and drop -----
     def dragEnterEvent(self, event):    # noqa: N802 (Qt's name)
         """Files and folders only: this app takes nothing from the web, and the mouse shows that at once."""
-        if any(url.isLocalFile() for url in event.mimeData().urls()):
+        paths = [url.toLocalFile() for url in event.mimeData().urls() if url.isLocalFile()]
+        if paths:
             event.acceptProposedAction()
+            target = self.taker(paths)
+            self.bottom_bar.show_held(texts.NO_PAGE_TAKES if target is None else texts.LET_GO.format(
+                page=next(spec.title for spec in self.bus.tools if spec.id == target)), error=target is None)
+            self.drop_frame.show_on(target is not None)
+
+    def dragLeaveEvent(self, _event):   # noqa: N802
+        self.bottom_bar.show_held('')
+        self.drop_frame.show_on(False)
 
     def dropEvent(self, event):         # noqa: N802
+        self.dragLeaveEvent(event)
         paths = [url.toLocalFile() for url in event.mimeData().urls() if url.isLocalFile()]
         if paths:
             self.take_files(paths)
@@ -610,7 +632,7 @@ class MainWindow(QMainWindow):
                     pass
                 except MultitoolError as error:
                     broken.append(name)
-                    applog.write(f'{name} does not start: {error}')
+                    applog.write(f'{name} does not start: {technical(error)}')
             try:
                 self.programs_tried.emit(worked, broken)
             except RuntimeError:                    # the window was closed meanwhile
@@ -791,7 +813,7 @@ class MainWindow(QMainWindow):
         def work():
             try:
                 guard = safety.current_guard(root)
-                removed = guard.sweep_workspaces() + safety.sweep_local()
+                removed = safety.sweep_dead(self.settings.path.parent) + guard.sweep_workspaces() + safety.sweep_local()
             except Exception:
                 write('Clean-up of old temporary folders failed:\n' + applog.without_paths(traceback.format_exc()))
                 return
@@ -824,6 +846,23 @@ class MainWindow(QMainWindow):
 
     def nativeEvent(self, kind, message):     # noqa: N802 (Qt's name)
         return titlebar.native_event(self, kind, message)
+
+    def _work_ended(self, job):
+        """Work that took a while is done and the user is somewhere else: a silent sign in the taskbar (Mac: the Dock), once, when
+        nothing more runs. It takes no focus and makes no sound."""
+        if QApplication.activeWindow() is not None:
+            self._long_work = False
+            return
+        if job.ask_before_close and job.state in (DONE, FAILED) and job.worked_s >= LONG_WORK_S:
+            self._long_work = True
+        if self._long_work and not any(other.ask_before_close for other in self.jobs.active()):
+            self._long_work = False
+            if self.settings.get(settings.TELL_WHEN_DONE) is not False:
+                self.alert()
+
+    def alert(self):
+        """Its button in the taskbar blinks and stays lit until the window is looked at; the Mac's Dock icon jumps once."""
+        QApplication.alert(self)
 
     def finish_work(self) -> bool:
         """Closing for good: cancel the jobs and wait until they have ended, so a file that is just being
@@ -882,7 +921,7 @@ def install_excepthook(window: MainWindow):
     or getting lost."""
     def hook(kind, value, tb):
         window.sink.write(applog.without_paths(''.join(traceback.format_exception(kind, value, tb))))
-        window.bottom_bar.show_message(texts.UNEXPECTED_ERROR.format(error=value), error=True)
+        window.bottom_bar.show_message(texts.UNEXPECTED_ERROR, error=True)
     sys.excepthook = hook
 
     def thread_hook(args):

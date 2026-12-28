@@ -37,10 +37,11 @@ def start_log():
     import platform
 
     import core
-    from core import applog, settings
+    from core import applog, running, settings
 
     from . import launch
     applog.start(settings.config_path().parent)
+    running.start(settings.config_path().parent)
     kind = 'packaged' if launch.packaged() else 'source'
     applog.write(f'===== Video Multitool {core.shown_version()} started ({kind}, Python {platform.python_version()}, '
                  f'{sys.platform}) =====')
@@ -51,11 +52,13 @@ def leave(code: int, window) -> int:
     hidden in the tray (closing the window already waited; then this returns at once). A job that is still running after
     that hangs, and Python would wait for its worker threads for ever: end the program without them."""
     ended = window.finish_work()
-    from core import applog
+    from core import applog, running, system
+    if ended:
+        running.stop()                      # else what the job leaves is cleared at the next start
     applog.write('Closed.' if ended else 'Closed; a job that no longer answered was ended.')
     applog.stop()
     if not ended:
-        os._exit(code)
+        system.end_program(code)
     return code
 
 

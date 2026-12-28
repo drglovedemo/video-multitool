@@ -149,8 +149,8 @@ class CoverView(QWidget):
         painter = QPainter(self)
         if self.image is None:
             line, (_, _, wide, high) = QColor(theme.PALETTE['line']), self.rect().getRect()     # four strips: an outline loses edges at 125 %
-            for strip in ((0, 0, wide, 1), (0, high - 1, wide, 1), (0, 1, 1, high - 2), (wide - 1, 1, 1, high - 2)):
-                painter.fillRect(*strip, line)
+            for edge in ((0, 0, wide, 1), (0, high - 1, wide, 1), (0, 1, 1, high - 2), (wide - 1, 1, 1, high - 2)):
+                painter.fillRect(*edge, line)
         else:
             paint_whole(painter, self.image, QRectF(self.rect()), top_left=True)
 
@@ -183,7 +183,7 @@ class Pictures(QObject):
     def __init__(self, background: Background):
         super().__init__()
         self.background = background
-        self.leave_alone = ''               # the key of the video that is being saved: nothing may read it
+        self.leave_alone = frozenset()      # the keys of the videos that are being saved: nothing may read them
         self._made: OrderedDict[tuple, tuple[QImage | None, bool]] = OrderedDict()
 
     @staticmethod
@@ -196,7 +196,7 @@ class Pictures(QObject):
         if key in self._made:
             self._made.move_to_end(key)
             return self._made[key]
-        if video.ready and not video.away and not video.problem and video.key != self.leave_alone:
+        if video.ready and not video.away and not video.problem and video.key not in self.leave_alone:
             path, cover, seconds = video.path, video.cover, video.seconds
             self.background.ask(key, lambda cancel: _picture(path, cover, seconds, cancel), self._arrived)
         return None, False

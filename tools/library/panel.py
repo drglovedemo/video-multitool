@@ -3,20 +3,24 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from PySide6.QtCore import QLocale, Qt, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
-from core import language, system, theme, words
+from core import system, theme, words
+from core import texts as core_texts
+from core.result import ResultRow
 from core.tags.texts import NO_PLACE
-from core.widgets import button, divider, label
+from core.widgets import button, divider, label, shortcut_text
 
 from . import plays, texts, work
 from .form import Form, scrolled
 from .parts import CoverView, Sign, Strip, short_label
-from .table import year_of
+from .table import day_words, year_of
 
 COVER_SIDE = 84                 # px
 MOST_TRACKS = 4                 # of one kind, before "and 3 more"
+MOST_FAILED = 6                 # files that could not be saved, before the same
+EDIT_KEY = 'F2'
 
 
 def bin_name() -> str:
@@ -29,9 +33,7 @@ def date_words(text: str) -> str:
         when = datetime.fromisoformat(text)
     except (TypeError, ValueError):
         return ''
-    place = QLocale(QLocale.Language.Spanish, QLocale.Country.Mexico) if language.current() == language.SPANISH \
-        else QLocale(QLocale.Language.English, QLocale.Country.UnitedStates)
-    return place.toString(when.date(), 'd MMM yyyy')
+    return day_words(when)
 
 
 def told_details(video) -> list[str]:
@@ -54,10 +56,11 @@ def told_details(video) -> list[str]:
 
 class Look(QWidget):
     """What the file says. Built anew for each video: what it shows depends on what is in the file."""
-    edit, convert, show_file, put_back, show_result = Signal(), Signal(), Signal(), Signal(), Signal()
+    play, edit, convert, show_file, put_back = Signal(), Signal(), Signal(), Signal(), Signal()
 
-    def __init__(self):
+    def __init__(self, bus):
         super().__init__()
+        self.bus = bus
         self.column = QVBoxLayout(self)
         self.column.setContentsMargins(0, 0, 0, 0)
         self.area = None
@@ -94,8 +97,31 @@ class Look(QWidget):
             lines.addWidget(button(texts.SHOW_FILE, self.show_file.emit, 'outlined'), 0, Qt.AlignmentFlag.AlignLeft)
         lines.addStretch(1)
 
-    def tell(self, opened, outcome, can_convert: bool, busy: bool):
+    def _play(self, lines):
+        self.play_key = button(texts.PLAY, self.play.emit, 'outlined', icon='play')
+        lines.addWidget(self.play_key, 0, Qt.AlignmentFlag.AlignLeft)
+
+    def _edit(self, lines, busy: bool):
+        self.edit_key = button(texts.EDIT, self.edit.emit, 'outlined',
+                               texts.BUSY if busy else core_texts.SHORTCUT.format(keys=shortcut_text(EDIT_KEY)))
+        self.edit_key.setEnabled(not busy)
+        lines.addWidget(self.edit_key, 0, Qt.AlignmentFlag.AlignLeft)
+
+    def several(self, outcome, can_play: bool, can_edit: bool, busy: bool):
+        """What can be done with all the chosen videos at once."""
         lines = self._anew()
+        if can_play:
+            self._play(lines)
+        if outcome is not None:
+            lines.addWidget(self._several_outcome(outcome))
+        if can_edit:
+            self._edit(lines, busy)
+        lines.addStretch(1)
+
+    def tell(self, opened, outcome, can_convert: bool, busy: bool, can_play: bool = False):
+        lines = self._anew()
+        if can_play:
+            self._play(lines)
         if outcome is not None:
             lines.addWidget(self._outcome(outcome))
         lines.addLayout(self._details(opened, busy))
@@ -144,12 +170,56 @@ class Look(QWidget):
             line.addWidget(label(note, 'dim', wrap=True))
             column.addLayout(line)
         if outcome.problem is None and kind == work.COPY:
-            line = QHBoxLayout()
-            line.setContentsMargins(26, 4, 0, 0)
-            line.addWidget(button(texts.SHOW_FILE, self.show_result.emit, 'outlined'))
-            line.addStretch(1)
-            column.addLayout(line)
+            column.addLayout(self._made([saved.path]))
         return box
+
+    def _several_outcome(self, outcome) -> QWidget:
+        """How many were saved, and which were not and why."""
+        box, result, kind = QWidget(), outcome.several, outcome.kind
+        column = QVBoxLayout(box)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(4)
+        self.outcome_head = head = Sign()
+        column.addWidget(head)
+        numbers = {'done': len(result.done), 'count': result.count}
+        if result.stopped:
+            head.say(texts.SEVERAL_STOPPED[kind].format(**numbers), 'info')
+        elif result.failed or outcome.problem is not None:
+            head.say(texts.SEVERAL_SOME[kind].format(**numbers), 'warning', 'warning')
+        else:
+            head.say(texts.SEVERAL_DONE[kind].format(count=len(result.done)))
+        notes = [str(outcome.problem)] if outcome.problem is not None and not outcome.stopped else []
+        if result.same:
+            notes.append(texts.SEVERAL_SAME.format(count=result.same))
+        if result.failed:
+            notes.append(texts.SEVERAL_NOT)
+            notes += [texts.SEVERAL_FAILED.format(name=name, reason=reason) for name, reason in result.failed[:MOST_FAILED]]
+            if len(result.failed) > MOST_FAILED:
+                notes.append(texts.MORE_TRACKS.format(count=len(result.failed) - MOST_FAILED))
+        replaced = [saved.replaced for saved in result.done if saved.replaced is not None]
+        if any(each.in_recycle_bin for each in replaced):
+            notes.append(texts.SEVERAL_BIN.format(bin=bin_name()))
+        kept = next((each for each in replaced if not each.in_recycle_bin), None)
+        if kept is not None:
+            notes.append(texts.SEVERAL_KEPT.format(folder=kept.old_version.parent.name))
+        if result.names:
+            notes.append(texts.SEVERAL_OTHER_NAMES.format(count=result.names))
+        for note in notes:
+            words = label(note, 'dim', wrap=True)
+            words.setContentsMargins(26, 0, 0, 0)
+            column.addWidget(words)
+        if kind == work.COPY and result.done:
+            column.addLayout(self._made([saved.path for saved in result.done]))
+        return box
+
+    def _made(self, paths) -> QHBoxLayout:
+        """What can be done with the new files, below the words about them."""
+        self.made = ResultRow(self.bus, 'library')
+        self.made.say(paths=paths, sign='')
+        line = QHBoxLayout()
+        line.setContentsMargins(26, 4, 0, 0)
+        line.addWidget(self.made)
+        return line
 
     def _details(self, opened, busy: bool) -> QVBoxLayout:
         around, line, column = QVBoxLayout(), QHBoxLayout(), QVBoxLayout()
@@ -172,9 +242,7 @@ class Look(QWidget):
         line.addLayout(column, 1)
         around.addLayout(line)
         if opened.holds:
-            self.edit_key = button(texts.EDIT, self.edit.emit, 'outlined', texts.BUSY if busy else '')
-            self.edit_key.setEnabled(not busy)
-            around.addWidget(self.edit_key, 0, Qt.AlignmentFlag.AlignLeft)
+            self._edit(around, busy)
         return around
 
     def _changed_here(self, change: dict, busy: bool) -> QWidget:
@@ -258,9 +326,10 @@ class Working(QWidget):
         column.addStretch(1)
         column.addWidget(self.key, 0, Qt.AlignmentFlag.AlignRight)
 
-    def tell(self, kind: str, share: float, stopping: bool):
-        self.title.setText(texts.WORKING[kind])
-        self.note.setText(texts.WORKING_NOTE[kind])
+    def tell(self, kind: str, share: float, stopping: bool, at: str = ''):
+        """``at``: "3 of 12: name", when several files are saved one after another."""
+        self.title.setText((texts.SEVERAL_WORKING if at else texts.WORKING)[kind])
+        self.note.setText(f'{at}\n\n{texts.SEVERAL_WORKING_NOTE[kind]}' if at else texts.WORKING_NOTE[kind])
         self.percent.setText(f'{int(share * 100)}%')
         self.key.setText(texts.STOPPING if stopping else texts.STOP)
         self.key.setEnabled(not stopping)
@@ -269,11 +338,11 @@ class Working(QWidget):
 class Panel(QWidget):
     """``page`` gives the answers to its buttons; this class only shows."""
 
-    def __init__(self):
+    def __init__(self, bus):
         super().__init__()
         self.strip, self.name, self.figures = Strip(), short_label('row'), label('', 'data')
         self.cancel = button(texts.CANCEL, None, 'outlined')
-        self.look, self.form, self.working = Look(), Form(), Working()
+        self.look, self.form, self.working = Look(bus), Form(), Working()
         head = QVBoxLayout()
         head.setContentsMargins(theme.SIDE, 0, theme.SIDE, 0)
         head.setSpacing(4)
@@ -305,6 +374,7 @@ class Panel(QWidget):
         self.name.set_words(video.path.name if video is not None else '')
         said = [] if video is None else [words.clock(video.seconds) if video.seconds else '', words.size(video.size)]
         self.figures.setText('   '.join(filter(None, said)))
+        self.figures.show()
 
     def nothing(self, text: str):
         self.strip.show_clip(None)
@@ -312,6 +382,28 @@ class Panel(QWidget):
         self.head(None)
         self.look.say(None, text)
         self._show(self.look)
+
+    def _several(self, text: str):
+        """The head for more than one video: how many, and no strip."""
+        self.strip.show_clip(None)
+        self.strip.setVisible(False)
+        self.name.set_words(text)
+        self.figures.hide()
+
+    def several(self, text: str, outcome, can_play: bool, can_edit: bool, busy: bool):
+        self._several(text)
+        self.look.several(outcome, can_play, can_edit, busy)
+        self._show(self.look)
+
+    def edit_several(self, text: str, videos, left_out: int, draft: dict | None):
+        self._several(text)
+        self.form.fill_several(videos, left_out, draft)
+        self._show(self.form)
+
+    def work_several(self, text: str, kind: str, at: str, share: float, stopping: bool):
+        self._several(text)
+        self.working.tell(kind, share, stopping, at)
+        self._show(self.working)
 
     def reading(self, video):
         self.strip.setVisible(True)
@@ -324,22 +416,24 @@ class Panel(QWidget):
         self.reading(video)
         self.look.say(video, text, 'warning')
 
-    def tell(self, opened, outcome, can_convert: bool, busy: bool):
+    def tell(self, opened, outcome, can_convert: bool, busy: bool, can_play: bool = False):
         self.strip.setVisible(True)
         if self.strip.frames is None or self.strip.frames.clip is not opened.clip:
             self.strip.show_clip(opened.clip)
         failed = outcome is not None and outcome.problem is not None and not outcome.stopped
         self.strip.set_state('failed' if failed else 'done')
         self.head(opened.video)
-        self.look.tell(opened, outcome, can_convert, busy)
+        self.look.tell(opened, outcome, can_convert, busy, can_play)
         self._show(self.look)
 
     def edit(self, opened, draft: dict | None):
+        self.strip.setVisible(True)
         self.strip.set_state('done')
         self.form.fill(opened, draft)
         self._show(self.form)
 
     def work(self, kind: str, share: float, stopping: bool):
+        self.strip.setVisible(True)
         self.strip.set_state('working', share)
         self.working.tell(kind, share, stopping)
         self._show(self.working)

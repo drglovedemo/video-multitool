@@ -6,15 +6,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QSize, Qt, Signal
-from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
-from core import fonts, media, motion, moves, safety, theme, words
-from core import texts as core_texts
-from core.bus import busy_note
-from core.errors import Cancelled, MediaError, MultitoolError
+from core import fonts, moves, safety, theme, words
+from core.errors import MultitoolError
 from core.jobs import CANCELLED
+from core.onevideo import OneVideoPage
 from core.playback import Picture, Player
-from core.widgets import add_shortcut, button, label, page, set_action, set_icon, set_role, show_file
+from core.result import ResultRow
+from core.widgets import add_shortcut, button, label, set_action, set_icon, set_role
 
 from . import animate, logic, stills, texts
 from .options import Options
@@ -38,14 +38,12 @@ class Outcome:
     wrong: bool = False
 
 
-class GifsPage(QWidget):
+class GifsPage(OneVideoPage):
+    texts = texts
+
     def __init__(self, ctx, parent=None):
-        super().__init__(parent)
-        page(self)
-        self.ctx = ctx
-        self.clip = None
+        super().__init__(ctx, parent)
         self.marked: logic.Part | None = None
-        self.job = self.opening = None
         self.outcome: Outcome | None = None
         self.webp = True                        # until ffmpeg says otherwise
         self.choice = logic.usable(ctx.settings.section('gifs', logic.DEFAULTS))
@@ -56,40 +54,11 @@ class GifsPage(QWidget):
         self.player.moved.connect(self._player_moved)
         self.player.state_changed.connect(self._show_playing)
         self.player.failed.connect(lambda text: self.ctx.bus.message.emit(text))
-        self.stack = QStackedWidget()
-        self.stack.addWidget(self._empty())
-        self.stack.addWidget(self._work())
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.stack)
+        self.lay_out(self._work())
         self._shortcuts()
         self._refresh()
 
     # ----- the parts of the page -----
-    def _empty(self) -> QWidget:
-        outer = QWidget()
-        around = QVBoxLayout(outer)
-        around.setContentsMargins(*(theme.SIDE,) * 4)
-        area = QFrame()
-        area.setProperty('role', 'drop')
-        inside = QVBoxLayout(area)
-        inside.setContentsMargins(28, 26, 28, 0)
-        line = QHBoxLayout()
-        line.setSpacing(24)
-        self.empty_words = label(texts.DROP_HERE, 'big_title')
-        line.addWidget(self.empty_words)
-        self.choose = button(texts.CHOOSE_FILE, self.choose_file, 'line')
-        line.addWidget(self.choose)
-        line.addStretch(1)
-        self.empty_problem = label('', 'warning', wrap=True)
-        self.empty_problem.setVisible(False)
-        inside.addLayout(line)
-        inside.addSpacing(12)
-        inside.addWidget(self.empty_problem)
-        inside.addStretch(1)
-        around.addWidget(area)
-        return outer
-
     def _work(self) -> QWidget:
         outer = QWidget()
         layout = QVBoxLayout(outer)
@@ -158,15 +127,12 @@ class GifsPage(QWidget):
         self.options = Options(self.choice)
         self.options.changed.connect(self._chosen)
         self.note = label('', 'dim', wrap=True)
-        self.result = label('', wrap=True)
-        self.show_files = button(texts.SHOW_FILE, self._show_saved)
+        self.result = ResultRow(self.ctx.bus, 'gifs')
         self.make = button(texts.MAKE_GIF, self.press, 'main')
         column.addWidget(self.options)
         column.addStretch(1)
         column.addWidget(self.note)
         column.addWidget(self.result)
-        column.addSpacing(4)
-        column.addWidget(self.show_files, 0, Qt.AlignmentFlag.AlignLeft)
         column.addSpacing(8)
         column.addWidget(self.make)
         return side
@@ -183,60 +149,7 @@ class GifsPage(QWidget):
             add_shortcut(self, keys, slot, shown_on=shown_on, what=what)
 
     # ----- opening -----
-    def choose_file(self):
-        kinds = ' '.join(f'*{suffix}' for suffix in sorted(media.suffixes_of(('video',))))
-        where = str(self.clip.path.parent) if self.clip else ''
-        chosen, _ = QFileDialog.getOpenFileName(self, texts.CHOOSE_TITLE, where,
-                                                f'{texts.VIDEO_FILES} ({kinds});;{texts.ALL_FILES} (*)')
-        if chosen:
-            self.accept_files([chosen])
-
-    def working(self) -> bool:
-        return self.job is not None and self.job.active
-
-    def accept_files(self, paths) -> str | None:
-        """Open the first video of these files and folders."""
-        if self.working():
-            return busy_note(texts.TITLE)
-        if self.opening is not None and self.opening.active:
-            self.opening.cancel()
-
-        def read(job):
-            found, _skipped = media.collect(paths)
-            if not found:
-                raise MediaError(core_texts.NOTHING_FOUND)
-            clip = media.read(found[0], cancel=job.token)
-            if clip.video is None:
-                raise MediaError(texts.SOUND_ONLY.format(name=clip.path.name))
-            if not clip.seconds:
-                raise MediaError(texts.LENGTH_UNKNOWN.format(name=clip.path.name))
-            return clip, len(found)
-        with moves.change(self.stack):
-            self.empty_words.setText(texts.OPENING if self.clip is None else texts.DROP_HERE)
-            self.empty_problem.setVisible(False)            # about the file tried before
-        self.opening = job = self.ctx.jobs.submit(texts.OPENING.rstrip('…'), texts.TITLE, read, ask_before_close=False,
-                                                  on_done=lambda result: self._opened(job, result))
-        return None
-
-    @moves.gliding(lambda self: [(self.stack, ())], duration=motion.NORMAL)
-    def _opened(self, job, result):
-        if job is not self.opening:
-            return                                      # another one was opened meanwhile
-        self.empty_words.setText(texts.DROP_HERE)
-        if result is None:
-            if job.error:
-                self.empty_problem.setText(job.error)
-                self.empty_problem.setVisible(True)
-                if self.clip is not None:               # the one that is open stays
-                    self.ctx.bus.message.emit(job.error)
-            return
-        self.empty_problem.setVisible(False)
-        clip, found = result
-        self._show_clip(clip)
-        if found > 1:
-            self.ctx.bus.message.emit(texts.ONE_AT_A_TIME)
-
-    def _show_clip(self, clip):
+    def show_clip(self, clip):
         self.clip, self.marked, self.outcome = clip, None, None
         video = clip.video
         self.name.setText(self.name.fontMetrics().elidedText(clip.path.name, Qt.TextElideMode.ElideMiddle, LEFT - 4))
@@ -459,10 +372,7 @@ class GifsPage(QWidget):
         elif job.state == CANCELLED:
             self.outcome = Outcome(texts.STOPPED)
         elif job.error:
-            said = job.error
-            name = self.clip.path.name
-            said = said.replace(name, self.result.fontMetrics().elidedText(name, Qt.TextElideMode.ElideMiddle, RIGHT - 24))
-            self.outcome = Outcome(said, wrong=True)
+            self.outcome = Outcome(job.error, wrong=True)
         self._refresh()
 
     def _said(self, mode: str, result) -> Outcome:
@@ -473,11 +383,6 @@ class GifsPage(QWidget):
         if mode == logic.SHEET:
             return Outcome(texts.DONE_SHEET.format(size=words.size(Path(result).stat().st_size)), paths=(result,))
         return Outcome(texts.DONE_STILLS.format(count=len(result)), paths=tuple(result))
-
-    def _show_saved(self):
-        if self.outcome is not None and self.outcome.paths:
-            first = Path(self.outcome.paths[0])
-            show_file(first if len(self.outcome.paths) == 1 else first.parent, self)
 
     # ----- the look of it all -----
     def _gliding(self) -> list:
@@ -493,13 +398,10 @@ class GifsPage(QWidget):
         self.note.setText(wrong or note)
         set_role(self.note, 'warning' if wrong else 'dim')
         self.note.setVisible(outcome is None and bool(wrong or note))
-        said = '\n'.join([outcome.said, *outcome.notes]) if outcome else ''
-        self.result.setText(said)
-        set_role(self.result, 'warning' if outcome and outcome.wrong else None)
-        self.result.setVisible(outcome is not None)
-        paths = outcome.paths if outcome else ()
-        self.show_files.setText(texts.SHOW_FILES if len(paths) > 1 else texts.SHOW_FILE)
-        self.show_files.setVisible(bool(paths))
+        if outcome is not None:
+            self.result.say('\n'.join([outcome.said, *outcome.notes]), outcome.paths, sign='warning' if outcome.wrong else None)
+        else:
+            self.result.say()
         if self.clip is not None:
             self.strip.show_part(self._part(), marks)
         if not working:

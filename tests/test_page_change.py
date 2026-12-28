@@ -139,7 +139,8 @@ def test_nothing_of_the_movements_is_kept(window, qtbot, monkeypatch):
     for wait in (0, 0, 20, 60, 0, 120, 200):
         for name in ('trim', 'settings', 'convert'):
             window.show_tool(name)
-            assert len(moves._sheets) == 1
+            areas = [sheet.area for sheet in moves._sheets.values()]
+            assert areas.count(window.page_area) == 1 and set(areas) <= {window.page_area, window.bottom_bar.said}
             QTest.qWait(wait)
     window.show_tool('library')
     assert moves._sheets and len(made)

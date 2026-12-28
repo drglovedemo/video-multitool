@@ -5,15 +5,11 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QFrame, QScrollArea, QVBoxLayout, QWidget
 
 from core import strip
-from tools.convert.rows import Row as ConvertRow
-from tools.join.rows import StripView
-from tools.library.parts import Strip
-from tools.library.ui import LibraryPage
-from tools.player.parts import SeekStrip
-from tools.player.ui import PlayerPage
+from tests.pages import need
 
 pytestmark = pytest.mark.gui
-KINDS = {'convert': lambda number, folder: ConvertRow(number, folder / f'{number}.mp4'), 'join': lambda *_: StripView(), 'library': lambda *_: Strip()}
+KINDS = {'convert': lambda number, folder: need('convert.rows').Row(number, folder / f'{number}.mp4'),
+         'join': lambda *_: need('join.rows').StripView(), 'library': lambda *_: need('library.parts').Strip()}
 
 
 @pytest.mark.parametrize('kind', KINDS)
@@ -53,10 +49,10 @@ def in_a_list(qtbot, page) -> QScrollArea:
 
 @pytest.mark.parametrize('made', ['player', 'library'])
 def test_a_page_is_laid_out_the_same_with_the_scroll_bar_as_without(ctx, qtbot, made):
-    page = (PlayerPage if made == 'player' else LibraryPage)(ctx)
+    page = (need('player.ui').PlayerPage if made == 'player' else need('library.ui').LibraryPage)(ctx)
     inside = page
     if made == 'player':                                    # an empty page does not lay its row of frames out: that alone
-        inside, row = QWidget(), next(each for each in page.findChildren(SeekStrip) if each.with_frames)
+        inside, row = QWidget(), next(each for each in page.findChildren(need('player.parts').SeekStrip) if each.with_frames)
         QVBoxLayout(inside).addWidget(row)
         row.show()
     area = in_a_list(qtbot, inside)

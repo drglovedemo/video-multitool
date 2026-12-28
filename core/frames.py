@@ -212,7 +212,8 @@ class _Gentle(proc.CancelToken):
 # ----- colours -----
 
 _WHITE, _PEAK = 203, 1000       # nits: a white page in an HDR video, and the brightest spots worth keeping apart
-_KNEE = 0.5                     # up to half of white nothing changes; what is brighter is pressed together below 1
+_KNEE = 0.3                     # up to here (1 = white) nothing changes; what is brighter is pressed together below 1
+# All of it as ``encode.picture`` does it for a converted video, so a saved frame and the video show the same colours.
 
 
 def _stored_as(clip) -> str:
@@ -234,8 +235,13 @@ def _filters(clip, size) -> str:
     scale = f'scale={size[0]}:{size[1]}:flags={'bicubic' if track.hdr else 'area'}{_stored_as(clip)},setsar=1'
     if not track.hdr:
         return scale
-    light = _PQ if track.hdr == 'pq' else _HLG
-    return ','.join((scale, 'format=rgb48le', _each(f'st(0,{light}/{_WHITE});{_TONED}*maxval'),
+    if track.hdr == 'pq':
+        light = (_each(f'st(0,{_PQ}/{_WHITE});{_TONED}*maxval'),)
+    else:                       # how much brighter a screen shows a spot depends on its brightness, not on its red, green and blue
+        light = (_each(f'{_HLG}*maxval'), 'format=gbrp16le', f'split[light][grey];[grey]{_BRIGHTNESS}', _each('pow(val/maxval,0.2)*maxval'),
+                 'format=gbrp16le[more];[light][more]blend=all_mode=multiply', 'format=rgb48le',
+                 _each(f'st(0,{_PEAK}*val/maxval/{_WHITE});{_TONED}*maxval'))
+    return ','.join((scale, 'format=rgb48le', *light,
                      'colorchannelmixer=1.6605:-0.5876:-0.0728:0:-0.1246:1.1329:-0.0083:0:-0.0182:-0.1006:1.1187',
                      _each(f'{_GAMMA}*maxval')))
 
@@ -247,9 +253,10 @@ def _each(formula: str) -> str:
 # From the stored value to light in nits, for the two kinds of HDR (ITU-R BT.2100).
 _PQ = ('(10000*pow(max(pow(val/maxval,1/78.84375)-0.8359375,0)'
        '/(18.8515625-18.6875*pow(val/maxval,1/78.84375)),1/0.1593017578125))')
-_HLG = (f'({_PEAK}*pow(if(lte(val/maxval,0.5),pow(val/maxval,2)/3,'
-        '(exp((val/maxval-0.55991073)/0.17883277)+0.28466892)/12),1.2))')
-_GAMMA = 'if(lt(val/maxval,0.018),4.5*val/maxval,1.099*pow(val/maxval,0.45)-0.099)'
+_HLG = ('if(lte(val/maxval,0.5),pow(val/maxval,2)/3,'       # (here a share of the brightest light, before the screen's part)
+        '(exp((val/maxval-0.55991073)/0.17883277)+0.28466892)/12)')
+_BRIGHTNESS = 'colorchannelmixer=' + ':'.join(('0.2627:0.6780:0.0593:0',) * 3)       # the same in all three: how bright the spot is
+_GAMMA = 'pow(val/maxval,1/2.4)'          # what a normal screen makes this much light from (ITU-R BT.1886)
 
 
 def _toned() -> str:

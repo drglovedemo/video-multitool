@@ -30,7 +30,11 @@ jobs:
       QT_QPA_PLATFORM: offscreen          # no screen on the test machines
       PYTHONUTF8: '1'
     steps:
+      # On main with all version tags: tests/test_version.py then says when code changed without a new number. (Not on other
+      # branches: work in progress there has no number yet.)
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.ref == 'refs/heads/main' && '0' || '1' }}
 
       - uses: actions/setup-python@v7
         with:
@@ -71,10 +75,8 @@ jobs:
       - name: Run tests
         shell: pwsh                         # the same on both systems; the runner itself shows every crash code as 1
         run: |
-          python -m pytest -q
-          $code = $LASTEXITCODE
-          'pytest exit code: {0} (0x{0:X8})' -f $code
-          exit $code
+          python .github/run_tests.py       # a failure by chance is repeated once and named in the summary
+          exit $LASTEXITCODE
 
       - name: Where it crashed (Windows)
         if: failure() && runner.os == 'Windows'

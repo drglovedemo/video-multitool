@@ -155,7 +155,71 @@ def big(window, temp):
     return page.big
 
 
+def search(window, temp):
+    page = _show(_queued(window, temp), 1)
+    page.queue.open_find()
+    page.queue.find.setText('e')
+
+
+def search_empty(window, temp):
+    search(window, temp)
+    window.tool_widgets['player'].queue.find.setText('zebra')
+
+
+def went_on(window, temp):
+    page = _show(_queued(window, temp), 1)
+    page.queue.close_find()
+    page.session.resumed = 754.0
+    page.session.changed.emit()
+
+
+def cover(window, temp):
+    from conftest import ffmpeg
+    from design import clips
+    song = temp / 'film' / 'Evening, live.mp3'
+    page = _page(window)
+    page.queue.close_find()
+    page.accept_files([_film(temp)])
+    if not song.exists():
+        ffmpeg('-i', clips.samples(temp)[0], '-frames:v', 1, '-vf', 'scale=640:-2', song.with_suffix('.jpg'))
+        ffmpeg('-i', song.with_suffix('.jpg'), '-f', 'lavfi', '-i', 'sine=440:d=200', '-map', 0, '-map', 1, '-c:v', 'copy', '-c:a', 'libmp3lame', '-b:a', '64k', '-disposition:v', 'attached_pic', song)
+    page.accept_files([song])
+    clips.wait_for(lambda: any(entry.path == song for entry in page.session.queue.entries))
+    _show(page, len(page.session.queue) - 1)
+    clips.wait_for(lambda: page.session.cover is not None)
+
+
+def _chapters(page):
+    page.session.chapters = [(0.0, 'Arrival'), (0.35 * page.session.seconds, 'The old harbour'), (0.7 * page.session.seconds, 'Evening')]
+    page.session.changed.emit()
+
+
+def chapters(window, temp):
+    _chapters(_show(_queued(window, temp), 1))
+
+
+def big_sign(window, temp):
+    made = big(window, temp)
+    _chapters(window.tool_widgets['player'])
+    made.sign.STAYS = 60000
+    made.session.louder(-1)
+    return made
+
+
+def own_settings(window, temp):
+    equalizer(window, temp)
+    page = window.tool_widgets['player']
+    page.session.keep_preset('Kitchen')
+    page.equalizer.ask_name()
+
+
+def cleared(window, temp):
+    _queued(window, temp).session.clear()
+
+
 SCENES = {'player-empty': empty, 'player-paused': paused, 'player-playing': playing, 'player-loading': loading,
           'player-long-name': long_name, 'player-upright': upright, 'player-sound': sound_only, 'player-problem': cannot_play,
           'player-gone': gone, 'player-equalizer': equalizer, 'player-small-open': small_is_open, 'player-small': small,
-          'player-big': big, 'player-long-queue': long_queue}
+          'player-big': big, 'player-search': search, 'player-search-empty': search_empty, 'player-went-on': went_on, 'player-chapters': chapters,
+          'player-big-sign': big_sign, 'player-cover': cover, 'player-equalizer-own': own_settings, 'player-long-queue': long_queue,
+          'player-cleared': cleared}

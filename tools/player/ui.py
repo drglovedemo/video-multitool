@@ -2,17 +2,20 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
-from core import fullscreen, media, motion, moves, theme
+from core import fullscreen, media, motion, moves, theme, words
+from core.emptypage import EmptyPage
+from core.folders import in_order
 from core.shortlabel import ShortLabel
 from core.widgets import button, label, page
 
-from . import keys, texts
+from . import incoming, keys, texts
 from .equalizer_panel import EqualizerPanel
 from .parts import Clock, Keys, Screen, SeekStrip, Speed, Tracks, Volume
 from .queue_list import QueuePanel
-from .session import KINDS, Session
+from .session import Session
 from .windows import BigView, SmallWindow
 
 SIDE_WIDTH = 320                # px: the queue or the equalizer
@@ -36,31 +39,20 @@ class PlayerPage(QWidget):
         layout.addWidget(self.stack)
         keys.add(self, self.session, keys_of=keys.PAGE, full=self.toggle_big, small=self.toggle_small,
                  equalizer=lambda: self.show_equalizer(self.side.currentIndex() == 0), remove=self.remove_chosen,
+                 choose=self.choose_files, find=self.find,
                  shown_on={'play': self.keys.play, 'before': self.keys.before, 'next': self.keys.next, 'full': self.full_key,
                            'small': self.small_key, 'equalizer': self.equalizer_key, 'speaker': self.volume.speaker})
         self.session.changed.connect(self._refresh)
         self.session.queue_changed.connect(self._refresh)
+        self.session.copied.connect(self._copied)
         self._refresh()
 
     # ----- the parts of the page -----
     def _empty(self) -> QWidget:
-        outer = QWidget()
-        around = QVBoxLayout(outer)
-        around.setContentsMargins(*(theme.SIDE,) * 4)
-        area = QFrame()
-        area.setProperty('role', 'drop')
-        line = QHBoxLayout(area)
-        line.setContentsMargins(28, 26, 28, 0)
-        line.setSpacing(12)
-        line.setAlignment(Qt.AlignmentFlag.AlignTop)
-        line.addWidget(label(texts.DROP_HERE, 'big_title'))
-        line.addSpacing(12)
-        self.choose = button(texts.CHOOSE_FILES, self.choose_files, 'line')
-        line.addWidget(self.choose)
-        line.addWidget(button(texts.CHOOSE_FOLDER, self.choose_folder, 'line'))
-        line.addStretch(1)
-        around.addWidget(area)
-        return outer
+        keys = [(texts.CHOOSE_FILES, self.choose_files), (texts.CHOOSE_FOLDER, self.choose_folder), (texts.BRING_BACK, lambda: self.session.undo())]
+        empty = EmptyPage(texts.DROP_HERE, texts.DESCRIPTION, keys)
+        self.choose, _folder, self.bring_back = empty.buttons
+        return empty
 
     def _work(self) -> QWidget:
         outer = QWidget()
@@ -103,12 +95,14 @@ class PlayerPage(QWidget):
         line.setContentsMargins(0, 0, 0, 0)
         line.setSpacing(4)
         self.name, self.facts = ShortLabel('name'), label('', 'data')
+        self.from_start = button(texts.FROM_START, self.session.from_start)
         self.small_key = button(texts.SMALL_WINDOW, self.toggle_small, tip=texts.SMALL_TIP)
         self.full_key = button(texts.FULL_SCREEN, self.toggle_big)
         line.addWidget(self.name)
         line.addSpacing(8)
         line.addWidget(self.facts)
         line.addStretch(1)
+        line.addWidget(self.from_start)
         line.addWidget(self.small_key)
         line.addWidget(self.full_key)
         return self.head
@@ -145,11 +139,11 @@ class PlayerPage(QWidget):
 
     # ----- files -----
     def choose_files(self):
-        kinds = ' '.join(f'*{suffix}' for suffix in sorted(media.suffixes_of(KINDS)))
+        kinds = ' '.join(f'*{suffix}' for suffix in sorted({*media.suffixes_of(incoming.KINDS), *incoming.PLAYLISTS}))
         chosen, _ = QFileDialog.getOpenFileNames(self, texts.CHOOSE_TITLE, '',
                                                  f'{texts.MEDIA_FILES} ({kinds});;{texts.ALL_FILES} (*)')
         if chosen:
-            self.accept_files(chosen)
+            self.accept_files(in_order(chosen))
 
     def choose_folder(self):
         chosen = QFileDialog.getExistingDirectory(self, texts.CHOOSE_FOLDER_TITLE)
@@ -157,11 +151,23 @@ class PlayerPage(QWidget):
             self.accept_files([chosen])
 
     def accept_files(self, paths) -> None:
-        self.session.add(paths)
+        self.session.add(paths, rest=self.ctx.bus.rest)
 
     def play_files(self, paths) -> None:
         """Files opened with the app: the first one plays at once."""
         self.session.add(paths, play=True)
+
+    def find(self):
+        if len(self.session.queue):
+            self.show_equalizer(False)
+            self.queue.open_find()
+
+    def _copied(self, picture):
+        if picture is not None:
+            QGuiApplication.clipboard().setImage(picture)
+        sentence = texts.NOT_COPIED if picture is None else texts.COPIED
+        self.ctx.bus.message.emit(sentence)
+        self.session.said.emit(sentence)
 
     def remove_chosen(self):
         self.session.remove(self.queue.list.chosen())
@@ -175,6 +181,7 @@ class PlayerPage(QWidget):
                 self.small.close()
             self.big = BigView(self.session)
             self.big.left.connect(self._big_left)
+            self.big.dropped.connect(self.accept_files)
             self.big.leaving.connect(lambda: self.flight.back(self.player, self.big, self._picture_place(), quiet=(self.picture,)))
             screen, place = self.window().screen(), self._picture_place()
             self.big.setScreen(screen)
@@ -200,6 +207,7 @@ class PlayerPage(QWidget):
         elif self.session.current is not None:
             self.small = SmallWindow(self.session, self.ctx.settings.section('player').get('small'))
             self.small.left.connect(self._small_left)
+            self.small.dropped.connect(self.accept_files)
             self.small.back.connect(self._back_to_page)
             self.small.placed.connect(lambda place: self.ctx.settings.update_section('player', small=place))
             self.small.appear()
@@ -210,6 +218,7 @@ class PlayerPage(QWidget):
         self.small = None
         if not self.isVisible():                # nothing plays where nobody sees it
             self.session.pause()
+            self.session.in_sight(False)
         self._refresh()
 
     def _back_to_page(self):
@@ -235,7 +244,10 @@ class PlayerPage(QWidget):
     def _refresh(self):
         session, entry, clip = self.session, self.session.current, self.session.clip
         self.stack.setCurrentIndex(1 if len(session.queue) else 0)
+        self.bring_back.setVisible(session.can_undo())
         self.name.setText(entry.name if entry is not None else '')
+        self.from_start.setVisible(bool(session.resumed))
+        self.from_start.setToolTip(texts.FROM_START_TIP.format(time=words.clock(session.resumed)))
         video = clip.video if clip is not None else None
         self.facts.setText(f'{video.width}×{video.height}' if video is not None else '')
         self.reason.setText(session.notice)
@@ -249,21 +261,27 @@ class PlayerPage(QWidget):
     def shown(self):
         self.session.look_again()
         self.session.restore()
+        self.session.in_sight(True)
 
     def hidden(self):
         if self.small is None:
             self.session.pause()
+            self.session.in_sight(False)
         self.session.save()
 
     def showEvent(self, event):         # noqa: N802 (Qt's name)
         super().showEvent(event)
         if not event.spontaneous():
             self.shown()
+        else:
+            self.session.in_sight(True)
 
     def hideEvent(self, event):         # noqa: N802
         super().hideEvent(event)
         if not event.spontaneous():     # a minimized window plays on
             self.hidden()
+        else:
+            self.session.in_sight(self.small is not None)
 
     def shutdown(self):
         for window in (self.big, self.small):

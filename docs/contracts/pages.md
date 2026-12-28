@@ -49,6 +49,7 @@ itself, offered as an optional row in the setup window: `'tools.<id>.extra:EXTRA
 **What a page gets:** `ctx` (`core.toolkit.Context`): `settings`, `jobs`, `bus`, `log`, `guard(root)` (inside jobs, see [safety.md](safety.md)).
 
 - Its own settings: `ctx.settings.section('<id>', DEFAULTS)` and `update_section('<id>', ...)`. Never another page's section.
+- What every page has alike (files coming in, an empty page, the line after saving, undo): [page-parts.md](page-parts.md).
 - To hand files on: `core.sendto.add_send_menu(menu, ctx.bus, '<id>', send, kind='video')` and `send_files(...)`.
 - Its line in the bottom bar: `ctx.bus.status.emit('<id>', text)`; an empty text means "Ready". Shown while the page is open.
 - Saving somewhere else than in the output folder: `ctx.bus.saves.emit('<id>', words)`, and `''` when that is over. While the page

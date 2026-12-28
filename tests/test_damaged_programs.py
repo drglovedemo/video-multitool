@@ -45,7 +45,8 @@ def test_a_damaged_exe_never_reaches_windows(tmp_path, started, content, start):
     path.write_bytes(content)
     with pytest.raises(ToolMissing) as problem:
         start(path)
-    assert started == [] and texts.NOT_A_PROGRAM in str(problem.value) and str(path) in str(problem.value)
+    assert started == [] and texts.NOT_A_PROGRAM in problem.value.details and str(path) in problem.value.details
+    assert str(problem.value) == texts.CANNOT_START.format(program=path.stem)
 
 
 def test_real_programs_and_what_cannot_be_checked_are_left_to_windows(tmp_path, started):
@@ -53,6 +54,7 @@ def test_real_programs_and_what_cannot_be_checked_are_left_to_windows(tmp_path, 
     script.write_bytes(b'@echo off\r\n')
     for path in (sys.executable, script, tmp_path / 'not-there.exe', 'ffmpeg'):
         assert not proc.is_damaged_exe(path)
-        with pytest.raises(ToolMissing, match='started'):
+        with pytest.raises(ToolMissing) as problem:
             proc.run([path])
+        assert 'started' in problem.value.details
     assert len(started) == 4

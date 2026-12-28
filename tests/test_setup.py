@@ -19,11 +19,13 @@ from email.message import Message
 from pathlib import Path
 
 import pytest
+from PySide6.QtWidgets import QLabel
 
 from app import texts as app_texts
 from app.setup import install, runner, sources, texts
 from core import language, programs, proc, system
 from core.errors import Cancelled, ToolMissing
+from tests.pages import need
 
 LATEST = 'https://example.test/latest/tools.zip'
 PINNED = 'https://example.test/v9/tools-9.zip'
@@ -108,6 +110,11 @@ TEST_RECIPES = {
     'ffmpeg': sources.Recipe('ffmpeg', 'example.test', (
         sources.Download(LATEST, '.sha256', (('ffmpeg', 'ffmpeg-file'), ('ffprobe', 'ffprobe-file'))),), 5_000_000),
 }
+
+
+def cut_off(setup) -> list[str]:
+    return [shown.text() for shown in setup.findChildren(QLabel) if shown.isVisible() and shown.text() and shown.height() < (
+        shown.heightForWidth(shown.width()) if shown.wordWrap() else shown.sizeHint().height())]
 
 
 @pytest.fixture
@@ -600,8 +607,7 @@ def test_no_setup_window_when_every_program_is_found(qtbot, empty_path, windows_
 @pytest.mark.gui
 @pytest.mark.parametrize('whisper', [True, False])      # is there a Whisper for this computer? Not on a Mac that runs from the source
 def test_a_missing_program_opens_the_setup_window_and_install_works(qtbot, empty_path, windows_recipes, fake_install, monkeypatch, whisper):
-    from tools.subtitles import engine
-    monkeypatch.setattr(engine, 'can_run', lambda: whisper)
+    monkeypatch.setattr(need('subtitles.engine'), 'can_run', lambda: whisper)
     behaviour, calls = fake_install
     window = window_with(qtbot, 'ffmpeg')
     window.check_programs()

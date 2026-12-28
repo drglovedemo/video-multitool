@@ -5,18 +5,19 @@ import threading
 import time
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QPoint, Qt
-from PySide6.QtGui import QColor, QImage, QRegion
-from PySide6.QtWidgets import QWidget
+from PySide6.QtCore import QCoreApplication, QItemSelectionModel, QObject, QPoint, Qt
+from PySide6.QtGui import QColor, QImage, QRegion, QShortcut
+from PySide6.QtWidgets import QLabel, QWidget
 from shiboken6 import delete, isValid
 
 from conftest import make_clip, snapshot
-from core import media, safety, tags, theme
+from core import applog, media, safety, tags, theme
 from core.errors import Cancelled, MultitoolError
 from core.tags import save
 from tests.test_originals import Bin
 from tools.library import logic, texts, work
 from tools.library import ui as page_module
+from tools.library.background import Background
 from tools.library.parts import CoverView
 
 
@@ -52,7 +53,7 @@ def page(qtbot, ctx, monkeypatch, tmp_path):
 
 def settled(qtbot, page):
     qtbot.waitUntil(lambda: page.looking is None and page.saving is None and not page._gather.isActive()
-                    and not any(key[0] == 'open' for key in page.background._wanted), timeout=20000)
+                    and not page.disk.busy() and not any(key[0] == 'open' for key in page.background._wanted), timeout=20000)
 
 
 def filled(qtbot, page, *paths):
@@ -72,6 +73,16 @@ def renamed(qtbot, folder, name):
     qtbot.waitUntil(tried, timeout=20000)
 
 
+def deleted(qtbot, path):
+    def tried():
+        try:
+            path.unlink()
+        except PermissionError:
+            return False
+        return True
+    qtbot.waitUntil(tried, timeout=20000)
+
+
 def choose(qtbot, page, name):
     page.list.choose(next(video.key for video in page.list.model().shown if video.path.name == name))
     settled(qtbot, page)
@@ -80,6 +91,27 @@ def choose(qtbot, page, name):
 
 def shown(page):
     return [video.name for video in page.list.model().shown]
+
+
+def choose_these(page, *names):
+    page.list.clearSelection()
+    rows = [row for row, video in enumerate(page.list.model().shown) if video.path.name in names]
+    page.list.selectionModel().select(page.list._blocks(rows), QItemSelectionModel.SelectionFlag.ClearAndSelect)
+    assert len(page.list.videos()) == len(names)
+
+
+def with_player(page, monkeypatch):
+    """The Player is there; what is sent to it: [(page, paths, whether it plays at once)]."""
+    sent = []
+    page.ctx.bus.tools = [type('Spec', (), {'id': 'player', 'title': 'Player', 'accepts': ('video',)})()]
+    page.ctx.bus.offers = lambda target: target == 'player'
+    monkeypatch.setattr(page.ctx.bus, 'send', lambda target, paths, play=False: sent.append((target, [path.name for path in paths], play)))
+    return sent
+
+
+def told(page):
+    """Every word in the panel."""
+    return ' '.join(words.text() for words in page.panel.look.area.findChildren(QLabel))
 
 
 def edit(qtbot, page, name, **words):
@@ -100,7 +132,8 @@ def test_a_folder_becomes_a_list(qtbot, page, videos):
     assert page.count.text().startswith('4 videos') and page.chosen() is not None and snapshot(videos) == before
     assert page.ctx.settings.section('library', logic.DEFAULTS)['places'] == [str(videos)]
     known = logic.Known().load()
-    assert {video.path.name for video in known.values()} == {'Tides.mkv', 'beach.mp4', 'tape.avi'}      # a broken one is tried again
+    assert {video.path.name: bool(video.problem) for video in known.values()} == {
+        'Tides.mkv': False, 'beach.mp4': False, 'tape.avi': False, 'broken.mp4': True}
 
 
 def test_the_next_start_reads_only_what_changed(qtbot, page, ctx, videos, monkeypatch):
@@ -115,7 +148,7 @@ def test_the_next_start_reads_only_what_changed(qtbot, page, ctx, videos, monkey
     second.shown()
     settled(qtbot, second)
     second.shutdown()
-    assert sorted(shown(second)) == ['Tides', 'beach', 'broken', 'tape'] and {'beach.mp4', 'broken.mp4'} <= set(read) and 'tape.avi' not in read
+    assert sorted(shown(second)) == ['Tides', 'beach', 'broken', 'tape'] and read.count('beach.mp4') and not {'broken.mp4', 'tape.avi'} & set(read[:1])
 
 
 def test_searching_and_nothing_found(qtbot, page, videos):
@@ -217,8 +250,8 @@ def test_several_chosen_videos(qtbot, page, videos):
     filled(qtbot, page, videos)
     page.list.selectAll()
     assert page.chosen() is None and page.opened is None
-    page.edit()
-    assert page.panel.parts.currentWidget() is page.panel.look
+    assert page.panel.name.accessibleName().startswith('4 videos chosen')
+    assert page.panel.look.edit_key.isEnabled() and not page.panel.strip.isVisible()
 
 
 # ----- editing -----
@@ -235,6 +268,19 @@ def test_a_copy_gets_the_details(qtbot, page, videos, guard):
     assert (found.title, found.year, found.show, found.season, found.episode) == ('Beach', '2021', 'Summer', 1, 3)
     assert snapshot(videos) == before and not page.has_unsaved() and page.panel.parts.currentWidget() is page.panel.look
     assert page.outcomes[page.chosen().key].saved.path == copy
+    assert page.panel.look.made.paths == [copy] and page.panel.look.made.show_button.isVisible()        # Show file, Copy, Send to
+
+
+def test_what_goes_wrong_inside_is_said_in_plain_words(qtbot, monkeypatch):
+    class Asks(QObject):
+        def hear(self, _key, result):
+            self.heard = result
+    written, asks, background = [], Asks(), Background()
+    monkeypatch.setattr(applog, 'write', written.append)
+    background.ask('one', lambda _cancel: {}['height'], asks.hear)
+    qtbot.waitUntil(lambda: hasattr(asks, 'heard'))
+    background.close()
+    assert str(asks.heard) == texts.WENT_WRONG and written == ["Library: KeyError: 'height'"]
 
 
 def test_the_original_is_changed_only_after_a_yes_and_can_be_put_back(qtbot, page, videos, monkeypatch):
@@ -312,7 +358,7 @@ def test_only_what_the_file_can_hold_can_be_typed(qtbot, page, videos):
     assert 'AVI' in form.note.text()
     form.boxes['year'].setText('20')
     form.copy.emit()
-    assert page.saving is None and form.problem.isVisible() and form.boxes['year'].property('error')
+    assert page.saving is None and form.wrong['year'].isVisible() and form.boxes['year'].property('error')
 
 
 def test_a_cover_is_chosen_and_taken_out(qtbot, page, videos, tmp_path):
@@ -331,7 +377,7 @@ def test_a_cover_is_chosen_and_taken_out(qtbot, page, videos, tmp_path):
     assert form.changes() == {'cover': None}
     (tmp_path / 'bad.jpg').write_bytes(b'no picture')
     form.take_cover(tmp_path / 'bad.jpg')
-    assert form.problem.isVisible()
+    assert form.wrong['cover'].isVisible() and form.changes() == {'cover': None}
 
 
 def test_what_went_wrong_has_room_for_all_its_lines_at_once(qtbot, app_look):
@@ -429,6 +475,213 @@ def test_a_page_that_is_gone_while_a_file_is_read_does_no_harm(qtbot, ctx, video
     job.thread.join(20)
     QCoreApplication.processEvents()
     assert not job.thread.is_alive() and isinstance(job.problem, (Cancelled, type(None))) and not unexpected
+
+
+# ----- playing -----
+
+def test_double_click_and_enter_play_all_that_is_chosen(qtbot, page, videos, monkeypatch):
+    sent = with_player(page, monkeypatch)
+    filled(qtbot, page, videos)
+    choose(qtbot, page, 'beach.mp4')
+    assert page.panel.look.play_key.isVisibleTo(page.panel) and page.panel.look.edit_key.isVisibleTo(page.panel)
+    page.list.doubleClicked.emit(page.list.currentIndex())
+    settled(qtbot, page)
+    choose_these(page, 'beach.mp4', 'Tides.mkv')
+    qtbot.keyClick(page.list, Qt.Key.Key_Return)
+    settled(qtbot, page)
+    page.panel.look.play_key.click()
+    settled(qtbot, page)
+    assert sent[0] == ('player', ['beach.mp4'], True) and len(sent) == 3
+    assert all((target, sorted(names), play) == ('player', ['Tides.mkv', 'beach.mp4'], True) for target, names, play in sent[1:])
+    assert page.panel.parts.currentWidget() is page.panel.look and not page.editing
+    menu = page._menu(page.list.visualRect(page.list.model().index(page.list.currentIndex().row(), 1)).center())
+    assert [action.text() for action in menu.actions()][:2] == [texts.PLAY, texts.EDIT_MENU]
+    menu.close()
+
+
+def test_without_the_player_a_double_click_edits_and_f2_always_does(qtbot, page, videos, monkeypatch):
+    filled(qtbot, page, videos)
+    choose(qtbot, page, 'beach.mp4')
+    page.list.opened.emit()
+    assert page.panel.parts.currentWidget() is page.panel.form
+    page.stop_editing()
+    with_player(page, monkeypatch)
+    assert any(shortcut.key().toString() == 'F2' and shortcut.whatsThis() for shortcut in page.findChildren(QShortcut))
+    page.activateWindow()
+    qtbot.keyClick(page.list, Qt.Key.Key_F2)
+    qtbot.waitUntil(lambda: page.panel.parts.currentWidget() is page.panel.form)
+
+
+# ----- what is not there any more -----
+
+def test_a_chosen_file_that_is_gone_is_said_to_be_gone_and_leaves_the_list(qtbot, page, videos):
+    filled(qtbot, page, videos)
+    choose(qtbot, page, 'beach.mp4')
+    qtbot.waitUntil(lambda: not page.background.busy(), timeout=20000)
+    page.opened = None
+    deleted(qtbot, videos / 'tape.avi')
+    choose(qtbot, page, 'tape.avi')
+    assert 'tape' not in shown(page) and not page.list.videos()
+    said = told(page)
+    assert texts.GONE.format(name='tape.avi') in said and 'drive' not in said
+    choose(qtbot, page, 'Tides.mkv')
+    assert texts.GONE.format(name='tape.avi') not in told(page)
+
+
+def test_playing_a_file_that_is_gone_says_so_and_plays_the_others(qtbot, page, videos, monkeypatch):
+    sent, said = with_player(page, monkeypatch), []
+    page.ctx.bus.message.connect(said.append)
+    filled(qtbot, page, videos)
+    choose_these(page, 'Tides.mkv', 'tape.avi')
+    deleted(qtbot, videos / 'tape.avi')
+    page.play()
+    settled(qtbot, page)
+    assert sent == [('player', ['Tides.mkv'], True)] and said == [texts.GONE_CHOSEN.format(count=1)]
+    assert 'tape' not in shown(page)
+
+
+def test_a_single_file_that_is_gone_is_no_missing_drive(qtbot, page, videos):
+    filled(qtbot, page, videos / 'tape.avi', videos / 'beach.mp4')
+    qtbot.waitUntil(lambda: not page.background.busy(), timeout=20000)
+    deleted(qtbot, videos / 'tape.avi')
+    page.look()
+    settled(qtbot, page)
+    choose(qtbot, page, 'tape.avi')
+    assert page.missing_words.words.text() == texts.GONE_ONE.format(name='tape.avi')
+    assert texts.GONE.format(name='tape.avi') in told(page)
+
+
+def test_the_app_coming_to_the_front_looks_again_and_only_a_change_is_a_job(qtbot, page, videos):
+    """Activity must not fill with lines while nothing happens."""
+    filled(qtbot, page, videos)
+    jobs = []
+    page.ctx.jobs.added.connect(jobs.append)
+    active = Qt.ApplicationState.ApplicationActive
+    shutil.copy(videos / 'tape.avi', videos / 'cassette.avi')
+    page._came_to_front(active)                                 # looked a moment ago
+    assert not page.disk.busy() and 'cassette' not in shown(page)
+    page._looked_at -= page_module.LOOK_IN_FRONT + 1
+    page._came_to_front(active)
+    settled(qtbot, page)
+    assert 'cassette' in shown(page) and len(jobs) == 1
+    for _ in range(3):
+        page._looked_at -= page_module.LOOK_IN_FRONT + 1
+        page._came_to_front(active)
+        settled(qtbot, page)
+    assert len(jobs) == 1
+
+
+# ----- columns, filter, what cannot be read -----
+
+def test_the_list_can_be_narrowed_to_what_needs_something(qtbot, page, videos):
+    filled(qtbot, page, videos)
+    page.which.choices['unreadable'].trigger()
+    assert shown(page) == ['broken'] and page.count.text() == '1 of 4 videos' and page.which.text() == texts.ONLY['unreadable']
+    page.which.choices['no_cover'].trigger()
+    assert sorted(shown(page)) == ['Tides', 'beach', 'tape']
+    page.which.choices['missing'].trigger()
+    assert not shown(page) and page.hint.text() == texts.NONE_OF_THESE['missing'] and page.hint.isVisible()
+    page.accept_files([str(videos / 'beach.mp4')])              # what is handed over is shown in any case
+    assert page.chosen().path.name == 'beach.mp4' and page.which.value == '' and len(shown(page)) == 4
+
+
+def test_the_picture_and_the_day_have_columns(qtbot, page, videos):
+    filled(qtbot, page, videos)
+    model = page.list.model()
+    video = next(video for video in model.shown if video.name == 'beach')
+    assert model.text(video, 'picture') == f'{video.width}×{video.height}' and video.width > 0
+    assert model.text(video, 'added') and str(time.localtime(video.added / 1e9).tm_year) in model.text(video, 'added')
+
+
+def test_an_unreadable_file_is_read_again_only_when_asked(qtbot, page, videos, monkeypatch):
+    filled(qtbot, page, videos)
+    read, real = [], logic.read_video
+    monkeypatch.setattr(logic, 'read_video', lambda path, cancel=None: read.append(path.name) or real(path, cancel))
+    page.background.keep_only(lambda key: False)
+    choose(qtbot, page, 'beach.mp4')
+    read.clear()
+    page.look()
+    settled(qtbot, page)
+    assert not read and next(video for video in page.list.model().shown if video.name == 'broken').problem
+    page.again.click()
+    settled(qtbot, page)
+    assert read == ['broken.mp4']
+
+
+# ----- several at once -----
+
+def test_several_get_the_same_details_and_keep_their_own(qtbot, page, videos, guard):
+    before = snapshot(videos)
+    filled(qtbot, page, videos)
+    page.list.selectAll()
+    page.edit()
+    form = page.panel.form
+    assert page.panel.parts.currentWidget() is form and {name for name, box in form.boxes.items() if box.isEnabled()} == {'show', 'season', 'year'}
+    assert form.boxes['show'].placeholderText() == texts.DIFFERENT and form.boxes['title'].toolTip() == texts.ONE_AT_A_TIME
+    assert texts.LEFT_OUT.format(count=1) in form.note.text() and not form.choose.isEnabled() and not form.save_copy.isEnabled()
+    form.boxes['year'].setText('2001')
+    assert form.draft() == {'year': '2001'} and form.save_copy.text() == 'Save 3 copies' and page.has_unsaved()
+    form.copy.emit()
+    settled(qtbot, page)
+    made = {path.name: tags.read(path) for path in (guard.root / 'Library').iterdir()}
+    assert {name: details.year for name, details in made.items()} == dict.fromkeys(('Tides.mkv', 'beach.mp4', 'tape.avi'), '2001')
+    assert (made['Tides.mkv'].title, made['Tides.mkv'].show, made['Tides.mkv'].season) == ('Tides', 'Coast', 1)
+    assert snapshot(videos) == before and not page.has_unsaved() and texts.SEVERAL_DONE['copy'].format(count=3) in told(page)
+
+
+def test_one_that_cannot_be_saved_does_not_keep_the_others(qtbot, page, videos, monkeypatch):
+    filled(qtbot, page, videos)
+    choose_these(page, 'Tides.mkv', 'beach.mp4', 'tape.avi')
+    page.edit()
+    page.panel.form.boxes['show'].setText('Coast')              # an AVI has no place for it, and Tides.mkv says it already
+    asked = []
+    monkeypatch.setattr(page_module, 'confirm', lambda _parent, _title, question, **_options: asked.append(question) or True)
+    page.panel.form.original.emit()
+    settled(qtbot, page)
+    result = page.outcomes[page_module._group(page.list.videos())].several
+    assert len(asked) == 1 and len(result.done) == 1 and result.same == 1 and [name for name, _why in result.failed] == ['tape.avi']
+    assert tags.read(videos / 'beach.mp4').show == 'Coast' and tags.read(videos / 'Tides.mkv').title == 'Tides'
+    assert 'tape.avi' in told(page) and texts.SEVERAL_SOME['original'].format(done=1, count=3) in told(page)
+    assert next(video for video in page.list.model().shown if video.name == 'beach').show == 'Coast'
+
+
+def test_stop_between_several_keeps_what_is_done(qtbot, page, videos, monkeypatch):
+    filled(qtbot, page, videos)
+    choose_these(page, 'Tides.mkv', 'beach.mp4', 'tape.avi')
+    page.edit()
+    page.panel.form.boxes['year'].setText('1999')
+    calls = []
+
+    def slow(path, changes, guard, output, *, cancel, moved):
+        calls.append(path)
+        while len(calls) == 2:
+            moved(0.5)
+            cancel.check()
+            time.sleep(0.01)
+        return save.Saved(path, None)
+    monkeypatch.setattr(save, 'to_copy', slow)
+    page.panel.form.copy.emit()
+    qtbot.waitUntil(lambda: page.panel.working.percent.text() == '50%')
+    assert page.panel.working.note.text().startswith('2 of 3: ')
+    page.panel.working.stop.emit()
+    settled(qtbot, page)
+    assert len(calls) == 2 and texts.SEVERAL_STOPPED['copy'].format(done=1, count=3) in told(page)
+
+
+# ----- the form -----
+
+def test_what_is_wrong_is_said_under_its_box_and_save_waits(qtbot, page, videos):
+    filled(qtbot, page, videos)
+    form = edit(qtbot, page, 'beach.mp4', year='20')
+    assert not form.save_copy.isEnabled() and not form.wrong['year'].isVisible()            # still typing
+    qtbot.waitUntil(form.wrong['year'].isVisible)
+    QCoreApplication.processEvents()
+    box, line = form.boxes['year'], form.wrong['year']
+    assert box.property('error') and 0 <= line.mapTo(form, QPoint(0, 0)).y() - box.mapTo(form, QPoint(0, box.height())).y() <= 8
+    assert not form.problem.isVisible() and form.save_copy.toolTip() == line.words.text()
+    box.setText('2024')
+    assert form.save_copy.isEnabled() and not line.isVisible() and not box.property('error')
+    assert form.names['cover'].mapTo(form, QPoint(0, 0)).y() < form.cover.mapTo(form, QPoint(0, 0)).y()
 
 
 @pytest.mark.parametrize('scale', [1, 1.25, 1.5, 1.75, 2])

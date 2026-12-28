@@ -60,7 +60,7 @@ def test_saving(qtbot, tmp_path, page):
     page.save()
     settle(qtbot, page)
     assert page.saved.parent == safety.output_folder() / 'Palettes' and page.saved.suffix == '.txt'
-    assert page.state.words.text() == texts.SAVED.format(name=page.saved.name) and not page.state.show_file.isHidden()
+    assert page.state.words.text() == texts.SAVED.format(name=page.saved.name) and not page.state.show_button.isHidden()
 
 
 def test_a_bad_file_keeps_the_last_picture_and_says_why(qtbot, tmp_path, page):

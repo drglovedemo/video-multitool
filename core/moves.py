@@ -134,14 +134,15 @@ def _above(widget: QWidget, area: QWidget):
 
 @contextmanager
 def change(area: QWidget, items=(), *, duration: float = motion.NORMAL, held: QWidget | None = None, front: QWidget | None = None,
-           films: bool = False):
+           films: bool = False, pressed: bool = False):
     """What is done inside is seen as a movement. ``items``: the parts that keep who they are, as widgets or as ``{name: QRect}`` (or a
     function that gives them): they glide to their new places, new ones fade in, others fade out. The rest goes over from the one
     picture into the other. A change on top of a change goes on from what is seen at that moment. ``held``: the part that the hand is
     moving; it is where it belongs from the first picture on. ``front``: a part as wide as ``area`` that slides over all others from its
     lower edge; ``items`` has it as ``(widget, QRect)``, also while it is hidden below. ``films``: videos grow and shrink with their
-    places, and one that plays goes on."""
-    if not _can_move(area) or held is None and QApplication.mouseButtons():       # while the hand moves something, the page follows it at once
+    places, and one that plays goes on. ``pressed``: it comes with the press of a mouse button already, not with its release."""
+    dragged = held is None and not pressed and QApplication.mouseButtons()
+    if not _can_move(area) or dragged:              # while the hand moves something, the page follows it at once
         finish(area)
         yield
         return
@@ -212,8 +213,15 @@ def _page_area(stack: QStackedWidget) -> QWidget:
 
 def open_page(stack: QStackedWidget, index: int):
     """``setCurrentIndex`` for the app's pages: the page that is seen goes over straight into the new one. There is never an empty moment
-    between them, for in the dark that is a black flash. Whoever opens the next page meanwhile goes on from what is seen."""
+    between them, for in the dark that is a black flash. Whoever opens the next page meanwhile goes on from what is seen, also when it is
+    Activity that is still on its way: that goes on too, with the new page behind it."""
     area = _page_area(stack)
+    over = next((_sheets[id(holder)] for holder in _around(area) if id(holder) in _sheets), None)
+    if over is not None and stack.currentIndex() != index:
+        over.whole = over.alone = True
+        with change(over.area, over.items, duration=max(motion.PAGE, over.left())):
+            stack.setCurrentIndex(index)
+        return
     if stack.currentIndex() == index or not _can_move(area) or QApplication.mouseButtons():
         if stack.currentIndex() != index:
             finish(area)
@@ -226,6 +234,32 @@ def open_page(stack: QStackedWidget, index: int):
             stack.setCurrentIndex(index)
     finally:
         playing.end()
+
+
+def _around(area: QWidget):
+    """What it lies in, up to its window."""
+    while not area.isWindow() and area.parentWidget() is not None:
+        area = area.parentWidget()
+        yield area
+
+
+@contextmanager
+def recoloured(windows, *, duration: float = motion.NORMAL):
+    """Other colours or another look for whole windows: what was seen stays while they are made, which takes a moment, and goes over into
+    the new look."""
+    kinds = Qt.WindowType.Popup, Qt.WindowType.ToolTip, Qt.WindowType.SplashScreen
+    before = [(window, as_it_was(window)) for window in windows if window.windowType() not in kinds and _can_move(window)
+              and not window.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)]
+    for sheet in list(_sheets.values()):
+        if any(sheet.area.window() is window for window, _ in before):
+            sheet.end()
+    yield
+    for window, picture in before:
+        if shiboken6.isValid(window) and _can_move(window):
+            finish(window)
+            sheet = _Sheet(window, picture, ())
+            sheet.duration, sheet.whole = duration, True
+            QTimer.singleShot(0, sheet, sheet.go)
 
 
 def _or_ends(step):
@@ -258,10 +292,12 @@ class _Sheet(QWidget):
         self.waits = True                   # a change has been made that is not on its way yet
         self.over = False
         self.whole = False                  # it covers all, the box that has the focus too: nobody has typed there yet
+        self.alone = False                  # only what is in front is a part of its own: the page behind it is another one now
         self._part = 0.0
         self._still = self._parts = None    # the ground under the parts; the parts that are in sight
         self._lower: set = set()            # those that get lower or higher
         self._middles: dict = {}            # those of them with words in the middle
+        self._sized: set = set()            # those that get wider or narrower with it: a square, a picture
         self._others: set = set()           # those of them that look different now
         self._last = False
         self.ensurePolished()               # first: the app's style sheet makes every widget see-through, and all under it is painted too
@@ -299,6 +335,12 @@ class _Sheet(QWidget):
             seen = self._as_seen(), self.places_now(), {name: self._film_at(name)[1] for name in self.new_films}
             self.old_windows = {name: self._window(name) for name in seen[1]}
             self.before, self.old, self.old_films = seen
+        if self.alone:
+            self.old = {name: place for name, place in self.old.items() if name == self.front}
+            self.old_films = {}
+            if self.playing is not None:        # (what it showed is in the picture)
+                self.playing.end()
+                self.playing = None
         self.after, self.new, self._last, self._part = after, new, False, 0.0
         self.windows, self.new_films = windows, films
         self._leave_free()
@@ -348,6 +390,8 @@ class _Sheet(QWidget):
         self.hide()
         try:
             image, places = picture_of(self.area), _places(self.area, self.items, windows)
+            if self.alone:
+                places = {name: place for name, place in places.items() if name == self.front}
             films = self._films(places)
             if films:                                   # they are painted apart, whatever they show by now
                 painter = QPainter(image)
@@ -383,9 +427,12 @@ class _Sheet(QWidget):
             self._still = self._still[1:]
         self._lower = {name for name in self._parts if self._gets_lower(name)}
         found = {name: middle.of(self._cut(self.before, self.old[name]), self._cut(self.after, self.new[name])) for name in self._lower}
+        self._sized = {name for name in self._parts if self._gets_another_size(name)}
+        found |= {name: middle.square(self._cut(self.before, self.old[name]), self._cut(self.after, self.new[name]))
+                  for name in self._sized}
         self._middles = {name: words for name, words in found.items() if words is not None}
         self._others = {name for name in self._parts if name in self.old and name in self.new
-                        and name not in self._lower and self._looks_new(name)}
+                        and name not in self._lower | self._sized and self._looks_new(name)}
 
     def _scrolled(self, *_):
         if not self.waits:
@@ -394,12 +441,22 @@ class _Sheet(QWidget):
     def _moves(self, name) -> bool:
         old, new = self.old.get(name), self.new.get(name)
         return (old is None or new is None or old.topLeft() != new.topLeft() or name in self.new_films or self._gets_lower(name)
-                or self.held is not None and name == id(self.held))
+                or self._gets_another_size(name) or self.held is not None and name == id(self.held))
 
     def _gets_lower(self, name) -> bool:
         """The front takes a part of its height, or gives it back: a list, an empty page's panel."""
+        return self._makes_room(name) and abs(self.old[name].width() - self.new[name].width()) <= _EDGE       # (its page got a scroll bar)
+
+    def _gets_another_size(self, name) -> bool:
+        """The same for what gets narrower with it, because it keeps its shape."""
+        if not self._makes_room(name) or self._gets_lower(name):
+            return False
+        old, new = self.old[name], self.new[name]
+        return abs(old.width() * new.height() - new.width() * old.height()) <= _EDGE * max(old.height(), new.height())
+
+    def _makes_room(self, name) -> bool:
         old, new = self.old.get(name), self.new.get(name)
-        return (self.front in self.new and name != self.front and old is not None and new is not None and old.width() == new.width()
+        return (self.front in self.new and name != self.front and name not in self.new_films and old is not None and new is not None
                 and old.height() != new.height() and min(old.height(), new.height()) > 2 * _EDGE
                 and self._seen(name, self.old) == old and self._seen(name, self.new) == new)
 
@@ -407,8 +464,10 @@ class _Sheet(QWidget):
         """It slides over the page, or off it: so there the page is as it is while nothing lies over it."""
         still, ratio = self._still, self.after.devicePixelRatio()
         for at, places, page in ((1, self.new, self.old), (0, self.old, self.new)):
-            if page[self.front].top() >= self.height():
-                painter, place = QPainter(still[at]), places[self.front]
+            place = QRect(places[self.front])
+            place.setBottom(page[self.front].top() - 1)
+            if place.height() > 0:
+                painter = QPainter(still[at])
                 painter.drawImage(QRectF(place), still[1 - at], QRectF(place.x() * ratio, place.y() * ratio, place.width() * ratio,
                                                                        place.height() * ratio))
                 painter.end()
@@ -478,6 +537,11 @@ class _Sheet(QWidget):
         way = new.topLeft() - old.topLeft()
         return QRect(old.topLeft() + QPoint(round(way.x() * self._part), round(way.y() * self._part)), new.size())
 
+    def left(self) -> float:
+        """How many ms it still takes."""
+        move = motion.running(self, 'change')
+        return self.duration if move is None else move.duration() - move.currentTime()
+
     def _show(self, part: float):
         self._part = part
         self.update()
@@ -539,6 +603,9 @@ class _Sheet(QWidget):
         if name in self._lower:
             self._draw_lower(painter, name, old, new)
             return
+        if name in self._sized:
+            self._draw_sized(painter, name, old, new)
+            return
         place, fades = self._between(old, new), name in self._others
         was, now = self._seen(name, self.old), self._seen(name, self.new)
         if fades and old.size() != new.size():      # words that got longer, a list that got lower: one over the other where both are
@@ -571,6 +638,20 @@ class _Sheet(QWidget):
             self._draw(painter, image, there.adjusted(0, 0, 0, -_EDGE), there, place, opacity)
             painter.setClipRect(window)
             self._draw(painter, image, edge, edge, QRect(QPoint(place.x(), place.bottom() + 1 - _EDGE), edge.size()), opacity)
+
+    def _draw_sized(self, painter: QPainter, name, old: QRect, new: QRect):
+        """It grows or shrinks to its new place; words in its middle keep their size."""
+        place, ratio = between(QRectF(old), QRectF(new), self._part), self.after.devicePixelRatio()
+        painter.setOpacity(1)
+        if name in self._middles:
+            self._middles[name].paint(painter, place, self._part)
+            return
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        for image, there, opacity in ((self.before, old, 1), (self.after, new, self._part)):
+            painter.setOpacity(opacity)
+            painter.drawImage(place, image, QRectF(there.x() * ratio, there.y() * ratio, there.width() * ratio, there.height() * ratio))
+        painter.restore()
 
     @staticmethod
     def _draw(painter: QPainter, image: QImage, seen: QRect, there: QRect, place: QRect, opacity: float):

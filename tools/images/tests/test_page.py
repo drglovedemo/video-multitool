@@ -53,7 +53,7 @@ def test_converting_the_list(qtbot, tmp_path, page):
     settle(qtbot, page)
     made = sorted(safety.output_folder().joinpath('Images').iterdir())
     assert len(made) == 4 and all(path.suffix == '.jpg' for path in made)
-    assert page.state.words.text() == texts.ALL_DONE.format(count=4) and page.state.show_file.isVisibleTo(page)
+    assert page.state.words.text() == texts.ALL_DONE.format(count=4) and page.state.show_button.isVisibleTo(page)
     row = next(row for row in page.rows.values() if row.path.suffix == '.png')
     assert texts.NOTES['flattened'] in row.item.text(RESULT)
     row.item.setSelected(True)
@@ -65,7 +65,7 @@ def test_one_that_fails_does_not_stop_the_others(qtbot, tmp_path, page):
     (folder / 'map.webp').write_bytes(b'broken since')
     page.start()
     settle(qtbot, page)
-    assert (page.done, page.failed) == (3, 1)
+    assert (len(page.files), page.failed) == (3, 1)
     assert page.state.words.text() == texts.SOME_FAILED.format(count=3, failed=1)
     row = page.rows[(folder / 'map.webp').resolve()]
     assert row.item.text(RESULT) == texts.FAILED
@@ -89,7 +89,7 @@ def test_stopping(qtbot, tmp_path, page, monkeypatch):
     assert page.rows
     page.press()
     settle(qtbot, page)
-    assert page.state.words.text() == texts.STOPPED.format(count=page.done) and page.done < 4
+    assert page.state.words.text() == texts.STOPPED.format(count=len(page.files)) and len(page.files) < 4
     assert all(not row.working for row in page.rows.values())
 
 

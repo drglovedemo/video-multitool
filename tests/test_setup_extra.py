@@ -14,9 +14,11 @@ from app.setup import install, runner, sources, texts, texts_es_mx
 from core import language, programs
 from core.errors import MultitoolError
 from core.toolkit import Extra
-from tests.test_setup import empty_path, fake_install, finished, make_program, own, window_with, windows_recipes  # noqa: F401
-from tools.subtitles import texts as speech_texts, texts_es_mx as speech_texts_es_mx
-from tools.subtitles.extra import EXTRA
+from tests.test_setup import cut_off, empty_path, fake_install, finished, make_program, own, window_with, windows_recipes  # noqa: F401
+from tests.pages import need
+
+speech_texts, speech_texts_es_mx = need('subtitles.texts'), need('subtitles.texts_es_mx')
+EXTRA = need('subtitles.extra').EXTRA
 
 pytestmark = pytest.mark.gui
 
@@ -77,10 +79,15 @@ def test_when_whisper_fails_the_window_says_why_and_the_app_is_still_ready(qtbot
     finished(qtbot, setup.installs, 'whisper')
     assert row.status.text() == said and row.action.text() == texts.BUTTON_TRY_AGAIN
     assert setup.summary.text() == texts.APP_READY and setup.done_button.isDefault()
+    assert row.details.isVisible()                          # why, in a technician's words
+    dialog = setup.show_why('whisper')
+    qtbot.addWidget(dialog)
+    assert str(error).strip("'") in dialog.text()
+    dialog.reject()
     whisper.action = None
     row.action.click()
     finished(qtbot, setup.installs, 'whisper')
-    assert row.status.text() == texts.STATUS_INSTALLED
+    assert row.status.text() == texts.STATUS_INSTALLED and not row.details.isVisible()
 
 
 def test_a_missing_whisper_never_opens_the_window_or_counts_as_missing(qtbot, empty_path, windows_recipes, whisper):  # noqa: F811
@@ -144,11 +151,6 @@ def test_enter_always_takes_the_next_step(qtbot, monkeypatch, empty_path, window
     assert row.status.text() == texts.STATUS_INSTALLED and not row.action.isVisible() and ring_on(setup.done_button)
     qtbot.keyClick(setup.focusWidget(), Qt.Key.Key_Return)
     assert not setup.isVisible() and whisper.fetched == 0
-
-
-def cut_off(setup) -> list[str]:
-    return [shown.text() for shown in setup.findChildren(QLabel) if shown.isVisible() and shown.text() and shown.height() < (
-        shown.heightForWidth(shown.width()) if shown.wordWrap() else shown.sizeHint().height())]
 
 
 def test_no_letters_are_cut_off_when_a_row_says_more(qtbot, empty_path, windows_recipes, fake_install, whisper):  # noqa: F811

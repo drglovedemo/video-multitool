@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter
+from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
 from core import icons, motion, moves, strip, theme, words
@@ -76,6 +76,7 @@ class Row(QWidget):
         super().__init__(parent)
         self.path, self.look, self.error = Path(path), None, None
         self.number, self.change = 1, ''
+        self._place = None                      # what ``set_place`` was told last
         self.place = label('', 'data')
         self.place.setFixedWidth(NUMBER)
         self.sign = QLabel()
@@ -134,7 +135,10 @@ class Row(QWidget):
             self.show_state()
 
     def set_place(self, number: int, count: int, change: str, working: bool):
-        self.number, self.change = number, change
+        place = number, change, number < count, count > 1, working
+        if place == self._place:
+            return
+        self._place, self.number, self.change = place, number, change
         self.up.setEnabled(number > 1)
         self.down.setEnabled(number < count)
         for key in (self.up, self.down, self.cross):
@@ -144,8 +148,8 @@ class Row(QWidget):
 
     def show_state(self):
         colours, failed = theme.PALETTE, self.error is not None
-        self.up.setIcon(_arrow(-90))
-        self.down.setIcon(_arrow(90))
+        self.up.setIcon(chevron_icon(-90, colours['text']))
+        self.down.setIcon(chevron_icon(90, colours['text']))
         self.place.setText(str(self.number))
         self.sign.setVisible(failed)
         if failed:
@@ -168,12 +172,6 @@ class Row(QWidget):
 
     def release(self):
         self.strip.release()
-
-
-def _arrow(angle: float) -> QIcon:
-    icon = QIcon(chevron_icon(angle, theme.PALETTE['text'], 14))
-    icon.addPixmap(chevron_icon(angle, theme.PALETTE['muted'], 14).pixmap(14, 14), QIcon.Mode.Disabled)
-    return icon
 
 
 class Rows(QScrollArea):

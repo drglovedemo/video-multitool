@@ -53,7 +53,6 @@ SAVED_PARTIAL = ('Guardado como {name}. Se volvió a leer la copia: nada de lo q
                  'Este archivo no se puede revisar por completo.')
 SAME_PICTURE = 'la imagen es exactamente la misma.'
 SAME_STREAMS = 'la imagen y el sonido son exactamente los mismos.'
-SHOW_FILE = 'Mostrar archivo'
 STILL_THERE = 'Esto no se pudo quitar, así que no se guardó nada: {what}.'
 CHANGED = 'La copia no tendría la misma imagen o sonido, así que no se guardó nada.'
 
@@ -62,7 +61,6 @@ CANNOT_KIND = 'Este tipo de archivo no se puede limpiar aquí, porque no se pued
 CANNOT_PICTURE = 'Si es una imagen, primero conviértela a JPG o PNG en el Convertidor de imágenes.'
 NOT_READABLE = 'No se pudo leer “{name}”. Puede estar dañado o no ser una foto, un video o un audio.'
 NOT_WRITTEN = 'No se pudo hacer una copia limpia de “{name}”, así que no se guardó nada.'
-NOT_HERE = 'No se encontró ninguna foto, video ni audio en lo que elegiste.'
 
 # ----- jobs -----
 JOB_SAVE = 'Guardar una copia limpia'

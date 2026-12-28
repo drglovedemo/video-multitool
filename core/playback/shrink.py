@@ -49,14 +49,15 @@ def small(frame, width: float, height: float) -> QImage | None:
         return None
 
 
-def coloured(frame, goal: QSize) -> QImage | None:
+def coloured(frame, goal: QSize, *, right: bool = False) -> QImage | None:
     """A ``QVideoFrame`` as a finished picture of this size, or as large as it is if that is less, without Qt: for a thread of its own, where
     Qt would first need a second for its first picture. Its colours are those of ``Picture`` while it plays, but for a rounding. None: not this one."""
     kind = frame.surfaceFormat()
     size, names = kind.frameSize(), _FORMATS.get(kind.pixelFormat().name)
     # Qt takes the formula of old television for every picture it colours itself (HD's greens and yellows come out a little off); only the
     # graphics card, which draws the large ones while they play, takes the right one. This has to look like what was there before.
-    space = kind.colorSpace().name if size.width() * size.height() >= LARGE else 'ColorSpace_BT601'
+    # ``right``: there was nothing before, so the right one.
+    space = kind.colorSpace().name if right or size.width() * size.height() >= LARGE else 'ColorSpace_BT601'
     if space == 'ColorSpace_Undefined':
         space = 'ColorSpace_BT709'
     turned = frame.rotation().value or kind.rotation().value or frame.mirrored() or kind.isMirrored()
@@ -82,6 +83,20 @@ def coloured(frame, goal: QSize) -> QImage | None:
         return picture.copy(QRect(QPoint(0, 0), goal)) if lines == goal.height() else None
     except (OSError, AttributeError):                   # this Qt comes without the library
         return None
+
+
+def anyway(frame, goal: QSize | None = None) -> QImage | None:
+    """For a picture Qt has no way to colour: 10 bits a colour, taken apart by the processor, which without the graphics card come out empty
+    whatever the video's size. ``goal``: as in ``coloured``."""
+    kind = frame.surfaceFormat()
+    size, names = kind.frameSize(), _FORMATS.get(kind.pixelFormat().name)
+    picture = coloured(frame, size if goal is None or goal.isEmpty() else goal, right=True)
+    if picture is None and names is not None:       # turned, or HDR: smaller and in another order Qt can do it
+        try:
+            picture = _made(frame, kind, QSize(*(max(2, 2 * (side * 3 // 8)) for side in (size.width(), size.height()))), *names)
+        except (OSError, AttributeError):
+            return None
+    return picture
 
 
 def _made(frame, kind, goal: QSize, stored: str, *names: bytes) -> QImage | None:

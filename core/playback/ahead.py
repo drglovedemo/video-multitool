@@ -58,6 +58,8 @@ class Ahead:
         picture = shrink.coloured(frame, fitted)
         if picture is None and by_qt:
             picture = shrink.small(frame, fitted.width(), fitted.height()) or frame.toImage()
+            if picture.isNull():
+                picture = shrink.anyway(frame, fitted)
         return self._made if picture is None or picture.isNull() else picture
 
     def _work(self):

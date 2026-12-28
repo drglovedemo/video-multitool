@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .. import proc
-from ..media import Clip
+from ..media import Clip, clip_zero, packets
 from .run import COMMON, Report, source
 
 _SOUND_PIECE = 0.021        # s; about what one stored piece of sound holds
@@ -11,6 +11,9 @@ _SHARE = 0.005              # ... this share of the length, up to
 _MOST = 10.0                # ... so many seconds
 _BEFORE = 1.0               # s; start looking for the place this much before it came up ...
 _LOOKED_THROUGH = 120       # ... and look through so many
+_WORTH_A_LOOK = 20.0        # s; a shorter clip is worked through as quickly as looked at
+_LOOK = 2.0                 # s; how much of it one look takes
+_MISSING = 1.0              # s; less than this gone at the end is left to the check of the result
 
 
 def lost_seconds(clip: Clip, report: Report) -> float:
@@ -38,3 +41,51 @@ def first_damage(clip: Clip, near: float, cancel=None) -> float:
             looked, *source(clip.path), '-map', f'0:{clip.video.index}', '-map', '0:a?', '-f', 'null', '-']
     code = proc.stream(args, on_stdout=on_stdout, cancel=cancel, gentle=True)
     return begin + reached if code else near
+
+
+def stops_at(clip: Clip, cancel=None) -> float | None:
+    """Where a file that was cut off really ends (a download that stopped half-way still names its whole length); None when its last
+    pictures are there, or when that cannot be told. A few quick looks, instead of all the work up to there."""
+    video = clip.video
+    if not clip.jumps or video.seconds is None or video.seconds < _WORTH_A_LOOK or video.variable or not video.fps:
+        return None
+    zero, end = clip_zero(clip.info), video.start + video.seconds
+
+    def last(begin: float) -> float | None:
+        """The last picture stored from the key frame before ``begin`` to a little after it."""
+        times = [packet.time for packet in packets(clip.path, video.index, around=(begin + zero, begin + zero + _LOOK), cancel=cancel)
+                 if packet.time is not None]
+        return max(times, default=None)
+    if (found := last(end - _LOOK)) is not None and found >= end - _LOOK:
+        return None
+    there, gone = 0.0, end - _LOOK
+    while found is None or found < there:       # until a look begins at a picture that is there and does not get to where it should
+        middle = (there + gone) / 2
+        if gone - there < _LOOK / 2:
+            found = there
+            break
+        found = last(middle)
+        if found is None:
+            gone = middle
+        elif found >= middle:
+            there, found = middle, None
+        else:
+            break
+    if not there and not found or found > end - _MISSING:
+        return None
+    return found if _ends_there(clip, found, cancel) else None
+
+
+def _ends_there(clip: Clip, moment: float, cancel) -> bool:
+    """Whether ffmpeg, reading for real, finds nothing after this moment either."""
+    reached = 0.0
+
+    def on_stdout(line):
+        nonlocal reached
+        value = line.partition('out_time_us=')[2]
+        if value.isdigit():
+            reached = int(value) / 1_000_000
+    begin = max(0.0, moment - _BEFORE)
+    proc.stream([proc.exe('ffmpeg'), *COMMON, '-ss', f'{begin:.6f}', '-t', _BEFORE + _LOOK + _MISSING, *source(clip.path), '-map',
+                 f'0:{clip.video.index}', '-f', 'null', '-'], on_stdout=on_stdout, cancel=cancel, gentle=True)
+    return begin + reached < moment + _MISSING

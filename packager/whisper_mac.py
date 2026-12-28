@@ -9,6 +9,7 @@ The programs and whisper.cpp's licence (MIT) go to ``tools/subtitles/mac`` (not 
 from __future__ import annotations
 
 import hashlib
+import importlib
 import platform
 import shutil
 import sys
@@ -20,13 +21,20 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from core import hidden, system  # noqa: E402
 from packager import recipe  # noqa: E402
-from tools.subtitles import engine  # noqa: E402
 
-SOURCE = f'https://github.com/ggml-org/whisper.cpp/archive/refs/tags/{engine.VERSION}.tar.gz'
+try:
+    engine = importlib.import_module('tools.subtitles.engine')
+except ModuleNotFoundError as error:
+    if error.name not in ('tools.subtitles', 'tools.subtitles.engine'):
+        raise
+    engine = None           # the page was deleted: nothing to build, and the app is packed without these programs
+
+VERSION = engine.VERSION if engine else ''
+SOURCE = f'https://github.com/ggml-org/whisper.cpp/archive/refs/tags/{VERSION}.tar.gz'
 SOURCE_SIZE = 10064959
 SOURCE_SHA256 = '7ab15dc88022d2425ad94dcffd8abbf1b6d7018089b4e48d6b40780738e0b445'
-PROGRAMS = (engine.WHISPER, engine.DETECTOR)
-PLACE = engine.MAC_PROGRAMS
+PROGRAMS = (engine.WHISPER, engine.DETECTOR) if engine else ()
+PLACE = engine.MAC_PROGRAMS if engine else recipe.ROOT / 'tools' / 'subtitles' / 'mac'
 LICENCE = 'WHISPER-CPP-LICENSE.txt'
 WORK = recipe.BUILD / 'whisper'
 OPTIONS = {
@@ -39,7 +47,7 @@ OPTIONS = {
 
 def binaries() -> list[tuple[str, str]]:
     """PyInstaller ``binaries`` entries. A Mac download without them could not write from speech, so the build stops."""
-    if sys.platform != 'darwin':
+    if sys.platform != 'darwin' or engine is None:
         return []
     missing = [name for name in PROGRAMS if not (PLACE / name).is_file()]
     if missing:
@@ -49,7 +57,7 @@ def binaries() -> list[tuple[str, str]]:
 
 def licence() -> list[tuple[str, str]]:
     """PyInstaller ``datas`` entry for whisper.cpp's licence, which must travel with its programs."""
-    if sys.platform != 'darwin':
+    if sys.platform != 'darwin' or engine is None:
         return []
     if not (PLACE / LICENCE).is_file():
         raise recipe.LicenceMissing("whisper.cpp's licence text is missing: run python packager/whisper_mac.py first.")
@@ -58,6 +66,8 @@ def licence() -> list[tuple[str, str]]:
 
 def built_problems(data: Path) -> list[str]:
     """What is missing in a finished Mac app (``data``: its ``Contents/Resources``). The programs have to start there too."""
+    if engine is None:
+        return []
     place = data / PLACE.relative_to(recipe.ROOT)
     found = [f'{name} (Write from speech)' for name in PROGRAMS if not (place / name).is_file()]
     for name in () if found else PROGRAMS:
@@ -95,6 +105,9 @@ def check(program: Path) -> None:
 
 
 def main() -> int:
+    if engine is None:
+        print('There is no Subtitles page: nothing to build.')
+        return 0
     if sys.platform != 'darwin' or platform.machine() != 'arm64':
         print('This builds the Mac programs: run it on an Apple silicon Mac.')
         return 1
@@ -114,7 +127,7 @@ def main() -> int:
         check(made / 'bin' / name)
         shutil.copy2(made / 'bin' / name, PLACE / name)
     shutil.copyfile(source / 'LICENSE', PLACE / LICENCE)
-    print(f'whisper.cpp {engine.VERSION}: ' + ', '.join(f'{name} {(PLACE / name).stat().st_size / 1e6:.1f} MB' for name in PROGRAMS))
+    print(f'whisper.cpp {VERSION}: ' + ', '.join(f'{name} {(PLACE / name).stat().st_size / 1e6:.1f} MB' for name in PROGRAMS))
     return 0
 
 

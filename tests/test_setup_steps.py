@@ -1,10 +1,11 @@
 """The setup window's three steps: language, look, downloads."""
 import pytest
+from PySide6.QtWidgets import QLabel
 
 from app.setup import texts
-from core import language, looks, programs, settings, theme
+from core import language, looks, motion, moves, programs, settings, theme
 from tests.test_setup import empty_path, window_with, windows_recipes  # noqa: F401
-from tests.test_setup_extra import cut_off
+from tests.test_setup import cut_off
 
 pytestmark = pytest.mark.gui
 
@@ -38,6 +39,43 @@ def test_the_first_start_has_three_steps_in_monochrome(qtbot, empty_path, window
     step.go_on.click()
     assert setup.windowTitle() == texts.WINDOW_TITLE and setup.look_step is None and setup.programs_step.isVisible()
     assert new_here.get(looks.SETTING) == looks.MONOCHROME
+
+
+@pytest.mark.parametrize('app_look', ['monitors', 'monochrome'], indirect=True)
+@pytest.mark.parametrize('in_language', ['en', 'es-MX'], indirect=True)
+def test_all_steps_say_which_one_they_are_and_have_one_size(qtbot, empty_path, windows_recipes, new_here, in_language,  # noqa: F811
+                                                            monkeypatch):
+    monkeypatch.setenv(motion.ENV, 'on')
+    _window, setup = start(qtbot)
+    sizes = []
+
+    def look(number):
+        qtbot.waitUntil(lambda: motion.at_rest() and not moves._sheets, timeout=8000)
+        qtbot.wait(20)
+        sizes.append((setup.width(), setup.height()))
+        words = [each.text() for each in setup.findChildren(QLabel) if each.isVisible()]
+        assert texts.STEP.format(number=number, count=3) in words
+        assert texts.STEP.startswith('Paso' if in_language == 'es-MX' else 'Step')
+    look(1)
+    for step, press in ((2, lambda: setup.language_continue.click()), (3, lambda: setup.look_step.go_on.click()),
+                        (2, lambda: setup.back_button.click()), (1, lambda: setup.look_step.back.click())):
+        press()
+        assert id(setup) in moves._sheets           # one goes over into the other
+        look(step)
+    assert len(set(sizes)) == 1 and not cut_off(setup)
+
+
+def test_quick_clicks_through_the_steps(qtbot, empty_path, windows_recipes, new_here, monkeypatch):  # noqa: F811
+    monkeypatch.setenv(motion.ENV, 'on')
+    _window, setup = start(qtbot)
+    height = setup.height()
+    setup.language_continue.click()
+    setup.look_step.go_on.click()
+    qtbot.wait(40)
+    setup.back_button.click()
+    setup.look_step.go_on.click()
+    qtbot.waitUntil(lambda: motion.at_rest() and not moves._sheets, timeout=8000)
+    assert setup.programs_step.isVisible() and setup.look_step is None and setup.height() == height
 
 
 def test_who_closes_setup_stays_in_monochrome(qtbot, empty_path, windows_recipes, new_here):  # noqa: F811
@@ -91,8 +129,10 @@ def test_who_used_the_app_before_keeps_their_look(qtbot, empty_path, windows_rec
 
 
 def test_only_the_downloads_when_a_program_is_missing(qtbot, empty_path, windows_recipes):  # noqa: F811
+    """And then there is no "Step 3 of 3"."""
     _window, setup = start(qtbot)
     assert setup.windowTitle() == texts.WINDOW_TITLE and setup.look_step is None and not setup.back_button.isVisible()
+    assert not setup.where.isVisible()
 
 
 @pytest.mark.parametrize('code', list(language.LANGUAGES))

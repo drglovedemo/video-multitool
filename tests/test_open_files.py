@@ -248,7 +248,7 @@ def window(qtbot, monkeypatch):
     win = MainWindow()
     qtbot.addWidget(win)
     win.taken = []
-    monkeypatch.setattr(win, 'take_files', lambda paths, first, play: win.taken.append(paths))        # which page takes them: tests/test_handoffs.py
+    monkeypatch.setattr(win, 'take_files', lambda paths, first, play, rest: win.taken.append(paths))        # which page takes them: tests/test_handoffs.py
     return win
 
 

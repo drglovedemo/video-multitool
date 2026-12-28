@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QFileDialog, QMenu
 from app import window_texts
 from app.window import MainWindow
 from core import jobs
+from core.errors import MultitoolError
 
 pytestmark = pytest.mark.gui
 
@@ -54,7 +55,7 @@ def test_a_long_message_ends_in_an_ellipsis_and_is_kept_whole(qtbot, window):
 
 def test_a_click_on_a_failed_jobs_words_opens_activity_on_that_job(qtbot, window):
     def fail(_job):
-        raise RuntimeError('a long reason')
+        raise MultitoolError('a long reason')
     failed = window.jobs.submit('Convert 3 files', 'convert', fail)
     qtbot.waitUntil(lambda: 'a long reason' in window.bottom_bar.currentMessage())
     window.drawer.tabs.setCurrentIndex(1)

@@ -1,11 +1,16 @@
 """The page with real small videos: from the drop to the finished file."""
 import threading
 import time
+from dataclasses import replace
 
 import pytest
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QShortcut
+from PySide6.QtWidgets import QDialog
 
 from conftest import make_clip, snapshot
 from core import encode, media, safety
+from core import texts as core_texts
 from core.errors import ConversionError, FileProblem
 from tools.convert import logic, rows, texts
 from tools.convert.ui import ConvertPage
@@ -177,7 +182,7 @@ def test_an_unexpected_end_does_not_start_over(page, qtbot, folder, monkeypatch)
     monkeypatch.setattr(logic.Queue, 'run', lambda *_: 1 / 0)
     page.press()
     over(page, qtbot)
-    assert row.state == rows.FAILED and 'ZeroDivisionError' in row.problem.text() and not page.working()
+    assert row.state == rows.FAILED and row.problem.text() == core_texts.UNEXPECTED and not page.working()
 
 
 def test_the_problem_and_the_place_where_it_broke(page, qtbot, folder, monkeypatch):
@@ -191,6 +196,8 @@ def test_the_problem_and_the_place_where_it_broke(page, qtbot, folder, monkeypat
     assert row.problem.text() == 'Too bad.' and row.act.text() == texts.TRY_AGAIN
     row.fail(encode.Damaged(1.0))
     assert row.strip.done == pytest.approx(1.0 / row.clip.seconds) and row.strip.state == 'failed'
+    assert row.act.text() == texts.SAVE_UP_TO.format(time='0:01')
+    row.fail(encode.Damaged(0.4))
     assert row.act.text() == texts.CHOOSE_FILE
 
 
@@ -222,11 +229,18 @@ def test_only_the_choices_of_the_preset_show(page):
 
 
 def test_the_page_fits_the_smallest_window(in_language, app_look, page, qtbot, folder):
-    add(page, qtbot, make_clip(folder / ('a very long name ' * 9 + '.mp4'), seconds=1))
-    for preset in logic.PRESETS:
-        page.command._set('preset', preset)
+    row, = add(page, qtbot, make_clip(folder / ('a very long name ' * 9 + '.mp4'), seconds=1))
+    page.command.toggle_more()
+    for changes in (*({'preset': preset} for preset in logic.PRESETS), {'quality': logic.SAME}, {'sound_format': 'm4a'}):
+        page.command.choice.update(changes)
+        page.command._show()
         qtbot.wait(20)                      # a control shown for the first time gets its look only then
-        assert page.minimumSizeHint().width() <= 960, preset
+        assert page.minimumSizeHint().width() <= 960, changes
+    for state in (dict(state=rows.DONE, made=encode.Made(row.path, 999_000_000, 1.0, (encode.texts.CAME_OUT_BIGGER, 'more'))),
+                  dict(state=rows.FAILED, error=encode.Damaged(3000.0))):
+        row.set_state(**state)
+        qtbot.wait(20)
+        assert page.minimumSizeHint().width() <= 960, state
 
 
 def test_a_long_name_is_shortened_only_where_it_is_painted(qtbot):
@@ -373,3 +387,275 @@ def test_a_stop_leaves_nothing_next_to_the_original(page, qtbot, folder):
     page.press()
     over(page, qtbot)
     assert row.state == rows.STOPPED and snapshot(folder) == before
+
+
+# ---------- before and after ----------
+
+@pytest.fixture
+def known(page, qtbot):
+    """The page once it knows what ffmpeg can do."""
+    page.shown()
+    qtbot.waitUntil(lambda: page.command.engine is not None, timeout=30000)
+    return page
+
+
+def settled(page, qtbot):
+    qtbot.waitUntil(lambda: not page._unseen and not page.foresee_timer.isActive(), timeout=10000)
+
+
+def test_a_row_says_before_the_work_what_will_come_of_it(known, qtbot, folder):
+    page = known
+    row, = add(page, qtbot, make_clip(folder / 'one.mp4', seconds=2))
+    settled(page, qtbot)
+    assert row.figures.isVisibleTo(page) and row.figures.text() == texts.COPIED
+    page.command._set('preset', logic.CUSTOM)
+    settled(page, qtbot)
+    assert row.figures.text() == texts.AFTER.format(size=logic.about(row.foreseen.bytes))
+    page.command._pick_format('webm')
+    page.command._set('quality', logic.SAME)
+    settled(page, qtbot)
+    assert row.problem.isVisibleTo(page) and 'WebM cannot hold' in row.problem.text() and not row.figures.isVisibleTo(page)
+    assert 'WebM cannot hold' in row.details() and str(row.path) in row.details()
+
+
+def test_a_finished_row_says_the_first_note_in_words(page, qtbot, folder):
+    row, = add(page, qtbot, make_clip(folder / 'one.mp4', seconds=1))
+    page.press()
+    over(page, qtbot)
+    assert row.note.isVisibleTo(page) and row.note.text() == row.made.notes[0] == encode.texts.ALREADY_FITS.format(limit='100 MB')
+    window = row.show_details()
+    qtbot.addWidget(window)
+    text = window.body.toPlainText()
+    assert row.made.notes[0] in text and str(row.made.path) in text and str(row.path) in text
+    window.close()
+
+
+def test_a_long_note_leaves_the_name_readable(page, qtbot, folder):
+    row, = add(page, qtbot, make_clip(folder / 'Holidays by the sea with everyone.mp4', seconds=1))
+    page.resize(960, 600)
+    row.set_state(rows.DONE, made=encode.Made(row.path, 999_000_000, 1.0, ('A long note about what became of it. ' * 5,)))
+    qtbot.wait(20)
+    assert row.name.width() >= rows.NAME and row.note.is_cut() and row.act.isVisibleTo(page)
+
+
+def test_a_failed_row_shows_its_whole_message(page, qtbot, folder):
+    row, = add(page, qtbot, make_clip(folder / 'one.mp4', seconds=1))
+    row.fail(ConversionError('A long story. ' * 30))
+    menu = page._menu(row, row.rect().center())
+    action = next(action for action in menu.actions() if action.text() == 'Details…')
+    action.trigger()
+    window = next(other for other in page.window().findChildren(QDialog) if other.isVisible())
+    assert ('A long story. ' * 30).strip() in window.body.toPlainText()
+    window.close()
+    menu.close()
+
+
+def test_the_good_part_of_a_damaged_video_is_saved(page, qtbot, folder):
+    from tests.test_encode_make import noisy
+    whole = noisy(folder / 'whole.mp4', seconds=4, extra=['-movflags', '+faststart'])
+    data = whole.read_bytes()
+    whole.unlink()
+    (folder / 'cut.mp4').write_bytes(data[:int(len(data) * 0.7)])
+    before = snapshot(folder)
+    row, = add(page, qtbot, folder / 'cut.mp4')
+    page.command._set('preset', logic.CUSTOM)
+    page.press()
+    over(page, qtbot)
+    assert row.state == rows.FAILED and row.act.text() == texts.SAVE_UP_TO.format(time='0:02')
+    row.act.click()
+    over(page, qtbot)
+    assert row.state == rows.DONE and media.read(row.made.path).seconds == pytest.approx(2, abs=0.2)
+    assert row.note.text() == texts.SAVED_UP_TO.format(time='0:02') and snapshot(folder) == before
+
+
+def test_only_the_sound_from_the_page(page, qtbot, folder, ctx):
+    row, = add(page, qtbot, make_clip(folder / 'one.mp4', seconds=1))
+    page.command._set('preset', logic.CUSTOM)
+    page.command._pick_format('mp3')
+    assert not page.command.quality.isVisibleTo(page) and page.command.choice['format'] == 'mp4'
+    page.press()
+    over(page, qtbot)
+    assert row.state == rows.DONE and row.made.path.name == 'one.mp3' and media.read(row.made.path).video is None
+    page.command._pick_format('mkv')
+    assert page.command.quality.isVisibleTo(page) and logic.settings_of(page.command.choice).format == 'mkv'
+    page.command._set('preset', logic.SMALLER)
+    assert 'mp3' not in page.command.format.names
+
+
+def test_folders_are_kept(page, qtbot, folder, ctx):
+    (folder / 'Day 1').mkdir()
+    make_clip(folder / 'one.mp4', seconds=1)
+    make_clip(folder / 'Day 1' / 'one.mp4', seconds=1)
+    page.command.folders.setChecked(True)
+    add(page, qtbot, folder)
+    page.press()
+    over(page, qtbot)
+    root = ctx.guard().folder('Converted')
+    assert sorted(path.relative_to(root).as_posix() for path in root.rglob('*.mp4')) == ['videos/Day 1/one.mp4', 'videos/one.mp4']
+    page.command.beside.setChecked(True)
+    assert page.command.options['folders'].isHidden()
+
+
+def test_a_size_for_e_mail(page, qtbot):
+    menu = page.command._usual_sizes()
+    menu.actions()[0].trigger()
+    assert page.command.choice['megabytes'] == 14 and page.command.fit.text() == '14 MB'
+    menu.close()
+
+
+# ---------- keys ----------
+
+def test_the_keys_of_the_page(page, qtbot, folder, monkeypatch):
+    page.shown()
+    assert page.focusWidget() is page.first
+    one, two, three = add(page, qtbot, *(make_clip(folder / f'{name}.mp4', seconds=1) for name in ('one', 'two', 'three')))
+    two.cross.setFocus()
+    page._take_off_focused()
+    assert list(page.rows.values()) == [one, three] and page._focused() is three
+    page._take_off_focused()
+    page._take_off_focused()
+    assert not page.rows and page.focusWidget() is page.first and (folder / 'one.mp4').is_file()
+    started = []
+    monkeypatch.setattr(page, 'press', lambda: started.append(1))
+    page._start_key()
+    assert not started                      # nothing to convert
+    add(page, qtbot, folder / 'one.mp4')
+    page._start_key()
+    with monkeypatch.context() as now:      # (no longer than this: the page's own timers ask it too)
+        now.setattr(page, 'working', lambda: True)
+        page._start_key()                   # it would stop the work
+    assert started == [1]
+    keys = {shortcut.key().toString() for shortcut in page.findChildren(QShortcut)}
+    assert {'Ctrl+O', 'Ctrl+S', 'Del', 'Ctrl+I'} <= keys
+
+
+def test_the_keys_of_the_list_arrive_from_the_keyboard(page, qtbot, folder, monkeypatch):
+    one, two = add(page, qtbot, *(make_clip(folder / f'{name}.mp4', seconds=1) for name in ('one', 'two')))
+    page.window().activateWindow()
+    seen = []
+    monkeypatch.setattr(two, 'show_details', lambda: seen.append(two))
+    two.cross.setFocus()
+    qtbot.keyClick(two.cross, Qt.Key.Key_I, Qt.KeyboardModifier.ControlModifier)
+    assert seen == [two]
+    qtbot.keyClick(two.cross, Qt.Key.Key_Delete)
+    assert list(page.rows.values()) == [one]
+
+
+# ---------- long lists ----------
+
+def test_three_hundred_videos_never_stop_the_window(known, qtbot, folder, monkeypatch):
+    """No turn of the window's own thread may be long: the mouse and the keys wait for it. Measured with a timer that wants to come
+    every 5 ms; computers that are busy with other things get some room (alone it stays below 50 ms)."""
+    page = known
+    source = make_clip(folder / 'one.mp4', seconds=1)
+    clip = media.read(source)
+    paths = [folder / f'{number:03}.mp4' for number in range(300)]
+    monkeypatch.setattr(media, 'collect', lambda _paths: (paths, []))
+    monkeypatch.setattr(media, 'read', lambda path, cancel=None: replace(clip, path=path))
+    gaps, last = [], [time.perf_counter()]
+
+    def tick():
+        now = time.perf_counter()
+        gaps.append(now - last[0])
+        last[0] = now
+    timer = QTimer(page)
+    timer.timeout.connect(tick)
+    timer.start(5)
+    add(page, qtbot, folder)
+    settled(page, qtbot)
+    assert len(page.rows) == 300 and all(row.state == rows.READY and row.foreseen for row in page.rows.values())
+    print('longest stops', [round(gap, 3) for gap in sorted(gaps)[-5:]])
+    assert sorted(gaps)[-3] < 0.15
+
+
+def test_the_same_videos_added_twice_at_once_are_listed_once(page, qtbot, folder):
+    paths = [folder / f'{number}.mp4' for number in range(60)]
+    found = [(path, ()) for path in paths]
+    page._found(found)
+    page._found(found + [(folder / 'other.mp4', ())])
+    qtbot.waitUntil(lambda: not page._coming, timeout=10000)
+    assert [row.path for row in page.rows.values()] == [*paths, folder / 'other.mp4']
+    page._found(found)
+    page._found([(folder / 'last.mp4', ())])
+    page.clear_list()
+    qtbot.wait(50)
+    assert not page.rows and not page._coming
+
+
+# ---------- one video is made at a time ----------
+
+@pytest.fixture
+def other_work(ctx, qtbot):
+    """Another page makes a video until this is set."""
+    go = threading.Event()
+    job = ctx.jobs.submit('Cut a film', 'Trim', lambda job: go.wait(20), heavy=True)
+    qtbot.waitUntil(lambda: job.state == 'Running', timeout=5000)
+    yield go
+    go.set()
+    job.thread.join(5)          # (no events here: they would delete the page before it is shut down)
+
+
+def waits(page, qtbot):
+    qtbot.waitUntil(lambda: page.job is not None and page.job.waiting and page.turn.isVisibleTo(page), timeout=5000)
+
+
+def test_converting_waits_for_its_turn_and_says_so(page, qtbot, folder, ctx, other_work):
+    lines = []
+    ctx.bus.status.connect(lambda _tool, line: lines.append(line))
+    row, = add(page, qtbot, make_clip(folder / 'one.mp4', seconds=1))
+    page.press()
+    waits(page, qtbot)
+    assert '“Cut a film”' in page.turn.text() and page.turn.text() in lines and row.state == rows.WAITING
+    assert page.command.main.text() == texts.STOP
+    other_work.set()
+    over(page, qtbot)
+    assert row.state == rows.DONE and not page.turn.isVisibleTo(page)
+
+
+def test_stop_works_while_it_waits(page, qtbot, folder, other_work):
+    row, = add(page, qtbot, make_clip(folder / 'one.mp4', seconds=1))
+    page.press()
+    waits(page, qtbot)
+    page.press()
+    over(page, qtbot)
+    assert row.state == rows.STOPPED and not page.turn.isVisibleTo(page) and not other_work.is_set()
+
+
+def test_with_nothing_left_it_no_longer_waits(page, qtbot, folder, other_work):
+    row, = add(page, qtbot, make_clip(folder / 'one.mp4', seconds=1))
+    page.press()
+    waits(page, qtbot)
+    page.take_off(row)
+    over(page, qtbot)
+    assert not page.rows and not other_work.is_set()
+
+
+# ---------- the shared parts ----------
+
+def test_the_technical_words_are_only_in_details(page, qtbot, folder, monkeypatch):
+    one, two = add(page, qtbot, *(make_clip(folder / f'{name}.mp4', seconds=1) for name in ('one', 'two')))
+
+    def broken(*_, **__):
+        raise ConversionError('Too bad.', details='moov atom not found')
+    monkeypatch.setattr(encode, 'make', broken)
+    page.press()
+    over(page, qtbot)
+    assert one.problem.text() == 'Too bad.' and 'moov atom' in one.details()
+
+    def whole(self, job, guard):
+        raise ConversionError('No room.', details='errno 28')
+    monkeypatch.setattr(logic.Queue, 'run', whole)
+    page.press()
+    over(page, qtbot)
+    for row in (one, two):
+        assert row.state == rows.FAILED and row.problem.text() == 'No room.' and 'errno 28' in row.details()
+
+
+def test_what_can_be_done_with_a_finished_video(page, qtbot, folder):
+    row, = add(page, qtbot, make_clip(folder / 'one.mp4', seconds=1))
+    page.press()
+    over(page, qtbot)
+    menu = page._menu(row, row.rect().center())
+    words = [action.text() for action in menu.actions() if action.text()]
+    assert words[:2] == ['Show file', 'Copy'] and 'Details…' in words and texts.SHOW_ORIGINAL in words
+    menu.close()

@@ -3,6 +3,9 @@
 A job runs ``fn(job)`` on a worker thread. Inside, call ``job.report(...)``,
 ``job.log(...)`` and check ``job.token`` (a core.proc.CancelToken; pass it to
 proc/encode calls so Cancel stops running programs immediately).
+
+A job that makes a video uses the whole computer (``submit(..., heavy=True)``): one at a time runs, the next ones wait for it.
+While any job runs that the user started, the computer does not go to sleep.
 """
 from __future__ import annotations
 
@@ -15,13 +18,15 @@ from datetime import datetime
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 
 from . import applog, texts
-from .errors import Cancelled, MultitoolError, file_problem
+from .errors import Cancelled, MultitoolError, ProcessFailed, file_problem, plain_failure
+from .awake import Awake
 from .proc import CancelToken
 
 QUEUED, RUNNING, DONE, FAILED, CANCELLED = 'Queued', 'Running', 'Done', 'Failed', 'Cancelled'
 KEPT_LINES = 500         # a job keeps its last log lines for its Details window (the whole log is in Activity → Log)
 KEPT_JOBS = 200          # finished jobs kept in the list; older ones leave it by themselves
 _UNSET = object()
+_LOOK_S = 0.2            # a waiting job looks this often whether it was cancelled
 
 
 class Job(QObject):
@@ -44,14 +49,27 @@ class Job(QObject):
         self.result = None
         self.error = ''
         self.problem: Exception | None = None    # what made it fail (e.g. ToolMissing), for a fix button
+        self.details = ''                        # the technical part of why it failed: only for Details and the log
         self.started_at = datetime.now()
         self._lines: deque[str] = deque(maxlen=KEPT_LINES)
         self._lines_lock = threading.Lock()
         self.thread: threading.Thread | None = None
+        self.line: _Line | None = None           # where it waits its turn (heavy jobs)
+        self.worked_s = 0.0                      # how long the work took, without the waiting
 
     @property
     def active(self) -> bool:
         return self.state in (QUEUED, RUNNING)
+
+    @property
+    def waiting(self) -> bool:
+        """It waits for another job to end; ``message`` says for which. ``start_now`` ends that."""
+        return self.line is not None and self.line.has_waiting(self) and not self.token.cancelled
+
+    def start_now(self):
+        """Do not wait any longer: work beside the others."""
+        if self.line is not None:
+            self.line.let_pass(self)
 
     def report(self, progress=_UNSET, message: str | None = None):
         """Thread-safe progress update. progress: 0-100, or None for 'busy'."""
@@ -62,6 +80,7 @@ class Job(QObject):
         self.changed.emit()
 
     def log(self, text: str):
+        text = applog.without_paths(text)
         with self._lines_lock:
             self._lines.append(text)
         line = f'[{self.title}] {text}'
@@ -83,12 +102,18 @@ class Job(QObject):
         thread = threading.Thread(target=self._run, name=f'job:{self.title}', daemon=True)
         thread.job = self                       # so the tests can wait for it (conftest.py)
         self.thread = thread
+        if self.line is not None:
+            self.line.join(self)
         thread.start()
 
     def _run(self):
-        self.state = RUNNING
-        self.changed.emit()
+        begun = None
         try:
+            if self.line is not None:
+                self.line.wait(self)            # stays "Queued" meanwhile; Cancelled if it is cancelled there
+            begun = time.monotonic()
+            self.state = RUNNING
+            self.changed.emit()
             self.token.check()                  # cancelled before it began: nothing is started
             self.result = self.fn(self)
             self.state = CANCELLED if self.token.cancelled else DONE
@@ -105,25 +130,97 @@ class Job(QObject):
                 self._fail(problem)
             else:                        # unexpected: keep the app alive and log the details
                 self.state = FAILED
-                self.error = f'{type(error).__name__}: {error}'
-                self.message = self.error
+                self.error = self.message = texts.UNEXPECTED
+                self.details = applog.without_paths(f'{type(error).__name__}: {error}')
                 self.log(applog.without_paths(traceback.format_exc()))
+        finally:
+            if self.line is not None:
+                self.line.leave(self)
+        self.worked_s = 0.0 if begun is None else time.monotonic() - begun
         self.changed.emit()
         if self.state == FAILED:
             self.failed.emit(self.error)
         self.finished.emit(self.result if self.state == DONE else None)
 
-
     def _fail(self, error: MultitoolError):
+        if type(error) is ProcessFailed:         # a program's own words are for Details
+            error = plain_failure(error)
         self.state = FAILED
         self.problem = error
         self.error = str(error)
         self.message = str(error).splitlines()[0] if str(error) else texts.JOB_FAILED
+        self.details = applog.without_paths(error.details)
         self.log(type(error).__name__ if error.names_files else str(error))
+        if self.details:
+            self.log(self.details)
+
+
+class _Line:
+    """The heavy jobs: one works, the others wait in the order in which they came. Each waits on its own thread, so cancelling
+    one, closing the app and restarting for an update need nothing special for it."""
+
+    def __init__(self):
+        self._moved = threading.Condition()
+        self._waiting: list[Job] = []
+        self._working: list[Job] = []
+
+    def join(self, job: Job):
+        """From the window's thread, as the job starts: this makes the order."""
+        with self._moved:
+            self._waiting.append(job)
+
+    def has_waiting(self, job: Job) -> bool:
+        with self._moved:
+            return job in self._waiting and bool(self._working or self._waiting[0] is not job)
+
+    def _ahead(self, job: Job) -> Job | None:
+        """The job it waits for. One that was cancelled holds nobody up, however long it takes to end."""
+        working = [other for other in self._working if not other.token.cancelled]
+        if working:
+            return working[0]
+        before = [other for other in self._waiting[:self._waiting.index(job)] if not other.token.cancelled]
+        return before[0] if before else None
+
+    def wait(self, job: Job):
+        """On the job's own thread, until it is its turn."""
+        while True:
+            with self._moved:
+                if job not in self._waiting:            # let_pass
+                    return
+                job.token.check()
+                ahead = self._ahead(job)
+                if ahead is None:
+                    self._pass(job)
+                    return
+            message = texts.JOB_WAITING.format(title=ahead.title)
+            if job.message != message:
+                job.report(message=message)
+            with self._moved:
+                if job in self._waiting and self._ahead(job) is ahead:
+                    self._moved.wait(_LOOK_S)
+
+    def _pass(self, job: Job):
+        self._waiting.remove(job)
+        self._working.append(job)
+        job.message = ''
+        self._moved.notify_all()
+
+    def let_pass(self, job: Job):
+        with self._moved:
+            if job in self._waiting:
+                self._pass(job)
+
+    def leave(self, job: Job):
+        with self._moved:
+            for jobs in (self._waiting, self._working):
+                if job in jobs:
+                    jobs.remove(job)
+            self._moved.notify_all()
 
 
 class JobManager(QObject):
     added = Signal(object)
+    ended = Signal(object)          # a job is over (its ``state`` says how), after its own listeners were told
     _told = Signal(object)
     removed = Signal(object)        # an old finished job left the list by itself (KEPT_JOBS)
 
@@ -133,14 +230,19 @@ class JobManager(QObject):
         self.stopping = False                   # stop() was called: the app is closing
         self._log = log
         self._told.connect(self._forget, Qt.ConnectionType.QueuedConnection)
+        self._line = _Line()
+        self._awake = Awake(screen=False)
 
     def submit(self, title: str, tool: str, fn, *, on_done=None, on_failed=None, start=True,
-               ask_before_close: bool = True) -> Job:
+               ask_before_close: bool = True, heavy: bool = False) -> Job:
         """Create and start a job. Call from the GUI thread.
 
         ask_before_close=False: closing the window stops this job without asking (for quick checks).
+        heavy=True: it makes a video. While another such job works it waits (``job.waiting``, ``job.message``).
         """
         job = Job(title, tool, fn, parent=self, ask_before_close=ask_before_close)
+        job.line = self._line if heavy else None
+        job.changed.connect(self._stay_awake)
         if self._log:
             job.logged.connect(self._log)
         if on_done:
@@ -165,11 +267,16 @@ class JobManager(QObject):
         self._told.emit(job)            # its answers wait in the window's queue: this one stands behind them
 
     def _forget(self, job: Job):
+        self.ended.emit(job)
         job.fn = job.result = None
         finished = [j for j in self.jobs if not j.active]
         for old in finished[:-KEPT_JOBS]:
             self.jobs.remove(old)
             self.removed.emit(old)
+
+    def _stay_awake(self):
+        """The computer must not go to sleep over the user's work; a quick check of the app's own is no reason to stay awake."""
+        self._awake.keep(not self.stopping and any(job.ask_before_close and job.thread is not None for job in self.active()))
 
     def active(self, tool: str | None = None) -> list[Job]:
         return [j for j in self.jobs if j.active and (tool is None or j.tool == tool)]
@@ -188,14 +295,15 @@ class JobManager(QObject):
         if self.stopping:                       # already waited for them
             return not self._threads()
         self.stopping = True
-        self.cancel_all()
-        for job in self.jobs:
+        for job in self.jobs:                   # before they are cancelled: one that ends at once would still answer
             job.blockSignals(True)
+        self.cancel_all()
         begun = time.monotonic()
         while threads := self._threads():
             if time.monotonic() - begun >= (max(seconds, longer) if busy() else seconds):
                 return False
             threads[0].join(0.05)
+        self._stay_awake()
         return True
 
     def _threads(self) -> list[threading.Thread]:

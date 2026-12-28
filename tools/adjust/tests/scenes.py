@@ -157,11 +157,11 @@ def crowded(window, temp):
 
 
 def failed(window, temp):
-    from core.encode import texts as encode_texts
+    from core import texts as core_texts
     page = _open(window, temp)
     page.options.changed.emit('turn', 180)
     _settle(page)
-    page.problem = encode_texts.FFMPEG_FAILED.format(reason='Invalid data found when processing input')
+    page.problem = core_texts.NOT_MADE
     page._refresh()
 
 

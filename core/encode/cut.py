@@ -166,7 +166,7 @@ def _copy_args(clip, begin: float, end: float, pieces: _Pieces, chosen: tracks.T
             *source(clip.path), *window, *video, '-bsf:v:0', pick + ',setts=pts=PTS-STARTPTS:dts=DTS-STARTPTS']
     for number, track in enumerate(chosen.audio):
         args += ['-map', f'0:{track.index}', f'-bsf:a:{number}', other]
-    args += tracks.other_args(chosen, container, places=True, begin=early, seconds=end - begin)
+    args += tracks.other_args(chosen, container, begin=early, seconds=end - begin)
     if container in ('mp4', 'mov'):
         args += ['-movflags', '+faststart', '-strict', 'unofficial']        # for Dolby Vision's description
         if 'mov' not in clip.container.split(','):

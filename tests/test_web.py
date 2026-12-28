@@ -5,7 +5,7 @@ import pytest
 
 from app.setup import install
 from core import web
-from tools.subtitles import engine
+from tests.pages import need
 
 SIX, FOUR = socket.AF_INET6, socket.AF_INET
 
@@ -73,7 +73,8 @@ def test_a_real_line():
         assert line.gettimeout() == 5 and server.accept()[0].close() is None
 
 
-@pytest.mark.parametrize('ask', [lambda: install.Web()._open(install.Web()._follow, 'https://site.invalid/a'), lambda: engine._open('https://site.invalid/a')])
+@pytest.mark.parametrize('ask', [lambda: install.Web()._open(install.Web()._follow, 'https://site.invalid/a'),
+                                 lambda: need('subtitles.engine')._open('https://site.invalid/a')])
 def test_every_download_connects_like_this(monkeypatch, ask):
     asked = []
 

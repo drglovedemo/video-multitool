@@ -76,3 +76,16 @@ def test_the_log_names_no_file(qtbot, tmp_path):
     log = '\n'.join(lines)
     assert 'private' not in log and str(tmp_path) not in log
     assert 'private.mp4' in ended[0].error and 'test_job_memory.py' in log          # said on the page; where it happened stays
+
+
+def test_a_late_listener_finds_the_result_even_when_the_window_was_busy_all_the_time(qtbot):
+    """The worst order: the job ended and was let go of before the window told anybody."""
+    manager, seen = JobManager(), []
+    job = manager.submit('Read', 'Convert', lambda job: Result(), on_done=lambda _result: None, start=False)
+    job.finished.connect(lambda _result: seen.append(type(job.result)))
+    job.start()
+    job.thread.join(5)                      # every answer waits in the window's queue now
+    manager._let_go(job)
+    assert seen == [] and job.result is not None
+    qtbot.waitUntil(lambda: job.fn is None, timeout=5000)
+    assert seen == [Result] and job.result is None

@@ -71,8 +71,6 @@ BUSY = 'Join is working. Add more clips when it is done.'
 
 # ----- the result -----
 SAVED = 'Saved: {name} ({facts})'
-SHOW_FILE = 'Show file'
-SEND_TO = 'Send to'
 STOPPED = 'Stopped. Nothing was saved.'
 PROBLEM_AT = 'Clip {number}: {problem}'
 SOUND_ONLY = 'There is no picture in this file, only sound.'

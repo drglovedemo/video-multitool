@@ -8,10 +8,9 @@ from PySide6.QtWidgets import QDialog, QHBoxLayout, QVBoxLayout
 
 from core import words
 from core.errors import MultitoolError
-from core.widgets import MenuButton, Segmented, Switch, button, label, set_role
+from core.widgets import MenuButton, Pick, Segmented, Switch, button, label, set_role
 
 from . import engine, texts
-from .controls import Pick
 
 DEFAULTS = {'speech_model': 'small', 'speech_language': '', 'only_speech': True}
 

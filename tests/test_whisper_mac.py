@@ -5,7 +5,9 @@ import sys
 import pytest
 
 from packager import recipe, whisper_mac
-from tools.subtitles import engine
+from tests.pages import need
+
+engine = need('subtitles.engine')
 
 
 def test_the_source_is_pinned_to_the_same_version():
@@ -29,6 +31,12 @@ def test_a_mac_download_never_goes_out_without_the_programs(monkeypatch, tmp_pat
         whisper_mac.binaries()
     with pytest.raises(recipe.LicenceMissing):
         whisper_mac.licence()
+
+
+def test_without_the_subtitles_page_there_is_nothing_to_build(monkeypatch, tmp_path):
+    monkeypatch.setattr(whisper_mac, 'engine', None)
+    monkeypatch.setattr(sys, 'platform', 'darwin')
+    assert whisper_mac.binaries() == whisper_mac.licence() == whisper_mac.built_problems(tmp_path) == [] and whisper_mac.main() == 0
 
 
 def test_what_goes_into_the_mac_download(monkeypatch):

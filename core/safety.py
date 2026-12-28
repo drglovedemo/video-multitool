@@ -33,9 +33,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from . import system, texts
+from . import running, settings, system, texts
 from .errors import Cancelled, FileProblem, MultitoolError, UnsafePath, file_problem
 from .identity import PREFIX
+from .settings import as_json
 
 # Every page names its own output subfolder (``ToolSpec.output``); this one belongs to the app.
 ORIGINALS = 'Originals backup'      # old versions of changed originals that could not go to the Recycle Bin
@@ -55,6 +56,8 @@ SWAP_WAIT = 5                  # s; for another copy of the app that is putting 
 LONG_PREFIX = '\\\\?\\'
 _INVALID = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _STAGED_NAME = re.compile(re.escape(WORKSPACE_PREFIX) + '[0-9a-f]{8}')
+_TEMPORARY_NAME = re.compile(f'{re.escape(WORKSPACE_PREFIX)}[0-9a-f]{{8}}|{re.escape(LOCAL_PREFIX)}\\w+')
+_DATE_STAYS_OUT = {'private_info', 'original-backup'}      # the date is private info too; a copy kept for safety says when
 _RESERVED = {'CON', 'PRN', 'AUX', 'NUL', *(f'COM{i}' for i in range(1, 10)), *(f'LPT{i}' for i in range(1, 10))}
 
 
@@ -233,13 +236,6 @@ def _file_to_disk(path: Path):
             os.chmod(path, mode)
 
 
-def _json(data, **options) -> bytes:
-    try:
-        return json.dumps(data, ensure_ascii=False, **options).encode('utf-8')
-    except UnicodeEncodeError:              # a Windows file name with half a character in it
-        return json.dumps(data, **options).encode('ascii')
-
-
 def _lock_file(handle: int) -> bool:
     """Lock an open file against other copies of the app (BlockingIOError or PermissionError: one of them has it). The
     system drops the lock when a program ends, however it ends. False: this drive has no locks."""
@@ -339,7 +335,7 @@ class OutputGuard:
     def check(self, path) -> Path:
         resolved = resolve(path)
         if resolved == self.root or not resolved.is_relative_to(self.root):
-            raise UnsafePath(f'Refusing to write outside the output folder: {resolved}')
+            raise _unsafe(f'Refusing to write outside the output folder: {resolved}')
         return resolved
 
     def folder(self, *parts: str) -> Path:
@@ -348,7 +344,7 @@ class OutputGuard:
         for part in parts:
             name = safe_filename(part, 'Untitled')
             if name in {'.', '..'}:
-                raise UnsafePath(f'Invalid folder name: {part!r}')
+                raise _unsafe(f'Invalid folder name: {part!r}')
             clean.append(name)
         path = self.root.joinpath(*clean)
         if clean:
@@ -362,7 +358,7 @@ class OutputGuard:
         parent = self.folder(*parts[:-1])
         name = safe_filename(parts[-1], 'Untitled')
         if name in {'.', '..'}:
-            raise UnsafePath(f'Invalid folder name: {parts[-1]!r}')
+            raise _unsafe(f'Invalid folder name: {parts[-1]!r}')
         number = 0
         while True:
             path = self.check(parent / (f'{name} ({number})' if number else name))
@@ -382,6 +378,7 @@ class OutputGuard:
         key = os.path.normcase(str(resolve(temp)))
         with _busy_lock:
             _busy_workspaces.add(key)            # the clean-up sweep never touches it
+        running.uses(temp)
         try:
             yield temp
         finally:
@@ -453,6 +450,8 @@ class OutputGuard:
         self._refuse_damaged_list()
         sha = file_sha256(temp, cancel)
         target = self._publish_unique(temp, folder, filename, cancel)
+        if source and kind not in _DATE_STAYS_OUT:
+            _give_date_of(source, target)
         self._remember(target, sha, source=source, kind=kind)       # the file is there: from here on nothing fails
         return target
 
@@ -518,7 +517,7 @@ class OutputGuard:
         temp = self.check(temp)
         target = self.check(target)
         if not self.is_own(target):
-            raise UnsafePath(f'Refusing to replace a file this app did not create: {target}')
+            raise _unsafe(f'Refusing to replace a file this app did not create: {target}')
         self._refuse_damaged_list()
         sha = file_sha256(temp)
         with _plain_errors():
@@ -540,7 +539,7 @@ class OutputGuard:
         it open, it keeps the old name (as well): said in the log, not a failure."""
         path = self.check(path)
         if not self.is_own(path):
-            raise UnsafePath(f'Refusing to rename a file this app did not create: {path}')
+            raise _unsafe(f'Refusing to rename a file this app did not create: {path}')
         name = safe_filename(filename)
         if name == path.name:
             return path
@@ -593,9 +592,9 @@ class OutputGuard:
         if not resolved.is_file():
             raise FileProblem(texts.ORIGINAL_GONE.format(name=resolved.name))
         if resolved.parent == self.root and resolved.name.startswith(WORKSPACE_PREFIX):     # its lists and their lock
-            raise UnsafePath(f"Refusing to change the app's own list: {resolved}")
+            raise _unsafe(f"Refusing to change the app's own list: {resolved}")
         if any(parent.name.startswith(WORKSPACE_PREFIX) for parent in resolved.parents):
-            raise UnsafePath(f"Refusing to change a file in the app's temporary folder: {resolved}")
+            raise _unsafe(f"Refusing to change a file in the app's temporary folder: {resolved}")
         return resolved
 
     def copy_original_in(self, source, workspace: Path, cancel=None) -> tuple[Path, OriginalStamp]:
@@ -878,6 +877,8 @@ class OutputGuard:
                     _remove_staged(staged)
         # The file is in its place: from here on nothing fails and Cancel comes too late.
         system.take_rights_of_folder(target)
+        if kind not in _DATE_STAYS_OUT:
+            _give_date_of(original, target)
         if self.contains(target):           # the original lives inside the output folder: list it as the app's
             self._remember(target, sha, source=original, kind=kind)
         self._note_change({'kind': kind, 'path': str(target), 'source': str(original), 'sha256_after': sha})
@@ -926,7 +927,7 @@ class OutputGuard:
 
     def _log_change(self, entry: dict):
         """Add a line to the change log. OSError if it cannot be written."""
-        line = _json({'time': datetime.now().isoformat(timespec='seconds'), **entry}) + b'\n'
+        line = as_json({'time': datetime.now().isoformat(timespec='seconds'), **entry}) + b'\n'
         with self._lock:
             self.root.mkdir(parents=True, exist_ok=True)
             with self._between_copies(LIST_WAIT, needed=False):
@@ -1123,9 +1124,7 @@ class OutputGuard:
 
     def _check_damage(self):
         if self._unsaved_damage:
-            raise MultitoolError(f'The list of files the app created ({MANIFEST} in the output folder) is '
-                                 'damaged and could not be backed up, so it was not changed. Move that file '
-                                 'somewhere safe, then try again.')
+            raise MultitoolError(texts.LIST_DAMAGED.format(name=MANIFEST))
 
     def _change_list(self, changes: dict):
         """Put entries on the list ({key: entry}) and take files that are gone off it ({key: None}).
@@ -1145,7 +1144,7 @@ class OutputGuard:
             self._no_wait_until = time.monotonic() + LIST_TROUBLE
             try:
                 with open(self.root / f'{SET_ASIDE}{os.urandom(6).hex()}.json', 'xb') as out:
-                    out.write(_json(changes))
+                    out.write(as_json(changes))
                     _to_disk(out)
             except OSError:
                 pass                        # it is still remembered until the app is closed
@@ -1193,7 +1192,7 @@ class OutputGuard:
 
         try:
             with open(temp, 'xb') as out:
-                out.write(_json(data, indent=1))
+                out.write(as_json(data, indent=1))
                 _to_disk(out)
             if not _patiently(swap, wait):
                 return False
@@ -1296,6 +1295,7 @@ def local_workspace():
     """A temporary folder on this computer, for what must not leave it: the output folder can be on a network or be copied to a cloud.
     Deleted afterwards, also on failure; ``sweep_local`` removes what a crash leaves."""
     with tempfile.TemporaryDirectory(prefix=LOCAL_PREFIX, ignore_cleanup_errors=True) as folder:
+        running.uses(folder)
         yield Path(folder)
 
 
@@ -1315,6 +1315,47 @@ def sweep_local(*, max_age: float = STALE_AFTER, now: float | None = None) -> li
         if not path.exists():
             removed.append(path)
     return removed
+
+
+def sweep_dead(folder: Path) -> list[Path]:
+    """Delete the temporary folders of copies of the app that crashed or lost their power, at once and wherever they are
+    (``core.running``; ``folder``: where settings.json is). Returns those deleted. Only a real folder with one of the app's own
+    temporary names is ever deleted; one whose drive is not there now goes later, by its age."""
+    removed = []
+    for copy_id, paths in running.dead(folder).items():
+        for path in paths:
+            if not _TEMPORARY_NAME.fullmatch(path.name) or not path.is_absolute():
+                continue
+            with _busy_lock:
+                if os.path.normcase(str(path)) in _busy_workspaces:
+                    continue
+            try:
+                if path.is_symlink() or path.is_junction() or not path.is_dir():
+                    continue
+            except OSError:
+                continue
+            system.remove_folder(path)
+            if not path.exists():
+                removed.append(path)
+        running.forget(folder, copy_id)
+    return removed
+
+
+def _give_date_of(source, made: Path):
+    """With the setting "Give new files the original's date": a video of last June that was converted today stays in June. A file
+    that cannot be dated keeps today's date; it is finished all the same."""
+    if settings.current().get(settings.KEEP_DATE) is not True:
+        return
+    try:
+        original = os.stat(source)
+        os.utime(made, ns=(original.st_mtime_ns, original.st_mtime_ns))
+    except (OSError, ValueError, OverflowError):
+        pass
+
+
+def _unsafe(why: str) -> UnsafePath:
+    """A mistake inside the app was stopped before it could harm a file: nothing the user could do differently."""
+    return UnsafePath(texts.UNEXPECTED, details=why)
 
 
 def _newest_change(folder: Path) -> float:

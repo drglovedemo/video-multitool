@@ -16,7 +16,7 @@ class LookStep(QWidget):
     look_picked = Signal(str)
     appearance_picked = Signal(str)     # 'system', 'light' or 'dark'
 
-    def __init__(self, settings, back, go_on):
+    def __init__(self, settings, back, go_on, where: str):
         super().__init__()
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
@@ -39,6 +39,8 @@ class LookStep(QWidget):
         buttons = QHBoxLayout()
         self.back = button(texts.BUTTON_BACK, back, 'outlined')
         buttons.addWidget(self.back)
+        buttons.addSpacing(8)
+        buttons.addWidget(label(where, 'small'))
         buttons.addStretch()
         self.go_on = button(texts.BUTTON_CONTINUE, go_on, 'primary')
         buttons.addWidget(self.go_on)

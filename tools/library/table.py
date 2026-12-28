@@ -1,11 +1,13 @@
 """The list of videos: one line per file, drawn from ``logic.Video``. Thousands of lines cost nothing until they are seen."""
 from __future__ import annotations
 
-from PySide6.QtCore import QAbstractTableModel, QItemSelection, QItemSelectionModel, QItemSelectionRange, QModelIndex, QRectF, Qt, Signal
+from datetime import datetime
+
+from PySide6.QtCore import QAbstractTableModel, QItemSelection, QItemSelectionModel, QItemSelectionRange, QLocale, QModelIndex, QRectF, Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QAbstractItemView, QTableView
 
-from core import theme, words
+from core import language, theme, words
 from core.columns import Columns
 from core.strip import draw_frame
 from core.widgets import ALIGN_RIGHT, RowDelegate, style_table
@@ -14,8 +16,8 @@ from . import logic, texts
 from .parts import LIST_PICTURE, Pictures, paint_whole
 from .plays import codec_name
 
-COLUMNS = ('cover', 'title', 'year', 'show', 'season', 'episode', 'length', 'codec', 'size', 'file', 'folder')
-FIGURES = {'year', 'season', 'episode', 'length', 'size'}
+COLUMNS = ('cover', 'title', 'year', 'show', 'season', 'episode', 'length', 'picture', 'codec', 'size', 'added', 'file', 'folder')
+FIGURES = {'year', 'season', 'episode', 'length', 'picture', 'size', 'added'}
 ROW = 48                        # px
 VIDEO = Qt.ItemDataRole.UserRole
 
@@ -25,12 +27,26 @@ def year_of(video) -> str:
     return video.year[:4] if video.year[:4].isdecimal() else video.year
 
 
+def day_words(when: datetime, pattern: str = 'd MMM yyyy') -> str:
+    """"22 Dec 2026" in the app's language."""
+    place = QLocale(QLocale.Language.Spanish, QLocale.Country.Mexico) if language.current() == language.SPANISH \
+        else QLocale(QLocale.Language.English, QLocale.Country.UnitedStates)
+    return place.toString(when, pattern)
+
+
+def added_words(video, pattern: str = 'd MMM yyyy') -> str:
+    try:
+        return day_words(datetime.fromtimestamp(video.added / 1e9), pattern) if video.added else ''
+    except (OSError, OverflowError, ValueError):        # a drive with a clock of its own
+        return ''
+
+
 class Model(QAbstractTableModel):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.videos: dict[str, logic.Video] = {}
         self.shown: list[logic.Video] = []
-        self.wanted, self.column, self.down = '', '', False
+        self.wanted, self.only, self.column, self.down = '', '', '', False
         self._figures = theme.font(theme.SMALL, mono=True)
 
     # ----- what Qt asks -----
@@ -58,7 +74,7 @@ class Model(QAbstractTableModel):
         if role == Qt.ItemDataRole.FontRole:
             return self._figures if column in FIGURES else None
         if role == Qt.ItemDataRole.ForegroundRole:
-            if video.problem and column == 'codec':
+            if video.problem and not video.away and column == 'codec':
                 return QColor(theme.PALETTE['warning'])
             quiet = video.away or video.problem or column not in ('title', 'cover') or not video.title
             return QColor(theme.PALETTE['muted' if quiet else 'text'])
@@ -73,9 +89,13 @@ class Model(QAbstractTableModel):
         if column == 'cover':
             return ''
         if column == 'codec':
-            return texts.NOT_READ if video.problem else texts.AWAY if video.away else codec_name(video.codec) if video.codec else ''
+            return texts.AWAY if video.away else texts.NOT_READ if video.problem else codec_name(video.codec) if video.codec else ''
         if column == 'length':
             return words.clock(video.seconds) if video.seconds else ''
+        if column == 'picture':
+            return f'{video.width}×{video.height}' if video.width else ''
+        if column == 'added':
+            return added_words(video)
         if column in ('season', 'episode'):
             value = getattr(video, column)
             return '' if value is None else str(value)
@@ -83,20 +103,22 @@ class Model(QAbstractTableModel):
                 'file': video.path.name, 'folder': str(video.path.parent)}[column]
 
     def _tip(self, video, column: str) -> str | None:
-        if video.problem and column in ('codec', 'title', 'cover'):
+        if video.problem and not video.away and column in ('codec', 'title', 'cover'):
             return video.problem
         if video.away and column in ('codec', 'title', 'cover'):
-            return f'{video.path}\n{texts.AWAY_TIP}'
+            return f'{video.path}\n{texts.GONE.format(name=video.path.name) if video.gone else texts.AWAY_TIP}'
         if column == 'cover':
             return (texts.HAS_COVER if video.cover else texts.NO_COVER) if video.ready else None
         if column == 'title':
             return str(video.path) if video.title else f'{video.path}\n{texts.FROM_NAME}'
+        if column == 'added':
+            return added_words(video, 'd MMM yyyy, H:mm') or None
         return self.text(video, column) if column in ('show', 'file', 'folder') else None
 
     # ----- what the page does -----
     def arrange(self):
         self.beginResetModel()
-        self.shown = logic.arranged(self.videos.values(), self.wanted, self.column, self.down)
+        self.shown = logic.arranged(self.videos.values(), self.wanted, self.column, self.down, self.only)
         self.endResetModel()
 
     def replace_many(self, videos):
@@ -154,12 +176,13 @@ class List(QTableView):
         self.horizontalHeader().setSortIndicatorShown(True)
         self.columns = Columns(
             self, [texts.COLUMNS[name] for name in COLUMNS], keys=list(COLUMNS), key=('library', 'hidden_columns'), sorts=True,
-            widths={at['cover']: 80, at['year']: 56, at['season']: 72, at['episode']: 76, at['length']: 76, at['codec']: 92,
-                    at['size']: 92, at['file']: 160, at['folder']: 200},
+            widths={at['cover']: 80, at['year']: 56, at['season']: 72, at['episode']: 76, at['length']: 76, at['picture']: 100,
+                    at['codec']: 92, at['size']: 92, at['added']: 112, at['file']: 160, at['folder']: 200},
             identity=(at['title'], at['show']), weights={at['title']: 2.2, at['show']: 1.0}, min_identity=120,
             hidden=(at['file'], at['folder']), locked=(at['title'],), fixed=(at['cover'],),
             right=[at[name] for name in FIGURES],
-            aside={at['show']: 640, at['season']: 760, at['episode']: 760, at['year']: 470, at['codec']: 540})
+            aside={at['show']: 640, at['season']: 760, at['episode']: 760, at['year']: 470, at['codec']: 540,
+                   at['picture']: 900, at['added']: 1040})
         header = self.horizontalHeader()
         # The header would ask, line by line and at every drawing, whether whole columns are chosen (a second for thousands of
         # chosen lines), for a look this app does not use. It gets a choice of its own in which nothing is ever chosen.

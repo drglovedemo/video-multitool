@@ -9,7 +9,9 @@ from core import language
 
 # ----- the setup window's first step: the language; the choices are written in their own language -----
 WELCOME_TITLE = 'Welcome to Video Multitool'
-WELCOME_INTRO = 'Convert, trim, join and play the videos on this computer. Your originals are never changed.'
+WELCOME_INTRO = ('Convert, trim, join and play the videos on this computer. Your originals stay as they are '
+                 'unless you choose to change them.')
+STEP = 'Step {number} of {count}'
 LANGUAGE_TITLE = 'Language'
 LANGUAGE_INTRO = 'Choose your language. You can change it later in Settings › App.'
 
@@ -45,7 +47,8 @@ WITHOUT = 'You can go on without it, but the app cannot work on videos until the
 GOES_ON = 'You can go on now. The download continues in the background.'
 APP_READY = 'The app is ready to use.'              # what it needs is there, something optional is not
 ALL_READY = 'Everything is ready.'
-UNEXPECTED = 'Something went wrong, so nothing was installed. Try again. The details are in Activity › Log.'
+UNEXPECTED = 'This did not work, so nothing was installed. Check the internet connection and press Try again.'
+DETAILS_NAME = 'Why {unit} was not installed'         # for a screen reader: the button Details…
 BUTTON_INSTALL = 'Install'
 BUTTON_REINSTALL = 'Reinstall'                     # a copy that is there but does not start
 BUTTON_UPDATE = 'Update'                            # get the newest version

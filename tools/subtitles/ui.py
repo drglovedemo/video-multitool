@@ -8,17 +8,18 @@ from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QScrollArea, QStackedWidget,
                                QTableView, QVBoxLayout, QWidget)
 
-from core import frames, media, motion, moves, safety, theme, words
+from core import frames, intake, media, motion, moves, safety, theme, words
 from core.bus import busy_note
 from core.encode.progress import Meter
+from core.emptypage import EmptyPage
 from core.errors import Cancelled, MediaError, MultitoolError, any_file_problem
 from core.identity import PREFIX
 from core.playback.errands import Errands
+from core.result import ResultRow
 from core.shortlabel import ShortLabel
-from core.widgets import Segmented, add_shortcut, button, confirm, keep_until_closed, label, page, set_action, set_role, show_file, style_table
+from core.widgets import Pick, Segmented, add_shortcut, button, confirm, keep_until_closed, label, page, set_action, style_table
 
 from . import cues, drawn, edit, engine, entries, fonts, maker, speech, texts
-from .controls import Pick
 from .correcting import Correcting
 from .lines import Lines, Still
 from .speech_window import SpeechWindow
@@ -55,7 +56,10 @@ class SubtitlesPage(QWidget):
         self.told.moved.connect(self._moved)
         self.told.doing.connect(self._now_doing)
         self.stack = QStackedWidget()
-        self.stack.addWidget(self._empty())
+        self.empty = EmptyPage(texts.DROP_HERE, texts.DESCRIPTION, [(texts.CHOOSE_FILE, self.choose_files)], texts.DROP_MORE,
+                               under_keys=True)
+        self.empty_words, self.empty_problem = self.empty.words, self.empty.trouble
+        self.stack.addWidget(self.empty)
         self.stack.addWidget(self._work())
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -94,31 +98,6 @@ class SubtitlesPage(QWidget):
         line.addLayout(options)
         line.addStretch(1)
         line.addWidget(self.main)
-        return outer
-
-    def _empty(self) -> QWidget:
-        outer = QWidget()
-        around = QVBoxLayout(outer)
-        around.setContentsMargins(theme.SIDE, 8, theme.SIDE, theme.SIDE)
-        area = QFrame()
-        area.setProperty('role', 'drop')
-        inside = QVBoxLayout(area)
-        inside.setContentsMargins(28, 26, 28, 26)
-        line = QHBoxLayout()
-        line.setSpacing(24)
-        self.empty_words = label(texts.DROP_HERE, 'big_title')
-        line.addWidget(self.empty_words)
-        line.addWidget(button(texts.CHOOSE_FILE, self.choose_files, 'line'))
-        line.addStretch(1)
-        self.empty_problem = label('', 'warning', wrap=True)
-        self.empty_problem.setVisible(False)
-        inside.addLayout(line)
-        inside.addSpacing(12)
-        inside.addWidget(label(texts.DROP_MORE, 'dim', wrap=True))
-        inside.addSpacing(8)
-        inside.addWidget(self.empty_problem)
-        inside.addStretch(1)
-        around.addWidget(area)
         return outer
 
     def _work(self) -> QWidget:
@@ -205,12 +184,7 @@ class SubtitlesPage(QWidget):
         stored.addWidget(self.read_as)
         stored.addWidget(self.encoding)
         stored.addStretch(1)
-        self.note = label('', 'dim', wrap=True)
-        self.show_files = button(texts.SHOW_FILE, self._show_saved)
-        said = QHBoxLayout()
-        said.setSpacing(8)
-        said.addWidget(self.note, 1)
-        said.addWidget(self.show_files, 0, Qt.AlignmentFlag.AlignTop)
+        self.note = ResultRow(self.ctx.bus, 'subtitles')
         column.addLayout(top)
         column.addSpacing(4)
         column.addWidget(self.scroll, 1)
@@ -218,7 +192,7 @@ class SubtitlesPage(QWidget):
         column.addLayout(below)
         column.addWidget(self.stored)
         column.addSpacing(6)
-        column.addLayout(said)
+        column.addWidget(self.note)
         return side
 
     # ----- opening -----
@@ -256,15 +230,19 @@ class SubtitlesPage(QWidget):
             self.opening.cancel()
 
         def read(job):
-            found, _skipped = media.collect(others)
-            if not found:
-                raise MediaError(texts.NOTHING_FOUND)
-            clip = media.read(found[0], cancel=job.token)
+            taken = intake.take(others, ('video', 'subtitles'))
+            films = [path for path in taken.files if intake.kind_of(path) != 'subtitles']
+            if not films:
+                strange = [path for path in taken.files if path.suffix.lower() not in cues.KINDS]
+                raise MediaError(texts.NOT_SUBTITLES.format(name=strange[0].name) if strange else
+                                 texts.NOTHING_FOUND if taken.files else taken.nothing())
+            clip = media.read(films[0], cancel=job.token)
             if clip.video is None:
                 raise MediaError(texts.SOUND_ONLY.format(name=clip.path.name))
-            return clip, len(found)
+            return clip, texts.ONE_AT_A_TIME if len(films) > 1 else taken.note()
         with moves.change(self.stack):
-            self.empty_words.setText(texts.OPENING if self.clip is None else texts.DROP_HERE)
+            self.empty.say(texts.OPENING if self.clip is None else '')
+            self.empty.problem()                            # about the file tried before
         self.opening = job = self.ctx.jobs.submit(texts.OPENING.rstrip('…'), texts.TITLE, read, ask_before_close=False, start=False)
         job.finished.connect(lambda result: self._opened(job, result, own))
         job.start()                                 # only now: one that ends at once would end unheard
@@ -274,19 +252,17 @@ class SubtitlesPage(QWidget):
     def _opened(self, job, result, own):
         if job is not self.opening:
             return
-        self.empty_words.setText(texts.DROP_HERE)
-        self.empty_problem.setVisible(bool(result is None and job.error))
+        self.empty.say()
         if result is None:
-            if job.error:
-                self.empty_problem.setText(job.error)
-                if self.clip is not None:
-                    self.ctx.bus.message.emit(job.error)
+            self.empty.problem(job.error)
+            if job.error and self.clip is not None:
+                self.ctx.bus.message.emit(job.error)
             return
-        clip, count = result
+        clip, note = result
         self._show_clip(clip)
         self._add_files(own)
-        if count > 1:
-            self.ctx.bus.message.emit(texts.ONE_AT_A_TIME)
+        if note:
+            self.ctx.bus.message.emit(note)
 
     def _show_clip(self, clip):
         self._forget()
@@ -676,10 +652,6 @@ class SubtitlesPage(QWidget):
             self.outcome = MultitoolError(job.error or texts.STOPPED)
         self._refresh()
 
-    def _show_saved(self):
-        if isinstance(self.outcome, Path):
-            show_file(self.outcome, self)
-
     # ----- showing where things stand -----
     @moves.gliding(lambda self: [self.main.parentWidget(), self.name.parentWidget()])
     def _refresh(self):
@@ -726,9 +698,10 @@ class SubtitlesPage(QWidget):
             said = texts.READING_TRACK
         else:
             said, warn = self._about(entry)
-        set_role(self.note, 'warning' if warn else 'dim')
-        self.note.setText(said)
-        self.show_files.setVisible(isinstance(self.outcome, Path))
+        if isinstance(self.outcome, Path) and not self.working():
+            self.note.say(said, [self.outcome])
+        else:
+            self.note.say(said, sign='warning' if warn else '', role=None if warn else 'dim')
 
     def _about(self, entry) -> tuple[str, bool]:
         how = self.choice['how']

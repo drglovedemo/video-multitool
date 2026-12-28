@@ -9,7 +9,7 @@ import mmap
 from dataclasses import dataclass
 from pathlib import Path
 
-from core import media
+from core import intake, media
 from core.errors import any_file_problem
 
 from . import films, pictures, texts
@@ -28,10 +28,10 @@ class Report:
 
 
 def choose(paths) -> Path:
-    found, _skipped = media.collect(paths, kinds=('video', 'image', 'audio'))
-    if not found:
-        raise PrivateError(texts.NOT_HERE)
-    return found[0]
+    taken = intake.take(paths, ('video', 'image', 'audio'))
+    if not taken.files:
+        raise PrivateError(taken.nothing())
+    return taken.files[0]
 
 
 def _is_picture(path: Path) -> bool:

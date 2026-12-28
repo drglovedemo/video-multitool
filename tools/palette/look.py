@@ -4,11 +4,10 @@ from __future__ import annotations
 from PIL import Image
 from PySide6.QtCore import QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPen
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from core import theme
-from core.icons import line_icon
-from core.widgets import button, label, set_role
+from core.emptypage import EmptyArea
 
 from . import texts
 from .colours import Colour
@@ -17,47 +16,39 @@ SWATCH_HIGH = 112       # px: the colour, its code and its share
 BLOCK_HIGH = 68
 SWATCH_WIDEST = 220
 MOST = 10               # swatches
-SIGN = 16
 
 
-class Stage(QFrame):
-    """The picture as large as the room allows; words in its place while there is none."""
+class Stage(QWidget):
+    """The picture as large as the room allows; what to drop here while there is none. A click opens a file then."""
 
     clicked = Signal()
 
-    def __init__(self, parent=None):
+    def __init__(self, drop: str, does: str, parent=None):
         super().__init__(parent)
-        self.setProperty('role', 'drop')
         self.setMinimumHeight(180)
         self.image: QImage | None = None
+        self.area = EmptyArea(drop, does)
+        self.words = self.area.words
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 24, 24, 24)
-        self.words = label('', 'big_title', wrap=True)
-        self.words.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(self.words)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.area)
+        self.say()
 
-    def say(self, words: str):
+    def say(self, words: str = ''):
+        """No picture: the drop words, or others in their place."""
         self.image = None
-        self.words.setText(words)
-        self.words.setVisible(True)
-        self.setProperty('role', 'drop')
-        self._restyle()
-        self.setAccessibleName(words)
+        self.area.say(words)
+        self.area.setVisible(True)
+        self.setAccessibleName(self.words.text())
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
     def show_picture(self, picture: Image.Image, name: str):
         data = picture.convert('RGBA')
         self.image = QImage(data.tobytes(), data.width, data.height, data.width * 4, QImage.Format.Format_RGBA8888).copy()
-        self.words.setVisible(False)
-        self.setProperty('role', None)
-        self._restyle()
+        self.area.setVisible(False)
         self.setAccessibleName(name)
         self.unsetCursor()
         self.update()
-
-    def _restyle(self):
-        self.style().unpolish(self)
-        self.style().polish(self)
 
     def shown_rect(self) -> QRect:
         size = self.image.size().scaled(self.size(), Qt.AspectRatioMode.KeepAspectRatio)
@@ -143,41 +134,3 @@ class Swatches(QWidget):
 
     def shown_ones(self) -> list[Swatch]:
         return [swatch for swatch in self.all if not swatch.isHidden()]
-
-
-class StateLine(QWidget):
-    """Words under the swatches: the file's name, or what just happened (a sign before it: a check mark or a warning)."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        row = QHBoxLayout(self)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(8)
-        self.sign = QLabel()
-        self.sign.setFixedWidth(SIGN)
-        self.sign.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.words = label('', wrap=True)
-        self.words.setTextFormat(Qt.TextFormat.PlainText)
-        self.words.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.show_file = button(texts.SHOW_FILE, role='outlined')
-        row.addWidget(self.sign)
-        row.addWidget(self.words, 1)
-        row.addWidget(self.show_file)
-        self._icon = ''
-        theme.bind(self, self._draw)
-        self.say('')
-
-    def say(self, words: str, icon: str = '', role: str | None = None, show_file: bool = False):
-        self.words.setText(words)
-        set_role(self.words, role)
-        self._icon = icon
-        self.sign.setVisible(bool(icon))
-        self._draw()
-        self.show_file.setVisible(show_file)
-
-    def _draw(self):
-        if self._icon:
-            colour = theme.PALETTE['warning' if self._icon == 'warning' else 'text']
-            self.sign.setPixmap(line_icon(self._icon, colour, SIGN))
-        else:
-            self.sign.clear()

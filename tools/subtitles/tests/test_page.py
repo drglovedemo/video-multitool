@@ -97,7 +97,7 @@ def test_put_in_burn_in_and_take_out(page, qtbot, folder, ctx):
     ctx.bus.status.connect(lambda name, text: lines.append((name, text)))
     press(page, qtbot)
     put = page.outcome
-    assert put.name == 'film with subtitles.mp4' and page.show_files.isVisibleTo(page) and put.name in page.note.text()
+    assert put.name == 'film with subtitles.mp4' and page.note.show_button.isVisibleTo(page) and put.name in page.note.text()
     assert lines[0] == ('subtitles', texts.STATUS['put']) and lines[-1] == ('subtitles', '')
     page.how.buttons['burn'].click()
     assert page.outcome is None and page.look.isVisibleTo(page) and not page.language.isVisibleTo(page)
@@ -170,7 +170,7 @@ def test_a_failure_is_said_and_can_be_tried_again(page, qtbot, folder, monkeypat
         raise ConversionError(texts.PUT_DIFFERS)
     monkeypatch.setattr(maker, 'put', fails)
     press(page, qtbot)
-    assert page.note.text() == texts.PUT_DIFFERS and page.main.isEnabled() and not page.show_files.isVisibleTo(page)
+    assert page.note.text() == texts.PUT_DIFFERS and page.main.isEnabled() and not page.note.show_button.isVisibleTo(page)
 
 
 def test_choices_are_remembered_and_checked(page, qtbot, ctx):

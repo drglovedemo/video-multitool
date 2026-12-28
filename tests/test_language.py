@@ -214,7 +214,8 @@ def test_the_saved_language_is_used_at_the_next_start(qapp, isolated_settings, w
         assert [page.button.accessibleName() for page in win.tabs.pages if page.button] == \
             [page.title for page in win.tabs.pages if page.button]
         page = win.settings_page
-        assert [group.heading.text() for group in page.groups.values()] == ['Archivos', 'Programas', 'Aplicación', 'Avanzado']
+        assert [group.heading.text() for group in page.groups.values()] == [
+            'Archivos', 'Programas', 'Aplicación', 'Avanzado', 'Versión y actualizaciones']
         assert page.language.currentData() == language.SPANISH and page.language_restart.isHidden()
     finally:
         if translator is not None:

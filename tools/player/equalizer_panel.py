@@ -10,6 +10,7 @@ from core.playback import equalizer
 from core.widgets import MenuButton, Switch, button, label
 
 from . import logic, texts
+from .parts import Line
 from .session import Session
 
 LIMIT = int(equalizer.MAX_GAIN)
@@ -77,8 +78,7 @@ class EqualizerPanel(QWidget):
         self.switch.toggled.connect(lambda on: session.set_equalizer(on))
         self.preset = MenuButton('', 'menu', texts.PRESET)
         self.preset.setProperty('words', True)
-        for name in logic.PRESETS:
-            self.preset.add_action(texts.PRESETS[name], lambda _checked=False, name=name: session.set_equalizer(True, logic.PRESETS[name]))
+        self._own = None                        # the own settings that are in the menu
         self.bands, self.values = [], []
         row = QHBoxLayout()
         row.setSpacing(2)
@@ -107,12 +107,56 @@ class EqualizerPanel(QWidget):
         top.addWidget(self.back)
         layout.addLayout(top)
         layout.addWidget(self.preset)
+        layout.addWidget(self._keep_line())
         layout.addLayout(row, 1)
         layout.addWidget(note)
         for part in (self.switch, self.preset, *self.bands):
             part.setEnabled(there)
         session.changed.connect(self.refresh)
         self.refresh()
+
+    def _keep_line(self) -> QWidget:
+        """Where the name for the own settings is written; there only while it is."""
+        self.keep = QWidget()
+        line = QHBoxLayout(self.keep)
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(8)
+        self.name = Line(texts.PRESET_NAME)
+        self.name.setMaxLength(logic.LONGEST_NAME)
+        self.name.over.connect(self.keep.hide)
+        self.name.returnPressed.connect(self._keep)
+        line.addWidget(self.name, 1)
+        line.addWidget(button(texts.SAVE, self._keep, 'line'))
+        self.keep.hide()
+        return self.keep
+
+    def ask_name(self):
+        name = logic.own_name(self.session.gains, self.session.own)
+        self.name.setText(name)
+        self.name.selectAll()
+        self.keep.show()
+        self.name.setFocus()
+
+    def _keep(self):
+        if self.name.text().strip():
+            self.session.keep_preset(self.name.text())
+            self.keep.hide()
+
+    def _fill(self):
+        own = self.session.own
+        self._own = own
+        self.preset.menu.clear()
+        for name, gains in ((texts.PRESETS[name], gains) for name, gains in logic.PRESETS.items()):
+            self.preset.add_action(name, lambda _checked=False, gains=gains: self.session.set_equalizer(True, gains))
+        if own:
+            self.preset.menu.addSeparator()
+        for name, gains in own.items():
+            self.preset.add_action(name, lambda _checked=False, gains=gains: self.session.set_equalizer(True, gains))
+        self.preset.menu.addSeparator()
+        self.preset.add_action(texts.KEEP_PRESET, self.ask_name)
+        name = logic.own_name(self.session.gains, own)
+        self.remove = self.preset.add_action(texts.REMOVE_PRESET.format(name=name), lambda: self.session.drop_preset(name))
+        self.remove.setVisible(bool(name))
 
     def _moved(self, number: int, gain: int):
         """Moving a band switches the equalizer on: who does that wants to hear it."""
@@ -125,7 +169,10 @@ class EqualizerPanel(QWidget):
         if self.switch.isChecked() != self.session.equalizing:
             self.switch.setChecked(self.session.equalizing)
         self.switch.blockSignals(False)
-        self.preset.setText(texts.PRESETS[logic.preset_of(self.session.gains)])
+        shown = logic.own_name(self.session.gains, self.session.own) or texts.PRESETS[logic.preset_of(self.session.gains)]
+        if self._own is not self.session.own or shown != self.preset.text():
+            self._fill()
+            self.preset.setText(shown)
         for band, value, gain in zip(self.bands, self.values, self.session.gains):
             band.blockSignals(True)
             band.setValue(round(gain))

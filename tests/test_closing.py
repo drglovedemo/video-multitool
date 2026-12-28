@@ -10,7 +10,7 @@ import pytest
 from app import main as app_main
 from app import window as window_module
 from app.window import MainWindow
-from core import safety
+from core import safety, system
 from core.errors import Cancelled
 from core.jobs import CANCELLED, JobManager
 
@@ -142,7 +142,7 @@ def test_a_job_that_hangs_does_not_keep_the_app_open(window, monkeypatch):
     begun = time.monotonic()
     assert window.close()
     assert 0.2 <= time.monotonic() - begun < 5
-    monkeypatch.setattr(os, '_exit', exits.append)
+    monkeypatch.setattr(system, 'end_program', exits.append)
     app_main.leave(0, window)                               # Python itself would wait for the hanging thread
     assert exits == [0]
     release.set()
@@ -246,3 +246,22 @@ def test_a_page_that_can_have_something_unsaved_is_asked_before_the_window_close
     """``has_unsaved`` only brings the window forward; the question itself is ``can_close`` (docs/contracts/pages.md)."""
     assert [name for name, page in window.tool_widgets.items()
             if hasattr(page, 'has_unsaved') and not hasattr(page, 'can_close')] == []
+
+
+def test_an_update_ends_the_job_that_works_and_the_one_that_waits(window, qtbot, monkeypatch):
+    """The waiting job counts as running: it is asked about, and it never begins while the app closes."""
+    asked, ended, begun = [], [], []
+    monkeypatch.setattr(window_module, 'confirm', lambda *a, **k: asked.append(1) or True)
+    monkeypatch.setattr(window, '_quit_application', lambda: ended.append('quit'))
+    monkeypatch.setattr(window.settings_page.updates, 'finish', lambda: 'helper')
+
+    def works(job):
+        while True:
+            job.token.check()
+            time.sleep(0.01)
+    first = window.jobs.submit('Convert 1', 'Convert', works, heavy=True)
+    second = window.jobs.submit('Convert 2', 'Convert', lambda job: begun.append(1), heavy=True)
+    qtbot.waitUntil(lambda: second.waiting, timeout=5000)
+    assert window.restart_for_update() is True
+    assert asked == [1] and ended == ['quit'] and begun == [] and not window.jobs.active()
+    assert first.state == second.state == CANCELLED

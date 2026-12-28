@@ -12,18 +12,27 @@ PRESET_TIPS = {
     'phone': 'Plays on practically any phone, also old ones',
     'discord': 'Fits the upload limit of your Discord account',
     'tv': 'For a USB stick in a TV: very good quality, up to Full HD',
-    'custom': 'Choose the quality and everything else yourself'}
+    'custom': 'Choose the quality and everything else yourself, or save only the sound'}
 FIT_UNDER = 'Fit under'
 FIT_NAME = 'Largest size of each video, such as 100 MB or 1.5 GB'
 FIT_WRONG = 'Give a size such as 100 MB or 1.5 GB.'
 AS = 'as'
+SOUND_AS = 'Only the sound, as'
+FIT_USUAL = 'Usual sizes'
+FIT_SIZES = {'email': '{size}, for an e-mail', 'usual': '{size}'}
+FIT_TIPS = {'email': 'Fits with Gmail and with Outlook'}
+SOUND_SHORT = {'mp3': 'MP3', 'm4a': 'M4A'}
+SOUND_FORMATS = {'mp3': 'MP3, only the sound', 'm4a': 'M4A, only the sound'}
+SOUND_FORMAT_TIPS = {'mp3': 'Plays everywhere', 'm4a': 'Copied with no loss where the video has this kind of sound, as most have'}
 PHONE_WORDS = 'Full HD, 30 frames per second, MP4'
 TV_WORDS = 'Full HD, 60 frames per second, MP4'
 DISCORD_NAMES = {'free': '{size}, free account', 'basic': '{size}, Nitro Basic', 'nitro': '{size}, Nitro',
                  'boosted_50': '{size}, boosted server (level 2)', 'boosted_100': '{size}, boosted server (level 3)'}
 DISCORD_TIP = 'Discord’s limits as of {date}. They can change.'
 QUALITY = 'Quality'
-QUALITIES = {'high': 'High', 'good': 'Good', 'small': 'Small file'}
+QUALITIES = {'same': 'As it is (no loss)', 'high': 'High', 'good': 'Good', 'small': 'Small file'}
+QUALITY_SHORT = {'same': 'As it is'}           # on the button, where room is short
+QUALITY_TIPS = {'same': 'Quick: only the kind of file changes, the picture is copied'}
 FORMATS = {'mp4': 'MP4', 'mkv': 'MKV', 'webm': 'WebM', 'mov': 'MOV'}
 FORMAT_TIPS = {'mp4': 'Plays almost everywhere', 'mkv': 'Holds everything; not every phone or TV opens it',
                'webm': 'For web pages', 'mov': 'For Apple programs'}
@@ -60,6 +69,8 @@ BESIDE = 'Save next to the originals'
 BESIDE_TIP = ('Each new video goes into the folder of its original, not into the output folder. The original stays, and nothing is '
               'replaced: a name that is taken gets “ (1)”.')
 BESIDE_ON = 'New videos go next to the originals'
+FOLDERS = 'Keep folders'
+FOLDERS_TIP = 'When you add a folder, the new videos lie in folders of the same names inside the output folder.'
 BESIDE_CANNOT = 'Its folder takes no new files. Switch off “Save next to the originals”.'
 BESIDE_NO_ROOM = 'Too little free space on the drive of the original.'
 BESIDE_NOT = 'The new video is in the output folder, because it could not be saved next to the original.'
@@ -69,6 +80,7 @@ COUNT = Plural('{count} video, {size}', '{count} videos, {size}')
 ADD_FILES = 'Add files…'
 ADD_FOLDER = 'Add folder…'
 CLEAR = 'Clear'
+REMOVE_KEY = 'Take the video that has the focus off the list'
 CLEAR_TIP = 'Empty the list. The files stay where they are.'
 CHOOSE_TITLE = 'Choose videos'
 CHOOSE_FOLDER_TITLE = 'Choose a folder with videos'
@@ -92,9 +104,26 @@ CHOOSE_FILE = 'Choose file…'
 TAKE_OFF = 'Take off the list'
 TAKE_OFF_WORKING = 'Stop this one and take it off the list'
 NOTES = 'What is different from the original'
+AFTER = 'about {size} after'
+COPIED = 'copied, no loss'
+SAVE_UP_TO = 'Save up to {time}'
+SAVED_UP_TO = 'Saved up to {time}. After that the original is damaged.'
+OTHER_FILE = 'Choose another file…'
+DETAILS_TITLE = 'Details'
+DETAILS_LINE = '{name}: {state}'
+DETAILS_ORIGINAL = 'Original: {facts}'
+DETAILS_MADE = 'New file: {facts}'
+DETAILS_EXPECTED = 'Expected: {facts}'
 SHOW_ORIGINAL = 'Show the original'
 ROW_NAME = '{name}, {state}'
 ROW_PERCENT = '{percent}%'
+
+# ----- what a crash left undone -----
+LEFT_ALL = Plural('Last time {count} video was not finished.', 'Last time {count} videos were not finished.')
+LEFT_SOME = Plural('Last time {count} of {total} videos was not finished.', 'Last time {count} of {total} videos were not finished.')
+PUT_BACK = Plural('Put it back', 'Put them back')
+PUT_BACK_TIP = 'Back on the list, with the choices of that time. Nothing starts until you press Convert'
+FORGET = 'No, thanks'
 
 # ----- jobs and the bottom bar -----
 JOB_ADD = 'Add videos'

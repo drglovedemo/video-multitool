@@ -3,6 +3,73 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.7.0 — 2026-12-28
+
+**What works differently now**
+- **Library:** a double-click plays the video. Its details open with **F2** or the button **Edit details…**.
+- **Player:** the volume slider changes the loudness evenly, so the same loudness has a higher number: what was 50 % is about 91 % now. Your
+  own setting is carried over and sounds as before.
+- **Player, Windows:** the keyboard's media keys (Play, Next, Previous) belong to the Player while it plays or is in sight. To leave them to other
+  apps, switch off **Use the media keys** in the "…" menu above the queue.
+
+**Every page**
+- After saving, one line offers the next step: show the file, play it, copy it to paste into a chat, or send it to another page.
+- Copy files in Explorer or Finder and paste them into the app with **Ctrl+V** (Mac: ⌘V).
+- While you drag files over the window, it says which page will open them before you let go.
+- Files are added in the order you count in: Episode 2 comes before Episode 10.
+- If a page cannot use a file, it says which one and why. An empty page tells you what it is for.
+- When something goes wrong, the app says what happened and what to do. The technical part is in **Details** or in **Activity, Log**.
+- The computer no longer goes to sleep while a video is being made. The screen may still go dark.
+- When long work is done and you are in another app, the button in the taskbar (Mac: the Dock) shows a silent sign. You can switch it off in Settings.
+- Convert, Join and Song to video make one video at a time between them. The next one says what it waits for, and Stop works meanwhile.
+- New files no longer say where a video was taken.
+
+**Convert**
+- A video is no longer made bigger or worse for nothing: what already fits or already plays is copied without loss, in a second or two.
+- New in Custom: the quality **As it is (no loss)** changes only the kind of file, for example MKV to MP4. You can also save only the sound, as MP3 or M4A.
+- Each video says how big it will be before you start. Finished ones say in words what is different.
+- A video damaged half-way is found out at once, and Convert offers to save the good part, for example **Save up to 1:11**.
+- After a crash or a power cut, Convert offers the videos that were not finished, with the choices of that time. Nothing starts by itself.
+- **Keep folders** makes the folders of an added folder again in the output folder.
+- The size field has a small arrow with a size for e-mail (14 MB).
+- Keys: Ctrl+O adds files, Ctrl+S converts, Delete takes a video off the list, Ctrl+I shows its details.
+- Hundreds of videos can be added without the window standing still. The same goes for Join.
+- Videos and saved pictures from HDR recordings have the right colours.
+
+**Player**
+- Subtitle files beside a video (SRT, VTT, ASS) are shown by themselves, or drop one on the film.
+- Long films go on where you left them, also after a power cut. **From the start** takes you back.
+- Ctrl+Z brings back a queue you cleared or changed. Search it with Ctrl+F, or sort it by name.
+- Next at the end of the queue goes on with the folder; a switch makes it do so by itself.
+- Chapters on the strip, song covers, a sleep timer and your own equalizer settings.
+- In full screen a short sign says what a key did, and you can drop files there.
+- Ctrl+C copies the picture; Home, End and 0 to 9 jump through the film.
+- The speed you chose is kept.
+- Playlists (.m3u) with files of this computer can be opened.
+- **Repaired:** 10-bit videos that stayed black show their picture.
+
+**Library**
+- Double-click, Enter or **Play** plays the chosen videos in the Player, one or several.
+- Change show, season and year of many videos at once, with progress, Stop and a clear result.
+- New columns for the picture size and the date added, and a filter for unreadable, without a cover and missing.
+- A deleted or moved file is said to be gone, and the list updates when you come back to the app.
+- Damaged files are no longer read again at every start, and adding a thousand videos no longer freezes the window.
+- A wrong year or number is explained right under its field.
+
+**The window, setup and Settings**
+- **Activity:** finished jobs have **Show file**, and the bar at the bottom shows progress as a line.
+- Setup keeps one size, says "Step 1 of 3" and moves softly from step to step. A failed download says what to do.
+- Changing the look, or light and dark, goes over softly. So do the folds in Settings, Jobs and Log, and the messages at the bottom.
+- Opening a page while Activity slides is one movement now, and movements stay short on a slow computer.
+- **Settings, Files:** new files can get the date of the original, so a video from June stays in June. It is off until you switch it on.
+- **Settings, Advanced, Check the app** (downloaded app) tells you in a few seconds whether everything works.
+- **Mac:** a menu at the top with Open, Settings, Close Window (⌘W) and Minimize (⌘M).
+- **Repaired:** the bar at the top shifted when a page under Extras opened.
+- **Repaired:** what a crash or a power cut left behind is cleared at the next start, not a day later.
+- **Repaired:** settings could not be saved when a file name with half an emoji was in them, and a damaged value could break a page.
+- **Repaired:** updates failed in folders with curly quotes or square brackets in their name.
+- **Repaired:** the log could hold parts of file names.
+
 ## v.0.6.4 — 2026-12-28
 
 - **Repaired: changing the page flashed black** (white in the light mode). Each change went through an empty page for a moment. Now the page

@@ -65,7 +65,6 @@ EMPTY = 'Aquí aparece tu código'
 MAKING = 'Haciendo el código…'
 READS_BACK = 'Leído de vuelta: guarda exactamente lo que escribiste.'
 SAVED = 'Guardado como {name}.'
-SHOW_FILE = 'Mostrar archivo'
 LIGHT_ON_DARK = 'Código claro en fondo oscuro: muchas cámaras de celular no lo leen. Cambia los dos colores entre sí.'
 WEAK_CONTRAST = ('Estos colores se parecen: algunas cámaras de celular no leerán el código. Usa un código más '
                  'oscuro o un fondo más claro.')

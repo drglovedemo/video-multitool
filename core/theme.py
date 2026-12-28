@@ -406,8 +406,14 @@ def _restyle(app, before: dict) -> None:
     The body font is set before and after the sheet, and in between by core.style (``hold_font``): a sheet change gives
     menus, lists and tooltips the platform's own fonts again, which the old ``*`` font rule used to hide."""
     _state.setdefault('qt_font', app.font())     # Qt's own font, for plain()
+    from . import moves
     _state['font'] = True        # from now on the app's style keeps the body font (hold_font)
     windows = [window for window in app.topLevelWidgets() if window.isVisible() and window.updatesEnabled()]
+    with moves.recoloured(windows):         # what is seen stays meanwhile, and goes over into the new look
+        _put_on(app, before, windows)
+
+
+def _put_on(app, before: dict, windows: list) -> None:
     for window in windows:
         window.setUpdatesEnabled(False)
     try:

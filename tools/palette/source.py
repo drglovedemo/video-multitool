@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PIL import Image, ImageCms, ImageOps
 
-from core import frames, media
+from core import frames, intake, media
 from core.errors import MultitoolError
 
 from . import texts
@@ -72,11 +72,10 @@ def frame(clip: media.Clip, seconds: float, *, cancel=None) -> Image.Image:
 
 def open_source(paths, *, cancel=None) -> Source:
     """The first picture or video among these files and folders."""
-    found, _skipped = media.collect(paths, kinds=('image', 'video'))
-    if not found:
-        audio, _ = media.collect(paths, kinds=('audio',))
-        raise SourceError(texts.NO_PICTURE.format(name=audio[0].name) if audio else texts.NOT_HERE)
-    path = found[0]
+    taken = intake.take(paths, ('image', 'video'))
+    if not taken.files:
+        raise SourceError(taken.nothing())
+    path = taken.files[0]
     if media.kind_of(path) == 'image':
         return Source(path, read_picture(path))
     clip = media.read(path, cancel=cancel)

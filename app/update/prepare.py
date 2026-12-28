@@ -240,26 +240,26 @@ def unpack_zip(archive: Path, target: Path, top: str) -> Path:
 def unpack_mac(archive: Path, target: Path, cancel) -> Path:
     """Unpack the Mac release zip with ``ditto`` (as Finder does: it keeps the app's links and signature)."""
     from core import proc
-    from core.errors import ProcessFailed, ToolMissing
+    from core.errors import ProcessFailed, ToolMissing, technical
     target.mkdir()
     try:
         proc.run(['/usr/bin/ditto', '-x', '-k', archive, target], cancel=cancel, timeout=600)
     except (ProcessFailed, ToolMissing) as error:
-        raise UpdateFailed(texts.UNPACK_FAILED.format(reason=error)) from error
+        raise UpdateFailed(texts.UNPACK_FAILED.format(reason=texts.ARCHIVE_DAMAGED), details=technical(error)) from error
     return target / f'{NAME}.app'
 
 
 def check_signature(app: Path, cancel) -> None:
     """Mac: the new app's signature must be intact (the build is signed ad hoc; this proves nothing in it changed)."""
     from core import proc
-    from core.errors import ProcessFailed, ToolMissing
+    from core.errors import ProcessFailed, ToolMissing, technical
     try:
         result = proc.run(['/usr/bin/codesign', '--verify', '--deep', '--strict', app], cancel=cancel, timeout=300,
                           check=False)
     except (ProcessFailed, ToolMissing) as error:
-        raise UpdateFailed(texts.NOT_SIGNED.format(reason=error)) from error
+        raise UpdateFailed(texts.NOT_SIGNED, details=technical(error)) from error
     if result.returncode:
-        raise UpdateFailed(texts.NOT_SIGNED.format(reason=(result.stderr or result.stdout).strip()[:300]))
+        raise UpdateFailed(texts.NOT_SIGNED, details=(result.stderr or result.stdout).strip()[:300])
 
 
 def child_env(own_folder: Path | None) -> dict:

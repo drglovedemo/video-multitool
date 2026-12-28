@@ -72,7 +72,6 @@ PICK_FIRST = 'Choose text subtitles first'
 STATUS = {'put': 'Putting the subtitles in…', 'burn': 'Burning the subtitles in…', 'take': 'Saving the subtitles…'}
 DONE = 'Saved as {name}'
 STOPPED = 'Stopped. Nothing was saved.'
-SHOW_FILE = 'Show file'
 JOB = {'put': 'Put subtitles in', 'burn': 'Burn subtitles in', 'take': 'Take subtitles out'}
 PUT_NAME = '{name} with subtitles'
 BURNED_NAME = '{name} burned in'

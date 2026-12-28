@@ -59,6 +59,8 @@ def _make(temp: Path) -> Path:
 
 def _page(window, temp, filled: bool = True):
     from design.clips import wait_for
+    if (page := window.tool_widgets.get('library')) is not None and page._looked_at:
+        page._looked_at = time.monotonic()          # the made-up lists are not to be looked through while a picture is made
     window.show_tool('library')
     page = window.tool_widgets['library']
     page.panel.shown_key = page.editing = ''
@@ -67,8 +69,9 @@ def _page(window, temp, filled: bool = True):
     page.saving = None
     if filled and not page.places:
         page.accept_files([_make(temp) / 'Films', _make(temp) / 'Series'])
+    page._gone = ''
     page.search.clear()
-    page._search()
+    page.which.choose('')
     if filled:
         wait_for(lambda: page.looking is None and all(video.ready for video in page.list.model().videos.values()))
         page.missing = []
@@ -138,9 +141,10 @@ def reading(window, temp):
 def missing(window, temp):
     from dataclasses import replace
     _ended(window)
-    page = _page(window, temp)
-    if hasattr(page, 'kept'):
+    page = window.tool_widgets['library']
+    if hasattr(page, 'kept'):                       # first: the page waits until every file in its list has been read
         page.list.model().videos = {video.key: video for video in page.kept}
+    page = _page(window, temp)
     page.kept = list(page.list.model().videos.values())
     page.list.model().videos = {video.key: replace(video, away='Series' in str(video.path)) for video in page.kept}
     page.missing = [place for place in page.places if 'Series' in place]
@@ -192,7 +196,7 @@ def edit_wrong(window, temp):
     page = _choose(_back(_page(window, temp)), 'Coastlines S01E02')
     page.edit()
     page.panel.form.boxes['year'].setText('202')
-    page.save('copy')
+    page.panel.form.check()
 
 
 def _busy(job):
@@ -235,8 +239,65 @@ def failed(window, temp):
     page._say_problem(work.Outcome('original', problem=Unproven('build')))
 
 
+def _choose_several(window, temp):
+    from design.clips import wait_for
+    page = _back(_page(window, temp))
+    page.list.selectAll()
+    wait_for(lambda: not page.background.busy())
+    return page
+
+
+def several(window, temp):
+    _choose_several(window, temp)
+
+
+def edit_several(window, temp):
+    page = _choose_several(window, temp)
+    page.edit()
+    page.panel.form.boxes['show'].setText('Coastlines')
+
+
+def working_several(window, temp):
+    from tools.library import ui, work
+    page = _choose_several(window, temp)
+    videos = page.list.videos()
+    job = window.jobs.submit('Save', 'Library', _busy, ask_before_close=False)
+    page.saving = ui._Saving('copy', ui._group(videos), videos[0].path, job, several=work.Several(12), words=page._several_words(videos),
+                             at=(3, 'The long way home.mkv'))
+    page._show()
+    page._moved(0.21)
+
+
+def done_several(window, temp):
+    from tools.library import ui, work
+    _ended(window)
+    page = _choose_several(window, temp)
+    videos = page.list.videos()
+    page.outcomes[ui._group(videos)] = work.Outcome('copy', several=work.Several(len(videos), done=[
+        SimpleNamespace(path=video.path, replaced=None) for video in videos[2:]], failed=[
+        ('old tape.avi', 'This kind of file has no place for: show.'),
+        ('recording.ts', 'This kind of file has no place for details.')]))
+    page._show()
+
+
+def gone(window, temp):
+    from tools.library import texts
+    page = _back(_page(window, temp))
+    page._gone = texts.GONE.format(name='Coastlines S01E03.mkv')
+    page.list.clearSelection()
+    page._show()
+
+
+def unreadable_only(window, temp):
+    page = _back(_page(window, temp))
+    page.which.choose('unreadable')
+    _choose(page, 'broken')
+
+
 SCENES = {'library-empty': empty, 'library-list': listed, 'library-plain': plain, 'library-long-name': long_name,
           'library-no-place': no_place, 'library-broken': broken, 'library-nothing-found': nothing_found, 'library-reading': reading,
           'library-missing': missing, 'library-many': many, 'library-edit': edit, 'library-edit-few': edit_few,
           'library-edit-covers': edit_covers,
-          'library-edit-wrong': edit_wrong, 'library-working': working, 'library-done': done, 'library-failed': failed}
+          'library-edit-wrong': edit_wrong, 'library-working': working, 'library-done': done, 'library-failed': failed,
+          'library-several': several, 'library-edit-several': edit_several, 'library-working-several': working_several,
+          'library-done-several': done_several, 'library-gone': gone, 'library-unreadable': unreadable_only}

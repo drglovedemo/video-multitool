@@ -4,10 +4,9 @@ from __future__ import annotations
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QHBoxLayout, QWidget
 
-from core.widgets import button, label
+from core.widgets import Pick, button, label
 
 from . import texts
-from .controls import Pick
 
 
 class Correcting(QWidget):

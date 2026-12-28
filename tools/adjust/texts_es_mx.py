@@ -69,7 +69,6 @@ CHOOSE_SOUND_FIRST = 'Primero elige el sonido nuevo.'
 SAVE = 'Guardar video'
 STOP = 'Detener'
 STOPPING = 'Deteniendo…'
-SHOW_FILE = 'Mostrar archivo'
 SAVED = '{name} se guardó.'
 
 # ----- the picture and the strip -----

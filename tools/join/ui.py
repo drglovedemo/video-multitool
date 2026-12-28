@@ -5,11 +5,15 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal
-from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QLabel, QMenu, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QMenu, QVBoxLayout, QWidget
 
-from core import icons, media, moves, parallel, safety, sendto, theme, words
+from core import intake, media, moves, parallel, safety, sendto, theme, words
+from core.emptypage import EmptyPage
 from core.errors import Cancelled, MultitoolError, any_file_problem
+from core.folders import in_order
+from core.ingroups import InGroups
 from core.jobs import CANCELLED
+from core.result import ResultRow
 from core.widgets import MenuButton, button, label, page, set_role, show_file
 
 from . import plan, texts, work
@@ -59,13 +63,16 @@ class JoinPage(QWidget):
         self.may_copy = True
         self.decision: plan.Decision | None = None
         self.job = self.made = None
+        self._waits = ''                        # what is said while another page's video is being made
         self.said = ('', '')                    # what the last try ended with: (sign, words)
         self._waiting: dict[int, Row] = {}      # rows whose file is being read
         self._next = 1
         self._soon = QTimer(self)               # many clips are read at once: the page is brought up to date for several together
         self._soon.setSingleShot(True)
         self._soon.setInterval(40)
-        self._soon.timeout.connect(self._changed)
+        self._soon.timeout.connect(self._some_read)
+        self._fresh: list[Row] = []             # new rows whose file nobody reads yet
+        self._coming = InGroups(self, self._put_in, self._look_at_fresh)
         self.told = _Told(self)
         self.told.found.connect(self._add_rows)
         self.told.read.connect(self._read)
@@ -75,9 +82,11 @@ class JoinPage(QWidget):
         layout.setSpacing(0)
         layout.addWidget(self._command())
         layout.addWidget(self._tools())
-        layout.addWidget(self._drop_area(), 1)
+        choose = (texts.CHOOSE_FILES, self.choose_files), (texts.CHOOSE_FOLDER, self.choose_folder)
+        self.empty = EmptyPage(texts.DROP_HERE, texts.DROP_ORDER, choose, under_keys=True)
+        layout.addWidget(self.empty, 1)
         self.list = Rows()
-        self.list.order_changed.connect(self._changed)
+        self.list.order_changed.connect(lambda: self._changed())
         self.list.off.connect(self.take_off)
         self.list.menu_wanted.connect(self._menu)
         layout.addWidget(self.list, 1)
@@ -110,13 +119,9 @@ class JoinPage(QWidget):
         line = QHBoxLayout(self.tools)
         line.setContentsMargins(theme.SIDE, 0, theme.SIDE - 9, 10)
         line.setSpacing(0)
-        self.sign = QLabel()
-        self.sign.setFixedWidth(21)
         self.percent = label('')
         self.percent.setProperty('kind', 'percent')
-        self.say = label('', 'dim', wrap=True)
-        self.show_made = button(texts.SHOW_FILE, lambda: show_file(self.made.path, self), 'outlined')
-        self.send_made = MenuButton(texts.SEND_TO, role='outlined')
+        self.result = ResultRow(self.ctx.bus, 'join', room=32)
         self.adders = QWidget()
         adders = QHBoxLayout(self.adders)
         adders.setContentsMargins(12, 0, 0, 0)
@@ -124,43 +129,17 @@ class JoinPage(QWidget):
         adders.addWidget(button(texts.ADD_FILES, self.choose_files))
         adders.addWidget(button(texts.ADD_FOLDER, self.choose_folder))
         adders.addWidget(button(texts.CLEAR, self.clear_list, tip=texts.CLEAR_TIP))
-        line.addWidget(self.sign)
         line.addWidget(self.percent)
-        line.addWidget(self.say, 1)
-        line.addWidget(self.show_made)
-        line.addSpacing(8)
-        line.addWidget(self.send_made)
+        line.addWidget(self.result, 1)
         line.addWidget(self.adders)
         return self.tools
-
-    def _drop_area(self) -> QWidget:
-        self.empty = QWidget()
-        around = QVBoxLayout(self.empty)
-        around.setContentsMargins(theme.SIDE, 8, theme.SIDE, theme.SIDE)
-        area = QFrame()
-        area.setProperty('role', 'drop')
-        line = QHBoxLayout()
-        line.setSpacing(8)
-        line.addWidget(label(texts.DROP_HERE, 'big_title'))
-        line.addSpacing(16)
-        line.addWidget(button(texts.CHOOSE_FILES, self.choose_files, 'line'))
-        line.addWidget(button(texts.CHOOSE_FOLDER, self.choose_folder, 'line'))
-        line.addStretch(1)
-        inside = QVBoxLayout(area)
-        inside.setContentsMargins(28, 26, 28, 0)
-        inside.setSpacing(6)
-        inside.addLayout(line)
-        inside.addWidget(label(texts.DROP_ORDER, 'dim'))
-        inside.addStretch(1)
-        around.addWidget(area)
-        return self.empty
 
     # ----- adding clips -----
     def choose_files(self):
         kinds = ' '.join(f'*{suffix}' for suffix in sorted(media.suffixes_of(('video',))))
         chosen, _ = QFileDialog.getOpenFileNames(self, texts.CHOOSE_TITLE, '', f'{texts.VIDEO_FILES} ({kinds});;{texts.ALL_FILES} (*)')
         if chosen:
-            self.accept_files(chosen)
+            self.accept_files(in_order(chosen))
 
     def choose_folder(self):
         chosen = QFileDialog.getExistingDirectory(self, texts.CHOOSE_FOLDER_TITLE)
@@ -173,14 +152,13 @@ class JoinPage(QWidget):
             return texts.BUSY
 
         def find(job):
-            found, skipped = media.collect(paths)
-            self.told.found.emit(found)
-            return len(found), len(skipped)
+            taken = intake.take(paths)
+            self.told.found.emit(taken.files)
+            return taken.note() if taken.files else taken.nothing()
 
-        def over(result):
-            if result is not None and not result[0]:
-                from core.bus import intake_note
-                self.ctx.bus.message.emit(intake_note(0, 0, result[1]))
+        def over(note):
+            if note:
+                self.ctx.bus.message.emit(note)
         self.ctx.jobs.submit(texts.JOB_ADD, texts.TITLE, find, on_done=over, ask_before_close=False)
         return None
 
@@ -189,11 +167,21 @@ class JoinPage(QWidget):
             self.ctx.bus.message.emit(texts.BUSY)
             return
         with self._moving(whole=not self.list.rows):
-            self._look_at([self.list.add(path) for path in paths])
+            self._coming.add(paths)
+            if len(self._coming):               # the others follow in groups, below what is seen
+                self._changed()
+
+    def _put_in(self, path):
+        row = self.list.add(path)
+        row.set_place(len(self.list.rows), len(self.list.rows) + 1, '', False)          # as if more came: ``_changed`` corrects the last one
+        self._fresh.append(row)
+
+    def _look_at_fresh(self):
+        rows, self._fresh = [row for row in self._fresh if row in self.list.rows], []
+        if rows:
+            self._look_at(rows)
 
     def _look_at(self, rows: list):
-        if not rows:
-            return
         todo = {}
         for row in rows:
             todo[self._next] = row.path
@@ -220,7 +208,7 @@ class JoinPage(QWidget):
                 if (row := self._waiting.pop(key, None)) is not None and result is None and row in self.list.rows:
                     self.take_off(row)
         self.ctx.jobs.submit(texts.JOB_ADD, texts.TITLE, read, on_done=over, ask_before_close=False)
-        self._changed()
+        self._changed(moving=len(rows) < 50)            # (what moves was seen when the first of them came)
 
     def _read(self, key, outcome):
         row = self._waiting.pop(key, None)
@@ -233,6 +221,13 @@ class JoinPage(QWidget):
         if not self._soon.isActive():
             self._soon.start()
 
+    def _some_read(self):
+        """The lines above the list are brought up to date for several at once; all rows only when the last one was read."""
+        if self._waiting or len(self._coming):
+            self._show(every_row=False)
+        else:
+            self._changed()
+
     # ----- the list -----
     def take_off(self, row):
         if self.working():
@@ -244,6 +239,7 @@ class JoinPage(QWidget):
     def clear_list(self):
         if self.working():
             return
+        self._coming.drop()
         with self._moving(whole=True):
             for row in list(self.list.rows):
                 self.list.take(row)
@@ -299,14 +295,26 @@ class JoinPage(QWidget):
             made = work.join(looks, decision, self.ctx.guard(root), work.FOLDER, name, progress=progress, cancel=job.token, log=job.log)
             job.report(message=texts.SUMMARY.format(count=len(looks)))
             return made
-        self.job = self.ctx.jobs.submit(texts.JOB_JOIN.format(count=len(looks)), texts.TITLE, make, on_done=lambda _made: self._over())
+        self.job = self.ctx.jobs.submit(texts.JOB_JOIN.format(count=len(looks)), texts.TITLE, make,
+                                        on_done=lambda _made: self._over(), heavy=True, start=False)
+        self._waits = ''
+        self.job.changed.connect(self._turn)
+        self.job.start()
         self.ctx.bus.status.emit('join', texts.STATUS.format(count=len(looks)))
         self._refresh()
         self._moved(0.0, None)
 
+    def _turn(self):
+        """Another video is being made: this one waits until that is over, and says so."""
+        waits = self.job.message if self.working() and self.job.waiting else ''
+        if waits != self._waits:
+            self._waits = waits
+            self.ctx.bus.status.emit('join', waits or (texts.STATUS.format(count=len(self.list.rows)) if self.working() else ''))
+            self._refresh()
+
     def _moved(self, percent: float, left):
         """The whole is shown on the clips: those before the place that is reached are done."""
-        if not self.working():
+        if not self.working() or self._waits:
             return
         reached = percent / 100 * work.seconds_of([row.look for row in self.list.rows])
         for row in self.list.rows:
@@ -315,7 +323,7 @@ class JoinPage(QWidget):
             reached -= row.look.seconds
         if not self.job.token.cancelled:
             self.percent.setText(f'{texts.PERCENT.format(percent=int(percent))}  ')
-            self.say.setText(words.short_left(left))
+            self.result.say(words.short_left(left))
             count = len(self.list.rows)
             self.ctx.bus.status.emit('join', f'{texts.STATUS.format(count=count)} {words.about_left(left)}'.rstrip())
 
@@ -344,7 +352,7 @@ class JoinPage(QWidget):
         self._refresh()
 
     # ----- the page as a whole -----
-    def _changed(self):
+    def _changed(self, moving: bool = True):
         """Another list, order or size: what was said about the last try is over."""
         self._soon.stop()
         self.said, self.made, self.may_copy = ('', ''), None, True
@@ -352,7 +360,10 @@ class JoinPage(QWidget):
             row.forget_error()
             if row.ready:
                 row.strip.set_done(0.0, 'waiting')
-        self._refresh()
+        if moving:
+            self._refresh()
+        else:
+            self._show()
 
     @contextmanager
     def _moving(self, whole: bool = False):
@@ -370,7 +381,7 @@ class JoinPage(QWidget):
         with self._moving():
             self._show()
 
-    def _show(self):
+    def _show(self, every_row: bool = True):
         rows = self.list.rows
         looks = [row.look for row in rows if row.ready]
         clips = [look.clip for look in looks]
@@ -388,7 +399,7 @@ class JoinPage(QWidget):
         self._show_main(working, stopping, complete)
         self._show_said(working, stopping, complete)
         self.list.fixed = working
-        for number, row in enumerate(rows, 1):
+        for number, row in enumerate(rows, 1) if every_row else ():
             row.set_place(number, len(rows), self.decision.changes[number - 1] if self.decision else '', working)
 
     def _show_size(self, clips, working: bool):
@@ -415,26 +426,17 @@ class JoinPage(QWidget):
     def _show_said(self, working: bool, stopping: bool, complete: bool):
         sign, text = self.said
         if working:
-            sign, text = '', texts.STOPPING if stopping else ''
+            sign, text = '', texts.STOPPING if stopping else self._waits
         elif not text and self.decision is not None:
             text = ' '.join((self.decision.why, *self.decision.notes))
         elif not text:
             text = self.main.toolTip()
-        self.percent.setVisible(working and not stopping)
-        self.say.setText(text)
-        set_role(self.say, 'warning' if sign == 'warning' else None if sign or working else 'dim')
-        self.sign.setVisible(bool(sign))
-        if sign:
-            self.sign.setPixmap(icons.line_icon(sign, theme.PALETTE['warning' if sign == 'warning' else 'text'], 16))
+        self.percent.setVisible(working and not stopping and not self._waits)
+        self.result.say(text, [self.made.path] if self.made is not None and not working else (), sign=sign,
+                        role=None if sign or working else 'dim')
         self.adders.setVisible(not working)
-        self.show_made.setVisible(self.made is not None and not working)
-        self.send_made.setVisible(self.made is not None and not working)
-        if self.made is not None:
-            self.send_made.menu.clear()
-            for spec in self.ctx.bus.tools:
-                if spec.id != 'join' and 'video' in spec.accepts and self.ctx.bus.offers(spec.id):
-                    self.send_made.add_action(spec.title, lambda _checked=False, target=spec.id: self._send(target, self.made.path))
 
     def shutdown(self):
+        self._coming.stop()
         for row in self.list.rows:
             row.release()

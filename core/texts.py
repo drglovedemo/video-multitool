@@ -22,6 +22,12 @@ DRIVE_ERROR = ('The drive reported an error while working with “{name}”. Che
                'again.')
 BAD_NAME = ('The system does not accept the name “{name}”. It may be too long or have a character that is not allowed there: '
             'rename the file or folder and try again.')
+SOURCE_DAMAGED = ('The file is damaged or incomplete, so nothing was made from it. Check that it plays to the end, or get a new '
+                  'copy of it.')
+NOT_MADE = ('This could not be made. The original was not changed. Try again; if it happens again, try another file or '
+            'other choices.')
+UNEXPECTED = ('Something went wrong inside the app, so this was not finished. Try again. If it happens again, open Details, '
+              'copy everything and send it along.')
 UNKNOWN_FILE_PROBLEM = 'Something went wrong with “{name}”: {reason}'
 A_FILE = 'a file'                                   # {name} when the system did not say which file
 A_TEMPORARY_FILE = 'a temporary file in {folder}'   # {name} for a file in the app's own temporary folder
@@ -44,10 +50,11 @@ TAKEN_MEANWHILE = ('Another program put a new file at “{name}” while it was 
 # ----- core.proc: finding and starting ffmpeg and ffprobe -----
 PATH_GONE = '{name}: the path set in Settings does not exist: {path}'
 NOT_FOUND = 'The video engine (ffmpeg) is missing. Install it in Settings › Programs.'
-CANNOT_START = 'Cannot start {program}: {reason}'
-NOT_A_PROGRAM = 'the file is damaged or is not a program. Install it again.'
+CANNOT_START = '{program} is damaged or cannot start on this computer. Install it again in Settings › Programs.'
+CANNOT_START_DETAILS = 'Cannot start {program}: {reason}'     # for the log and the Details window
+NOT_A_PROGRAM = 'the file is damaged or is not a program.'
 TOO_SLOW = '{program} took longer than {seconds} s and was stopped.'
-FAILED = '{program} failed (exit code {code}): {output}'
+FAILED = '{program} failed (exit code {code}): {output}'     # never shown as it is: core.errors.plain_failure
 
 # ----- core.widgets -----
 SHORTCUT = 'Shortcut: {keys}'                       # added to a button's tooltip
@@ -102,8 +109,8 @@ MEDIA_NOT_FOUND = '{name} (not found)'
 MEDIA_NOT_A_FILE = 'Not a file: {path}'
 MEDIA_EMPTY = '{name} is empty (0 bytes).'
 MEDIA_NOT_MEDIA = '{name} could not be read: it is damaged, incomplete, or not a video.'
-MEDIA_FFPROBE_FAILED = 'ffprobe could not read {name}: {reason}'
-MEDIA_FFPROBE_UNREADABLE = 'ffprobe returned unreadable data for {name}'
+MEDIA_FFPROBE_FAILED = '{name} could not be read. It may be damaged or incomplete, or of a kind this app does not know.'
+MEDIA_FFPROBE_UNREADABLE = MEDIA_FFPROBE_FAILED
 MEDIA_NO_ROOM = ('There is not enough free space for this: about {needed} GB is needed and {free} GB is free. Free up some space '
                  'or choose another output folder in Settings.')
 
@@ -111,6 +118,10 @@ MEDIA_NO_ROOM = ('There is not enough free space for this: about {needed} GB is 
 JOB_STATES = {'Queued': 'Queued', 'Running': 'Running', 'Done': 'Done', 'Failed': 'Failed',
               'Cancelled': 'Cancelled'}             # a job's state is kept in English; these are the shown words
 JOB_CANCELLING = 'Cancelling…'
+LIST_DAMAGED = ('The list of files the app created ({name} in the output folder) is damaged and could not be backed up, so it was '
+                'not changed. Move that file somewhere safe, then try again.')
+JOB_WAITING = 'Waiting until “{title}” is finished'     # one video is made at a time
+JOB_START_NOW = 'Start now'                         # in Activity's right-click menu: do not wait
 JOB_FAILED = 'Failed'
 
 # ----- core.safety: a folder typed for Settings → Output folder that cannot be used -----

@@ -13,11 +13,10 @@ from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 from packaging.version import Version
 
-from app import autostart, fileassoc, launch, registry, selftest, shortcut, startcheck
+from app import autostart, checkup, fileassoc, launch, registry, shortcut, startcheck, texts
 from app.settings_page import SettingsPage
 from app.window import MainWindow
 from core import __version__, fonts, icons, identity, settings, system, theme
-from core.errors import MultitoolError
 from packager import check, recipe, release
 
 ROOT = recipe.ROOT
@@ -224,15 +223,21 @@ def test_a_packaged_mac_app_registers_itself(monkeypatch):
     assert launch.mac_bundle() is None
 
 
-def test_run_tests_is_off_in_a_packaged_copy(qtbot, packaged, monkeypatch):
+def test_a_packaged_copy_checks_itself_in_the_place_of_the_tests(qtbot, packaged, monkeypatch):
     monkeypatch.setattr(fileassoc, 'windows_state', lambda *a, **k: 'off')   # never reads the real registry here
     window = MainWindow()
     qtbot.addWidget(window)
     page = window.findChild(SettingsPage)
-    assert not page.test_button.isEnabled() and not page.test_suite.isEnabled()
-    assert page.test_result.text() == selftest.texts.TESTS_PACKAGED
-    with pytest.raises(MultitoolError):
-        selftest.run(None, selftest.ALL)
+    assert page.test_button.isEnabled() and page.test_suite.parentWidget().isHidden()
+    assert page.test_button.text() == page.tests_row.title.text() == texts.CHECK_APP
+    good = checkup.Result([checkup.Finding('All pages load')])
+    monkeypatch.setattr(checkup, 'run', lambda job: good)
+    page.test_button.click()
+    qtbot.waitUntil(lambda: page.test_result.text() == texts.CHECK_ALL_GOOD, timeout=5000)
+    assert page.test_button.isEnabled() and not page.test_details.isHidden()
+    shown = page.show_test_details()
+    assert '✓ All pages load' in shown.body.toPlainText()
+    shown.close()
 
 
 def test_a_build_without_the_library_for_large_pictures_says_so(monkeypatch):

@@ -11,7 +11,8 @@ import pytest
 
 from conftest import ffmpeg, make_clip, snapshot
 from core import media, proc
-from core.encode import CannotFit, Damaged, Settings, check, engine, make, plan, presets, run, texts
+from core.encode import CannotFit, Damaged, Settings, check, damage, engine, make, plan, presets, run, texts, tracks
+from core.encode.cut import cut_lossless
 from core.encode.engine import GRAPHICS, Engine
 from core.errors import Cancelled, ConversionError, FileProblem, MultitoolError, ProcessFailed
 from tests.encode_help import first_loud, loud, pictures, raw, seconds_of
@@ -206,7 +207,7 @@ def test_a_varying_frame_rate_keeps_its_time(tmp_path, guard):
     make_clip(tmp_path / 'even.mp4', seconds=4, fps=30)
     ffmpeg('-i', tmp_path / 'even.mp4', '-vf', "select='if(lt(t,2),1,not(mod(n,5)))'", '-fps_mode', 'vfr', *FAST, '-c:a', 'copy', source)
     assert media.read(source).video.variable
-    made = convert(source, presets.PHONE, guard)
+    made = convert(source, replace(presets.PHONE, stay=''), guard)
     video = media.read(made.path).video
     assert video.fps == 30 and not video.variable
     assert seconds_of(made.path)[::15] == [0, 0, 1, 1, 2, 2, 3, 3]
@@ -231,6 +232,21 @@ def test_titles_chapters_subtitles_and_places(tmp_path, guard):
         assert 'Hello' in raw(made.path, '-map', '0:s:0', '-f', 'srt').decode()
 
 
+@pytest.mark.parametrize('suffix, name, format_', [('.mp4', 'location', 'mkv'), ('.mkv', 'com.apple.quicktime.location.ISO6709', 'mp4')])
+def test_no_new_file_says_where_the_video_was_taken(suffix, name, format_, tmp_path, guard):
+    source = tmp_path / f'home{suffix}'
+    ffmpeg('-i', make_clip(tmp_path / 'clip.mkv', seconds=2), '-c', 'copy', '-metadata', f'{name}=+10.0000-020.0000/', '-metadata', 'title=A name', source)
+    clip = media.read(source)
+    assert '+10.0000' in json.dumps(clip.info) and tracks.has_place(clip)
+    made = [convert(source, Settings(format=format_), guard), convert(source, replace(presets.AS_IT_IS, format=format_), guard),
+            convert(source, Settings(start=0.5, end=1.5), guard), cut_lossless(clip, 0.0, 1.0, guard, 'Trim', 'part')]
+    for result in made:
+        assert texts.PLACE_LEFT in result.notes and '+10.0000' not in json.dumps(media.read(result.path).info)
+        assert b'+10.0000' not in result.path.read_bytes()
+        assert {key.lower(): value for key, value in media.read(result.path).tags.items()}['title'] == 'A name'
+    assert texts.PLACE_LEFT not in convert(tmp_path / 'clip.mkv', Settings(), guard).notes
+
+
 @pytest.mark.parametrize('suffix', ['.mp4', '.mkv'])
 def test_a_source_cut_off_halfway_is_refused_with_the_place(suffix, tmp_path, guard):
     whole = noisy(tmp_path / f'whole{suffix}', seconds=4, extra=['-movflags', '+faststart'] if suffix == '.mp4' else [])
@@ -242,6 +258,22 @@ def test_a_source_cut_off_halfway_is_refused_with_the_place(suffix, tmp_path, gu
     assert not left_behind(guard)
     made = convert(broken, Settings(start=0.5, end=1.5), guard)         # the part before it is fine
     assert made.seconds == pytest.approx(1, abs=0.1) and not made.notes
+
+
+@pytest.mark.parametrize('suffix', ['.mp4', '.mkv'])
+def test_a_download_that_stopped_is_recognised_before_the_work(suffix, tmp_path, guard, monkeypatch):
+    whole = tmp_path / f'whole{suffix}'
+    ffmpeg('-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=10:d=30', '-f', 'lavfi', '-i', 'sine=440:d=30', *FAST, '-c:a', 'aac', '-movflags', '+faststart', whole)
+    broken = tmp_path / f'broken{suffix}'
+    broken.write_bytes(whole.read_bytes()[:int(whole.stat().st_size * 0.6)])
+    assert damage.stops_at(media.read(whole)) is None
+    monkeypatch.setattr(type(guard), 'workspace', lambda *_a: pytest.fail('nothing is worth starting'))
+    with pytest.raises(Damaged) as stop:
+        convert(broken, presets.CUSTOM, guard)
+    assert stop.value.at == pytest.approx(18, abs=1) and not left_behind(guard)
+    monkeypatch.undo()
+    for settings in (Settings(end=int(stop.value.at)), replace(presets.AS_IT_IS, end=int(stop.value.at))):
+        assert convert(broken, settings, guard).seconds == pytest.approx(int(stop.value.at), abs=0.3)      # what is there can be saved
 
 
 def test_damage_inside_a_source_is_found_and_judged(tmp_path, guard):
@@ -282,7 +314,7 @@ class Card:
 def test_the_processor_takes_over_when_the_graphics_card_fails(tmp_path, guard, monkeypatch):
     Card(monkeypatch, 'h264_missing')               # the encode fails right at its start
     monkeypatch.setattr('core.encode.codecs.graphics', lambda encoder, quality, strict: ['-c:v:0', encoder])
-    made = convert(make_clip(tmp_path / 'clip.mp4'), replace(presets.PHONE, graphics_card=True), guard)
+    made = convert(make_clip(tmp_path / 'clip.mp4'), replace(presets.PHONE, graphics_card=True, stay=''), guard)
     assert made.notes == (texts.GRAPHICS_FAILED,) and seconds_of(made.path) == [0] * 10 + [1] * 10
 
 

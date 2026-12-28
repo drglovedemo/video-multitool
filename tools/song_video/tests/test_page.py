@@ -1,12 +1,16 @@
 """The page with small made-up songs and pictures. Nothing is played aloud."""
+import threading
+
 import pytest
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import QColorDialog, QFileDialog
 
 from conftest import snapshot
 from core import media
+from core import texts as core_texts
 from core.bus import busy_note
-from tools.song_video import logic, rows, texts
+from core.errors import MultitoolError
+from tools.song_video import logic, rows, sound, texts
 from tools.song_video import ui as page_module
 from tools.song_video.logic import Source
 from tools.song_video.songstrip import TOP
@@ -73,7 +77,7 @@ def test_empty_then_a_song_with_its_cover(page, qtbot, folder):
     assert page.stack.currentIndex() == 1 and page.main.isEnabled() and page.main.text() == 'Make video'
     assert page.row.state == rows.READY and page.row.facts.text() == '0:04' and page.length.text() == 'Whole song, 4.0 s'
     assert page.picture_words.text() == texts.THE_COVER and colour(page.preview.image) == 'blue'
-    assert page.note.text() == texts.HINT_SHORT and '2026-12-22' in page.note.toolTip()
+    assert page.note.text() == texts.HINT_SHORT and '2026-12-22' in page.note.words.toolTip()
 
 
 def test_songs_and_pictures_together(page, qtbot, folder):
@@ -105,7 +109,7 @@ def test_what_is_not_added_is_said(page, qtbot, folder):
     page.accept_files([str(folder / 'old.tif')])
     qtbot.waitUntil(lambda: page.said[-1] == texts.PICTURE_KIND.format(name='old.tif'), timeout=10000)
     page.accept_files([str(folder / 'gone')])
-    qtbot.waitUntil(lambda: page.said[-1] == texts.NOTHING_FOUND, timeout=10000)
+    qtbot.waitUntil(lambda: 'gone could not be found' in page.said[-1], timeout=10000)
     assert len(page.rows) == 1
 
 
@@ -222,6 +226,19 @@ def test_stopping(page, qtbot, folder, ctx):
     assert list(ctx.guard().folder('Song videos').iterdir()) == []
 
 
+def test_it_waits_while_another_video_is_made_and_can_be_stopped_then(page, qtbot, folder, ctx):
+    add(page, qtbot, folder / 'b.mp3')
+    end = threading.Event()
+    other = ctx.jobs.submit('Convert 1 video', 'Convert', lambda job: end.wait(30), heavy=True)
+    page.press()
+    qtbot.waitUntil(lambda: page.note.text() == core_texts.JOB_WAITING.format(title=other.title), timeout=5000)
+    assert page.row.state == rows.WAITING
+    page.press()
+    over(page, qtbot)
+    assert page.row.state == rows.STOPPED and not page._waits and page.note.text() != core_texts.JOB_WAITING.format(title=other.title)
+    end.set()
+
+
 def test_one_that_fails_says_why(page, qtbot, folder):
     add(page, qtbot, folder / 'a.mp3', folder / 'b.mp3')
     samples.song(folder / 'b.mp3', 3)               # (the open one is in use by the player)
@@ -286,3 +303,21 @@ def test_a_very_long_name_is_shortened_where_it_is_shown(page, qtbot, folder):
     add(page, qtbot, path, folder / 'red.png')
     assert page.row.name.shown_text() != path.name and page.row.name.text() == path.name
     assert page.row.width() <= page.scroll.viewport().width()
+
+
+def test_many_songs_are_put_in_little_by_little_and_none_is_forgotten(page, qtbot, folder, monkeypatch):
+    """Songs are read while their rows are still coming, so what was read may be there first."""
+    monkeypatch.setattr(page._coming, '_turn', 0.0)
+    monkeypatch.setattr(sound, 'read_song', lambda path, token=None: (_ for _ in ()).throw(MultitoolError(f'{path.stem} is broken')))
+    many = [folder / f'song {number}.mp3' for number in range(1, 41)]
+    for path in many:
+        path.write_bytes(b'x')
+    page.accept_files([str(path) for path in many])
+    qtbot.waitUntil(lambda: len(page.rows) == 40 and all(row.state == rows.FAILED for row in page.rows.values()), timeout=20000)
+    assert [row.song.path.name for row in page.rows.values()] == [path.name for path in many] and page.row is listed(page)[0]
+    assert all(str(row.error) == f'{row.song.path.stem} is broken' for row in page.rows.values()) and not page._early
+    page.open_row(listed(page)[5])
+    page.take_off(listed(page)[5])
+    assert page.row.song.path.name == 'song 7.mp3'                  # the one below it
+    page.clear_list()
+    assert not page.rows and page.row is None and page.stack.currentIndex() == 0

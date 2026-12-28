@@ -54,7 +54,6 @@ SAVED_PARTIAL = ('Saved as {name}. The copy was read again: none of what could b
                  'This file cannot be looked at fully.')
 SAME_PICTURE = 'the picture is exactly the same.'
 SAME_STREAMS = 'the picture and sound are exactly the same.'
-SHOW_FILE = 'Show file'
 STILL_THERE = 'This could not be removed, so nothing was saved: {what}.'
 CHANGED = 'The copy would not be the same picture or sound, so nothing was saved.'
 
@@ -63,7 +62,6 @@ CANNOT_KIND = 'This kind of file cannot be cleaned here, because it cannot be do
 CANNOT_PICTURE = 'For a picture, convert it to JPG or PNG in Image converter first.'
 NOT_READABLE = '“{name}” could not be read. It may be damaged or not be a picture, video or sound file.'
 NOT_WRITTEN = 'A clean copy of “{name}” could not be made, so nothing was saved.'
-NOT_HERE = 'No picture, video or sound file was found in what you chose.'
 
 # ----- jobs -----
 JOB_SAVE = 'Save a clean copy'

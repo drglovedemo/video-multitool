@@ -15,14 +15,15 @@ from core import media, moves, safety, theme, words
 from core.bus import busy_note
 from core.errors import MultitoolError
 from core.jobs import FAILED
+from core.latest import Latest
+from core.result import ResultRow
 from core.stepper import Stepper
-from core.widgets import Segmented, add_shortcut, button, label, page, show_file
+from core.widgets import Segmented, add_shortcut, button, label, page
 
 from . import save, texts
-from .background import Latest
 from .colours import main_colours, percentages
-from .look import MOST, Stage, StateLine, Swatches
-from .source import SourceError, frame, open_source
+from .look import MOST, Stage, Swatches
+from .source import frame, open_source
 
 DEFAULTS = {'count': 6, 'format': 'png'}
 FEWEST = 2
@@ -111,7 +112,7 @@ class PalettePage(QWidget):
         body = QVBoxLayout()
         body.setContentsMargins(theme.SIDE, 8, theme.SIDE, 14)
         body.setSpacing(12)
-        self.stage = Stage()
+        self.stage = Stage(texts.DROP, texts.DESCRIPTION)
         self.stage.clicked.connect(self.choose_file)
         body.addWidget(self.stage, 1)
         self.moment_row = QWidget()
@@ -134,8 +135,7 @@ class PalettePage(QWidget):
         body.addWidget(self.swatches)
         under = QHBoxLayout()
         under.setSpacing(12)
-        self.state = StateLine()
-        self.state.show_file.clicked.connect(self._show_saved)
+        self.state = ResultRow(self.ctx.bus, 'palette', room=theme.KEY)
         self.copy_all_button = button(texts.COPY_ALL, self.copy_all, 'outlined')
         under.addWidget(self.state, 1)
         under.addWidget(self.copy_all_button)
@@ -274,15 +274,11 @@ class PalettePage(QWidget):
             self.problem = self.job.error
         self._refresh()
 
-    def _show_saved(self):
-        if self.saved is not None:
-            show_file(self.saved, self)
-
     # ----- what is shown -----
     @moves.gliding(lambda self: [self])
     def _refresh(self):
         if self.source is None:
-            self.stage.say(texts.READING if self.opening is not None else texts.DROP)
+            self.stage.say(texts.READING if self.opening is not None else '')
             self.swatches.setVisible(False)
         video = self.source is not None and self.source.clip is not None
         self.moment_row.setVisible(video)
@@ -297,11 +293,11 @@ class PalettePage(QWidget):
         if self.opening is not None:
             self.state.say(texts.READING, role='dim')
         elif self.problem:
-            self.state.say(self.problem, 'warning', 'warning')
+            self.state.say(self.problem, sign='warning')
         elif self.saved is not None:
-            self.state.say(texts.SAVED.format(name=self.saved.name), 'check', show_file=True)
+            self.state.say(texts.SAVED.format(name=self.saved.name), [self.saved])
         elif self.copied:
-            self.state.say(self.copied, 'check')
+            self.state.say(self.copied, sign='check')
         else:
             self.state.say(self.source.path.name if self.source else '', role='dim')
 

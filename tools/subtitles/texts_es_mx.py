@@ -67,7 +67,6 @@ PICK_FIRST = 'Primero elige subtítulos de texto'
 STATUS = {'put': 'Poniendo los subtítulos…', 'burn': 'Grabando los subtítulos…', 'take': 'Guardando los subtítulos…'}
 DONE = 'Guardado como {name}'
 STOPPED = 'Se detuvo. No se guardó nada.'
-SHOW_FILE = 'Ver archivo'
 JOB = {'put': 'Poner subtítulos', 'burn': 'Grabar subtítulos', 'take': 'Sacar subtítulos'}
 PUT_NAME = '{name} con subtítulos'
 BURNED_NAME = '{name} con subtítulos grabados'

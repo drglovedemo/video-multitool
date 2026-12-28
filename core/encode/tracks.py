@@ -12,6 +12,10 @@ SOUND = {'mp4': frozenset('aac mp3 ac3 eac3 alac opus flac'.split()),
          'mov': frozenset('aac mp3 ac3 eac3 alac pcm_s16le pcm_s24le pcm_s32le pcm_f32le pcm_s16be pcm_s24be pcm_f32be pcm_u8 pcm_s8 '
                           'pcm_mulaw pcm_alaw adpcm_ima_qt'.split()),
          'webm': frozenset(('opus', 'vorbis')), 'mkv': None}
+# Pictures it can hold as they are.
+PICTURE = {'mp4': frozenset('h264 hevc av1 vp9 mpeg4 mpeg2video mpeg1video mjpeg'.split()),
+           'mov': frozenset('h264 hevc mpeg4 mpeg2video prores mjpeg dnxhd h263'.split()),
+           'webm': frozenset(('vp8', 'vp9', 'av1')), 'mkv': None}
 # Subtitles Matroska can hold as they are; other text becomes SubRip, and the rest (teletext, captions) has no place there.
 _IN_MKV = frozenset('subrip srt text ass ssa webvtt dvd_subtitle dvb_subtitle hdmv_pgs_subtitle hdmv_text_subtitle '
                     'arib_caption'.split())
@@ -22,7 +26,7 @@ _NO_TIME = 0.001        # s; a subtitle that begins this close to a part's end i
 _RATE = 48000           # Hz; every device plays it, and it is the only one Opus knows
 _MOST_KBPS = 510
 _MONO_KBPS = 96
-# Where the place a video was taken is kept. A converted file is usually made to be shared.
+# Where the place a video was taken is kept. A new file is usually made to be shared, so none keeps it, a lossless cut neither.
 PLACES = ('location', 'location-eng', 'com.apple.quicktime.location.ISO6709')
 
 
@@ -36,6 +40,11 @@ class Tracks:
 
 def holds(container: str, codec: str) -> bool:
     allowed = SOUND[container]
+    return allowed is None or codec in allowed
+
+
+def shows(container: str, codec: str) -> bool:
+    allowed = PICTURE[container]
     return allowed is None or codec in allowed
 
 
@@ -59,6 +68,8 @@ def choose(clip: Clip, container: str, *, sound: bool = True, one_sound: bool = 
         notes.append((texts.SUBTITLES_NOT_KEPT if container == 'mkv' else texts.SUBTITLES_LEFT).format(count=left))
     if clip.covers:
         notes.append(texts.COVER_LEFT)
+    if has_place(clip):
+        notes.append(texts.PLACE_LEFT)
     attachments = tuple(stream['index'] for stream in clip.info.get('streams', ())
                         if stream.get('codec_type') == 'attachment') if container == 'mkv' else ()
     return Tracks(audio, subtitles, attachments, tuple(notes))
@@ -88,13 +99,14 @@ def encoder(kind: str, count: int, rate: int, number: int | None = None) -> list
     return [f'-c:{which}', _ENCODERS[kind], f'-b:{which}', f'{rate}k']
 
 
-def sound_args(tracks: Tracks, settings: Settings, stereo_kbps: int, begin: float, seconds: float | None) -> list[str]:
-    """``begin``, ``seconds``: the part to keep, in the time of what ffmpeg reads."""
+def sound_args(tracks: Tracks, settings: Settings, stereo_kbps: int, begin: float, seconds: float | None,
+               kept: frozenset = frozenset()) -> list[str]:
+    """``begin``, ``seconds``: the part to keep, in the time of what ffmpeg reads. ``kept``: the numbers of the tracks to copy."""
     args = []
     for number, track in enumerate(tracks.audio):
         args += ['-map', f'0:{track.index}']
         whole = not begin and seconds is None and not settings.sound_filters
-        if settings.sound == 'copy' and whole and not settings.fit_bytes and holds(settings.format, track.codec):
+        if track.index in kept or settings.sound == 'copy' and whole and not settings.fit_bytes and holds(settings.format, track.codec):
             args += [f'-c:a:{number}', 'copy']
             continue
         wanted = 'opus' if settings.sound == 'opus' or settings.format == 'webm' else 'aac'
@@ -133,12 +145,20 @@ def _subtitle_window(begin: float | None, seconds: float | None) -> str:
     return f'noise=drop={"+".join(drop)},setts={":".join([*times, f"duration={lasts}"])}'
 
 
+def has_place(clip: Clip) -> bool:
+    """Whether the file says where it was taken."""
+    wanted = {name.lower() for name in PLACES}
+    return any(name.lower() in wanted and str(value).strip() for tags in
+               (clip.tags, *(stream.get('tags') or {} for stream in clip.info.get('streams', ()))) for name, value in tags.items())
+
+
 def other_args(tracks: Tracks, container: str, *, places: bool = False, source: int = 0,
                begin: float | None = None, seconds: float | None = None) -> list[str]:
-    """Subtitles, fonts, chapters and texts such as the title. ``places``: keep where it was taken. ``source``: the number of
+    """Subtitles, fonts, chapters and texts such as the title, but not where it was taken. ``source``: the number of
     the file they come from (it can be opened a second time for them, see ``plan``). ``begin``: where the wanted part begins, as ffmpeg counts
     for this file; a subtitle that is up already then starts with it (a moment before the start would move the whole video).
-    ``seconds``: how long the part is; a subtitle that is still up at its end ends there (it would make the file longer)."""
+    ``seconds``: how long the part is; a subtitle that is still up at its end ends there (it would make the file longer).
+    ``places`` does nothing any more: no new file says where it was taken (Subtitles still passes it)."""
     args = []
     for number, track in enumerate(tracks.subtitles):
         if container == 'mkv':
@@ -154,7 +174,6 @@ def other_args(tracks: Tracks, container: str, *, places: bool = False, source: 
     if tracks.attachments:
         args += ['-c:t', 'copy']
     args += ['-map_metadata', source, '-map_chapters', source]
-    if not places:
-        for name in PLACES:
-            args += ['-metadata', f'{name}=']
+    for name in PLACES:
+        args += ['-metadata', f'{name}=', '-metadata:s', f'{name}=']
     return args

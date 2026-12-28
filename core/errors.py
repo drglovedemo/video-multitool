@@ -11,8 +11,13 @@ from .identity import PREFIX
 
 class MultitoolError(Exception):
     """Base class: anything the app can explain to the user. ``names_files``: its sentence may name a file of the user's, so
-    the log gets only the kind of problem."""
+    the log gets only the kind of problem. ``details``: a program's or the system's own words, for the Details window and the
+    log; they never stand in the sentence."""
     names_files = False
+
+    def __init__(self, *args, details: str = ''):
+        super().__init__(*args)
+        self.details = details
 
 
 class Cancelled(MultitoolError):
@@ -32,7 +37,8 @@ class ToolNotFound(ToolMissing):
 
 
 class ProcessFailed(MultitoolError):
-    """An external program exited with an error."""
+    """An external program exited with an error. Its text is the program's own: what reaches the user goes through
+    ``plain_failure`` first."""
 
 
 class TooSlow(ProcessFailed):
@@ -117,6 +123,26 @@ def any_file_problem(error: OSError) -> FileProblem:
         problem = FileProblem(texts.UNKNOWN_FILE_PROBLEM.format(name=_file_name(error), reason=reason))
         problem.__cause__ = error
     return problem
+
+
+# How ffmpeg and ffprobe say that the source is cut off or damaged.
+_SOURCE_DAMAGED = ('Invalid data found', 'moov atom not found', 'EBML header parsing failed', 'partial file', 'Truncated')
+
+
+def plain_failure(error: ProcessFailed) -> ConversionError:
+    """What to tell the user when ffmpeg gave up: what happened and what to do, with ffmpeg's own words in ``details``."""
+    said = str(error).strip()
+    damaged = any(sign in said for sign in _SOURCE_DAMAGED)
+    problem = ConversionError(texts.SOURCE_DAMAGED if damaged else texts.NOT_MADE, details=error.details or said)
+    problem.__cause__ = error
+    return problem
+
+
+def technical(error: BaseException) -> str:
+    """The part of an error for the log and the Details window: a program's or the system's own words, or else its text."""
+    if isinstance(error, MultitoolError):
+        return error.details or str(error)
+    return f'{type(error).__name__}: {error}'
 
 
 def explain(error: BaseException) -> MultitoolError | None:

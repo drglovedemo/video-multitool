@@ -81,8 +81,6 @@ SAVE_STILLS = Plural('Save {count} picture', 'Save {count} pictures')
 MAKE_SHEET = 'Make sheet'
 STOP = 'Stop'
 STOPPING = 'Stopping…'
-SHOW_FILE = 'Show file'
-SHOW_FILES = 'Show files'
 
 # ----- the strip -----
 STRIP = 'The video from start to end'

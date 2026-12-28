@@ -14,7 +14,6 @@ _lock = threading.Lock()
 _started: float | None = None
 _steps: list[tuple[str, float]] = []
 _done = False
-_when_finished: list = []
 
 
 def begin():
@@ -36,13 +35,6 @@ def line() -> str:
     return time.strftime('%Y-%m-%d %H:%M') + '  ' + ' | '.join(f'{name} {seconds:.2f} s' for name, seconds in steps)
 
 
-def when_finished(callback):
-    """Call ``callback()`` once, at ``finish()`` .
-    Never called when nothing is being noted; the caller keeps its own time limit."""
-    with _lock:
-        _when_finished.append(callback)
-
-
 def finish(step: str):
     """Note the last step and write the line. Only the first call does anything."""
     global _done
@@ -51,13 +43,6 @@ def finish(step: str):
     note(step)
     with _lock:
         _done = True
-        waiting = list(_when_finished)
-        _when_finished.clear()
-    for callback in waiting:
-        try:
-            callback()
-        except Exception:
-            pass
     try:
         from .settings import config_path
         path = config_path().parent / FILE_NAME

@@ -115,3 +115,38 @@ def test_texts_exist_in_both_languages():
         english, spanish = getattr(window_texts, name), getattr(window_texts_es_mx, name)
         assert english and spanish and english != spanish
         assert ('{name}' in english) == ('{name}' in spanish)
+
+
+def test_half_a_character_in_a_name_does_not_stop_saving(tmp_path):
+    """Windows allows half an emoji in a file name. Once one was in the settings, nothing was saved any more."""
+    path, name = tmp_path / 'settings.json', 'D:\\party \ud83c.mp4'
+    store = Settings(path)
+    store.update_section('library', places=[name])
+    store.set('parallel_files', 5)
+    assert store.flush(0) and not path.with_suffix('.tmp').exists()
+    again = Settings(path)
+    assert again.problem is None and again.get('parallel_files') == 5 and again.get('library') == {'places': [name]}
+
+
+@pytest.mark.parametrize('name, saved', [('tool_paths', {'ffmpeg': ['x'], 'ffprobe': ''}), ('tool_paths', {'ffmpeg': None}),
+                                         ('parallel_files', float('inf')), ('output_root', ''), ('output_root', 'Videos/out')])
+def test_a_value_that_cannot_be_used_gives_way_to_the_standard_one(tmp_path, name, saved):
+    path = tmp_path / 'settings.json'
+    path.write_text(json.dumps({name: saved, 'animations': False}), 'utf-8')
+    store = Settings(path)
+    assert store.get(name) == DEFAULTS[name] and store.get('animations') is False
+    assert store.problem[0] == 'values' and store.problem[2].startswith(name)
+
+
+def test_lists_in_lists_without_end_are_a_damaged_file(tmp_path):
+    path = tmp_path / 'settings.json'
+    path.write_text('{"a":' + '[' * 200_000 + ']' * 200_000 + '}', 'utf-8')
+    store = Settings(path)
+    assert store.problem[0] == 'damaged' and store.problem[1].is_file()
+
+
+def test_a_page_gets_its_standard_value_for_one_of_another_kind(tmp_path):
+    standard = {'how': 'exact', 'gains': [0.0], 'volume': 100}
+    store = Settings(tmp_path / 'settings.json')
+    store.set('trim', {'how': ['x'], 'gains': 3, 'volume': 40, 'own': {'kept': 1}})
+    assert store.section('trim', standard) == {'how': 'exact', 'gains': [0.0], 'volume': 40, 'own': {'kept': 1}}

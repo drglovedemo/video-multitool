@@ -13,13 +13,14 @@ from core import language, looks, motion, parallel, proc, programs, safety, syst
 from core.details import job_text, show_details
 from core.errors import MultitoolError, ToolNotFound
 from core.jobs import CANCELLED
-from core.settings import PLAY_OPENED
+from core.settings import KEEP_DATE, PLAY_OPENED, TELL_WHEN_DONE
 from core.toolkit import Context
 from core.stepper import Stepper
-from core.widgets import (EmptyHint, FoldRow, SettingGroup, SettingRow, Switch, button, file_manager_name, label,
+from core.widgets import (EmptyHint, SettingGroup, SettingRow, Switch, button, file_manager_name, label,
                           open_folder, page, set_icon, set_role, shortcut_text, show_file, style_table)
 
-from . import autostart, fileassoc, focus, keys_window, selftest, texts, tray, window_texts
+from . import autostart, checkup, fileassoc, focus, keys_window, launch, selftest, texts, tray, window_texts
+from .folds import Fold
 from .look_cards import LookRow
 from .parts import StatusLabel, set_problem
 from .setup import runner as setup_runner
@@ -119,9 +120,14 @@ class SettingsPage(QWidget):
         # What a change means, or why a typed folder cannot be used
         self.output_note = row.add_below(StatusLabel())
         self.output_note.setVisible(False)
+        # New files get the date of the video they were made from (off unless switched on)
+        self.keep_date = Switch(checked=ctx.settings.get(KEEP_DATE) is True)
+        self.keep_date.setAccessibleName(texts.KEEP_DATE)
+        self.keep_date.toggled.connect(lambda on: self.ctx.settings.set(KEEP_DATE, on))
+        files.add(SettingRow(texts.KEEP_DATE, texts.KEEP_DATE_NOTE, self.keep_date))
         # Files created by the app (folded: the list fills when it is opened, and again only when it changed)
         self.created_count = label('', 'dim', True)
-        self.created_row = files.add(FoldRow(texts.CREATED, self.created_count))
+        self.created_row = files.add(Fold(texts.CREATED, self.created_count))
         self.created_row.opening.connect(self._fill_created)
         self._entries = self._listed = None     # what is known, and what the table shows: (output folder, its entries)
         self._list_number = 0
@@ -155,7 +161,7 @@ class SettingsPage(QWidget):
         self.programs_summary = StatusLabel(idle=('dim', 'refresh'))
         check = button(texts.BUTTON_CHECK_AGAIN, self.check_programs, 'outlined', icon='refresh')
         check.setAccessibleName(texts.CHECK_AGAIN_NAME)
-        self.programs_row = programs_group.add(FoldRow(texts.PROGRAMS, self.programs_summary, check))
+        self.programs_row = programs_group.add(Fold(texts.PROGRAMS, self.programs_summary, check))
         self.paths: dict[str, QLineEdit] = {}
         self.status: dict[str, object] = {}
         self.program_rows: dict[str, SettingRow] = {}
@@ -206,9 +212,6 @@ class SettingsPage(QWidget):
         self.language_row.add_below(self.language_restart_line)
         for widget in (self.language_restart, self.language_restart_line):
             widget.setVisible(False)                         # only once they are in the page
-        # Updates: the packaged app updates itself; the source version is updated with git
-        self.updates = Updates(ctx, self)
-        self.updates_box = app_group.add(UpdatesBox(self.updates))
         self.parallel_files = Stepper()
         self.parallel_files.setRange(0, parallel.MOST_FILES)
         self.parallel_files.setSpecialValueText(texts.AUTOMATIC.format(count=parallel.auto_files()))
@@ -260,6 +263,11 @@ class SettingsPage(QWidget):
         self.bring_forward.setAccessibleName(texts.BRING_FORWARD)
         self.bring_forward.toggled.connect(lambda on: self.ctx.settings.set(focus.SETTING, on))
         app_group.add(SettingRow(texts.BRING_FORWARD, texts.BRING_FORWARD_NOTE, self.bring_forward))
+        # A silent sign in the taskbar when long work is done (on unless switched off)
+        self.tell_when_done = Switch(checked=ctx.settings.get(TELL_WHEN_DONE) is not False)
+        self.tell_when_done.setAccessibleName(texts.TELL_WHEN_DONE)
+        self.tell_when_done.toggled.connect(lambda on: self.ctx.settings.set(TELL_WHEN_DONE, on))
+        app_group.add(SettingRow(texts.TELL_WHEN_DONE, texts.TELL_WHEN_DONE_NOTE, self.tell_when_done))
         # Files opened from there play at once in Player (on unless switched off)
         self.play_opened = Switch(checked=ctx.settings.get(PLAY_OPENED) is not False)
         self.play_opened.setAccessibleName(texts.PLAY_OPENED)
@@ -282,26 +290,31 @@ class SettingsPage(QWidget):
         self.shortcuts_button = button(texts.SHORTCUTS_SHOW, self.shortcuts_wanted.emit, 'outlined')
         note = texts.SHORTCUTS_SETTING_NOTE.format(key=shortcut_text(keys_window.KEY))
         advanced.add(SettingRow(window_texts.SHORTCUTS, note, self.shortcuts_button))
-        self.tests_row = advanced.add(FoldRow(texts.RUN_TESTS, texts.RUN_TESTS_NOTE))
+        checks = launch.packaged()              # there are no test files in the downloaded app: app.checkup instead
+        self.tests_row = advanced.add(Fold(texts.CHECK_APP, texts.CHECK_APP_NOTE) if checks else Fold(texts.RUN_TESTS, texts.RUN_TESTS_NOTE))
         self.test_suite = QComboBox()
         self.test_suite.setAccessibleName(texts.TEST_NAME)
         for suite in selftest.suites():
             self.test_suite.addItem(suite.title, suite.key)
-        self.tests_row.body_layout.addWidget(SettingRow(texts.TEST, texts.TEST_NOTE, self.test_suite,
-                                                        buddy=self.test_suite, sub=True))
+        choose_row = SettingRow(texts.TEST, texts.TEST_NOTE, self.test_suite, buddy=self.test_suite, sub=True)
+        self.tests_row.body_layout.addWidget(choose_row)
         self.test_result = StatusLabel()
-        self.test_details = button(texts.BUTTON_DETAILS, self.show_test_details, 'outlined', texts.DETAILS_TIP,
-                                   icon='info')
+        self.test_details = button(texts.BUTTON_DETAILS, self.show_test_details, 'outlined',
+                                   texts.CHECK_DETAILS_TIP if checks else texts.DETAILS_TIP, icon='info')
         self.test_details.setAccessibleName(texts.DETAILS_NAME)
-        self.test_button = button(texts.RUN_TESTS, self.run_tests, 'outlined')
+        self.test_button = button(texts.CHECK_APP, self.check_app, 'outlined') if checks \
+            else button(texts.RUN_TESTS, self.run_tests, 'outlined')
         self.tests_row.body_layout.addWidget(SettingRow('', self.test_result, self.test_details, self.test_button,
                                                         sub=True))
         self.test_details.setVisible(False)
         self.test_job = None
-        if selftest.unavailable():                 # a packaged build: no Python or test files inside it
-            for control in (self.test_suite, self.test_button):
-                control.setEnabled(False)
-            self.test_result.setText(selftest.unavailable())
+        self.checked = None                     # what "Check the app" found
+        choose_row.setVisible(not checks)
+
+        # ===== Version and updates, last: whoever is asked for the version finds it at the end =====
+        # The packaged app updates itself; the source version is updated with git
+        self.updates = Updates(ctx, self)
+        self.updates_box = group('Version and updates', texts.GROUP_UPDATES).add(UpdatesBox(self.updates))
         layout.addStretch(1)
         # Programs are checked and the file list is filled the first time the page is shown
         # (showEvent), so neither slows down starting the app.
@@ -636,8 +649,30 @@ class SettingsPage(QWidget):
             self.test_result.setText(job.error)
             set_role(self.test_result, 'error')
 
+    def check_app(self):
+        self.test_button.setEnabled(False)
+        self.test_details.setVisible(False)
+        self.test_result.setText(texts.CHECKING)
+        set_role(self.test_result, 'dim')
+        job = self.ctx.jobs.submit(texts.CHECK_RESULTS, 'settings', checkup.run, start=False, ask_before_close=False)
+        job.finished.connect(lambda result, job=job: self.app_checked(job, result))
+        job.start()
+
+    def app_checked(self, job, result):
+        self.test_button.setEnabled(True)
+        self.checked, self.test_job = result, job
+        self.test_details.setVisible(result is not None or job.state != CANCELLED)
+        if result is not None:
+            self.test_result.setText(result.summary())
+            set_role(self.test_result, 'error' if result.problems else 'ok')
+        else:
+            self.test_result.setText(texts.CHECK_CANCELLED if job.state == CANCELLED else job.error)
+            set_role(self.test_result, 'dim' if job.state == CANCELLED else 'error')
+
     def show_test_details(self):
         """The failed tests and pytest's short explanation of each, in a window (not only in Activity → Log)."""
+        if self.checked is not None:
+            return show_details(self, texts.CHECK_RESULTS, self.checked.summary(), self.checked.text())
         if self.test_job is not None:
             summary, details = job_text(self.test_job)
             return show_details(self, texts.TEST_RESULTS, summary, details)

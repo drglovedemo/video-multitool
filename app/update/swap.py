@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import time
 from dataclasses import dataclass
@@ -101,14 +102,16 @@ function Move-Folder([string]$Source, [string]$Target) {
     }
 }
 
-# -NoNewWindow: a console program would otherwise get a visible window of its own.
+# Not Start-Process: it takes [ ] and ` in a folder's name for wildcards and finds nothing. UseShellExecute off: a console
+# program would otherwise get a visible window of its own.
 function Start-App {
     try {
-        if ($StartArgs.Count -gt 0) {
-            $process = Start-Process -FilePath $StartFile -ArgumentList $StartArgs -WorkingDirectory $Install -NoNewWindow -PassThru
-        } else {
-            $process = Start-Process -FilePath $StartFile -WorkingDirectory $Install -NoNewWindow -PassThru
-        }
+        $about = New-Object System.Diagnostics.ProcessStartInfo
+        $about.FileName = $StartFile
+        $about.Arguments = $StartArgs -join ' '
+        $about.WorkingDirectory = $Install
+        $about.UseShellExecute = $false
+        $process = [System.Diagnostics.Process]::Start($about)
         $null = $process.Handle          # kept, so its exit code can be read later
         Note "started $StartFile (process $($process.Id))"
         return $process
@@ -298,8 +301,11 @@ exit 1
 """
 
 
+_PS_QUOTES = re.compile("['\u2018\u2019\u201a\u201b]")       # to PowerShell each of these ends a text in quotes, the curly ones too
+
+
 def _ps(value) -> str:
-    return "'" + str(value).replace("'", "''") + "'"
+    return "'" + _PS_QUOTES.sub(lambda quote: quote[0] * 2, str(value)) + "'"
 
 
 def _sh(value) -> str:

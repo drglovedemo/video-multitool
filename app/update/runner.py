@@ -17,6 +17,7 @@ import traceback
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from core import __version__, shown_version, system
+from core import texts as core_texts
 from core.errors import MultitoolError
 from core.jobs import CANCELLED, DONE, Job
 from core.toolkit import Context
@@ -176,7 +177,7 @@ class Updates(QObject):
                 result = (None, str(error))
             except Exception as error:          # unexpected: logged with its details, the app carries on
                 lines.append(traceback.format_exc())
-                result = (None, f'{type(error).__name__}: {error}')
+                result = (None, core_texts.UNEXPECTED)
             try:
                 emit(result[0], result[1], quiet, lines)
             except RuntimeError:                # the window closed meanwhile

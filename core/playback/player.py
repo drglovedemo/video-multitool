@@ -14,6 +14,7 @@ import os
 import re
 import sys
 import time
+from bisect import bisect_right
 from collections import deque
 
 from PySide6.QtCore import QCoreApplication, QObject, Qt, QTimer, QUrl, Signal
@@ -32,6 +33,7 @@ _SETTLED = 70                   # ms without another seek before ffmpeg is asked
 _EARLY = 0.002                  # seconds a frame's stated start may be off
 _LOOK_AHEAD = (2, 60, 3600)     # seconds searched for the next frame: a screen recording can stand still for minutes
 _LARGEST = 2560, 1440           # an exact frame, at most
+_OVERLAP = 20                   # subtitles of a file that begin before another one has ended, at most
 _STYLES = re.compile(r'\{\\[^}]*\}|</?[a-zA-Z][^>]*>')         # "{\\i1}" and "<i>" in subtitles
 
 
@@ -90,6 +92,7 @@ class Player(QObject):
         self._late = QTimer(self, interval=_NO_FRAME, singleShot=True, timeout=self._no_answer)
         self._slow = QTimer(self, interval=_SLOW, singleShot=True, timeout=self._draw_meanwhile)
         self._settle = QTimer(self, interval=_SETTLED, singleShot=True, timeout=self._ask_still)
+        self.moved.connect(self._say_words)
         self._forget()
         QCoreApplication.instance().aboutToQuit.connect(self.close)
 
@@ -107,6 +110,8 @@ class Player(QObject):
         self._from = 0.0                        # where playing began: the position never shows less
         self._sound_track: int | None = None    # what the user chose; None: the file's own choice
         self._subtitle_track: int | None = None
+        self._words = None                      # subtitles from a file of their own: what has start, end and text
+        self._starts: list[float] = []
 
     # ----- opening and closing -----
 
@@ -138,7 +143,7 @@ class Player(QObject):
         self._media.mediaStatusChanged.connect(self._status, queued)
         self._media.errorOccurred.connect(self._problem, queued)
         self._sink.videoFrameChanged.connect(self._arrived)
-        self._sink.subtitleTextChanged.connect(self._said)
+        self._sink.subtitleTextChanged.connect(self._told)
 
     def _build_sound(self):
         self._audio = self._qt.QAudioOutput(self)
@@ -394,6 +399,11 @@ class Player(QObject):
     def _report(self):
         self.moved.emit(self.position)
 
+    def not_shown(self):
+        """From ``Picture``: Qt hands over pictures that nobody here can turn into colours. Better to say so than to show nothing."""
+        if self.clip is not None and self.frame is not None:
+            self._break()
+
     def set_volume(self, volume: float):
         self._volume = min(1.0, max(0.0, volume))
         if self._audio is not None:
@@ -493,8 +503,34 @@ class Player(QObject):
         if self.clip is None or number == self._subtitle_track:
             return
         if number is None or 0 <= number < len(self.clip.subtitles) and self.clip.subtitles[number].text:
+            if number is not None:
+                self._words = None
             self._subtitle_track = number
             self._change_tracks()
+
+    def show_words(self, cues):
+        """Subtitles from a file of their own (``core.subtitles.cues``: start, end, text; in the order of their starts) in place of those in
+        the video, until it is closed. None: no more."""
+        if self.clip is None:
+            return
+        self.set_subtitle_track(None)
+        self._words = None if cues is None else tuple(cues)
+        self._starts = [cue.start for cue in self._words or ()]
+        if cues is None:
+            self._said('')
+        else:
+            self._say_words(self.position)
+
+    def _say_words(self, seconds: float):
+        if self._words is not None:
+            last = bisect_right(self._starts, seconds + frames.ROUNDING)
+            now = self._words[max(0, last - _OVERLAP):last]
+            self._said('\n'.join(cue.text for cue in now if seconds < cue.end))
+
+    def _told(self, words: str):
+        """By Qt, of the track in the video."""
+        if self._words is None:
+            self._said(words)
 
     def _change_tracks(self):
         if self._loaded:
@@ -509,7 +545,7 @@ class Player(QObject):
         if number is not None and len(self._media.subtitleTracks()) < len(tracks):      # Qt leaves out those made of pictures
             number = sum(track.text for track in tracks[:number])
         self._media.setActiveSubtitleTrack(-1 if number is None else number)
-        if number is None:
+        if number is None and self._words is None:
             self._said('')
 
     def _said(self, words: str):

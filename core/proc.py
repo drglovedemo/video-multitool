@@ -174,11 +174,16 @@ def is_damaged_exe(path) -> bool:
         return False
 
 
+def _cannot_start(program, reason) -> ToolMissing:
+    return ToolMissing(texts.CANNOT_START.format(program=Path(program).stem),
+                       details=texts.CANNOT_START_DETAILS.format(program=program, reason=reason))
+
+
 def _start(args: list[str], *, gentle: bool = False, **options) -> subprocess.Popen:
     """Start a program with its output on pipes; ToolMissing when it cannot be started. ``_let_go`` when it is over.
     ``gentle``: other programs go first, so the computer stays usable during a long encode."""
     if is_damaged_exe(args[0]):
-        raise ToolMissing(texts.CANNOT_START.format(program=args[0], reason=texts.NOT_A_PROGRAM))
+        raise _cannot_start(args[0], texts.NOT_A_PROGRAM)
     options = dict(stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=_env(), **options)
     try:
         if os.name == 'nt':
@@ -186,7 +191,7 @@ def _start(args: list[str], *, gentle: bool = False, **options) -> subprocess.Po
             return winjob.popen(args, flags=flags, **options) or hidden.popen(args, flags=flags, **options)
         process = hidden.popen(args, start_new_session=True, **options)       # its own group: see kill_tree
     except OSError as error:
-        raise ToolMissing(texts.CANNOT_START.format(program=args[0], reason=error)) from error
+        raise _cannot_start(args[0], error) from error
     if gentle:
         try:
             os.setpriority(os.PRIO_PROCESS, process.pid, _BELOW_NORMAL)

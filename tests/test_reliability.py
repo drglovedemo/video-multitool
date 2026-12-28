@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from core import parallel, safety
+from core import parallel, safety, texts
 from core.errors import FileProblem, MultitoolError, explain, file_problem
 from core.jobs import FAILED, JobManager
 from core.safety import OutputGuard
@@ -154,7 +154,7 @@ def test_job_shows_a_plain_message_for_disk_full(qtbot):
     job.logged.connect(logged.append)
     job.start()
     qtbot.waitUntil(lambda: any('Traceback' in line for line in logged), timeout=5000)
-    assert job.state == FAILED and job.error == 'ValueError: a real bug'
+    assert job.state == FAILED and job.error == texts.UNEXPECTED and job.details == 'ValueError: a real bug'
 
 
 # ---------- leftover temp folders ----------

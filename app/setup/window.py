@@ -6,16 +6,21 @@ the main button, afterwards Continue is. It opens a moment after the main window
 app stays usable, and installs keep running in Activity when it is closed. Texts: ``app.setup.texts``.
 
 All three steps show on the first start, even when the programs are found, and with Run setup again, and Back leads to the one
-before; when only a program is missing the window opens with the downloads. The language step has a welcome on the first start: two choices, each written in its own language, the computer's language picked to begin with. The choice is saved and the rest of
+before; when only a program is missing the window opens with the downloads. The window is as tall as the tallest of the three from the
+beginning, and one step goes over into the next. The language step has a welcome on the first start: two choices, each written in its own language, the computer's language picked to begin with. The choice is saved and the rest of
 setup shows in it at once (Run setup again has no welcome). The main window keeps the language it was built in until a restart:
 when they differ, the program step says so and offers Restart now.
 """
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 from PySide6.QtCore import QCoreApplication, QEvent, Qt, Signal
 from PySide6.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QProgressBar, QVBoxLayout, QWidget
 
-from core import fonts, language, theme, words
+from core import fonts, language, motion, moves, theme, words
+from core import texts as core_texts
+from core.details import job_text, show_details
 from core.jobs import CANCELLED, FAILED, Job
 from core.widgets import Segmented, button, label, on_keyboard, set_icon, set_role
 
@@ -25,6 +30,7 @@ from . import runner, sources, texts
 from .look_step import LookStep
 
 LOGO = 48                   # px, beside the welcome
+STEPS = 3
 
 
 class _Row:
@@ -59,7 +65,15 @@ class _Row:
         self.publisher.setVisible(bool(publisher))
         across.addLayout(column, 1)
         self.action = button(texts.BUTTON_INSTALL, lambda _=False: window.press(unit), 'outlined', icon='install')
-        across.addWidget(self.action, 0, Qt.AlignmentFlag.AlignTop)
+        self.details = button(core_texts.DETAILS_MENU, lambda _=False: window.show_why(unit), 'ghost')     # why it failed
+        self.details.setAccessibleName(texts.DETAILS_NAME.format(unit=name))
+        keys = QVBoxLayout()
+        keys.setSpacing(8)
+        keys.addWidget(self.action)
+        keys.addWidget(self.details, 0, Qt.AlignmentFlag.AlignRight)
+        keys.addStretch()
+        across.addLayout(keys)
+        self.details.setVisible(False)
         group.addWidget(self.frame)
 
     def say(self, text: str, role: str | None):
@@ -116,6 +130,7 @@ class SetupWindow(QDialog):
         self.programs_step: QWidget | None = None
         self._programs_language = None
         self._sized = False
+        self._tall, self._measuring = 0, False      # as tall as the tallest step; they are looked at only for that
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)      # it can hold the focus itself (``_lead_to``)
         self._main = None                   # the bright button Enter presses
         self.show_programs()
@@ -129,12 +144,34 @@ class SetupWindow(QDialog):
         """All three steps: language, look, programs (the first start, Run setup again), or only the programs (one is missing)."""
         self._whole = language_step
         self._welcoming = language.saved(self.installs.ctx.settings) is None
-        if language_step:
-            self.show_language()
-        else:
-            self.show_programs()
+        self._tall = 0
+        if language_step and self.isVisible():
+            self._measure()
+        (self.show_language if language_step else self.show_programs)()
+
+    def _measure(self):
+        """How tall the tallest step is, so that the window does not change its size from one to the next."""
+        self._measuring = True
+        try:
+            for show in (self.show_look, self.show_programs, self.show_language):
+                show()
+                # (Qt makes no window lower than its layout's smallest height, which it reckons for narrower texts)
+                self._tall = max(self._tall, self._needed(), self.layout().totalMinimumSize().height())
+        finally:
+            self._measuring = False
+
+    def _goes_over(self):
+        """The step that is seen goes over into the next one, as pages do."""
+        return nullcontext() if self._measuring else moves.change(self, duration=motion.PAGE)
+
+    def _where(self, number: int) -> str:
+        return texts.STEP.format(number=number, count=STEPS)
 
     def show_language(self):
+        with self._goes_over():
+            self._show_language()
+
+    def _show_language(self):
         self._clear()
         self.language_step = step = QWidget()
         column = QVBoxLayout(step)
@@ -154,6 +191,7 @@ class SetupWindow(QDialog):
         column.addLayout(choice_row)
         column.addStretch()
         buttons = QHBoxLayout()
+        buttons.addWidget(label(self._where(1), 'small'))
         buttons.addStretch()
         self.language_continue = button(texts.BUTTON_CONTINUE, self.choose_language, 'primary')
         buttons.addWidget(self.language_continue)
@@ -161,17 +199,21 @@ class SetupWindow(QDialog):
         self._show_step(step, self.language_continue, texts.WELCOME_TITLE if self._welcoming else texts.LANGUAGE_TITLE)
 
     def show_look(self):
+        with self._goes_over():
+            self._show_look()
+
+    def _show_look(self):
         self._clear()
-        self.look_step = step = LookStep(self.installs.ctx.settings, self.show_language, self.show_programs)
+        self.look_step = step = LookStep(self.installs.ctx.settings, self.show_language, self.show_programs, self._where(2))
         step.look_picked.connect(self.look_chosen)
         step.appearance_picked.connect(self.appearance_chosen)
         self._show_step(step, step.go_on, texts.LOOK_TITLE)
 
     def _show_step(self, step: QWidget, go_on, title: str):
         """One of the steps before the programs, which wait hidden (what they are downloading goes on)."""
+        self.programs_step.setVisible(False)        # first: Qt makes the window high enough for all that is shown
         self.layout().addWidget(step)
         step.setVisible(True)               # now, not when Qt gets to it: the window is measured below
-        self.programs_step.setVisible(False)
         self.done_button.setDefault(False)
         go_on.setDefault(True)
         self._lead_to(go_on)
@@ -213,13 +255,18 @@ class SetupWindow(QDialog):
         self.show_look()
 
     def show_programs(self):
+        with self._goes_over():
+            self._show_programs()
+
+    def _show_programs(self):
         """The programs step, made again when the language changed since it was made (its texts are in the old one)."""
         if self.programs_step is None or self._programs_language != language.current():
             if self.programs_step is not None:
                 self._drop(self.programs_step)
             self._build_programs()
         self._clear()
-        self.back_button.setVisible(self._whole)
+        for widget in (self.back_button, self.where):
+            widget.setVisible(self._whole)
         self.programs_step.setVisible(True)
         self.setWindowTitle(texts.WINDOW_TITLE)
         changed = language.current() != self.built_language
@@ -266,13 +313,16 @@ class SetupWindow(QDialog):
         buttons = QHBoxLayout()
         self.back_button = button(texts.BUTTON_BACK, self.show_look, 'outlined')
         buttons.addWidget(self.back_button)
+        buttons.addSpacing(8)
+        self.where = label(self._where(3), 'small')
+        buttons.addWidget(self.where)
         buttons.addStretch()
         self.done_button = button(texts.BUTTON_CONTINUE, self.close, 'primary', texts.CONTINUE_TIP)
         buttons.addWidget(self.done_button)
         column.addLayout(buttons)
         self.layout().addWidget(step)
         # Hidden only once they are in the window (a widget shown without a parent becomes a window)
-        for widget in (self.restart_note, self.restart_button, self.back_button):
+        for widget in (self.restart_note, self.restart_button, self.back_button, self.where):
             widget.setVisible(False)
 
     def _drop(self, step: QWidget):
@@ -282,7 +332,7 @@ class SetupWindow(QDialog):
 
     def _resize_to_step(self):
         if self.isVisible():
-            self.fit(exactly=True)
+            self.fit(exactly=not self._tall)        # (with all steps it never gets lower on the way)
         else:
             self._sized = False             # showEvent fits it
 
@@ -290,17 +340,22 @@ class SetupWindow(QDialog):
     def fit(self, exactly: bool = False):
         """As tall as the texts need at the current width (Qt would size wrapped texts for a narrower window and
         spread the rest between the rows). Only grows afterwards, so a size the user chose is kept."""
+        needed = max(self._needed(), self._tall)
+        if exactly or self.height() < needed:
+            self.resize(self.width(), needed)
+
+    def _needed(self) -> int:
         self.ensurePolished()                     # the style sheet's fonts first: they decide where texts wrap
         # A row that says something longer now is measured again only when Qt gets to it: here it must be now, or the window
         # stays as tall as the shorter words needed and cuts the letters off.
         QCoreApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
         self.layout().activate()
-        needed = self.layout().totalHeightForWidth(self.width())
-        if exactly or self.height() < needed:
-            self.resize(self.width(), needed)
+        return self.layout().totalHeightForWidth(self.width())
 
     def showEvent(self, event):
         super().showEvent(event)
+        if self._whole and not self._tall:      # only now: before, nothing has the sizes it will have
+            self._measure()
         self.fit(exactly=not self._sized)
         self._sized = True
         if self.programs_step.isVisible():
@@ -311,6 +366,11 @@ class SetupWindow(QDialog):
         """Enter presses the bright button. Left alone, Qt gives the focus to the next button it finds when one goes away, and Enter with
         it (e.g. to Whisper's Install). Only a person on the keyboard gets the focus, and its ring, on the button itself."""
         (main if on_keyboard() else self).setFocus()
+
+    def show_why(self, unit: str):
+        """The technician's words about an install that failed."""
+        job = self.installs.job(unit)
+        return None if job is None else show_details(self, texts.WINDOW_TITLE, *job_text(job))
 
     def press(self, unit: str):
         if self.installs.running(unit):
@@ -392,6 +452,7 @@ class SetupWindow(QDialog):
     @staticmethod
     def _show_running(row: _Row, job: Job | None) -> bool:
         running = job is not None and job.active
+        row.details.setVisible(job is not None and job.state == FAILED)
         if running:
             row.show_job(job)
             row.offer(texts.BUTTON_CANCEL)
@@ -401,7 +462,7 @@ class SetupWindow(QDialog):
 
     @staticmethod
     def _why(job: Job) -> str:
-        """Why it failed; an error nobody expected has only a technician's words, which are in the log."""
+        """Why it failed; an error nobody expected has only a technician's words, which Details… shows."""
         return job.error if job.problem is not None else texts.UNEXPECTED
 
     def show_progress(self):

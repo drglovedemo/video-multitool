@@ -76,7 +76,7 @@ def test_a_dropped_file_does_not_play(start, qtbot, clips):
 def test_it_plays_once_the_setup_has_brought_the_programs(start, qtbot, clips, monkeypatch):
     window = start()
     taken = []
-    monkeypatch.setattr(window, 'take_files', lambda paths, first, play: taken.append((paths, play)))
+    monkeypatch.setattr(window, 'take_files', lambda paths, first, play, rest=False: taken.append((paths, play)))
     window._show_programs(['ffprobe'])
     window.open_paths(clips[:1])
     window._show_programs(['ffprobe'])

@@ -461,11 +461,11 @@ def fake_copy(folder: Path, version: str, crash: bool = False) -> Path:
     return folder
 
 
-def run_helper(tmp_path, *, starts=1, crash=False, old_lives_s=1.0, close_s=30, hold=None):
+def run_helper(tmp_path, *, parent='apps', starts=1, crash=False, old_lives_s=1.0, close_s=30, hold=None):
     """A fake app folder (version 1.0) and a prepared new copy (2.0) next to it, an "old app" process that ends
     after ``old_lives_s``, then the real helper. ``starts``: how often a copy should be started (a busy computer needs a
     moment for that after the helper has ended). Returns (install folder, work folder, its result, the app log)."""
-    apps = tmp_path / 'apps'
+    apps = tmp_path / parent
     install = fake_copy(apps / prepare.NAME, '1.0')
     work = apps / f'{prepare.WORK_PREFIX}test'
     new = fake_copy(work / 'new' / prepare.NAME, '2.0', crash)
@@ -500,6 +500,14 @@ def test_the_helper_swaps_in_the_new_copy_and_deletes_the_old_one(tmp_path):
     assert not work.exists()                                    # the old copy went with the temporary folder
     assert started == ['started 2.0']
     assert not (swap.state_folder() / swap.RUNNING).exists() and swap.take_result() is None
+
+
+@pytest.mark.parametrize('parent', ["Ana's apps", 'Ana\u2019s \u2018apps\u2019 \u201aa\u201b', 'a $HOME `b` [c]'])
+def test_the_helper_works_in_a_folder_with_quotes_in_its_name(tmp_path, parent):
+    """PowerShell takes curly quotes for quotes too: the update could not finish in such a folder."""
+    install, _work, result, _started = run_helper(tmp_path, parent=parent)
+    assert result is not None and result.code == 'ok', result
+    assert (install / 'version.txt').read_text() == '2.0'
 
 
 def test_the_helper_puts_the_old_copy_back_when_the_new_one_does_not_start(tmp_path):

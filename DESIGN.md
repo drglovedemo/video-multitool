@@ -59,14 +59,19 @@ out behind "More options". There is no page title: the chosen name in the top ba
 
 - **Top bar** (42 px): pages in the menu's order, Extras, Settings, the app's name, window buttons. When the room ends, the app's
   name goes first, then the last pages move into "More". A menu that holds the open page shows that page's name as chosen.
-- **Bottom bar** (34 px): what is happening, where results are saved with "Change…", Activity.
+- **Bottom bar** (34 px): what is happening (with a thin line that fills while something is made), where results are saved with
+  "Change…", Activity.
+- **Files held over the window:** a 2 px line in the text colour round the open page, and at the bottom "Let go to open in Trim". If no
+  page takes them, only the words, as a problem.
+- **Setup:** one window size for its three steps, "Step 1 of 3" beside the buttons.
 - Smallest window 960 × 600; default 1280 × 800.
 
 ## States every page shows
 
 Empty (the whole area takes a drop), reading files, ready, working, done, failed, stopped, a very long name (shortened in the
 middle, whole in the tooltip), switched-off controls that say why in a tooltip. Errors say what happened and what to do, on the row
-they belong to. A finished row says what changed: *812 MB to 96.4 MB, 88% smaller*, and offers "Show file".
+they belong to. An empty list says in one sentence what will stand there. A finished row says what changed: *812 MB to 96.4 MB, 88%
+smaller*, and offers "Show file", in Activity too.
 
 ## Words
 
@@ -83,9 +88,12 @@ same in both looks: `core/motion.py` holds the times, the curves and the clock.
 | A button's colours under the mouse | 100 ms | its two looks are mixed |
 | A menu or drop-down list | 120 ms | fades in, moves 4 px |
 | One notch of the mouse wheel | 130 ms | the page goes as far as it would have jumped; notches add up |
+| Other words in the bottom bar, the line round the page | 120 ms | the words go over into the new ones; news of the same job are there at once |
 | Small things: a message, a picture that arrives, a row that changes | 150 ms | fades, or glides to its new place |
+| Another step of setup, Jobs and Log | 160 ms | as another page |
 | Another page | 160 ms | the page that is seen goes over straight into the new one, never through an empty ground (in the dark that is a black flash); the mark under its name slides there at the same time |
 | A panel, a list, rows that come and go | 200 ms | the parts glide, new ones fade in, what goes is gone after 60 % of the time |
+| Another look, light and dark | 200 ms | the whole window goes over into its new colours |
 | To the full screen and back, window or video | 230 ms | grows from its place and returns there |
 | Activity | 250 ms | slides over the page; the page's parts go along (words in the middle of a box too), a video gets its new size on the way |
 
@@ -97,6 +105,8 @@ same in both looks: `core/motion.py` holds the times, the curves and the clock.
 - The same for one video after another: the last picture stays until the next video has its first one (at most 400 ms) and goes over into it.
 - Progress is not animated: it is real.
 - As many steps a second as the screen shows pictures (30 to 240). Even steps are worth more than many.
+- A slow computer takes larger steps: no movement takes longer than twice its time. A page opened while Activity slides comes along in
+  the same movement.
 - At rest a page looks exactly as it does without motion, and no clock runs.
 - Settings has a switch for all of it, and the computer's own "reduce motion" setting is followed. Then every change is there at once.
 

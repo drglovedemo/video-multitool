@@ -40,8 +40,8 @@ def test_a_photo_and_its_clean_copy(qtbot, tmp_path, page):
     page.save()
     settle(qtbot, page)
     assert page.saved.parent == safety.output_folder() / 'Without private info'
-    assert page.words.text() == texts.SAVED.format(name=page.saved.name, same=texts.SAME_PICTURE)
-    assert page.show_button.isVisibleTo(page)
+    assert page.state.words.text() == texts.SAVED.format(name=page.saved.name, same=texts.SAME_PICTURE)
+    assert page.state.show_button.isVisibleTo(page)
 
 
 def test_nothing_to_tell(qtbot, tmp_path, page):
@@ -57,7 +57,7 @@ def test_a_kind_that_cannot_be_looked_at_fully(qtbot, tmp_path, page):
     assert page.note.isVisibleTo(page) and texts.PARTIAL_NOTE in page.note.text() and page.main.isEnabled()
     page.save()
     settle(qtbot, page)
-    assert page.words.text() == texts.SAVED_PARTIAL.format(name=page.saved.name, same=texts.SAME_STREAMS)
+    assert page.state.words.text() == texts.SAVED_PARTIAL.format(name=page.saved.name, same=texts.SAME_STREAMS)
 
 
 def test_data_that_cannot_be_read_is_listed(qtbot, tmp_path, page):
@@ -72,7 +72,7 @@ def test_data_that_cannot_be_read_is_listed(qtbot, tmp_path, page):
 def test_a_file_that_cannot_be_read(qtbot, tmp_path, page):
     (tmp_path / 'bad.jpg').write_bytes(b'no')
     open_(qtbot, page, tmp_path / 'bad.jpg')
-    assert page.words.text() == texts.NOT_READABLE.format(name='bad.jpg') and page.report is None
+    assert page.state.words.text() == texts.NOT_READABLE.format(name='bad.jpg') and page.report is None
 
 
 def test_choosing_another_file_while_one_is_read(qtbot, tmp_path, page):

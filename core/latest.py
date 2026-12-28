@@ -1,6 +1,6 @@
 """Runs one piece of slow work at a time on a thread and hands the newest answer to the window.
 
-For work that is repeated while a person moves through a video: it is not a job, so it does not fill Activity. Asking
+For work that is repeated while a person moves through a video or types: it is not a job, so it does not fill Activity. Asking
 again stops what is running (ffmpeg with it). The thread never touches Qt; the window collects the answer with a timer.
 """
 from __future__ import annotations
@@ -9,7 +9,7 @@ import threading
 
 from PySide6.QtCore import QObject, QTimer
 
-from core import proc
+from . import proc
 
 LOOK_EVERY = 20         # ms
 
@@ -58,7 +58,7 @@ class Latest(QObject):
                 answer.append(self.work(what, cancel))
             except Exception as error:      # handed over: the page says it in words
                 answer.append(error)
-        self._thread = threading.Thread(target=run, name='frames-palette', daemon=True)
+        self._thread = threading.Thread(target=run, name='frames-latest', daemon=True)
         self._thread.start()
         self._timer.start()
 

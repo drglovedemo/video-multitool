@@ -1,12 +1,16 @@
 """The page: the list and its order, what it says, joining, stopping and failing."""
 from __future__ import annotations
 
+import threading
+import time
+
 import pytest
-from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, QTimer
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication
 
 from core import media
+from core import texts as core_texts
 from tools.join import plan, texts, work
 from tools.join.ui import JoinPage
 
@@ -48,19 +52,19 @@ def over(page, qtbot):
 def test_empty_and_one_clip(the_page, qtbot, clips):
     assert the_page.empty.isVisible() and not the_page.main.isEnabled() and the_page.main.toolTip() == texts.ADD_TWO
     add(the_page, qtbot, clips[:1])
-    assert not the_page.main.isEnabled() and the_page.say.text() == texts.ADD_TWO
+    assert not the_page.main.isEnabled() and the_page.result.text() == texts.ADD_TWO
 
 
 def test_it_says_what_happens_before_the_start(the_page, qtbot, clips):
     add(the_page, qtbot, clips[:2])
-    assert the_page.main.isEnabled() and the_page.say.text() == texts.COPIED and not the_page.pick.isVisible()
+    assert the_page.main.isEnabled() and the_page.result.text() == texts.COPIED and not the_page.pick.isVisible()
     add(the_page, qtbot, clips[3:])
-    assert the_page.say.text() == texts.CONVERTED.format(why=texts.WHY_SIZE)
+    assert the_page.result.text() == texts.CONVERTED.format(why=texts.WHY_SIZE)
     assert [row.changes.text() for row in the_page.list.rows] == [texts.ENLARGED, texts.ENLARGED, '']
     the_page.choose_size((320, 180))
     assert [row.changes.text() for row in the_page.list.rows] == ['', '', texts.REDUCED] and the_page.pick.text() == '320 × 180'
     the_page.take_off(the_page.list.rows[2])
-    assert the_page.say.text() == texts.COPIED and the_page.size == (320, 180)
+    assert the_page.result.text() == texts.COPIED and the_page.size == (320, 180)
 
 
 def test_the_order_is_changed_with_the_arrows(the_page, qtbot, clips):
@@ -129,9 +133,9 @@ def test_joining(the_page, qtbot, clips):
     made = media.read(the_page.made.path)
     assert the_page.made.path.name == 'b, joined.mp4' and the_page.made.path.parent.name == 'Joined'
     assert made.seconds == pytest.approx(2.4, abs=0.05)
-    assert the_page.show_made.isVisible() and 'b, joined.mp4' in the_page.say.text() and the_page.main.text() == texts.JOIN
+    assert the_page.result.show_button.isVisible() and 'b, joined.mp4' in the_page.result.text() and the_page.main.text() == texts.JOIN
     the_page.list.rows[0].down.click()
-    assert the_page.made is None and not the_page.show_made.isVisible()       # another order: another video
+    assert the_page.made is None and not the_page.result.show_button.isVisible()       # another order: another video
 
 
 def test_stopping(the_page, qtbot, clips):
@@ -142,7 +146,19 @@ def test_stopping(the_page, qtbot, clips):
     qtbot.wait(300)
     the_page.press()
     over(the_page, qtbot)
-    assert the_page.say.text() == texts.STOPPED and the_page.main.isEnabled() and the_page.made is None
+    assert the_page.result.text() == texts.STOPPED and the_page.main.isEnabled() and the_page.made is None
+
+
+def test_it_waits_while_another_video_is_made_and_says_so(the_page, qtbot, clips, ctx):
+    end = threading.Event()
+    other = ctx.jobs.submit('Convert 1 video', 'Convert', lambda job: end.wait(30), heavy=True)
+    add(the_page, qtbot, clips[:2])
+    the_page.press()
+    qtbot.waitUntil(lambda: the_page.result.text() == core_texts.JOB_WAITING.format(title=other.title), timeout=5000)
+    assert the_page.working() and not the_page.percent.isVisible() and the_page.main.text() == texts.STOP
+    end.set()
+    over(the_page, qtbot)
+    assert the_page.made is not None and the_page.result.text().startswith(the_page.said[1][:20]) and not the_page._waits
 
 
 def test_the_clip_that_stops_it_is_marked(the_page, qtbot, clips, monkeypatch):
@@ -155,7 +171,7 @@ def test_the_clip_that_stops_it_is_marked(the_page, qtbot, clips, monkeypatch):
     over(the_page, qtbot)
     row = the_page.list.rows[1]
     assert row.problem.isVisible() and row.strip.state == 'failed' and row.strip.done == pytest.approx(0.5, abs=0.02)
-    assert the_page.say.text().startswith('Clip 2') and the_page.main.isEnabled()
+    assert the_page.result.text().startswith('Clip 2') and the_page.main.isEnabled()
 
 
 def test_a_copy_that_did_not_work_offers_to_convert(the_page, qtbot, clips, monkeypatch):
@@ -167,7 +183,7 @@ def test_a_copy_that_did_not_work_offers_to_convert(the_page, qtbot, clips, monk
         patched.setattr(work, 'join', fails)
         the_page.press()
         over(the_page, qtbot)
-    assert the_page.say.text() == texts.NOT_THE_SAME and the_page.decision.how == plan.CONVERT
+    assert the_page.result.text() == texts.NOT_THE_SAME and the_page.decision.how == plan.CONVERT
     the_page.press()
     over(the_page, qtbot)
     assert the_page.made is not None
@@ -184,3 +200,29 @@ def test_a_long_list_stays_quick(the_page, qtbot, clips):
     began = time.perf_counter()
     listed.rows[0].down.click()
     assert time.perf_counter() - began < 0.5 and the_page.decision.how == plan.COPY
+
+
+def test_two_hundred_clips_come_without_the_window_standing_still(the_page, qtbot, tmp_path, monkeypatch):
+    """The rows come in groups, and a file that was read changes its own row only. (How long it stands still is measured here with a
+    generous limit: the computer may be busy with something else.)"""
+    from core.errors import MediaError
+    page, shown = the_page, []
+    monkeypatch.setattr(plan, 'look', lambda path, cancel=None: (_ for _ in ()).throw(MediaError('odd')))
+    many = [tmp_path / f'Clip {number}.mp4' for number in range(1, 201)]
+    for path in many:
+        path.write_bytes(b'x')
+    monkeypatch.setattr(type(page), '_show', lambda self, every_row=True, own=type(page)._show: (shown.append(every_row), own(self, every_row)))
+    longest, last, timer = [0.0], [time.perf_counter()], QTimer()
+
+    def tick():
+        now = time.perf_counter()
+        longest[0], last[0] = max(longest[0], now - last[0]), now
+    timer.timeout.connect(tick)
+    timer.start(0)
+    page.accept_files([str(tmp_path)])
+    qtbot.waitUntil(lambda: len(page.list.rows) == 200 and all(row.error for row in page.list.rows) and not page._soon.isActive(), timeout=30000)
+    timer.stop()
+    assert [row.path.name for row in page.list.rows] == [path.name for path in many]
+    assert [row.number for row in page.list.rows] == list(range(1, 201)) and not page.list.rows[-1].down.isEnabled()
+    assert shown.count(True) < 10                                   # not once for every file
+    assert longest[0] < 0.4

@@ -79,8 +79,6 @@ SAVE_STILLS = Plural('Guardar {count} imagen', 'Guardar {count} imágenes')
 MAKE_SHEET = 'Hacer hoja'
 STOP = 'Detener'
 STOPPING = 'Deteniendo…'
-SHOW_FILE = 'Mostrar archivo'
-SHOW_FILES = 'Mostrar archivos'
 
 # ----- the strip -----
 STRIP = 'El video de principio a fin'

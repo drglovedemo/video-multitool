@@ -64,4 +64,13 @@ def many(window, temp):
     _go(page, 0.6)
 
 
-SCENES = {'trim-empty': empty, 'trim-unmarked': unmarked, 'trim-exact': exact, 'trim-lossless': lossless, 'trim-many': many}
+def saved(window, temp):
+    from core import encode
+    from tools.trim import logic
+    exact(window, temp)
+    page = _page(window)
+    page.outcome = logic.Outcome(tuple(encode.Made(page.clip.path, 81_000_000, part.end - part.start, ()) for part in page.parts))
+    page._refresh()
+
+
+SCENES = {'trim-empty': empty, 'trim-unmarked': unmarked, 'trim-exact': exact, 'trim-lossless': lossless, 'trim-many': many, 'trim-saved': saved}

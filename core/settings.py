@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 import json
 import logging
+import math
 import os
 import re
 import threading
@@ -21,6 +22,8 @@ APP_NAME = identity.APP_NAME
 SAVE_TRIES, SAVE_STEP_S = 3, 0.02       # a save tries this often at once (it runs on the window's thread: never long),
 RETRY_S, RETRY_STEP_S = 5.0, 0.25       # then goes on in the background for this long
 
+KEEP_DATE = 'keep_original_date'       # new files get the date of the file they were made from (core.safety)
+TELL_WHEN_DONE = 'tell_when_done'     # a sign in the taskbar when long work is done and the window is not in front
 PLAY_OPENED = 'play_opened_files'       # files opened with the app (a double-click, "Open with") play at once in Player
 
 DEFAULTS = {
@@ -33,6 +36,8 @@ DEFAULTS = {
     # for reduced motion.
     'animations': True,
     PLAY_OPENED: True,
+    KEEP_DATE: False,
+    TELL_WHEN_DONE: True,
     # Look of the window (core.theme): 'system' (follow Windows/macOS), 'light' or 'dark'.
     'appearance': 'system',
     # Its look: one of core.looks.KEYS. (Not for a new installation: see Settings.load.)
@@ -49,6 +54,15 @@ def config_path() -> Path:
     if override:
         return Path(override)
     return system.app_data_dir(APP_NAME) / 'settings.json'
+
+
+def as_json(data, **options) -> bytes:
+    """``data`` as the text of a file. A name with half a character in it (Windows allows that, and a program that shortens
+    names can leave one) cannot be written as it is; it is then written in \\u signs, which read back as the same name."""
+    try:
+        return json.dumps(data, ensure_ascii=False, **options).encode('utf-8')
+    except UnicodeEncodeError:
+        return json.dumps(data, **options).encode('ascii')
 
 
 def _same(old, new) -> bool:
@@ -68,7 +82,7 @@ def _fits(standard, value) -> bool:
     if isinstance(standard, bool) or isinstance(value, bool):
         return isinstance(standard, bool) and isinstance(value, bool)
     if isinstance(standard, (int, float)):
-        return isinstance(value, (int, float))
+        return isinstance(value, (int, float)) and math.isfinite(value)
     return isinstance(value, type(standard))
 
 
@@ -78,11 +92,16 @@ def _look_in(damaged: bytes) -> str:
     return looks.usable(found.group(1).decode('ascii', 'replace') if found else None)
 
 
-def _merge(defaults, saved):
+def _merge(defaults, saved, wrong: list | None = None, inside: str = ''):
+    """``saved`` over ``defaults``. A value of another kind than its standard one is left out, at any depth, and its name goes
+    into ``wrong``: whoever edited settings.json by hand gets the standard value there, not an app or a page that fails."""
     result = copy.deepcopy(defaults)
     for key, value in saved.items():
-        if isinstance(value, dict) and isinstance(result.get(key), dict):
-            result[key] = _merge(result[key], value)
+        if not _fits(defaults.get(key), value):
+            if wrong is not None:
+                wrong.append(f'{inside}{key}')
+        elif isinstance(value, dict) and isinstance(result.get(key), dict):
+            result[key] = _merge(result[key], value, wrong, f'{inside}{key}.')
         else:
             result[key] = value
     return result
@@ -129,15 +148,18 @@ class Settings:
                 saved = json.loads(raw.decode('utf-8'))
                 if not isinstance(saved, dict):
                     raise ValueError('settings.json does not hold a list of settings')
-            except ValueError as error:         # includes bad text encoding
+            except (ValueError, RecursionError) as error:         # includes bad text encoding, and lists in lists without end
                 self._data = copy.deepcopy(DEFAULTS)
                 self._data[looks.SETTING] = _look_in(raw)
                 self.problem = ('damaged', self._move_aside(), str(error))
                 return
             # A value of the wrong kind (settings.json edited by hand, say) would stop the window from opening
             saved = {key: value for key, value in saved.items() if value is not None or DEFAULTS.get(key) is None}
-            wrong = [key for key, value in saved.items() if not _fits(DEFAULTS.get(key), value)]
-            self._data = _merge(DEFAULTS, {key: value for key, value in saved.items() if key not in wrong})
+            wrong: list[str] = []
+            self._data = _merge(DEFAULTS, saved, wrong)
+            if not Path(self._data['output_root']).expanduser().is_absolute():     # results would go wherever the app was started
+                self._data['output_root'] = DEFAULTS['output_root']
+                wrong.append('output_root')
             if wrong:
                 self.problem = ('values', None, ', '.join(wrong))
 
@@ -184,11 +206,11 @@ class Settings:
 
     def _write(self) -> bool:
         """One try at writing the file; False when the system refuses. Call with the lock held."""
-        text = json.dumps(self._data, indent=2, ensure_ascii=False)
+        text = as_json(self._data, indent=2)
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             temp = self.path.with_suffix('.tmp')
-            with open(temp, 'w', encoding='utf-8') as out:
+            with open(temp, 'wb') as out:
                 out.write(text)
                 out.flush()
                 os.fsync(out.fileno())      # else a power cut can leave an empty file under the real name

@@ -62,7 +62,6 @@ ALL_DONE_ONE = '1 picture converted.'
 ALL_DONE = '{count} pictures converted.'
 SOME_FAILED = '{count} converted, {failed} not. Click a picture to see why.'
 STOPPED = 'Stopped. {count} converted.'
-SHOW_FILE = 'Show file'
 
 # ----- what went wrong -----
 NOT_READABLE = '“{name}” could not be read as a picture.'

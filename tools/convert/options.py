@@ -4,14 +4,15 @@ from __future__ import annotations
 import threading
 from contextlib import nullcontext
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QSpacerItem, QVBoxLayout, QWidget
+from PySide6.QtCore import QPointF, QSize, Qt, Signal
+from PySide6.QtGui import QIcon, QKeySequence, QPainter, QPixmap, QShortcut
+from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QMenu, QSpacerItem, QToolButton, QVBoxLayout, QWidget
 
 from core import encode, motion, moves, theme
 from core.encode import limits
 from core.errors import MultitoolError
 from core.flow import FlowRow
-from core.widgets import MenuButton, Segmented, Switch, button, label, set_action
+from core.widgets import MenuButton, Segmented, Switch, button, chevron_icon, label, set_action
 
 from . import logic, texts
 
@@ -20,13 +21,13 @@ class Pick(MenuButton):
     """A button with a list of choices that shows the chosen one."""
     picked = Signal(str)
 
-    def __init__(self, names: dict, name: str, *, tips: dict | None = None, data: bool = False):
+    def __init__(self, names: dict, name: str, *, tips: dict | None = None, short: dict | None = None, data: bool = False):
         super().__init__('', role='menu')
         self.setProperty('words', 'false' if data else 'true')
         self.name = name
         self.setToolTip(name)
         self.actions_: dict[str, object] = {}
-        self._tips = tips or {}
+        self._tips, self._short = tips or {}, short or {}       # ``short``: what the button says where the list says more
         self._value = ''
         self.set_names(names)
 
@@ -49,7 +50,7 @@ class Pick(MenuButton):
     def set_value(self, key: str):
         key = key if key in self.names else next(iter(self.names))
         self._value = key
-        self.setText(self.names[key].replace('&', '&&'))
+        self.setText(self._short.get(key, self.names[key]).replace('&', '&&'))
         self.setAccessibleName(f'{self.name}: {self.names[key]}')
         for other, action in self.actions_.items():
             action.setChecked(other == key)
@@ -68,6 +69,7 @@ class CommandLine(QWidget):
     """``changed``: another choice was made (``choice`` has all of them). ``pressed``: Convert or Stop."""
     changed = Signal()
     pressed = Signal()
+    knows = Signal()                        # what this ffmpeg can do is known now (``engine``)
     _engine_known = Signal(object, object)
 
     def __init__(self, choice: dict, parent=None):
@@ -83,7 +85,17 @@ class CommandLine(QWidget):
         self.fit = QLineEdit()
         self.fit.setProperty('big', True)
         self.fit.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.fit.setFixedWidth(84)
+        self.fit.setFixedWidth(104)
+        self.usual = self.fit.addAction(QIcon(), QLineEdit.ActionPosition.TrailingPosition)
+        self.usual.setToolTip(texts.FIT_USUAL)
+        for key in self.fit.findChildren(QToolButton):         # the button Qt makes for it: the app's look for one in a box
+            key.setProperty('fieldbutton', True)
+            key.setAccessibleName(texts.FIT_USUAL)
+        self.usual.triggered.connect(self._usual_sizes)
+        theme.bind(self, self._draw_arrow)
+        down = QShortcut(QKeySequence(Qt.Key.Key_Down), self.fit, context=Qt.ShortcutContext.WidgetShortcut)
+        down.setWhatsThis(texts.FIT_USUAL)
+        down.activated.connect(self._usual_sizes)
         self.fit.setAccessibleName(texts.FIT_NAME)
         self.fit.setToolTip(texts.FIT_NAME)
         self.fit.editingFinished.connect(self._fit_typed)
@@ -91,8 +103,8 @@ class CommandLine(QWidget):
         self.discord = Pick({key: texts.DISCORD_NAMES[key].format(size=logic.megabytes_words(limit.megabytes))
                              for key, limit in limits.DISCORD.items()}, texts.FIT_UNDER)
         self.discord.setToolTip(texts.DISCORD_TIP.format(date=limits.LOOKED_UP))
-        self.quality = Pick(texts.QUALITIES, texts.QUALITY)
-        self.format = Pick(texts.FORMATS, texts.FORMAT, tips=texts.FORMAT_TIPS, data=True)
+        self.quality = Pick(texts.QUALITIES, texts.QUALITY, tips=texts.QUALITY_TIPS, short=texts.QUALITY_SHORT)
+        self.format = Pick(texts.FORMATS, texts.FORMAT, tips=texts.FORMAT_TIPS, short=texts.SOUND_SHORT, data=True)
         self.fixed = label('', 'dim')
         self.words_fit, self.words_quality, self.words_as = (label(text, 'dim') for text in (
             texts.FIT_UNDER, texts.QUALITY, texts.AS))
@@ -104,7 +116,7 @@ class CommandLine(QWidget):
         line.addWidget(self.preset)
         line.addSpacing(18)
         self._gaps = {}
-        for widget, space in ((self.words_fit, 8), (self.fit, 14), (self.discord, 8), (self.words_quality, 8),
+        for widget, space in ((self.words_fit, 8), (self.fit, 8), (self.discord, 8), (self.words_quality, 8),
                               (self.quality, 14), (self.words_as, 8), (self.format, 8), (self.fixed, 8)):
             line.addWidget(widget)
             self._gaps[widget] = space, QSpacerItem(space, 1)
@@ -123,11 +135,14 @@ class CommandLine(QWidget):
         self.beside = Switch(texts.BESIDE, choice['beside'])
         self.beside.setToolTip(texts.BESIDE_TIP)
         self.beside.toggled.connect(lambda on: self._set('beside', on))
+        self.folders = Switch(texts.FOLDERS, choice['folders'])
+        self.folders.setToolTip(texts.FOLDERS_TIP)
+        self.folders.toggled.connect(lambda on: self._set('folders', on))
         self.options: dict[str, QWidget] = {}
         self.under = QWidget()
         under = FlowRow(self.under, spacing=18)
         for key, name in (('size', texts.SIZE), ('rate', texts.RATE), ('codec', texts.CODEC), ('sound', texts.SOUND),
-                          ('graphics_card', ''), ('beside', '')):
+                          ('graphics_card', ''), ('beside', ''), ('folders', '')):
             pair = QWidget()
             row = QHBoxLayout(pair)
             row.setContentsMargins(0, 0, 0, 0)
@@ -144,8 +159,9 @@ class CommandLine(QWidget):
         layout.addLayout(line)
         layout.addWidget(self.under)
 
-        for key in ('discord', 'quality', 'format', 'size', 'rate', 'codec', 'sound'):
+        for key in ('discord', 'quality', 'size', 'rate', 'codec', 'sound'):
             getattr(self, key).picked.connect(lambda value, key=key: self._set(key, value))
+        self.format.picked.connect(self._pick_format)
         self._engine_known.connect(self._learn)
         self._show()
 
@@ -157,6 +173,45 @@ class CommandLine(QWidget):
         with moves.around(self):
             self._show()
         self.changed.emit()
+
+    def use(self, choice: dict):
+        """All choices at once, as ``logic.usable`` gives them."""
+        for switch in ('beside', 'folders'):
+            getattr(self, switch).setChecked(choice[switch])
+        self.preset.set_value(choice['preset'])
+        self.choice.update(choice)
+        with moves.around(self):
+            self._show()
+        self.changed.emit()
+
+    def _pick_format(self, kind: str):
+        """A kind of video, or of sound: then nothing else of the video is chosen, but the choice made for it is kept."""
+        if kind in logic.SOUND_FORMATS:
+            return self._set('sound_format', kind)
+        self.choice['sound_format'] = ''
+        self._set('format', kind)
+
+    def _usual_sizes(self) -> QMenu:
+        """The small arrow in the size box, or the Down key in it: sizes worth knowing."""
+        menu = QMenu(self)
+        menu.setToolTipsVisible(True)
+        menu.aboutToHide.connect(menu.deleteLater)
+        for key, number in (('email', limits.EMAIL_MB), ('usual', logic.DEFAULTS['megabytes'])):
+            action = menu.addAction(texts.FIT_SIZES[key].format(size=logic.megabytes_words(number)),
+                                    lambda number=number: self._set('megabytes', number))
+            action.setToolTip(texts.FIT_TIPS.get(key, ''))
+        menu.popup(self.fit.mapToGlobal(self.fit.rect().bottomLeft()))
+        return menu
+
+    def _draw_arrow(self):
+        """The arrow of the other menus. Qt draws an icon in a field 16 px large, so it stands in the middle of that many."""
+        room = QPixmap(32, 32)
+        room.setDevicePixelRatio(2)
+        room.fill(Qt.GlobalColor.transparent)
+        painter, free = QPainter(room), (16 - theme.ARROW) / 2
+        painter.drawPixmap(QPointF(free, free), chevron_icon(90, theme.PALETTE['text'], theme.ARROW).pixmap(QSize(theme.ARROW, theme.ARROW), 2))
+        painter.end()
+        self.usual.setIcon(QIcon(room))
 
     def _fit_typed(self):
         number = logic.read_megabytes(self.fit.text())
@@ -187,17 +242,23 @@ class CommandLine(QWidget):
         choice, preset = self.choice, self.choice['preset']
         self.fit.setText(logic.megabytes_words(choice['megabytes']))
         self._fit_wrong(False)
-        for key in ('discord', 'quality', 'format', 'size', 'rate', 'codec'):
+        for key in ('discord', 'quality', 'size', 'rate', 'codec'):
             getattr(self, key).set_value(choice[key])
         fixed_kind = preset in (logic.PHONE, logic.TV)
-        names = texts.SOUND_NAMES[preset]
+        names = texts.SOUND_ON_OFF if logic.as_it_is(choice) else texts.SOUND_NAMES[preset]
         if self.sound.names is not names:
             self.sound.set_names(names, texts.SOUND_SMALLER_TIPS if preset == logic.SMALLER else {})
         self.sound.set_value(choice['sound'])
+        kinds = {**texts.FORMATS, **texts.SOUND_FORMATS} if preset == logic.CUSTOM else texts.FORMATS
+        if self.format.names != kinds:
+            self.format.set_names(kinds, {**texts.FORMAT_TIPS, **texts.SOUND_FORMAT_TIPS})
+        only_sound = logic.only_sound(choice)
+        self.format.set_value(choice['sound_format'] if only_sound else choice['format'])
+        self.words_as.setText(texts.SOUND_AS if only_sound else texts.AS)
         own = preset in (logic.SMALLER, logic.CUSTOM)
         for widget, shown in ((self.words_fit, preset in (logic.SMALLER, logic.DISCORD_)), (self.fit, preset == logic.SMALLER),
-                              (self.discord, preset == logic.DISCORD_), (self.words_quality, preset == logic.CUSTOM),
-                              (self.quality, preset == logic.CUSTOM), (self.words_as, own), (self.format, own),
+                              (self.discord, preset == logic.DISCORD_), (self.words_quality, preset == logic.CUSTOM and not only_sound),
+                              (self.quality, preset == logic.CUSTOM and not only_sound), (self.words_as, own), (self.format, own),
                               (self.fixed, fixed_kind)):
             widget.setVisible(shown)
             space, gap = self._gaps[widget]
@@ -205,7 +266,7 @@ class CommandLine(QWidget):
         self.line.invalidate()
         self.fixed.setText(texts.PHONE_WORDS if preset == logic.PHONE else texts.TV_WORDS)
         for key, pair in self.options.items():
-            pair.setVisible(key in logic.OPTIONS[preset])
+            pair.setVisible(key in logic.options_of(choice))
         for key in logic.CODECS:
             fits = key in encode.settings.FORMATS[choice['format']]
             self.codec.actions_[key].setVisible(fits)
@@ -214,6 +275,8 @@ class CommandLine(QWidget):
         self._show_graphics()
 
     def _show_graphics(self):
+        if logic.only_sound(self.choice):
+            return
         codec = logic.settings_of({**self.choice, 'graphics_card': False}).codec
         known = self._engine is not None
         possible = known and self._engine.graphics(codec) is not None
@@ -250,6 +313,13 @@ class CommandLine(QWidget):
         self._asking = False
         self._engine = engine
         self._show()
+        if engine is not None:
+            self.knows.emit()
+
+    @property
+    def engine(self):
+        """core.encode.Engine; None until ffmpeg has answered, and where there is none."""
+        return self._engine
 
     # ----- the action -----
     def toggle_more(self):

@@ -31,6 +31,7 @@ from core import encode, frames, hidden, media  # noqa: E402
 from core.encode import cut  # noqa: E402
 from core.errors import MultitoolError  # noqa: E402
 from core.proc import CancelToken  # noqa: E402
+from tests.pages import need  # noqa: E402
 
 RATE, NTSC = Fraction(25), Fraction(30000, 1001)
 SECONDS = 4
@@ -499,11 +500,11 @@ class Trial:
         self.results.update(preview(self.clip, self.truth))
 
     def _marks(self):
-        from tools.trim import logic
+        logic = need('trim.logic')
         return logic.Part(logic.nearest_frame(self.clip, 1.0), logic.nearest_frame(self.clip, 3.0))
 
     def trim(self, how: str):
-        from tools.trim import logic
+        logic = need('trim.logic')
         part, keyframes = self._marks(), media.keyframes(self.path, self.clip.video.index)
         outcome = logic.save(_Job(CancelToken()), self.clip, [part], how, keyframes, self.guard, 'Trimmed',
                              lambda *_: None)
@@ -528,7 +529,7 @@ class Trial:
         check_sound(self.one, made.path, self.truth.times[self.truth.numbers.index(kept[0])], part.end)
 
     def convert(self, preset: str):
-        from tools.convert import logic
+        logic = need('convert.logic')
         choice = {**logic.DEFAULTS, 'preset': preset}
         made = encode.make(self.clip, logic.settings_of(choice), self.guard, 'Converted', f'{self.path.stem}_{preset}')
         found = numbers(made.path)
@@ -546,7 +547,7 @@ class Trial:
         check_sound(self.one, made.path, 0.0, SECONDS)
 
     def gif(self):
-        from tools.gifs import animate, logic
+        animate, logic = need('gifs.animate'), need('gifs.logic')
         part = logic.Part(1.0, 2.0)
         spec = animate.Spec(logic.GIF, part, 320, 10.0, logic.FOREVER)
         made = animate.make(_Job(CancelToken()), self.clip, spec, self.guard, f'{self.path.stem}_gif')
@@ -556,7 +557,7 @@ class Trial:
             raise Wrong(f'frames {found} instead of {wanted}')
 
     def join(self, other: Path):
-        from tools.join import plan, work
+        plan, work = need('join.plan'), need('join.work')
         looks = [plan.look(self.path), plan.look(other)]
         may_copy = True
         while True:

@@ -22,6 +22,7 @@ GROUP_FILES = 'Archivos'
 GROUP_PROGRAMS = 'Programas'
 GROUP_APP = 'Aplicación'
 GROUP_ADVANCED = 'Avanzado'
+GROUP_UPDATES = 'Versión y actualizaciones'
 
 # ----- Files -----
 OUTPUT_FOLDER = 'Carpeta de salida'
@@ -90,6 +91,12 @@ REDUCED_MOTION = 'Tu computadora pide menos movimiento, así que nada se mueve.'
 BRING_FORWARD = 'Traer la ventana al frente cuando abro archivos'
 BRING_FORWARD_NOTE = ('Haz doble clic en un video en el Explorador o en Finder y la app pasa al frente, aunque esté '
                       'minimizada o en la bandeja. Apagado: el archivo se abre, pero la ventana se queda donde está.')
+KEEP_DATE = 'Dar a los archivos nuevos la fecha del original'
+KEEP_DATE_NOTE = ('Un video de junio pasado que conviertes hoy se queda en junio al ordenar por fecha. Apagado: los archivos nuevos '
+                  'llevan la fecha de hoy. “Quitar datos privados” siempre usa la fecha de hoy.')
+TELL_WHEN_DONE = 'Avisar cuando termina un trabajo largo'
+TELL_WHEN_DONE_NOTE = ('Cuando termina un trabajo de más de 30 segundos y estás en otra app, el botón de la barra de tareas o del '
+                       'Dock llama tu atención. No hace ningún sonido.')
 PLAY_OPENED = 'Reproducir automáticamente en Reproductor al hacer doble clic'
 PLAY_OPENED_NOTE = 'Haz doble clic en un video en el Explorador o en Finder y empieza a reproducirse. Apagado: se abre en pausa.'
 TRAY = 'El botón Cerrar deja la app abierta en la bandeja'
@@ -144,8 +151,24 @@ TEST_JOB = 'Prueba: {suite}'
 TESTS_PASSED = 'Todas las pruebas pasaron: {summary}'
 TESTS_CANCELLED = 'Pruebas canceladas.'
 TEST_RESULTS = 'Resultados de las pruebas'
-TESTS_PACKAGED = ('Las pruebas automáticas se ejecutan en la versión de código fuente de la app (run.pyw con el .venv '
-                  'del proyecto). Esta copia empaquetada se revisó automáticamente al crearla.')
+CHECK_APP = 'Revisar la app'
+CHECK_APP_NOTE = ('Revisa que todo lo que la app necesita funcione en esta computadora. Tarda unos segundos y usa un video pequeño '
+                  'propio; tus archivos nunca se tocan.')
+CHECK_RESULTS = 'Revisión de la app'
+CHECKING = 'Revisando la app…'
+CHECK_CANCELLED = 'La revisión se canceló.'
+CHECK_ALL_GOOD = 'Todo funciona.'
+CHECK_PROBLEMS = Plural('{count} problema:', '{count} problemas:')
+CHECK_DETAILS_TIP = ('Lo que se revisó, como texto que puedes copiar y enviar. No contiene nombres de tus archivos ni de tus '
+                     'carpetas.')
+CHECK_TITLES = {'pages': 'Todas las páginas cargan', 'playing': 'Se pueden reproducir videos', 'making': 'Se pueden crear videos',
+                'room': 'Hay espacio para archivos nuevos', 'saving': 'Los ajustes se pueden guardar'}
+CHECK_PAGES_BROKEN = 'Una parte de la app está dañada. Descarga la app otra vez y reemplaza esta copia.'
+CHECK_PLAYING_BROKEN = 'La parte que reproduce videos está dañada. Descarga la app otra vez y reemplaza esta copia.'
+CHECK_MAKING_BROKEN = 'ffmpeg no pudo crear un video pequeño. Instálalo otra vez en Configuración › Programas.'
+CHECK_SAVING_BROKEN = ('Los ajustes no se pueden guardar en este momento. Cierra otros programas que puedan estar usándolos y revisa '
+                       'otra vez.')
+CHECK_FAILED = 'Esto no se pudo revisar. Abre Detalles, copia todo y envíalo.'
 TESTS_NOT_INSTALLED = ('Las herramientas de prueba no están instaladas. Instálalas con:\n'
                        'python -m pip install pytest pytest-qt')
 UNKNOWN_SUITE = 'Conjunto de pruebas desconocido: {suite}'

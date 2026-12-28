@@ -43,6 +43,7 @@ class Picture(QWidget):
         self._under = None                  # the player's picture when the still was put over it
         self._rest_until = 0.0
         self._fitted = _NOTHING
+        self._unseen = None                 # the frame nothing could be made of
         self._kept = None, None             # a frame and its picture, when the same frame is painted often
         self._clip = player.clip
         self._seen = self._leaving = None   # (picture, place) as painted last; that of the video before, until the next has one
@@ -126,8 +127,8 @@ class Picture(QWidget):
         if self._surface is not None and self._surface.shown:
             frame, place = self._surface.last()
             ratio = self.devicePixelRatioF()
-            picture = shrink.small(frame, place.width() * ratio, place.height() * ratio) or frame.toImage()
-            if not picture.isNull():
+            picture = shrink.small(frame, place.width() * ratio, place.height() * ratio) or self._by_qt(frame)
+            if picture is not None and not picture.isNull():
                 return picture, place
         return self._seen
 
@@ -164,12 +165,22 @@ class Picture(QWidget):
             begun = time.perf_counter()
             frame = self.player.frame
             quick = fitted(frame)
-            picture = quick or (self._kept[1] if self._kept[0] is frame else frame.toImage())
+            picture = quick or (self._kept[1] if self._kept[0] is frame else self._by_qt(frame))
             if quick is None and not (self.player.playing and motion.at_rest()):       # playing: each is painted once
                 self._kept = frame, picture
             now = time.perf_counter()
             self._rest_until = now + (now - begun) / (2 if quick else 1)
         return None if picture is None or picture.isNull() else picture
+
+    def _by_qt(self, frame) -> QImage | None:
+        picture = frame.toImage()
+        if picture.isNull():
+            place = self.place().size() * self.devicePixelRatioF()
+            picture = shrink.anyway(frame, place.toSize() if self.player.playing else None)
+            if picture is None and frame is not self._unseen:
+                self._unseen = frame
+                QTimer.singleShot(0, self.player, self.player.not_shown)        # not in the middle of painting
+        return picture
 
     def picture_now(self) -> QImage | None:
         """The picture as it is painted: a large one not larger than this widget needs it."""

@@ -222,10 +222,10 @@ def test_saving_done(qtbot, clip, ctx, made_page):
     qtbot.waitUntil(lambda: page.outcome is not None, timeout=60000)
     made = media.read(page.outcome.path)
     assert (made.video.width, made.video.height) == (180, 320) and page.outcome.path.parent.name == 'Adjusted'
-    assert page.result.text() == texts.SAVED.format(name='clip.mp4') and page.show_file_button.isVisible()
+    assert page.result.text() == texts.SAVED.format(name='clip.mp4') and page.result.show_button.isVisible()
     assert said[0] == texts.STATUS and said[-1] == '' and not page.has_unsaved()
     page.options.changed.emit('turn', 180)
-    assert not page.show_file_button.isVisible() and page.has_unsaved()
+    assert not page.result.show_button.isVisible() and page.has_unsaved()
 
 
 def test_stopping_and_failing(qtbot, tmp_path, made_page, monkeypatch):
@@ -242,7 +242,7 @@ def test_stopping_and_failing(qtbot, tmp_path, made_page, monkeypatch):
     monkeypatch.setattr(ui.save, 'save', full_drive)
     page.press()
     qtbot.waitUntil(lambda: bool(page.problem), timeout=60000)
-    assert page.result.property('role') == 'warning' and page.result.text() == 'There is no room on the drive.'
+    assert page.result.words.property('role') == 'warning' and page.result.text() == 'There is no room on the drive.'
 
 
 def test_another_video_starts_fresh(qtbot, clip, tmp_path, made_page, monkeypatch):

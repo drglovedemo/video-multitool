@@ -2,7 +2,7 @@
 import pytest
 
 from conftest import ffmpeg, make_clip, snapshot
-from core import media
+from core import media, page_texts
 from core.jobs import Job
 from tools.gifs import logic, texts
 from tools.gifs import ui as page_module
@@ -47,7 +47,7 @@ def test_a_video_opens_with_its_facts(opened):
     assert (opened.name.text(), opened.facts.text(), opened.rate.text()) == ('beach.mp4', '160×90  0:06', '10 fps')
     assert opened.make.text() == texts.MAKE_GIF and opened.make.isEnabled()
     assert opened.note.text() == texts.NOTE_ANIMATION.format(count=50, width=160, height=90)
-    assert not opened.clear_mark.isVisibleTo(opened) and not opened.show_files.isVisibleTo(opened)
+    assert not opened.clear_mark.isVisibleTo(opened) and not opened.result.show_button.isVisibleTo(opened)
     assert list(opened.options.size.names) == ['0']             # nothing bigger than the video is offered
 
 
@@ -64,7 +64,7 @@ def test_marking_a_part_and_making_it(opened, qtbot, video, ctx):
     over(opened, qtbot)
     saved = opened.outcome.paths[0]
     assert saved.name == 'beach.gif' and saved.is_file() and snapshot(video.parent) == before
-    assert '160×90' in opened.result.text() and opened.show_files.text() == texts.SHOW_FILE
+    assert '160×90' in opened.result.text() and opened.result.show_button.text() == page_texts.SHOW_FILE
     assert opened.make.text() == texts.MAKE_GIF and opened.options.isEnabled() and opened.strip.working is None
     opened.clear()
     assert opened.marked is None and opened.outcome is None and not opened.result.isVisibleTo(opened)
@@ -89,7 +89,7 @@ def test_the_number_of_stills_is_said_first(opened, qtbot):
     opened.press()
     over(opened, qtbot)
     assert len(opened.outcome.paths) == 6 and all(path.is_file() for path in opened.outcome.paths)
-    assert opened.show_files.text() == texts.SHOW_FILES and '6' in opened.result.text()
+    assert opened.result.show_button.text() == page_texts.OPEN_FOLDER and '6' in opened.result.text()
 
 
 def test_the_frame_shown_now(opened, qtbot):
@@ -160,7 +160,7 @@ def test_a_fit_that_cannot_look_right_is_said_on_the_page(page, qtbot, tmp_path,
     page.options.limit.setText('0.05')
     page.press()
     over(page, qtbot)
-    assert page.outcome.wrong and '50 KB' in page.outcome.said and page.result.property('role') == 'warning'
+    assert page.outcome.wrong and '50 KB' in page.outcome.said and page.result.words.property('role') == 'warning'
     assert files_in(ctx.guard().root) == []
 
 

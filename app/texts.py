@@ -28,6 +28,7 @@ GROUP_FILES = 'Files'
 GROUP_PROGRAMS = 'Programs'
 GROUP_APP = 'App'
 GROUP_ADVANCED = 'Advanced'
+GROUP_UPDATES = 'Version and updates'
 
 # ----- Files -----
 OUTPUT_FOLDER = 'Output folder'
@@ -96,6 +97,12 @@ REDUCED_MOTION = 'Your computer asks for less motion, so nothing moves.'
 BRING_FORWARD = 'Bring the window forward when I open files'
 BRING_FORWARD_NOTE = ('Double-click a video in Explorer or Finder and the app comes to the front, even when it is '
                       'minimized or in the tray. Off: the file opens, but the window stays where it is.')
+KEEP_DATE = "Give new files the original's date"
+KEEP_DATE_NOTE = ('A video from last June that you convert today stays in June when you sort by date. Off: new files get today’s date. '
+                  '“Remove private info” always uses today’s date.')
+TELL_WHEN_DONE = 'Show a sign when long work is done'
+TELL_WHEN_DONE_NOTE = ('When work of more than 30 seconds ends and you are in another app, the button in the taskbar or the Dock '
+                       'asks for your attention. It makes no sound.')
 PLAY_OPENED = 'Auto-Play in Player on Double-Click'
 PLAY_OPENED_NOTE = 'Double-click a video in Explorer or Finder and it starts playing. Off: it opens paused.'
 TRAY = 'Close button keeps the app running in the tray'
@@ -148,8 +155,22 @@ TEST_JOB = 'Test: {suite}'
 TESTS_PASSED = 'All tests passed: {summary}'
 TESTS_CANCELLED = 'Tests cancelled.'
 TEST_RESULTS = 'Test results'
-TESTS_PACKAGED = ('The automatic tests run in the source version of the app (run.pyw with the project’s .venv). This '
-                  'packaged copy was checked automatically when it was built.')
+CHECK_APP = 'Check the app'            # in the downloaded app, in the place of the tests (app/checkup.py)
+CHECK_APP_NOTE = ('Check that everything the app needs works on this computer. It takes a few seconds and uses a small video of '
+                  'its own; your files are never touched.')
+CHECK_RESULTS = 'Check of the app'
+CHECKING = 'Checking the app…'
+CHECK_CANCELLED = 'The check was cancelled.'
+CHECK_ALL_GOOD = 'Everything works.'
+CHECK_PROBLEMS = Plural('{count} problem:', '{count} problems:')
+CHECK_DETAILS_TIP = 'What was checked, as text you can copy and send along. There are no names of your files or folders in it.'
+CHECK_TITLES = {'pages': 'All pages load', 'playing': 'Videos can be played', 'making': 'Videos can be made',
+                'room': 'There is room for new files', 'saving': 'Settings can be saved'}
+CHECK_PAGES_BROKEN = 'A part of the app is damaged. Download the app again and replace this copy.'
+CHECK_PLAYING_BROKEN = 'The part that plays videos is damaged. Download the app again and replace this copy.'
+CHECK_MAKING_BROKEN = 'ffmpeg could not make a small video. Install it again in Settings › Programs.'
+CHECK_SAVING_BROKEN = 'The settings cannot be saved right now. Close other programs that may use them, then check again.'
+CHECK_FAILED = 'This could not be checked. Open Details, copy everything and send it along.'
 TESTS_NOT_INSTALLED = 'The test tools are not installed. Install them with:\npython -m pip install pytest pytest-qt'
 UNKNOWN_SUITE = 'Unknown test set: {suite}'
 TESTS_STARTING = 'Starting…'

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import time
+from functools import lru_cache
 from pathlib import Path
 
 import shiboken6
@@ -122,6 +123,14 @@ def add_shortcut(parent: QWidget, keys: str, slot, shown_on: QWidget | None = No
         text = texts.SHORTCUT.format(keys=shortcut_text(keys))
         shown_on.setToolTip(f'{tip}\n{text}' if tip else text)
     return shortcut
+
+
+def add_undo_keys(parent: QWidget, undo, redo, undo_shown_on: QWidget | None = None, redo_shown_on: QWidget | None = None):
+    """Ctrl+Z, and for Redo both keys people know: Ctrl+Y and Ctrl+Shift+Z."""
+    from . import page_texts
+    add_shortcut(parent, 'Ctrl+Z', undo, undo_shown_on, page_texts.UNDO)
+    add_shortcut(parent, 'Ctrl+Y', redo, redo_shown_on, page_texts.REDO)
+    add_shortcut(parent, 'Ctrl+Shift+Z', redo, what=page_texts.REDO)
 
 
 # ---------- plain-key shortcuts and the control that has the focus ----------
@@ -394,16 +403,19 @@ def page(widget: QWidget):
     widget.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
 
 
-def expanding(widget: QWidget) -> QWidget:
-    widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-    return widget
+_STYLED_BY = 'role', 'kind', 'strong', 'error', 'low', 'words', 'big'         # what the style sheet asks a widget for
 
 
 def set_role(widget: QWidget, role: str | None):
-    """Change a widget's style role at runtime and refresh its look."""
+    """Change a widget's style role at runtime and refresh its look, also for another of these properties that was set just before. When
+    all is as it was the last time, nothing is done: styling a widget again is slow, and a list calls this for each of its rows.
+    (Another look, or light and dark, restyle every widget by themselves.)"""
     widget.setProperty('role', role)
-    widget.style().unpolish(widget)
-    widget.style().polish(widget)
+    now = tuple(widget.property(name) for name in _STYLED_BY)
+    if getattr(widget, '_styled', None) != now:
+        widget._styled = now
+        widget.style().unpolish(widget)
+        widget.style().polish(widget)
 
 
 def set_action(widget: QPushButton, working: bool):
@@ -662,10 +674,10 @@ def style_table(view, row_height: int = 30):
 
 
 class EmptyHint(QLabel):
-    """A quiet message in the middle of an empty table; hides itself when rows appear."""
+    """A quiet message in the middle of an empty table; hides itself when rows appear. ``does``: under it, what the page is for."""
 
-    def __init__(self, view, text: str):
-        super().__init__(text, view.viewport())
+    def __init__(self, view, text: str, does: str = ''):
+        super().__init__('\n'.join(filter(None, (text, does and does.rstrip('.') + '.'))), view.viewport())
         from PySide6.QtCore import QEvent
         self._resize_event = QEvent.Type.Resize
         self.view = view
@@ -921,8 +933,14 @@ class FoldButton(QPushButton):
 def chevron_icon(angle: float, colour: str, size: int = 14, gap: int = 0):
     """The small arrow of a fold-out or a menu, pointing right and turned by ``angle`` degrees (90 points down).
     Switched off, it takes the muted colour like the button's words. ``gap``: that many px stay free left of it."""
+    from . import theme
+    return _chevron(angle, colour, theme.PALETTE['muted'], size, gap)
+
+
+@lru_cache(maxsize=256)             # every row of a list asks for the same ones; the colours of the look are part of the question
+def _chevron(angle: float, colour: str, muted: str, size: int, gap: int):
     from PySide6.QtGui import QIcon, QPainter, QPixmap, QTransform
-    from . import icons, theme
+    from . import icons
 
     def draw(shade: str):
         turned = icons.line_icon('caret-right', shade, size * 2).transformed(
@@ -941,7 +959,7 @@ def chevron_icon(angle: float, colour: str, size: int = 14, gap: int = 0):
         painter.end()
         return whole
     icon = QIcon(draw(colour))
-    icon.addPixmap(draw(theme.PALETTE['muted']), QIcon.Mode.Disabled)
+    icon.addPixmap(draw(muted), QIcon.Mode.Disabled)
     return icon
 
 
@@ -999,6 +1017,34 @@ class MenuButton(QPushButton):
         x = self.width() - size.width() if self.align == 'right' else 0
         y = -size.height() - 4 if self.up else self.height() + 4
         self.menu.popup(self.mapToGlobal(QPoint(x, y)))
+
+
+class Pick(MenuButton):
+    """One of several, chosen from a menu: shows the chosen one of its ``names`` ({key: words}). ``name``: what is chosen here."""
+    picked = Signal(object)
+
+    def __init__(self, names: dict, name: str, value, tips: dict | None = None):
+        super().__init__('', role='menu')
+        self.setProperty('words', 'true')
+        self.names, self.name = names, name
+        self.actions_ = {}
+        for key, words in names.items():
+            action = self.add_action(words, lambda _checked=False, key=key: self._pick(key), (tips or {}).get(key, ''))
+            action.setCheckable(True)
+            self.actions_[key] = action
+        self.setToolTip(name)
+        self.set_value(value)
+
+    def _pick(self, key):
+        self.set_value(key)
+        self.picked.emit(key)
+
+    def set_value(self, key):
+        self.value = key
+        self.setText(self.names[key])
+        self.setAccessibleName(f'{self.name}: {self.names[key]}')
+        for other, action in self.actions_.items():
+            action.setChecked(other == key)
 
 
 # ---------- settings rows ----------

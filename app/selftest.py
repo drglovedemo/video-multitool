@@ -3,7 +3,7 @@
 The tests run in a separate Python process, with their own temporary settings and output folder (see conftest.py), so
 they never touch your real settings, videos or output folder. What can be tested is built from the pages that are there
 (``app.registry``): a new page brings its own entry.
-A packaged build has no Python and no test files: there ``unavailable`` says so and the button is off.
+A packaged build has no Python and no test files: there ``app.checkup`` takes its place.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from pathlib import Path
 from core import proc
 from core.errors import MultitoolError
 
-from . import launch, registry, texts
+from . import registry, texts
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -62,11 +62,6 @@ class Outcome:
     failures: list[str]      # 'file::test' of every failed or broken test
 
 
-def unavailable() -> str:
-    """Why Run tests cannot work in this copy of the app, or '' when it can."""
-    return texts.TESTS_PACKAGED if launch.packaged() else ''
-
-
 def command(key: str) -> list[str]:
     return [python(), '-m', 'pytest', *_suite(key).folders, '-v', '--tb=short', '--color=no', '-p', 'no:cacheprovider']
 
@@ -94,8 +89,6 @@ def parse_summary(line: str) -> str | None:
 
 def run(job, key: str) -> Outcome:
     """Body of the background job: run the tests, report progress, return (or raise) the outcome."""
-    if unavailable():
-        raise MultitoolError(unavailable())
     try:
         import pytest  # noqa: F401   (only to give a clear message if it is missing)
     except ImportError:

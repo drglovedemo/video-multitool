@@ -11,7 +11,7 @@ from . import codecs, fit, picture, texts, tracks
 from .engine import Engine
 from .problems import CannotFit, megabytes
 from .run import source
-from .settings import FULL_HD, STRICT_FPS, Settings
+from .settings import FORMATS, FULL_HD, STRICT_FPS, Settings
 
 RESULT = 'result.'              # the file in the workspace, + its type
 SEEK_EARLY = 5.0                # s; in these containers a jump can land after the wanted picture
@@ -23,6 +23,10 @@ _VARIABLE_SLACK = 0.002         # s; for steady rates half a picture
 _FIRST_PASS = 0.4               # work of a first pass, the last one = 1
 _BITS = {'high': 0.12, 'good': 0.075, 'small': 0.04}            # per pixel for H.264: a guess, for the expected size only
 _COPY_TOLERANCE = 1.001
+_PHONE_LEVEL, _TV_LEVEL = 41, 42            # H.264's levels, as ffprobe says them: up to 1920 × 1080 at 30, at 60
+_PLAYS_KBPS = 20_000                        # and never more than this; what is made here stays far below
+_NAMES = {'mp4': 'MP4', 'mov': 'MOV', 'mkv': 'MKV', 'webm': 'WebM'}
+_PROFILES = ('Constrained Baseline', 'Baseline', 'Main', 'High')
 
 
 @dataclass(frozen=True)
@@ -118,7 +122,7 @@ def _read_args(clip: Clip, part: _Part, used, read_from: float) -> list:
 
 def plan(clip: Clip, settings: Settings, engine: Engine, *, may_copy: bool = True) -> Plan:
     """How ``clip`` becomes what ``settings`` ask for. CannotFit when the wanted size is too small for its length.
-    ``may_copy``: a clip that is fine as it is may be copied."""
+    ``may_copy``: False when copying the picture was tried and did not go well."""
     video = clip.video
     if video is None:
         raise ConversionError(texts.NO_PICTURE)
@@ -129,37 +133,74 @@ def plan(clip: Clip, settings: Settings, engine: Engine, *, may_copy: bool = Tru
         settings = replace(settings, box=settings.box or FULL_HD, fps=min(settings.fps or STRICT_FPS, STRICT_FPS))
     chosen = tracks.choose(clip, settings.format, sound=settings.sound != 'none', one_sound=settings.only_main_sound,
                            begin=settings.start or 0.0, small=bool(settings.fit_bytes))
-    if may_copy and settings.fit_bytes and _can_stay(clip, settings, chosen):
+    if settings.stay == 'only' or may_copy and _can_stay(clip, settings, stream):
         return _copied(clip, settings, chosen)
     return _encoded(clip, stream, settings, engine, chosen)
 
 
 # ----- a clip that is fine as it is -----
 
-def _can_stay(clip: Clip, settings: Settings, chosen: tracks.Tracks) -> bool:
-    """Already small enough and in the wanted form: then a copy is quicker and loses nothing."""
-    video = clip.video
-    size = (video.width, video.height)
-    return (clip.size < settings.fit_bytes and settings.start is None and settings.end is None
-            and not settings.filters and not settings.sound_filters
-            and video.codec == settings.codec and video.pixels == 'yuv420p' and not video.hdr and not video.interlaced
-            and video.square and picture.fitted(size, settings.box) == size
-            and (settings.fps is None or float(video.fps or 0) <= settings.fps * _COPY_TOLERANCE)
-            and all(track.codec in ('aac', 'opus') and tracks.holds(settings.format, track.codec)
-                    for track in chosen.audio))
+def _can_stay(clip: Clip, settings: Settings, stream: dict) -> bool:
+    """The picture is already in the wanted form, and small enough: then a copy is quicker and loses nothing."""
+    video, size = clip.video, (clip.video.width, clip.video.height)
+    if (not (settings.stay or settings.fit_bytes) or settings.start or settings.end is not None and not settings.stay
+            or settings.filters or settings.sound_filters
+            or settings.fit_bytes and _share(clip, settings) * clip.size >= settings.fit_bytes):
+        return False
+    if settings.stay == 'only':
+        return True
+    if (settings.box and picture.fitted(size, settings.box) != picture.fitted(size, None)
+            or settings.fps is not None and float(video.fps or 0) > settings.fps * _COPY_TOLERANCE):
+        return False
+    if settings.stay == 'any':
+        return video.codec in FORMATS[settings.format]
+    if (video.codec != settings.codec or video.pixels != 'yuv420p' or video.hdr or video.interlaced or not video.square
+            or picture.fitted(size, None) != size):
+        return False
+    return bool(settings.fit_bytes) or _plays_everywhere(clip, settings, stream)
+
+
+def _plays_everywhere(clip: Clip, settings: Settings, stream: dict) -> bool:
+    """For a preset that names a device: nothing in the stored picture that some of them cannot keep up with."""
+    if settings.codec != 'h264':
+        return True
+    return (int(stream.get('level') or 0) in range(10, (_PHONE_LEVEL if settings.strict else _TV_LEVEL) + 1)
+            and stream.get('profile') in _PROFILES and (_source_kbps(clip) or _PLAYS_KBPS + 1) <= _PLAYS_KBPS
+            and (settings.strict or not clip.video.variable))       # phones film like that; some TVs stutter
+
+
+def _sound_stays(track, settings: Settings) -> bool:
+    if settings.stay == 'only':
+        return settings.sound == 'copy' and tracks.holds(settings.format, track.codec)
+    if settings.strict or settings.one_sound:
+        return track.codec == 'aac' and (track.channels or 9) <= 2 and track.rate in (44100, 48000)
+    return track.codec in ('aac', 'opus', 'mp3') and tracks.holds(settings.format, track.codec)
+
+
+def _share(clip: Clip, settings: Settings) -> float:
+    """How much of the clip is wanted, when only its end is cut off."""
+    return min(1.0, settings.end / clip.seconds) if settings.end is not None and clip.seconds else 1.0
 
 
 def _copied(clip: Clip, settings: Settings, chosen: tracks.Tracks) -> Plan:
+    if not tracks.shows(settings.format, clip.video.codec):
+        raise ConversionError(texts.CANNOT_HOLD.format(format=_NAMES[settings.format]))
     result = RESULT + settings.format
-    args = [*counted_from_start(clip, _used(clip, chosen), 0.0), *source(clip.path), '-map', f'0:{clip.video.index}']
-    for track in chosen.audio:
-        args += ['-map', f'0:{track.index}']
-    args += ['-c', 'copy', *codecs.tag(settings.codec, settings.format), *tracks.other_args(chosen, settings.format),
-             *_container_args(settings.format), result]
-    ends = _ends(clip, chosen, _Part(0.0, clip.seconds, None, 0.0, 0.0))
-    notes = (texts.ALREADY_FITS.format(limit=megabytes(settings.fit_bytes)), *chosen.notes)
+    part = _part(clip, settings, picture.steady_rate(clip.video))
+    lasts = None if part.pictures is None else part.seconds
+    kept = frozenset(track.index for track in chosen.audio if _sound_stays(track, settings))
+    args = [*counted_from_start(clip, _used(clip, chosen), 0.0), *source(clip.path), '-map', f'0:{clip.video.index}',
+            '-c:v:0', 'copy', *codecs.tag(clip.video.codec, settings.format),
+            *tracks.sound_args(chosen, settings, settings.sound_kbps, 0.0, lasts, kept),
+            *tracks.other_args(chosen, settings.format, seconds=lasts),
+            *([] if lasts is None else ['-t', f'{lasts:.6f}']), '-max_muxing_queue_size', 4096,
+            *(['-strict', 'unofficial'] if clip.video.dolby_vision else []),        # for its description
+            *_container_args(settings.format), result]
+    note = (texts.ONLY_THE_SOUND if len(kept) < len(chosen.audio) else texts.ONLY_THE_KIND if settings.stay == 'only' else
+            texts.ALREADY_FITS.format(limit=megabytes(settings.fit_bytes)) if settings.fit_bytes else texts.ALREADY_PLAYS)
+    ends = _ends(clip, chosen, part)
     return Plan((Run(tuple(args)),), result, settings.format, (clip.video.width, clip.video.height), clip.video.fps, *ends,
-                0.0, len(chosen.audio), clip.size, '', False, notes)
+                0.0, len(chosen.audio), round(clip.size * _share(clip, settings)), '', False, (note, *chosen.notes))
 
 
 def _used(clip: Clip, chosen: tracks.Tracks) -> set[int]:
@@ -169,7 +210,7 @@ def _used(clip: Clip, chosen: tracks.Tracks) -> set[int]:
 # ----- a new picture -----
 
 def _encoded(clip: Clip, stream: dict, settings: Settings, engine: Engine, chosen: tracks.Tracks) -> Plan:
-    video, notes = clip.video, list(chosen.notes)
+    video, notes = clip.video, []
     whole_rate = picture.steady_rate(video)
     part = _part(clip, settings, whole_rate)
     ends = _ends(clip, chosen, part)
@@ -232,7 +273,7 @@ def _encoded(clip: Clip, stream: dict, settings: Settings, engine: Engine, chose
         runs = (Run((*reading, *head, *how, *tail)),)
         expected = _guess(clip, settings, chosen, size, fps, part.seconds or 0.0)
     return Plan(runs, result, settings.format, size, fps, *ends, part.start, len(chosen.audio), expected,
-                encoder or codecs.SOFTWARE[settings.codec], bool(encoder), tuple(notes), kbps, sized)
+                encoder or codecs.SOFTWARE[settings.codec], bool(encoder), (*notes, *chosen.notes), kbps, sized)
 
 
 def _plain(fps: Fraction) -> str:
@@ -269,9 +310,16 @@ def _fit(clip: Clip, settings: Settings, chosen: tracks.Tracks, part: _Part, sho
     if not part.seconds:
         raise ConversionError(texts.LENGTH_UNKNOWN)
     fonts = sum(int(stream.get('extradata_size') or 0) for stream in clip.info['streams'] if stream['index'] in chosen.attachments)
-    found = fit.fit(settings.fit_bytes - fonts, part.seconds, size=shown, box=settings.box, fps=fps, most_fps=settings.fps,
-                    codec=settings.codec, sounds=len(chosen.audio), sound_kbps=settings.sound_kbps,
-                    source_kbps=_source_kbps(clip), source_codec=clip.video.codec)
+    codec = clip.video.codec
+
+    def under(limit: int):
+        return fit.fit(limit - fonts, part.seconds, size=shown, box=settings.box, fps=fps, most_fps=settings.fps, codec=settings.codec,
+                       sounds=len(chosen.audio), sound_kbps=settings.sound_kbps, source_kbps=_source_kbps(clip), source_codec=codec)
+    found = 0
+    if part.whole and clip.size < settings.fit_bytes and fit.NEED.get(codec, 1.0) >= fit.NEED[settings.codec]:
+        found = under(clip.size)            # a codec that needs no more room than the clip's own never makes it bigger
+    if isinstance(found, int):
+        found = under(settings.fit_bytes)
     if isinstance(found, int):
         raise CannotFit(settings.fit_bytes, part.seconds, found + fonts)
     return found

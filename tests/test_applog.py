@@ -144,3 +144,33 @@ def test_the_log_tab_has_times_and_its_two_buttons(qtbot, log, monkeypatch):
     assert [path.rsplit('/', 1)[-1] for path in opened] == [applog.LOG]
     drawer.tabs.setCurrentWidget(drawer.panel)
     assert drawer.copy_log.isHidden()
+
+
+@pytest.mark.parametrize('text, cleaned', [
+    (r"denied: D:\V\The dogs' party.mp4: 5", 'denied: <file>: 5'),
+    (r"denied: D:\V\Rock 'n roll secret.mkv", 'denied: <file>'),
+    ('gone: /Users/me/Part 2: the end.mp4', 'gone: <file>'),
+    ("[Errno 13] denied: '/Applications/Secret/x y'", "[Errno 13] denied: '<file>'"),
+    ('no room in /mnt/films and /opt/x', 'no room in <file><file>'),
+    ('~/Movies/Secret and file:///Users/me/Secret.mp4', '<file><file>'),
+    (r'D:\v\Secret.mp4 failed in foo.py', '<file>'),
+    ('File "C:\\a b\\foo.py", line 5, in x', 'File "foo.py", line 5, in x'),
+    ('from https://github.com/x/releases/a.zip, 16:9, 3/4', 'from https://github.com/x/releases/a.zip, 16:9, 3/4')])
+def test_the_end_of_a_name_goes_too(text, cleaned):
+    assert applog.without_paths(text) == cleaned
+
+
+def test_every_way_into_the_log_takes_the_paths_out(log, monkeypatch, qtbot):
+    """The callers used to have to think of it, and seven did not."""
+    from app.window import LogSink
+    from core.jobs import JobManager
+    monkeypatch.setattr(applog, '_current', log)
+    sink, shown = LogSink(), []
+    sink.line.connect(shown.append)
+    sink.write(r'one: D:\V\Secret one.mp4')
+    jobs = JobManager(log=sink.show)
+    job = jobs.submit('Convert 1 video', 'Convert', lambda job: job.log(r'two: D:\V\Secret two.mp4'))
+    qtbot.waitUntil(lambda: len(shown) == 2, timeout=5000)
+    log.flush()
+    assert 'Secret' not in ' '.join([*shown, *job.lines(), log.path.read_text('utf-8')])
+    assert 'one: <file>' in shown[0] and 'two: <file>' in shown[1]

@@ -26,13 +26,29 @@ GATHER_S = 0.2                  # lines that come close together are written in 
 CRASH_NOTE = 'Python\'s crash reporter left this during an earlier run:'
 
 # A drive, a network drive (\\server\share, its backslashes doubled in an error's own words) or one of the Mac's folders
-_PATH_BEGINS = r'(?:\b[A-Za-z]\\*:[\\/]+|(?<![\w\\])\\{2,4}[^\\/\s\'":]+\\+|(?<![\w/:])//[^\\/\s\'":]+/|(?<![\w/])/(?:Users|home|Volumes|private|tmp|var)/)'
-_ANY_PATH = re.compile(rf'(?<="){_PATH_BEGINS}[^"\n]*|{_PATH_BEGINS}(?:[^\'":\n]|(?<=\w)\'(?=\w))*')      # (It's: the name goes on)
+_BEGINS = (r'(?:file:/{2,3}|\b[A-Za-z]\\*:[\\/]+|(?<![\w\\])\\{2,4}[^\\/\s\'":]+\\+|(?<![\w/:])//[^\\/\s\'":]+/|(?<![\w/])~/'
+           r'|(?<![\w/])/(?:Users|home|Volumes|private|tmp|var|Applications|Library|mnt|media|opt|run)/)')
+_ONE_MORE = rf'(?:(?!{_BEGINS})[^"\n])'                     # a character that does not begin the next path
+_LAST_ENDING = r'\.(?=\d*[A-Za-z])[A-Za-z0-9]{2,5}(?![\w\\/])'
+# A name can hold spaces, apostrophes, brackets and (on a Mac) colons, so nothing says for certain where a path ends. Rather
+# too much goes than too little: in quotes, up to the last quote of its kind; without, up to the last file ending in the
+# line; where there is none, up to a colon or the end of the line.
+_ANY_PATH = re.compile(rf'(?<="){_BEGINS}[^"\n]*'
+                       rf"|(?<='){_BEGINS}[^\n]*(?='(?!\w))"
+                       rf'|{_BEGINS}{_ONE_MORE}*{_LAST_ENDING}'
+                       rf'|{_BEGINS}(?:(?!{_BEGINS})[^":\n])*')
+_PROGRAM_FILE = re.compile(r'[\w.-]+\.py')
+
+
+def _what_stays(found: re.Match) -> str:
+    name = re.split(r'[\\/]', found[0])[-1]
+    return name if _PROGRAM_FILE.fullmatch(name) else '<file>'
 
 
 def without_paths(text: str) -> str:
-    """``text`` without the paths in it (logs hold no file names); of a program file (.py) its name stays."""
-    return _ANY_PATH.sub(lambda found: re.split(r'[\\/]', found[0])[-1] if found[0].endswith('.py') else '<file>', text)
+    """``text`` without the paths in it (logs hold no file names); of a program file (.py) its name stays. Everything the
+    log file and Activity's Log get goes through here (``AppLog.write``, ``Job.log``, the window's ``LogSink``)."""
+    return _ANY_PATH.sub(_what_stays, text)
 
 
 class AppLog:
@@ -51,7 +67,7 @@ class AppLog:
 
     def write(self, text: str):
         """Any thread; returns at once."""
-        line = f'{datetime.now():%Y-%m-%d %H:%M:%S}  {text}'
+        line = f'{datetime.now():%Y-%m-%d %H:%M:%S}  {without_paths(text)}'
         with self._wake:
             self._waiting.append(line)
             self._wake.notify_all()

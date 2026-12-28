@@ -98,12 +98,14 @@ def add_details_action(menu: QMenu, slot) -> QAction:
 
 
 def job_text(job) -> tuple[str, str]:
-    """A job's Details: the summary line (its title and how it ended) and the full text (its whole message, then
-    what it wrote to the log, which already has sign-in data hidden by the tool that wrote it)."""
+    """A job's Details: the summary line (its title and how it ended) and the full text (its whole message, the technical
+    reason, then what it wrote to the log, which already has sign-in data hidden by the tool that wrote it)."""
     summary = f'{job.title}: {texts.JOB_STATES.get(job.state, job.state)}'
     message = job.error or job.message
     parts = [message] if message and message != job.state else []
-    lines = job.lines()
+    if job.details:
+        parts.append(job.details)
+    lines = [line for line in job.lines() if line != job.details]
     if lines:
         parts.append(texts.JOB_LOG_HEADING + '\n' + '\n'.join(lines))
     return summary, '\n\n'.join(parts)

@@ -64,7 +64,7 @@ def empty(window, _temp):
 def loading(window, temp):
     from tools.song_video import logic
     page, folder = _page(window), _files(temp)
-    page._found([folder / name for name in NAMES], [])
+    page._found([folder / name for name in NAMES], [], '')
     assert all(isinstance(row.song, logic.Song) for row in page.rows.values())
 
 
@@ -119,6 +119,14 @@ def working(window, temp):
     page._moved(second.key, 38, maker.line(1, 3, 40))
 
 
+def done(window, temp):
+    page = _filled(window, temp, *NAMES[:2])
+    for row in page.rows.values():
+        row.made_from = row.song.order(page.look)
+        row.set_state('done', made=SimpleNamespace(path=row.song.path.with_suffix('.mp4')))
+    page._refresh()
+
+
 def failed(window, temp):
     page = _filled(window, temp, NAMES[0], 'broken.mp3')
     first, second = page.rows.values()
@@ -132,4 +140,4 @@ def long_name(window, temp):
 
 
 SCENES = {'song-empty': empty, 'song-loading': loading, 'song-one': one, 'song-part': part, 'song-wide': wide,
-          'song-no-picture': no_picture, 'song-working': working, 'song-failed': failed, 'song-long-name': long_name}
+          'song-no-picture': no_picture, 'song-working': working, 'song-done': done, 'song-failed': failed, 'song-long-name': long_name}

@@ -132,6 +132,18 @@ def in_the_apps_folder(path) -> bool:
     return path == own or path.startswith(own + os.sep)
 
 
+def end_program(code: int):
+    """End this program at once, whatever its threads do. On Windows not ``os._exit``: that still lets every library say goodbye, and
+    one that waits for a hanging thread (sound, graphics card) would keep the program in Task Manager for ever."""
+    if IS_WINDOWS:
+        import ctypes
+        kernel = ctypes.WinDLL('kernel32')
+        kernel.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        kernel.TerminateProcess(kernel.GetCurrentProcess(), code & 0xFFFFFFFF)
+    os._exit(code)
+
+
 def temp_folder(prefix: str, parent) -> Path:
     """A new folder in ``parent`` with the same rights as every folder there. ``tempfile`` locks its folders to one user, and on
     Windows what is moved or linked out of them keeps that lock: other accounts could not open the result."""

@@ -30,13 +30,11 @@ COPY_ALL = 'Copy all codes'
 COPIED = 'Copied {code}'
 COPIED_ALL = 'Copied every code'
 SAVED = 'Saved as {name}'
-SHOW_FILE = 'Show file'
 
 # ----- what went wrong -----
 NOT_READABLE = '“{name}” could not be read as a picture.'
 NOTHING_SEEN = '“{name}” is see-through everywhere: there are no colours to read.'
 NO_PICTURE = '“{name}” has only sound, so there are no colours to read.'
-NOT_HERE = 'No picture or video was found in what you chose.'
 
 # ----- saving -----
 JOB_SAVE = 'Save a palette'

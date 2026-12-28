@@ -8,8 +8,7 @@ from dataclasses import dataclass, field
 
 from .. import proc
 from ..applog import without_paths
-from ..errors import ConversionError, FileProblem, MultitoolError, ProcessFailed, file_problem
-from . import texts
+from ..errors import FileProblem, MultitoolError, ProcessFailed, file_problem, plain_failure
 from .progress import Meter
 
 COMMON = ('-hide_banner', '-nostdin', '-y', '-v', 'level+warning', '-nostats', '-stats_period', '0.25',
@@ -99,7 +98,8 @@ def run(args, *, seconds: float | None = None, progress=None, cancel=None, log=N
 
 
 def explain(error: ProcessFailed, source_path, name: str) -> MultitoolError:
-    """The problem in plain words: the drive (full, not allowed), the source that is gone, or ffmpeg's own reason."""
+    """The problem in plain words: the drive (full, not allowed), the source that is gone, or that it could not be made
+    (ffmpeg's own words are then in ``details``)."""
     for text, code in (('No space left on device', errno.ENOSPC), ('Permission denied', errno.EACCES)):
         if text in str(error):
             return file_problem(OSError(code, text, name))
@@ -110,5 +110,4 @@ def explain(error: ProcessFailed, source_path, name: str) -> MultitoolError:
         problem = file_problem(gone)
         if isinstance(problem, FileProblem):
             return problem
-    reason = re.sub(r'\[[^\]]*\]\s*', '', str(error).strip().splitlines()[0] if str(error).strip() else '')
-    return ConversionError(texts.FFMPEG_FAILED.format(reason=reason[:300]))
+    return plain_failure(error)

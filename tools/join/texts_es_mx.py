@@ -70,8 +70,6 @@ BUSY = 'Unir está trabajando. Agrega más clips cuando termine.'
 
 # ----- the result -----
 SAVED = 'Guardado: {name} ({facts})'
-SHOW_FILE = 'Mostrar archivo'
-SEND_TO = 'Enviar a'
 STOPPED = 'Detenido. No se guardó nada.'
 PROBLEM_AT = 'En el clip {number}: {problem}'
 SOUND_ONLY = 'Este archivo no tiene imagen, solo sonido.'

@@ -66,7 +66,8 @@ def test_a_pages_keys_work_while_it_is_shown_and_only_then(qtbot, window, name):
     for shortcut in page.findChildren(QShortcut):
         shortcut.activated.disconnect()                 # what the key does is the page's own tests' matter
         shortcut.activated.connect(lambda keys=shortcut.key().toString(): fired.append(keys))
-    every = sorted({shortcut.key().toString() for shortcut in page.findChildren(QShortcut)})
+    shortcuts = page.findChildren(QShortcut)
+    every = sorted({shortcut.key().toString() for shortcut in shortcuts})
     window.show_tool('settings')
     for keys in every:
         press(qtbot, window, keys)
@@ -79,7 +80,14 @@ def test_a_pages_keys_work_while_it_is_shown_and_only_then(qtbot, window, name):
     assert window.stack.currentWidget() is page
     for keys in every:
         press(qtbot, window, keys)
-    assert sorted(fired) == every
+    # Keys of one part only (a list, a box) want the focus in it; those of a part that is not there yet, an empty list, do nothing.
+    waiting = [shortcut for shortcut in shortcuts if shortcut.key().toString() not in fired]
+    assert all(shortcut.context() in (Qt.ShortcutContext.WidgetShortcut, Qt.ShortcutContext.WidgetWithChildrenShortcut) for shortcut in waiting)
+    there = [shortcut for shortcut in waiting if shortcut.parent().isVisible()]
+    for shortcut in there:
+        shortcut.parent().setFocus()
+        press(qtbot, window, shortcut.key().toString())
+    assert sorted(fired) == sorted(set(every) - {shortcut.key().toString() for shortcut in waiting if shortcut not in there})
 
 
 def without_name(part: QWidget) -> list[str]:

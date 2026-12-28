@@ -457,3 +457,17 @@ def test_the_ring_of_a_button_of_words_does_not_touch_its_letters(qtbot, app_loo
     shown = picture(host, control)
     inside = QRect(1, 4, rest.width() - 2, rest.height() - 8)           # (without the ring's round corners)
     assert control.hasFocus() and shown != rest and shown.copy(inside) == rest.copy(inside), 'the line is on the edge alone; no letter moves'
+
+
+@pytest.mark.parametrize('app_look', looks.KEYS, indirect=True)
+def test_the_bar_stays_as_it_is_when_a_page_of_extras_opens(window, app_look):
+    """At every width: no page goes into More, and the app's name does not go, because the Extras button now shows a longer name."""
+    tabs = window.tabs
+    inside = tabs.menu_pages(tabs.extras)
+    for wide in range(960, 1300, 10):
+        window.resize(wide, 700)
+        seen = []
+        for number in [0, *inside]:
+            tabs.open(number)
+            seen.append(([button.geometry() for button in tabs.groups()[0][:-1]], len(tabs.groups()[0]), tabs.brand.isVisible()))
+        assert inside and all(one == seen[0] for one in seen), wide

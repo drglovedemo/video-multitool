@@ -2,21 +2,30 @@
 the small window all show and steer this one."""
 from __future__ import annotations
 
-from PySide6.QtCore import QLocale, QObject, QTimer, Signal
+from pathlib import Path
 
-from core import media, sendto
+from PySide6.QtCore import QObject, QTimer, Signal
+
+from core import language, sendto, words
+from core.awake import Awake
 from core.bus import intake_note
+from core.folders import put_among
 from core.playback import Player, equalizer
+from core.subtitles.files import language_of, short
+from core.widgets import shortcut_text
 
-from . import logic, texts
-from .awake import Awake
+from . import incoming, logic, texts
 from .loader import Loader
+from .mediakeys import NEXT, PLAY, PREVIOUS, MediaKeys
+from .names import file_names, track_names
+from .places import Places
+from .sleep import Sleep
 
-KINDS = ('video', 'audio')
 MOST_PICTURES = 300         # small pictures kept; the oldest are made again when their row is seen again
 _SAVED_AFTER = 600          # ms: a slider that is dragged writes the settings once
-_SHORT = {QLocale.Language.Spanish: 'Español', QLocale.Language.English: 'English'}      # Qt adds the country
 _HEARD_AFTER = 50           # ms between two changes of the equalizer while dragging
+_PLACE_EVERY = 30_000       # ms between two notes of where the film is, while it plays
+_RESUMED_FOR = 12_000       # ms the way back to the start is offered
 
 
 class Session(QObject):
@@ -25,6 +34,8 @@ class Session(QObject):
     entry_changed = Signal(object)  # what is known of one of them
     pictured = Signal(object)       # its small picture is there
     moved = Signal(float)
+    said = Signal(str)              # what a key or the wheel did, for a picture without its controls
+    copied = Signal(object)         # a whole picture, or None
 
     def __init__(self, ctx, parent=None):
         super().__init__(parent)
@@ -33,7 +44,11 @@ class Session(QObject):
         self.queue = logic.Queue()
         self.queue.restore(saved)
         self.volume, self.muted = logic.percent_of(saved.get('volume')), saved.get('muted') is True
-        self.speed = 1.0
+        if saved.get('volume_scale') != logic.VOLUME_SCALE:
+            self.volume = logic.volume_from_before(self.volume)
+        self.speed = logic.speed_of(saved.get('speed'))
+        self.folder = saved.get('folder') is True       # after the queue, go on with the folder of its last file
+        self.own = logic.own_presets(saved.get('own'))
         self.equalizing = saved.get('equalizer') is True and equalizer.available()
         self.gains = list(equalizer.clean(saved.get('gains')))
         self.clip = None
@@ -43,11 +58,27 @@ class Session(QObject):
         self.pictures = {}              # entry -> QImage
         self._plays_then = False        # play as soon as it is open
         self._by_itself = False         # nobody asked for this very file: skip it if it is broken
-        self._language = {}             # 'audio', 'subtitles' -> the language chosen last, for the next file
+        chosen = saved.get('language')  # 'audio', 'subtitles' -> the language chosen last, for the next file
+        self._language = {kind: name for kind, name in chosen.items() if isinstance(name, str)} if isinstance(chosen, dict) else {}
+        self._words: Path | None = None         # the subtitle file that is shown, or being read
+        self.chapters = []
+        self.cover = None               # QImage: of a song
+        self.resumed = 0.0              # it went on here by itself, a moment ago
+        self._says_speed = self.speed != 1
+        self._history = logic.History()
+        self._together: list = []       # the entries of the selection that came last
+        self._places = Places(ctx.settings.path.with_name('player.json'))
+        self.sleep = Sleep(self)
+        self.sleep.softer.connect(self._set_loudness)
+        self.sleep.over.connect(self.pause)
+        self.sleep.changed.connect(self.changed)
+        self.media_keys = saved.get('media_keys') is not False
+        self._in_sight = False
+        self._held = MediaKeys({PLAY: self.toggle, NEXT: lambda: self.go(1), PREVIOUS: lambda: self.go(-1)}, ctx.log, self)
         self._closed = False
         self._awake = Awake()
         self.player = Player(self)
-        self.player.set_volume(self.volume / 100)
+        self._set_loudness()
         self.player.set_muted(self.muted)
         self.player.set_equalizer(self.gains if self.equalizing else None)
         self.player.moved.connect(self.moved)
@@ -59,9 +90,17 @@ class Session(QObject):
         self.loader.opened.connect(self._opened)
         self.loader.looked.connect(self._looked)
         self.loader.pictured.connect(self._pictured)
+        self.loader.covered.connect(self._covered)
+        self.loader.followed.connect(self._followed)
+        self.loader.worded.connect(self._worded)
+        self.loader.copied.connect(self.copied)
         self._save_soon = QTimer(self, singleShot=True, interval=_SAVED_AFTER, timeout=self.save)
         self._equalize_soon = QTimer(self, singleShot=True, interval=_HEARD_AFTER, timeout=self._equalize)
+        self._keep_soon = QTimer(self, interval=_PLACE_EVERY, timeout=self._keep_place)
+        self._no_way_back = QTimer(self, singleShot=True, interval=_RESUMED_FOR, timeout=self._forget_resumed)
         self._start_at = logic.seconds_of(saved.get('position')) or 0.0
+        if self.current is not None and (at := self._places.last(self.current.path)) is not None:      # newer after a power cut
+            self._start_at = at
 
     # ----- what there is -----
     @property
@@ -84,29 +123,81 @@ class Session(QObject):
     def can_go(self, way: int) -> bool:
         if self.queue.shuffle:
             return len(self.queue) > 1
-        return (self.queue.following() if way > 0 else self.queue.before()) is not None
+        return (self.queue.following() if way > 0 else self.queue.before()) is not None or way > 0 and self._from_folder() is not None
+
+    def _from_folder(self) -> Path | None:
+        """The queue is at its end: the next file of the folder that is not in it."""
+        if self.current is None or self.queue.shuffle or self.queue.repeat != logic.OFF:
+            return None
+        there = {str(entry.path).casefold() for entry in self.queue.entries}
+        return next((path for path in self.current.after if str(path).casefold() not in there), None)
 
     # ----- files coming in -----
-    def add(self, paths, *, play: bool = False):
+    def add(self, paths, *, play: bool = False, rest: bool = False):
         """Files and folders, looked for in the background. What is new stands ready if nothing plays; with ``play`` the
-        first one plays, also in the place of another."""
-        self.ctx.jobs.submit(texts.ADDING, texts.TITLE, lambda _job: media.collect(paths, KINDS),
-                             on_done=lambda result: self._found(result, play), ask_before_close=False)
+        first one plays, also in the place of another. ``rest``: they were chosen together with those added just before and
+        came a moment later (Explorer hands over a selection in pieces); they go to their places among those."""
+        if not rest:
+            self._together = []
+        self.ctx.jobs.submit(texts.ADDING, texts.TITLE, lambda job: incoming.sort_out(paths, job.token),
+                             on_done=lambda result: self._found(result, play, rest), ask_before_close=False)
 
-    def _found(self, result, play: bool = False):
+    def _found(self, result, play: bool = False, rest: bool = False):
         if result is None or self._closed:
             return
-        found, skipped = result
-        new, already = self.queue.add(found)
+        before = self._state()
+        new, already = self.queue.add(result.files)
         if new:
+            self._history.note(before)
+            if rest and self._together:
+                before_them = [entry for entry in self.queue.entries if entry not in new]
+                self.queue.entries = put_among(before_them, self._together, new, lambda entry: entry.path)
+            self._together += new
             self.queue_changed.emit()
-        self.ctx.bus.message.emit(intake_note(len(new), len(already), len(skipped)))
         first = (new or already or [None])[0]
+        notes = [intake_note(len(new), len(already), result.skipped)] if result.files or result.skipped else []
+        if result.photos:
+            notes.append(texts.NO_PHOTOS)
+        if result.elsewhere:
+            notes.append(texts.LIST_LEFT_OUT.format(count=result.elsewhere))
+        if result.words:
+            notes += self._add_words(result.words, new or already)
+        self._say(' '.join(notes) or intake_note(0, 0, 0))
         if first is not None and play:
             self._play_opened(first)
         elif first is not None and not self.playing and first is not self.current:
             self.open(first)
         self._remember()
+
+    def _say(self, sentence: str):
+        self.ctx.bus.message.emit(sentence)
+        self.said.emit(sentence)
+
+    def _add_words(self, files, entries) -> list[str]:
+        """Subtitle files that were dropped: for the videos they came with, else for the one that is open."""
+        there = [entry for entry in entries if entry.path.suffix.lower() not in incoming.media.suffixes_of(('audio',))]
+        if not there and self.current is not None and (self.clip is None or self.clip.video is not None):
+            there = [self.current]
+        if not there:
+            return [texts.WORDS_NEED_VIDEO]
+        taken, chosen = [], set()
+        for file in files:
+            name = file.stem.casefold()             # "part 10" also begins with "part 1": the longest name that fits
+            entry = max((entry for entry in there if name.startswith(entry.path.stem.casefold())), key=lambda entry: len(entry.path.stem),
+                        default=there[0] if len(there) == 1 else None)
+            if entry is None:
+                continue
+            taken.append(file)
+            entry.words = [file, *(other for other in entry.words if other != file)]
+            if entry in chosen:                     # one of several for the same video: they are in the menu
+                continue
+            chosen.add(entry)
+            entry.chosen_words = file
+            if entry is self.current and self.clip is not None:
+                self.set_track('subtitles', file)
+        if not taken:
+            return [texts.WORDS_FIT_NONE]
+        return [texts.WORDS_ADDED.format(name=taken[0].name) if len(taken) == 1 else texts.WORDS_ADDED_MANY.format(count=len(taken))]
 
     def _play_opened(self, entry):
         """The file of the last time goes on where it was; any other starts at its beginning."""
@@ -152,11 +243,27 @@ class Session(QObject):
             oldest.looked = False
         self.pictured.emit(entry)
 
+    def _covered(self, entry, cover):
+        if entry is self.current and self.clip is not None:
+            self.cover = cover
+            self.changed.emit()
+
+    def _followed(self, entry, after):
+        entry.after = after
+        if entry is self.current:
+            self.changed.emit()                     # there may be a next one now
+
     # ----- opening -----
-    def open(self, entry, *, play: bool = False, at: float = 0.0, by_itself: bool = False):
+    def open(self, entry, *, play: bool = False, at: float | None = None, by_itself: bool = False):
+        """``at``: None: where this film was left."""
+        self._keep_place()
+        self._no_way_back.stop()
         self.player.close(follows=True)
         self.queue.choose(entry)
         self.clip, self.notice, self.convertible = None, '', False
+        self.chapters, self.cover, self._words = [], None, None
+        self.resumed = self._places.of(entry.path) if at is None else 0.0
+        at = self.resumed if at is None else at
         self.opening, self._plays_then, self._by_itself, self._start_at = True, play, by_itself, at
         self.loader.open(entry)
         self.moved.emit(at)
@@ -180,9 +287,18 @@ class Session(QObject):
         if self.clip is not clip:                   # it cannot be played, and the next one is being opened already
             return
         self.player.set_rate(self.speed)
+        self.chapters = logic.chapters_of(clip)
         self._choose_tracks(clip)
         if 0 < self._start_at < (clip.seconds or 0) - 1:
             self.player.seek(self._start_at)
+        else:
+            self.resumed = 0.0
+        if self.resumed:
+            self._no_way_back.start()
+            self.said.emit(texts.FROM.format(time=words.clock(self.resumed)))
+        if self._says_speed:                        # kept from the last time: said once, so that nobody wonders
+            self._says_speed = False
+            self._say(texts.SPEED_KEPT.format(speed=logic.speed_text(self.speed)))
         if self._plays_then and not self.notice:
             self.player.play()
         self.moved.emit(self.player.position)
@@ -199,7 +315,8 @@ class Session(QObject):
         else:
             self.convertible = self.clip.video is not None and any(
                 spec.id == 'convert' for spec in self.ctx.bus.tools) and self.ctx.bus.offers('convert')
-            entry.problem = texts.CANNOT_PLAY.format(name=entry.name)
+            av1 = self.clip.video is not None and self.clip.video.codec == 'av1'
+            entry.problem = texts.CANNOT_PLAY_AV1 if av1 else texts.CANNOT_PLAY.format(name=entry.name)
             self._stuck(entry.problem)
         self.entry_changed.emit(entry)
 
@@ -248,6 +365,45 @@ class Session(QObject):
             self.open(entry, play=self.playing)
         elif way < 0:
             self.seek(0.0)
+        elif (path := self._from_folder()) is not None:
+            self._open_from_folder(path, play=self.playing)
+
+    def _open_from_folder(self, path: Path, *, play: bool, by_itself: bool = False):
+        self._history.note(self._state())
+        new, _already = self.queue.add([path])
+        self.queue_changed.emit()
+        self.open(new[0], play=play, by_itself=by_itself)
+
+    def from_start(self):
+        """The film went on where it was left, and somebody wants to see it from the beginning."""
+        self._forget_resumed()
+        self.seek(0.0)
+
+    def _forget_resumed(self):
+        self._no_way_back.stop()
+        if self.resumed:
+            self.resumed = 0.0
+            self.changed.emit()
+
+    def seek_part(self, part: float):
+        """0 to 1: of the whole."""
+        self.seek(part * self.seconds)
+
+    def go_chapter(self, way: int):
+        """To the next chapter, or to the start of this one and then the one before."""
+        now = self.position
+        places = [start for start, _name in self.chapters if (start > now + 0.5 if way > 0 else start < now - logic.START_AGAIN)]
+        if places:
+            start = places[0] if way > 0 else places[-1]
+            self.seek(start)
+            self.said.emit(self.chapter_name(start))
+        elif way < 0 and self.chapters:
+            self.seek(0.0)
+
+    def chapter_name(self, seconds: float) -> str:
+        """Of the chapter at this moment; '' without any."""
+        there = [(number, name) for number, (start, name) in enumerate(self.chapters, 1) if start <= seconds + 0.01]
+        return (there[-1][1] or texts.CHAPTER.format(number=there[-1][0])) if there else ''
 
     def seek(self, seconds: float, *, exact: bool = False):
         if self.clip is not None and self.seconds:
@@ -261,9 +417,20 @@ class Session(QObject):
         if self.clip is not None and self.clip.video is not None:
             self.player.step(frames)
 
+    def copy_picture(self):
+        if self.clip is not None and self.clip.video is not None:
+            self.loader.copy(self.clip, self.position)
+
     def _ended(self):
+        if self.current is not None:
+            self._places.forget(self.current.path)
+        if self.sleep.file_over():
+            self._tell()
+            return
         entry = self.queue.following(by_itself=True)
-        if entry is None:
+        if entry is None and self.folder and (path := self._from_folder()) is not None:
+            self._open_from_folder(path, play=True, by_itself=True)
+        elif entry is None:
             self._tell()
         elif entry is self.current:
             self.player.play()                      # from the start again
@@ -271,7 +438,11 @@ class Session(QObject):
             self.open(entry, play=True, by_itself=True)
 
     def _state_changed(self, playing: bool):
-        if not playing:
+        if playing:
+            self._keep_soon.start()
+        else:
+            self._keep_soon.stop()
+            self._keep_place()
             self._remember()
         self._tell()
 
@@ -279,32 +450,68 @@ class Session(QObject):
     def remove(self, entries):
         if not entries:
             return
+        self._history.note(self._state())
         if self.queue.remove(entries):
             self._let_go()
         self._queue_edited()
 
     def clear(self):
+        if not len(self.queue):
+            return
+        self._history.note(self._state())
         self.queue.clear()
         self._let_go()
         self._queue_edited()
+        self._say(texts.CLEARED.format(keys=shortcut_text('Ctrl+Z')))
+
+    def _state(self):
+        """The queue as it is, for ``undo``."""
+        return tuple(self.queue.entries), self.current, self.position
+
+    def can_undo(self, way: int = -1) -> bool:
+        return self._history.can(way)
+
+    def undo(self, way: int = -1):
+        """Take the last change of the queue back; ``way`` 1: do it again after all. A file that comes back stands ready where it was."""
+        if not self._history.can(way):
+            return
+        entries, current, position = self._history.go(way, self._state())
+        before = self.current
+        self.queue.put(entries)
+        if before is not None and self.current is None:
+            self._let_go()
+        self._queue_edited()
+        if self.current is None and current is not None:
+            self.open(current, at=position)
 
     def _let_go(self):
         """The current file left the queue."""
+        self._keep_place()
+        self.chapters, self.cover, self._words, self.resumed = [], None, None, 0.0
         self.clip, self.notice, self.opening, self._plays_then, self._start_at = None, '', False, False, 0.0
         self.player.close()
         self.moved.emit(0.0)
 
     def move(self, entries, to: int):
-        self.queue.move(entries, to)
-        self._queue_edited()
+        self._rearrange(lambda: self.queue.move(entries, to))
 
     def play_next(self, entries):
-        self.queue.play_next(entries)
+        self._rearrange(lambda: self.queue.play_next(entries))
+
+    def sort(self):
+        self._rearrange(self.queue.sort)
+
+    def _rearrange(self, change):
+        before = self._state()
+        change()
+        if tuple(self.queue.entries) != before[0]:
+            self._history.note(before)
         self._queue_edited()
 
     def _queue_edited(self):
         for entry in set(self.pictures) - set(self.queue.entries):
             del self.pictures[entry]
+            entry.looked = False                    # it may come back
         self.queue_changed.emit()
         self._tell()
         self._remember()
@@ -319,6 +526,45 @@ class Session(QObject):
         self._tell()
         self._remember()
 
+    def set_folder(self, on: bool):
+        self.folder = on
+        self._tell()
+        self._remember()
+
+    # ----- for keys and the wheel: they say what they did -----
+    def louder(self, way: int):
+        self.set_volume(self.volume + way * logic.LOUDER)
+        self.said.emit(texts.SAID_VOLUME.format(percent=self.volume))
+
+    def toggle_sound(self):
+        self.set_muted(not self.muted)
+        self.said.emit(texts.MUTED if self.muted else texts.SAID_VOLUME.format(percent=self.volume))
+
+    def faster(self, way: int):
+        self.change_speed(way)
+        self.said.emit(logic.speed_text(self.speed))
+
+    def hop(self, seconds: float):
+        if self.clip is not None:
+            self.skip(seconds)
+            self.said.emit(words.clock(self.position))
+
+    def hop_to(self, part: float):
+        if self.clip is not None:
+            self.seek_part(part)
+            self.said.emit(words.clock(self.position))
+
+    def hop_to_end(self):
+        if self.clip is not None:
+            self.seek(self.seconds - logic.LAST)
+            self.said.emit(words.clock(self.position))
+
+    def hop_file(self, way: int):
+        before = self.current
+        self.go(way)
+        if self.current is not None and self.current is not before:
+            self.said.emit(self.current.name)
+
     # ----- sound, speed, tracks -----
     def set_volume(self, percent: int):
         """Touching the volume also ends the silence."""
@@ -330,15 +576,19 @@ class Session(QObject):
         self._sound_changed()
 
     def _sound_changed(self):
-        self.player.set_volume(self.volume / 100)
+        self._set_loudness()
         self.player.set_muted(self.muted)
         self.changed.emit()
         self._remember()
+
+    def _set_loudness(self):
+        self.player.set_volume(logic.loudness(self.volume) * self.sleep.factor)
 
     def set_speed(self, speed: float):
         self.speed = speed
         self.player.set_rate(speed)
         self.changed.emit()
+        self._remember()
 
     def change_speed(self, way: int):
         place = logic.SPEEDS.index(self.speed) + way
@@ -354,41 +604,118 @@ class Session(QObject):
         self.changed.emit()
         self._remember()
 
+    def keep_preset(self, name: str):
+        """The gains as they are now, under a name; one with the same name is replaced."""
+        if name := name.strip()[:logic.LONGEST_NAME]:
+            self.own = {**{known: gains for known, gains in self.own.items() if known.casefold() != name.casefold()}, name: list(self.gains)}
+            self.changed.emit()
+            self._remember()
+
+    def drop_preset(self, name: str):
+        self.own = {known: gains for known, gains in self.own.items() if known != name}
+        self.changed.emit()
+        self._remember()
+
     def _equalize(self):
         self.player.set_equalizer(self.gains if self.equalizing else None)
 
-    def set_track(self, kind: str, number: int | None):
-        """``kind``: 'audio' or 'subtitles', as in the clip. The next file starts with the same language if it has it."""
+    def set_track(self, kind: str, choice):
+        """``kind``: 'audio' or 'subtitles', as in the clip. ``choice``: the track's number, a subtitle file, or None. The next file starts
+        with the same language if it has it, and without subtitles after None."""
         if self.clip is None:
             return
-        self._language[kind] = None if number is None else getattr(self.clip, kind)[number].language
-        self._use_track(kind, number)
+        by_name = language_of(choice) if isinstance(choice, Path) else ''
+        self._language[kind] = (logic.NO_WORDS if choice is None else by_name if isinstance(choice, Path)
+                                else short(getattr(self.clip, kind)[choice].language or ''))
+        if kind == 'subtitles':
+            self.current.chosen_words = choice if isinstance(choice, Path) else None
+        self._use_track(kind, choice)
+        self.changed.emit()
+        self._remember()
+
+    def _use_track(self, kind: str, choice):
+        if kind == 'audio':
+            self.player.set_sound_track(choice)
+        elif isinstance(choice, Path):
+            self._words = choice
+            self.loader.read_words(self.current, choice)
+        else:
+            self._words = None
+            self.player.show_words(None)
+            self.player.set_subtitle_track(choice)
+
+    def _worded(self, entry, path, cues, why):
+        if self._closed or entry is not self.current or self.clip is None or path != self._words:
+            return
+        if cues is None:
+            self._words = None
+            entry.words = [other for other in entry.words if other != path]
+            self._say(why)
+        else:
+            self.player.show_words(cues)
         self.changed.emit()
 
-    def _use_track(self, kind: str, number: int | None):
-        (self.player.set_sound_track if kind == 'audio' else self.player.set_subtitle_track)(number)
-
     def _choose_tracks(self, clip):
-        for kind, language in self._language.items():
-            if language:
-                number = next((number for number, track in enumerate(getattr(clip, kind)) if track.language == language
-                               and getattr(track, 'text', True)), None)
-                if number is not None:
-                    self._use_track(kind, number)
+        heard = self._language.get('audio')
+        number = next((number for number, track in enumerate(clip.audio) if heard and short(track.language or '') == heard), None)
+        if number is not None:
+            self._use_track('audio', number)
+        entry = self.current
+        shown = entry.chosen_words if entry.chosen_words in entry.words else logic.words_for(
+            clip, entry.words, self._language.get('subtitles'), language.current())
+        if shown is not None:
+            self._use_track('subtitles', shown)
 
-    def track(self, kind: str) -> int | None:
-        return self.player.sound_track if kind == 'audio' else self.player.subtitle_track
+    def track(self, kind: str) -> int | Path | None:
+        return self.player.sound_track if kind == 'audio' else self._words or self.player.subtitle_track
+
+    def choices(self, kind: str) -> list[tuple[int | Path, str, bool]]:
+        """(what ``set_track`` takes, its name, whether it can be shown) of each sound track or of all subtitles."""
+        if self.clip is None:
+            return []
+        tracks = getattr(self.clip, kind)
+        found = [(number, name, getattr(track, 'text', True)) for number, (name, track) in enumerate(zip(track_names(tracks), tracks))]
+        if kind == 'subtitles' and self.clip.video is not None:
+            found += [(path, name, True) for path, name in zip(self.current.words, file_names(self.current.words))]
+        return found
 
     def next_track(self, kind: str):
         """For a key: the next sound track, or the next subtitles and after the last one none."""
-        tracks = getattr(self.clip, kind) if self.clip is not None else ()
-        choices = [number for number, track in enumerate(tracks) if getattr(track, 'text', True)]
-        choices = choices if kind == 'audio' else [None, *choices]
+        choices = [(choice, name) for choice, name, can in self.choices(kind) if can]
+        if kind == 'subtitles':
+            choices.insert(0, (None, texts.SUBTITLES_OFF))
         if len(choices) > 1:
-            self.set_track(kind, choices[(choices.index(self.track(kind)) + 1) % len(choices)])
+            place = [choice for choice, _name in choices].index(self.track(kind))
+            choice, name = choices[(place + 1) % len(choices)]
+            self.set_track(kind, choice)
+            self.said.emit(texts.SAID_TRACK.format(what=texts.SOUND if kind == 'audio' else texts.SUBTITLES, name=name))
 
     # ----- telling and remembering -----
+    def in_sight(self, there: bool):
+        """The page or one of the other windows shows the player."""
+        self._in_sight = there
+        self._hold_keys()
+
+    @property
+    def has_media_keys(self) -> bool:
+        """This computer lets the Player use them."""
+        return self._held.keys is not None
+
+    def set_media_keys(self, on: bool):
+        self.media_keys = on
+        self._hold_keys()
+        self._remember()
+
+    def _hold_keys(self):
+        self._held.hold(self.media_keys and not self._closed and self.current is not None and (self.playing or self._in_sight))
+
+    def _keep_place(self):
+        if self.player.clip is not None and self.player.clip is self.clip and self.current is not None and not self.notice and self.seconds:
+            self._places.keep(self.current.path, self.position, self.seconds, self.clip.video is not None)
+            self._places.save()
+
     def _tell(self):
+        self._hold_keys()
         self._awake.keep(self.player.playing and self.clip is not None and self.clip.video is not None)
         self.changed.emit()
 
@@ -401,28 +728,23 @@ class Session(QObject):
         if self._closed:                            # what was saved then is right; now nothing is open any more
             return
         self.ctx.settings.update_section('player', **self.queue.saved(), position=round(self.position, 3), volume=self.volume,
-                                         muted=self.muted, equalizer=self.equalizing, gains=self.gains)
+                                         volume_scale=logic.VOLUME_SCALE, muted=self.muted, equalizer=self.equalizing, gains=self.gains,
+                                         own=self.own, speed=self.speed, language=self._language, folder=self.folder,
+                                         media_keys=self.media_keys)
 
     def close(self):
         if self._closed:
             return
         self.pause()
         self.save()
+        self._keep_place()
+        self._places.save(wait=True)
         self._closed = True
+        self._hold_keys()
+        self.sleep.close()
+        self._keep_soon.stop()
+        self._no_way_back.stop()
         self._awake.keep(False)
         self._equalize_soon.stop()
         self.loader.close()
         self.player.close()
-
-
-def track_names(tracks) -> list[str]:
-    """What the tracks are called in a menu: the language in its own words, and the track's title."""
-    names = []
-    for number, track in enumerate(tracks, 1):
-        language = QLocale.codeToLanguage(track.language) if track.language else QLocale.Language.AnyLanguage
-        known = language not in (QLocale.Language.AnyLanguage, QLocale.Language.C)
-        own_word = _SHORT.get(language) or QLocale(language).nativeLanguageName().capitalize() if known else ''
-        words = [own_word, track.title.strip()]
-        name = ' · '.join(filter(None, words))
-        names.append(name or texts.TRACK.format(number=number))
-    return [f'{name} ({number})' if names.count(name) > 1 else name for number, name in enumerate(names, 1)]

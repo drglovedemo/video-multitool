@@ -2,13 +2,14 @@
 being seen twice, fading at the old place and coming at the new one.
 
     found = middle.of(old, new)             # two pictures of the box, or None: what it holds hangs at its upper edge
-    found.paint(painter, place, part)       # on the way, ``place`` as high as it is by then
+    found = middle.square(old, new)         # the same for a box that gets narrower too
+    found.paint(painter, place, part)       # on the way, ``place`` as large as it is by then
 
 It is found in the pictures alone: both have the same rows at the top and at the bottom, and between them the same words on an even ground.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF
+from PySide6.QtCore import QRect, QRectF
 from PySide6.QtGui import QImage, QPainter
 
 _STRIP = 64             # pixels
@@ -84,3 +85,68 @@ def _ends(low: QImage, tall: QImage, top: int = 0, top_most: int | None = None, 
 def _even(image: QImage, first: int, count: int) -> bool:
     """The same row again and again."""
     return count < 2 or _rows(image, first, count - 1) == _rows(image, first + 1, count - 1)
+
+
+# ----- a box that gets narrower too -----
+
+_CORNER = 16            # pixels at each side that belong to its frame
+
+
+class Square:
+    """A box with an even ground: its frame and its ground take the size, its words stay in the middle as they are."""
+
+    def __init__(self, box: QImage, words: QRect, ratio: float):
+        self.box, self.words, self.ratio = box, box.copy(words), ratio
+
+    def paint(self, painter: QPainter, place: QRectF, _part: float = 0.0):
+        edge, box = _CORNER / self.ratio, self.box
+        for x, wide, from_x, from_wide in ((0, edge, 0, _CORNER), (edge, place.width() - 2 * edge, _CORNER, 1),
+                                           (place.width() - edge, edge, box.width() - _CORNER, _CORNER)):
+            for y, high, from_y, from_high in ((0, edge, 0, _CORNER), (edge, place.height() - 2 * edge, _CORNER, 1),
+                                               (place.height() - edge, edge, box.height() - _CORNER, _CORNER)):
+                painter.drawImage(QRectF(place.x() + x, place.y() + y, wide, high), box, QRectF(from_x, from_y, from_wide, from_high))
+        wide, high = self.words.width(), self.words.height()
+        if wide:
+            there = QRectF(place.x() + (place.width() * self.ratio - wide) // 2 / self.ratio,
+                           place.y() + (place.height() * self.ratio - high) // 2 / self.ratio, wide / self.ratio, high / self.ratio)
+            painter.drawImage(there, self.words)
+
+
+def square(old: QImage, new: QImage) -> Square | None:
+    """None: it holds a picture, or its words are not in the middle or not the same."""
+    ratio, (small, large) = old.devicePixelRatio(), sorted((QImage(old), QImage(new)), key=lambda image: image.width())
+    small.setDevicePixelRatio(1)
+    large.setDevicePixelRatio(1)
+    if min(small.width(), small.height(), large.height()) <= 2 * _CORNER:
+        return None
+    words = _off_ground(small)
+    if words is None:
+        return None
+    found = Square(small, words, 1)
+    for box in (small, large):                  # it must look exactly as it does at both ends of the way
+        made = QImage(box.size(), box.format())
+        painter = QPainter(made)
+        found.paint(painter, QRectF(0, 0, box.width(), box.height()))
+        painter.end()
+        if made != box:
+            return None
+    return Square(small, words, ratio)
+
+
+def _off_ground(box: QImage) -> QRect | None:
+    """The rows and columns in the middle that are not all ground: the least that holds the words."""
+    inside = box.copy(_CORNER, _CORNER, box.width() - 2 * _CORNER, box.height() - 2 * _CORNER)
+    wide, high = inside.width(), inside.height()
+    ground = QImage(inside.size(), inside.format())
+    ground.fill(inside.pixelColor(0, 0))
+    across = _most(lambda count: _columns(inside, 0, count) == _columns(ground, 0, count)
+                   and _columns(inside, wide - count, count) == _columns(ground, 0, count), wide // 2)
+    down = _most(lambda count: _rows(inside, 0, count) == _rows(ground, 0, count)
+                 and _rows(inside, high - count, count) == _rows(ground, 0, count), high // 2)
+    if not across or not down:
+        return None
+    return QRect(_CORNER + across, _CORNER + down, wide - 2 * across, high - 2 * down)
+
+
+def _columns(image: QImage, first: int, count: int) -> QImage:
+    return image.copy(first, 0, count, image.height())

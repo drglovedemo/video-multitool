@@ -12,7 +12,7 @@ button copies all. Saved on request as a PNG (the picture with its colours) or a
 **Owns** the settings section `palette` (`ui.DEFAULTS`) and the folder `Palettes`.
 
 **Files** `colours.py` picking the colours (no Qt), `source.py` opening a picture or frame, `save.py` the PNG and text,
-`background.py` the reading thread, `look.py` picture, swatches and state line, `ui.py` the page.
+`look.py` the picture and the swatches, `ui.py` the page.
 
 **Rules** Saves nothing until asked. The file that is read is never changed. Codes are sRGB: wide-colour photos are
 converted first; pictures are turned as their camera says; see-through pixels do not count.

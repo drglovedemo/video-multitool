@@ -10,7 +10,7 @@ from core.shortlabel import ShortLabel
 from core.widgets import button
 
 from . import keys, texts
-from .parts import FAST_PICTURE, Clock, Keys, Screen, SeekStrip, Speed, Tracks, Volume, key_button
+from .parts import FAST_PICTURE, Clock, Keys, Screen, SeekStrip, Sign, Speed, Tracks, Volume, key_button
 from .session import Session
 
 NAME_FROM = 1100                # px: a narrower full screen has no room for the file's name
@@ -35,6 +35,7 @@ class _View(QWidget):
     """A window with the picture and a bar over it that comes and goes. ``left``: it was closed, in whatever way."""
     left = Signal()
     leaving = Signal()          # it is about to go, and still there
+    dropped = Signal(list)      # files
 
     def __init__(self, session: Session, screen: Screen, flags=Qt.WindowType.Window):
         super().__init__(None, flags)
@@ -44,6 +45,8 @@ class _View(QWidget):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)         # not the first button: the keys steer the player
         screen.setParent(self)
         self.bar = _Bar(self)
+        self.sign = Sign(session, self)
+        self.setAcceptDrops(True)
         self.setMouseTracking(True)
         screen.setMouseTracking(True)
         self._hides = QTimer(self, singleShot=True, interval=HIDES_AFTER, timeout=self._hide_bar)
@@ -51,6 +54,16 @@ class _View(QWidget):
         self._bar_wanted, self._part = False, 0.0       # whether the bar is there or coming, and how much of it is in sight
         self.bar.hide()
         session.changed.connect(self._changed)
+
+    def dragEnterEvent(self, event):    # noqa: N802
+        if any(url.isLocalFile() for url in event.mimeData().urls()):
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):         # noqa: N802
+        paths = [url.toLocalFile() for url in event.mimeData().urls() if url.isLocalFile()]
+        if paths:
+            event.acceptProposedAction()
+            self.dropped.emit(paths)
 
     def resizeEvent(self, event):       # noqa: N802
         super().resizeEvent(event)
@@ -125,8 +138,7 @@ class BigView(_View):
         self.name = ShortLabel('name')
         self.clock = Clock(session)
         self.leave = button(texts.LEAVE_FULL_SCREEN, self.close, 'line')
-        line = QHBoxLayout()
-        line.setSpacing(16)
+        self.line = line = QHBoxLayout()
         line.addWidget(Keys(session))
         line.addWidget(self.clock)
         line.addWidget(self.name, 1)
@@ -145,6 +157,7 @@ class BigView(_View):
         self.name.setText(self.session.current.name if self.session.current and self.width() >= NAME_FROM else '')
 
     def resizeEvent(self, event):       # noqa: N802
+        self.line.setSpacing(16 if self.width() >= NAME_FROM else 6)
         super().resizeEvent(event)
         self._say_name()
 

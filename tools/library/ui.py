@@ -1,26 +1,30 @@
 """The Library page: folders of videos as a list, the chosen one beside it, and saving its details."""
 from __future__ import annotations
 
-import os
+import queue
 import time
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QObject, Qt, QTimer, Signal
-from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QLineEdit, QMenu, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLineEdit, QMenu, QToolButton, QVBoxLayout, QWidget
 
-from core import icons, media, motion, moves, safety, sendto, strip, theme, words
+from core import icons, motion, moves, safety, sendto, strip, theme, words
 from core.bus import intake_note
+from core.emptypage import EmptyPage
 from core.errors import Cancelled, MultitoolError
 from core.proof import Unproven
 from core.widgets import EmptyHint, MenuButton, add_shortcut, button, confirm, label, page, show_file
 
 from . import logic, table, texts, work
 from .background import Background
-from .panel import COVER_SIDE, Panel, bin_name
+from .panel import COVER_SIDE, EDIT_KEY, Panel, bin_name
 from .parts import Pictures, Sign, fitted
 
 LOOK_AFTER = 60             # seconds: the page looks for new files when it is opened again after this long
+LOOK_IN_FRONT = 30          # seconds: and when the app comes to the front after this long
+PATIENCE = 0.1              # seconds: a disk that answers later than this is not waited for
 GATHER_MS = 700             # what was read is put into the list this often, not file by file
 PANEL = 400, 350            # px: the panel's width, and in a small window
 SMALL_WINDOW = 1100
@@ -41,6 +45,13 @@ class _Saving:
     job: object = None
     share: float = 0.0
     result: object = None                   # (what was saved, the file read anew): kept even if Stop came too late
+    several: work.Several | None = None     # the same for more than one video
+    keys: frozenset = frozenset()           # all the videos that are being saved
+    words: str = ''                         # "12 videos chosen, 3 GB"
+    at: tuple = (0, '')                     # which of them it is at: number, file name
+
+    def holds(self, key: str) -> bool:
+        return key == self.key or key in self.keys
 
 
 class _Search(QLineEdit):
@@ -53,6 +64,36 @@ class _Search(QLineEdit):
         super().keyPressEvent(event)
 
 
+class _Which(MenuButton):
+    """Which videos the list shows: all of them, or those with something to do."""
+
+    def __init__(self, chosen):
+        super().__init__(texts.ONLY[''], None, texts.ONLY_NAME)
+        self.chosen, self.value, self.choices = chosen, '', {}
+        for name, words_ in texts.ONLY.items():
+            self.choices[name] = self.add_action(words_, lambda _checked=False, name=name: self.choose(name))
+            self.choices[name].setCheckable(True)
+        self.choose('', quiet=True)
+
+    def choose(self, name: str, quiet: bool = False):
+        self.value = name
+        self.setText(texts.ONLY[name])
+        self.setAccessibleName(f'{texts.ONLY_NAME}: {texts.ONLY[name]}')
+        for choice, action in self.choices.items():
+            action.setChecked(choice == name)
+        if not quiet:
+            self.chosen()
+
+
+def _group(videos) -> str:
+    """What stands for several videos where one has its key."""
+    return '\0'.join(video.key for video in videos)
+
+
+def _can_edit(video) -> bool:
+    return video.ready and not video.away and not video.problem
+
+
 class LibraryPage(QWidget):
     def __init__(self, ctx, parent=None):
         super().__init__(parent)
@@ -63,7 +104,9 @@ class LibraryPage(QWidget):
         self.known = logic.Known()
         self.missing: list[str] = []
         self.looking = None                 # the job that looks through the folders
-        self._again = False
+        self._again = self._anew = False    # look once more after this time; and try what could not be read
+        self._gone = ''                     # what is said of a chosen file that is not there any more
+        self._asked = 0
         self._closed = False
         self._looked_at = 0.0
         self._fresh: list[logic.Video] = []
@@ -79,6 +122,7 @@ class LibraryPage(QWidget):
         self.told.read.connect(self._read)
         self.told.moved.connect(self._moved)
         self.background = Background()
+        self.disk = Background()            # questions to the disk: a drive that sleeps must not hold up the window
         self.pictures = Pictures(self.background)
         self._build()
         self._gather = QTimer(self)
@@ -89,6 +133,7 @@ class LibraryPage(QWidget):
         self._typing.setSingleShot(True)
         self._typing.setInterval(150)
         self._typing.timeout.connect(self._search)
+        QGuiApplication.instance().applicationStateChanged.connect(self._came_to_front)
         self._refresh()
         self._show()
 
@@ -102,7 +147,8 @@ class LibraryPage(QWidget):
         column.addWidget(self._drop_area(), 1)
         column.addWidget(self._middle(), 1)
         add_shortcut(self, 'Ctrl+F', self.search.setFocus, self.search, texts.SEARCH_NAME)
-        add_shortcut(self, 'F5', self.look, self.again, texts.LOOK_AGAIN)
+        add_shortcut(self, 'F5', self.look_again, self.again, texts.LOOK_AGAIN)
+        add_shortcut(self, EDIT_KEY, self.edit, what=texts.EDIT)
 
     def _tools(self) -> QWidget:
         self.tools = QWidget()
@@ -122,12 +168,14 @@ class LibraryPage(QWidget):
         self.clear.triggered.connect(self.search.clear)
         self.clear.setVisible(False)
         theme.bind(self.search, lambda: self.clear.setIcon(icons.icon('close', theme.PALETTE['muted'], 14)))
+        self.which = _Which(self._search)
         self.count = label('', 'dim')
         self.add_key = button(texts.ADD_FOLDER, self.choose_folder)
         self.folders = MenuButton(texts.FOLDERS, None, texts.FOLDERS_TIP, align='right')
         self.folders.menu.aboutToShow.connect(self._fill_folders)
-        self.again = button(texts.LOOK_AGAIN, self.look, tip=texts.LOOK_AGAIN_TIP)
+        self.again = button(texts.LOOK_AGAIN, self.look_again, tip=texts.LOOK_AGAIN_TIP)
         line.addWidget(self.search, 1)
+        line.addWidget(self.which)
         line.addSpacing(8)
         line.addWidget(self.count)
         line.addStretch(1)
@@ -140,28 +188,11 @@ class LibraryPage(QWidget):
         line = QHBoxLayout(self.missing_box)
         line.setContentsMargins(theme.SIDE, 0, theme.SIDE, 10)
         self.missing_words = Sign(None)
-        self.missing_words.setToolTip(texts.MISSING_TIP)
         line.addWidget(self.missing_words, 1)
         return self.missing_box
 
     def _drop_area(self) -> QWidget:
-        self.empty = QWidget()
-        around = QVBoxLayout(self.empty)
-        around.setContentsMargins(theme.SIDE, theme.SIDE, theme.SIDE, theme.SIDE)
-        area = QFrame()
-        area.setProperty('role', 'drop')
-        line = QHBoxLayout()
-        line.setContentsMargins(28, 26, 28, 0)
-        line.setSpacing(8)
-        line.addWidget(label(texts.DROP_HERE, 'big_title'))
-        line.addSpacing(16)
-        line.addWidget(button(texts.CHOOSE_FOLDER, self.choose_folder, 'line'))
-        line.addStretch(1)
-        inside = QVBoxLayout(area)
-        inside.setContentsMargins(0, 0, 0, 0)
-        inside.addLayout(line)
-        inside.addStretch(1)
-        around.addWidget(area)
+        self.empty = EmptyPage(texts.DROP_HERE, texts.DESCRIPTION, [(texts.CHOOSE_FOLDER, self.choose_folder)])
         return self.empty
 
     def _middle(self) -> QWidget:
@@ -172,7 +203,7 @@ class LibraryPage(QWidget):
         self.list = table.List(self.pictures)
         self.hint = EmptyHint(self.list, texts.LOOKING)
         self.list.chosen.connect(self._show)
-        self.list.opened.connect(self.edit)
+        self.list.opened.connect(self.play)
         self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.list.customContextMenuRequested.connect(self._menu)
         self.list.verticalScrollBar().valueChanged.connect(lambda _value: self._let_go_of_pictures())
@@ -180,13 +211,13 @@ class LibraryPage(QWidget):
         listed.setContentsMargins(0, 0, 0, theme.SIDE - 4)
         listed.addWidget(self.list)
         line.addLayout(listed, 1)
-        self.panel = Panel()
+        self.panel = Panel(self.ctx.bus)
         self.panel.cancel.clicked.connect(self.stop_editing)
         look, form = self.panel.look, self.panel.form
+        look.play.connect(self.play)
         look.edit.connect(self.edit)
         look.convert.connect(lambda: self._send('convert'))
         look.show_file.connect(self._show_chosen)
-        look.show_result.connect(self._show_result)
         look.put_back.connect(self.put_back)
         form.changed.connect(self._typed)
         form.copy.connect(lambda: self.save(work.COPY))
@@ -207,13 +238,35 @@ class LibraryPage(QWidget):
             self.accept_files([chosen])
 
     def accept_files(self, paths) -> str | None:
-        """Folders are added to the list; a single video too, and it is chosen."""
-        usable = [Path(os.path.abspath(path)) for path in paths if os.path.isdir(path) or media.kind_of(path) == 'video' and os.path.isfile(path)]
-        if not usable:
-            return intake_note(0, 0, len(paths))
-        self.places, fresh = logic.with_places(self.places, usable)
-        self._wanted_file = next((logic.key_of(path) for path in usable if not os.path.isdir(path)), '')
-        self._remember()
+        """Folders are added to the list; a single video too, and it is chosen. The disk is asked beside the window; when it takes
+        its time, the answer comes later and a refusal is said in the bottom bar."""
+        paths, answer = [str(path) for path in paths], queue.SimpleQueue()
+        self._asked += 1
+        key = 'added', self._asked, len(paths)
+
+        def ask(_cancel):
+            answer.put(found := logic.usable(paths))
+            return found
+        self.disk.ask(key, ask, self._added)
+        try:
+            found = answer.get(timeout=PATIENCE)
+        except queue.Empty:
+            return None
+        self.disk.forget(key)
+        return self._add(found, len(paths))
+
+    def _added(self, key, found):
+        note = str(found) if isinstance(found, Exception) else self._add(found, key[2])
+        if note:
+            self.ctx.bus.message.emit(note)
+
+    def _add(self, found, count: int) -> str | None:
+        if not found:
+            return intake_note(0, 0, count)
+        self.places, fresh = logic.with_places(self.places, [path for path, _folder in found])
+        self._wanted_file = next((logic.key_of(path) for path, folder in found if not folder), '')
+        if fresh:
+            self._remember()
         if self._wanted_file in self.list.model().videos:
             self._choose_wanted()
         if fresh or not self._looked_at:
@@ -226,9 +279,8 @@ class LibraryPage(QWidget):
         self.places = [other for other in self.places if other != place]
         self.missing = [other for other in self.missing if other != place]
         self._remember()
-        model = self.list.model()
-        model.videos = {key: video for key, video in model.videos.items()
-                        if any(logic.is_inside(video.path, other) for other in self.places)}
+        model, places = self.list.model(), logic.Inside(self.places)
+        model.videos = {key: video for key, video in model.videos.items() if video.path in places}
         self._forget_drafts()
         with self._rows_moving():
             self.list.arrange()
@@ -251,10 +303,14 @@ class LibraryPage(QWidget):
             one.addAction(texts.FORGET_FOLDER, lambda place=place: self.forget_folder(place)).setToolTip(texts.FORGET_TIP)
 
     # ----- looking through them -----
-    def look(self):
+    def look_again(self):
+        """Asked for by hand: files that could not be read are tried once more."""
+        self.look(anew=True)
+
+    def look(self, *, anew: bool = False):
         """Find the videos, then read the ones that are new or changed. Once more when it was asked for meanwhile."""
         if self.looking is not None:
-            self._again = True
+            self._again, self._anew = True, self._anew or anew
             self.looking.token.cancel()
             return
         if not self.places:
@@ -269,7 +325,7 @@ class LibraryPage(QWidget):
 
         def work_through(job):
             before = known or (store.load() if first else {})
-            videos, missing = logic.look(places, before, job.token)
+            videos, missing = logic.look(places, before, job.token, again=anew)
             job.token.check()
             told.found.emit(videos, missing)
             newest = {video.key: video for video in videos}
@@ -278,18 +334,36 @@ class LibraryPage(QWidget):
                 newest[video.key] = video
                 told.read.emit(video)
             try:
-                logic.read_all([video for video in videos if not video.ready and not video.away], one, job.token)
+                logic.read_all([video for video in videos if (not video.ready or video.old) and not video.away], one, job.token)
             finally:
                 store.save(newest.values())
         self.looking = self.ctx.jobs.submit(texts.JOB_LOOK, texts.TITLE, work_through, on_done=lambda _result: self._looked(),
                                             ask_before_close=False)
         self._refresh()
 
+    def _look_quietly(self):
+        """See beside the window whether anything changed; only then the list is looked through, which is a line in Activity."""
+        if self.looking is not None or self.saving is not None or not self.places:
+            return
+        self._looked_at = time.monotonic()
+        places, known, missing = list(self.places), dict(self.list.model().videos), list(self.missing)
+        self.disk.ask(('differs',), lambda cancel: logic.differs(places, {key: replace(video) for key, video in known.items()}, missing, cancel),
+                      self._have_compared)
+
+    def _have_compared(self, _key, differs):
+        if differs is True and self.looking is None and self.saving is None:
+            self.look()
+
+    def _came_to_front(self, state):
+        if state == Qt.ApplicationState.ApplicationActive and self.isVisible() and self._looked_at \
+                and time.monotonic() - self._looked_at >= LOOK_IN_FRONT:
+            self._look_quietly()
+
     def _found(self, videos, missing):
-        model = self.list.model()
-        model.videos = {video.key: video for video in videos if any(logic.is_inside(video.path, place) for place in self.places)}
+        model, places = self.list.model(), logic.Inside(self.places)
+        model.videos = {video.key: video for video in videos if video.path in places}
         self.missing = [place for place in missing if place in self.places]
-        self._to_read = sum(not video.ready and not video.away for video in videos)
+        self._to_read = sum((not video.ready or video.old) and not video.away for video in videos)
         self._forget_drafts()
         with self._rows_moving():
             self.list.arrange()
@@ -298,7 +372,8 @@ class LibraryPage(QWidget):
 
     def _forget_drafts(self):
         """What was typed for a file that is gone can never be saved."""
-        self.drafts = {key: draft for key, draft in self.drafts.items() if key in self.list.model().videos}
+        listed = self.list.model().videos.keys()
+        self.drafts = {key: draft for key, draft in self.drafts.items() if listed >= set(key.split('\0'))}
 
     def _choose_wanted(self):
         """The file that was handed over, or the first one when nothing is chosen."""
@@ -306,10 +381,10 @@ class LibraryPage(QWidget):
         if self._wanted_file in model.videos:
             if not any(video.key == self._wanted_file for video in model.shown):
                 self.search.clear()
-                self._search()
+                self.which.choose('')
             self.list.choose(self._wanted_file)
             self._wanted_file = ''
-        elif not self.list.videos() and model.shown and not self.search.text():
+        elif not self.list.videos() and model.shown and not self.search.text() and not self._gone:
             self.list.selectRow(0)
 
     def _read(self, video):
@@ -336,8 +411,8 @@ class LibraryPage(QWidget):
         self._gather.stop()
         self._take_in()
         if self._again:
-            self._again = False
-            self.look()
+            anew, self._again, self._anew = self._anew, False, False
+            self.look(anew=anew)
         elif failed:
             self._looked_at = 0.0
         self._refresh()
@@ -346,7 +421,7 @@ class LibraryPage(QWidget):
     def _search(self):
         self._typing.stop()
         with self._rows_moving():
-            self.list.model().wanted = self.search.text()
+            self.list.model().wanted, self.list.model().only = self.search.text(), self.which.value
             self.list.arrange()
         self._refresh()
 
@@ -368,24 +443,58 @@ class LibraryPage(QWidget):
     def _show(self):
         """The panel, for what is chosen now."""
         videos = self.list.videos()
+        if videos and self._gone and not (len(videos) == 1 and self._gone == texts.GONE.format(name=videos[0].path.name)):
+            self._gone = ''
         if len(videos) != 1:
             self.background.keep_only(lambda key: key[0] != 'open')
             self.opened = None
-            size = words.size(sum(video.size for video in videos))
-            shown = bool(self.list.model().shown)
-            self.panel.nothing(texts.SEVERAL.format(count=len(videos), size=size) if videos else texts.CHOOSE_ONE if shown else '')
+            if videos:
+                self._show_several(videos)
+            else:
+                self.panel.nothing(self._gone or (texts.CHOOSE_ONE if self.list.model().shown else ''))
             return
         video = videos[0]
-        if self.saving is not None and self.saving.key == video.key:
-            self.panel.head(video)
-            self.panel.work(self.saving.kind, self.saving.share, self.saving.job.token.cancelled)
+        if self.saving is not None and self.saving.holds(video.key):
+            self._show_saving(video)
         elif video.away:
             self.opened = None
-            self.panel.trouble(video, texts.AWAY_TIP)
+            self.panel.trouble(video, texts.GONE.format(name=video.path.name) if video.gone else texts.AWAY_TIP)
         elif self.opened is not None and self._is_open(video):
             self._tell()
         else:
             self._open(video)
+
+    @staticmethod
+    def _several_words(videos) -> str:
+        return texts.SEVERAL.format(count=len(videos), size=words.size(sum(video.size for video in videos)))
+
+    def _show_several(self, videos):
+        key, said, can = _group(videos), self._several_words(videos), [video for video in videos if _can_edit(video)]
+        busy = self.saving is not None
+        if busy and self.saving.key == key:
+            self._show_saving()
+        elif can and (self.editing == key or key in self.drafts):
+            self.editing = key
+            if self.panel.parts.currentWidget() is not self.panel.form or self.panel.shown_key != key:
+                self.panel.edit_several(said, can, len(videos) - len(can), self.drafts.get(key))
+                self.panel.shown_key = key
+                self._say_problem(self.outcomes.get(key))
+            self.panel.form.set_keys(busy)
+        else:
+            self.panel.shown_key = key
+            self.panel.several(said, self.outcomes.get(key), self._can('player') and not all(video.away for video in videos), bool(can), busy)
+
+    def _show_saving(self, video=None):
+        """How far saving is, for the file it is about or for all of them."""
+        saving = self.saving
+        stopping = saving.job.token.cancelled
+        if saving.several is None:
+            if video is not None:
+                self.panel.head(video)
+            self.panel.work(saving.kind, saving.share, stopping)
+        else:
+            at = texts.SEVERAL_AT.format(number=saving.at[0], count=saving.several.count, name=saving.at[1])
+            self.panel.work_several(saving.words, saving.kind, at, saving.share, stopping)
 
     def _is_open(self, video) -> bool:
         return self.opened.video.key == video.key and (not video.ready or (video.size, video.changed) == (
@@ -400,6 +509,7 @@ class LibraryPage(QWidget):
         path = video.path
 
         def read(cancel):
+            logic.check_there(path)
             fresh = logic.read_video(path, cancel)
             if fresh.problem:
                 raise MultitoolError(fresh.problem)
@@ -409,10 +519,13 @@ class LibraryPage(QWidget):
     @moves.gliding(lambda self: [(self.panel, ())])
     def _have_opened(self, key, result):
         video = self.chosen()
-        if video is None or video.key != key[1]:
+        if video is None or video.key != key[1] or video.away:
             return
         if isinstance(result, Exception):
             self.panel.trouble(video, str(result))
+            if isinstance(result, logic.Gone) and self._gone != str(result):        # (once: the list then knows it too)
+                self._gone = str(result)
+                self.look()
             return
         self.opened = result
         if (result.video.size, result.video.changed) != (video.size, video.changed) or not video.ready:
@@ -432,28 +545,77 @@ class LibraryPage(QWidget):
             self.panel.form.set_keys(busy)
             return
         self.panel.shown_key = key
-        self.panel.tell(self.opened, self.outcomes.get(key), self._can_convert(), busy)
+        self.panel.tell(self.opened, self.outcomes.get(key), self._can('convert'), busy, self._can('player'))
 
     def _say_problem(self, outcome):
         """Why saving what stands in the form did not work."""
         if outcome is not None and outcome.stopped:
             self.panel.form.say(texts.STOPPED[outcome.kind], 'info', 'text')
+        elif outcome is not None and outcome.several is not None and outcome.several.failed:
+            result = outcome.several
+            said = [texts.SEVERAL_FAILED.format(name=name, reason=why) for name, why in result.failed[:2]]
+            if len(result.failed) > 2:
+                said.append(texts.MORE_TRACKS.format(count=len(result.failed) - 2))
+            self.panel.form.say('\n'.join([f'{texts.SEVERAL_SOME[outcome.kind].format(done=0, count=result.count)}.', *said]))
         elif outcome is not None and outcome.problem is not None:
             told = isinstance(outcome.problem, Unproven)        # it says itself that the original was left alone
             self.panel.form.say(str(outcome.problem) if told else f'{texts.FAILED[outcome.kind]}. {outcome.problem}')
 
-    def _can_convert(self) -> bool:
-        return any(spec.id == 'convert' for spec in self.ctx.bus.tools) and self.ctx.bus.offers('convert')
+    def _can(self, target: str) -> bool:
+        return any(spec.id == target for spec in self.ctx.bus.tools) and self.ctx.bus.offers(target)
+
+    # ----- playing -----
+    def play(self):
+        """The chosen videos, in the Player. Without that page a double-click edits."""
+        videos = self.list.videos()
+        if not self._can('player'):
+            self.edit()
+        elif videos:
+            paths = [video.path for video in videos]
+            self.disk.ask(('play', _group(videos)), lambda _cancel: logic.sorted_out(paths), self._play)
+
+    def _play(self, _key, found):
+        if isinstance(found, Exception):
+            self.ctx.bus.message.emit(str(found))
+            return
+        there, gone, away = found
+        said = [self.ctx.bus.send('player', there, play=True)] if there else []
+        if gone:
+            said.append(texts.GONE.format(name=gone[0].name) if len(gone) == 1 and not there and not away else
+                        texts.GONE_CHOSEN.format(count=len(gone)))
+        if away:
+            said.append(texts.AWAY_TIP if len(away) == 1 and not there and not gone else texts.AWAY_CHOSEN.format(count=len(away)))
+        if any(said):
+            self.ctx.bus.message.emit(' '.join(filter(None, said)))
+        if gone or away:
+            if gone and not there:
+                self._gone = said[0]
+            self._look_quietly()
 
     # ----- editing -----
     def edit(self):
-        video = self.chosen()
+        videos, video = self.list.videos(), self.chosen()
+        if len(videos) > 1:
+            self._edit_several(videos)
+            return
         if self.opened is None or video is None or not self.opened.holds or self.saving is not None or self.opened.video.key != video.key:
             return
         self.editing = video.key
         self.outcomes.pop(video.key, None)
         with moves.change(self.panel, duration=motion.QUICK):
             self._tell()
+        self._into_the_form()
+
+    def _edit_several(self, videos):
+        if self.saving is not None or not any(_can_edit(video) for video in videos):
+            return
+        self.editing = _group(videos)
+        self.outcomes.pop(self.editing, None)
+        with moves.change(self.panel, duration=motion.QUICK):
+            self._show_several(videos)
+        self._into_the_form()
+
+    def _into_the_form(self):
         first = next((box for box in self.panel.form.boxes.values() if box.isEnabled()), None)
         if first is not None:
             first.setFocus(Qt.FocusReason.OtherFocusReason)
@@ -477,7 +639,10 @@ class LibraryPage(QWidget):
 
     # ----- saving -----
     def save(self, kind: str):
-        changes = self.panel.form.changes()
+        changes, videos = self.panel.form.changes(), self.list.videos()
+        if changes and self.saving is None and len(videos) > 1 and self.editing == _group(videos):
+            self._save_several(kind, changes, videos)
+            return
         if not changes or self.saving is not None or self.opened is None:
             return
         if kind == work.ORIGINAL:
@@ -487,6 +652,30 @@ class LibraryPage(QWidget):
             if not confirm(self, texts.CONFIRM_TITLE, question, yes=texts.CONFIRM_YES):
                 return
         self._start(kind, changes, {work.COPY: texts.JOB_COPY, work.ORIGINAL: texts.JOB_ORIGINAL}[kind])
+
+    def _save_several(self, kind: str, changes: dict, chosen):
+        videos = [video for video in chosen if _can_edit(video)]
+        if kind == work.ORIGINAL and not confirm(self, texts.CONFIRM_SEVERAL_TITLE, texts.CONFIRM_SEVERAL.format(
+                count=len(videos), bin=bin_name()), yes=texts.CONFIRM_SEVERAL_YES):
+            return
+        result = work.Several(len(videos))
+        self.saving = saving = _Saving(kind, _group(chosen), videos[0].path, several=result, words=self._several_words(chosen),
+                                       keys=frozenset(video.key for video in videos), at=(1, videos[0].path.name))
+        root, guard, moved = safety.output_folder(), self.ctx.guard, self._teller(saving)
+
+        def told(number: int, share: float):
+            saving.at = number, videos[number - 1].path.name
+            moved((number - 1 + share) / len(videos))
+
+        def work_on(job):
+            saving.job = job
+            work.run_several(result, kind, videos, changes, guard(root), cancel=job.token, moved=told, log=job.log)
+            if result.stopped:
+                raise Cancelled()
+            if result.failed:
+                raise MultitoolError('\n'.join([texts.SEVERAL_SOME[kind].format(done=len(result.done), count=result.count),
+                                                *(texts.SEVERAL_FAILED.format(name=name, reason=why) for name, why in result.failed)]))
+        self._begin(texts.JOB_COPIES if kind == work.COPY else texts.JOB_ORIGINALS, work_on)
 
     def put_back(self):
         if self.saving is not None or self.opened is None or self.opened.change is None:
@@ -498,24 +687,31 @@ class LibraryPage(QWidget):
     def _start(self, kind: str, given: dict, title: str):
         video = self.opened.video
         self.saving = saving = _Saving(kind, video.key, video.path)
-        self.outcomes.pop(video.key, None)
-        self.pictures.leave_alone = video.key                           # nothing else on the page reads the file now
-        self.background.keep_only(lambda key: key[1] != video.key)
-        self.panel.work(kind, 0.0, False)
-        root, guard, told, last = safety.output_folder(), self.ctx.guard, self.told, [-1]
-
-        def moved(share: float):
-            if int(share * 200) != last[0]:
-                last[0] = int(share * 200)
-                saving.job.report(share * 100)
-                told.moved.emit(share)
+        root, guard, moved = safety.output_folder(), self.ctx.guard, self._teller(saving)
 
         def work_on(job):
             saving.job = job
             saved = work.run(kind, saving.path, given, guard(root), cancel=job.token, moved=moved, log=job.log)
             saving.result = saved, None if kind == work.COPY else logic.read_video(saving.path)
-        saving.job = self.ctx.jobs.submit(title, texts.TITLE, work_on, on_done=lambda _result: self._saved(),
-                                          start=False)
+        self._begin(title, work_on)
+
+    def _teller(self, saving):
+        """``moved(share)`` for the working thread: the news go out at every half per cent, and with every file."""
+        told, last = self.told, [None]
+
+        def moved(share: float):
+            if (now := (int(share * 200), saving.at[0])) != last[0]:
+                last[0] = now
+                saving.job.report(share * 100)
+                told.moved.emit(share)
+        return moved
+
+    def _begin(self, title: str, work_on):
+        saving = self.saving
+        self.outcomes.pop(saving.key, None)
+        self.pictures.leave_alone = saving.keys | {saving.key}          # nothing else on the page reads the files now
+        self.background.keep_only(lambda key: not saving.holds(key[1]))
+        saving.job = self.ctx.jobs.submit(title, texts.TITLE, work_on, on_done=lambda _result: self._saved(), start=False)
         saving.job.start()
         self._moved(0.0)
         self._show()
@@ -529,22 +725,26 @@ class LibraryPage(QWidget):
     def _moved(self, share: float):
         if self.saving is None:
             return
-        self.saving.share = share
-        self.ctx.bus.status.emit('library', texts.LINE[self.saving.kind].format(name=self.saving.path.name, percent=int(share * 100)))
-        video = self.chosen()
-        if video is not None and video.key == self.saving.key:
-            self.panel.work(self.saving.kind, share, self.saving.job.token.cancelled)
+        saving, percent = self.saving, int(share * 100)
+        saving.share = share
+        self.ctx.bus.status.emit('library', texts.LINE[saving.kind].format(name=saving.path.name, percent=percent) if saving.several is None else
+                                 texts.SEVERAL_LINE[saving.kind].format(number=saving.at[0], count=saving.several.count, percent=percent))
+        if self.panel.parts.currentWidget() is self.panel.working:      # (it is there only for what is being saved)
+            self._show_saving()
 
     def _saved(self):
         """It ended: saved, stopped or failed."""
         if self._closed:
             return
         saving, self.saving = self.saving, None
-        self.pictures.leave_alone = ''
+        self.pictures.leave_alone = frozenset()
         self.list.viewport().update()
         if self.panel.working.key.hasFocus():
             self.list.setFocus(Qt.FocusReason.OtherFocusReason)
         self._tell_line()
+        if saving.several is not None:
+            self._saved_several(saving)
+            return
         if saving.result is None:
             problem = saving.job.problem or (Cancelled() if saving.job.token.cancelled else MultitoolError(saving.job.error))
             self.outcomes[saving.key] = work.Outcome(saving.kind, problem=problem)
@@ -565,6 +765,28 @@ class LibraryPage(QWidget):
             self._keep_known()
         self._show()
 
+    def _saved_several(self, saving):
+        """What was done stays done, also after Stop or a failure. Nothing done at all: what was typed is still there."""
+        result, job = saving.several, saving.job
+        unexpected = job.problem or (MultitoolError(job.error) if job.error else None)
+        problem = None if result.stopped or result.failed else unexpected
+        if not result.done and not result.same and not result.failed:
+            self.outcomes[saving.key] = work.Outcome(saving.kind, problem=problem or Cancelled())
+        else:
+            self.outcomes[saving.key] = work.Outcome(saving.kind, problem=problem, several=result)
+            if result.done or result.same:
+                self.drafts.pop(saving.key, None)
+                if self.editing == saving.key:
+                    self.editing = ''
+        self.panel.shown_key = ''
+        self.opened = None
+        if result.fresh:
+            with self._rows_moving():
+                self.list.model().replace_many(result.fresh)
+                self.list.arrange()
+            self._keep_known()
+        self._show()
+
     def _keep_known(self):
         """The changed file's line is remembered; while the folders are looked through, that writes the list anyway."""
         if self.looking is None:
@@ -575,11 +797,6 @@ class LibraryPage(QWidget):
     def _show_chosen(self):
         if (video := self.chosen()) is not None:
             show_file(video.path, self)
-
-    def _show_result(self):
-        video = self.chosen()
-        if video is not None and (outcome := self.outcomes.get(video.key)) is not None and outcome.saved is not None:
-            show_file(outcome.saved.path, self)
 
     def _send(self, target: str):
         paths = [video.path for video in self.list.videos()]
@@ -592,9 +809,11 @@ class LibraryPage(QWidget):
         menu = QMenu(self)
         menu.aboutToHide.connect(menu.deleteLater)
         opened = self.opened if len(videos) == 1 and self.opened is not None and self.opened.video.key == videos[0].key else None
+        if self._can('player'):
+            menu.addAction(texts.PLAY, self.play).setEnabled(any(not video.away for video in videos))
+        can = opened is not None and bool(opened.holds) if len(videos) == 1 else any(_can_edit(video) for video in videos)
+        menu.addAction(texts.EDIT_MENU, self.edit).setEnabled(can and self.saving is None)
         if len(videos) == 1:
-            action = menu.addAction(texts.EDIT_MENU, self.edit)
-            action.setEnabled(opened is not None and bool(opened.holds) and self.saving is None)
             menu.addAction(texts.SHOW_FILE, self._show_chosen).setEnabled(not videos[0].away)
         sendto.add_send_menu(menu, self.ctx.bus, 'library', self._send, enabled=any(not video.away for video in videos))
         if opened is not None and opened.change is not None:
@@ -619,18 +838,28 @@ class LibraryPage(QWidget):
         self.empty.setVisible(not filled)
         self.clear.setVisible(bool(self.search.text()))
         wanted = self.search.text().strip()
-        self.count.setText('' if not videos else texts.COUNT_OF.format(found=len(shown), count=len(videos)) if wanted else
+        self.count.setText('' if not videos else texts.COUNT_OF.format(found=len(shown), count=len(videos)) if wanted or self.which.value else
                            texts.COUNT.format(count=len(videos), size=words.size(sum(video.size for video in videos.values()))))
         self.hint.setText(texts.NOTHING_FOUND.format(words=wanted) if videos and wanted else
+                          texts.NONE_OF_THESE[self.which.value] if videos and self.which.value else
                           texts.LOOKING if self.looking is not None or not self._looked_at else texts.NO_VIDEOS)
         self.missing_box.setVisible(filled and bool(self.missing))
         if self.missing:
-            names = [Path(place).name or place for place in self.missing]
-            self.missing_words.say(texts.MISSING_ONE.format(name=names[0]) if len(names) == 1 else
-                                   texts.MISSING_MORE.format(count=len(names), names=', '.join(names[:3]) + ('…' if len(names) > 3 else '')),
-                                   'warning', 'warning')
+            self._say_missing(videos)
         self.again.setEnabled(self.looking is None)
         self._tell_line()
+
+    def _say_missing(self, videos):
+        """Folders whose drive may come back, and single files that are gone from a folder that is there."""
+        gone = [place for place in self.missing if (video := videos.get(logic.key_of(place))) is not None and video.gone]
+        away, said = [place for place in self.missing if place not in set(gone)], []
+        for places, one, more in ((away, texts.MISSING_ONE, texts.MISSING_MORE), (gone, texts.GONE_ONE, texts.GONE_MORE)):
+            names = [Path(place).name or place for place in places]
+            if names:
+                said.append(one.format(name=names[0]) if len(names) == 1 else
+                            more.format(count=len(names), names=', '.join(names[:3]) + ('…' if len(names) > 3 else '')))
+        self.missing_words.say(' '.join(said), 'warning', 'warning')
+        self.missing_words.setToolTip('\n'.join([texts.MISSING_TIP] * bool(away) + [texts.GONE_TIP] * bool(gone)))
 
     def _tell_line(self):
         """The page's line in the bottom bar; what is being saved goes first."""
@@ -640,14 +869,17 @@ class LibraryPage(QWidget):
                                      if reading else '')
 
     def shown(self):
-        if self.places and time.monotonic() - self._looked_at > LOOK_AFTER or self.places and not self._looked_at:
+        if self.places and not self._looked_at:
             self.look()
+        elif self.places and time.monotonic() - self._looked_at > LOOK_AFTER:
+            self._look_quietly()
 
     def has_unsaved(self) -> bool:
         return bool(self.drafts)
 
     def can_close(self) -> bool:
-        return not self.drafts or confirm(self, texts.CLOSE_TITLE, texts.CLOSE_QUESTION.format(count=len(self.drafts)),
+        count = len({key for group in self.drafts for key in group.split('\0')})
+        return not self.drafts or confirm(self, texts.CLOSE_TITLE, texts.CLOSE_QUESTION.format(count=count),
                                           yes=texts.CLOSE_YES, no=texts.CLOSE_NO)
 
     def shutdown(self):
@@ -657,4 +889,5 @@ class LibraryPage(QWidget):
         self._gather.stop()
         self._typing.stop()
         self.background.close()
+        self.disk.close()
         self.panel.release()

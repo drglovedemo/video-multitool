@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import html
+from contextlib import nullcontext
 from datetime import datetime
 from pathlib import Path
 
@@ -14,15 +15,15 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMenu, QPlainTextEdi
 
 from core import applog, icons
 from core import jobs as jobs_module
-from core import theme
+from core import motion, moves, theme
 from core import texts as core_texts
 from core.columns import Columns
 from core.details import add_details_action, add_details_key, job_text, show_details
 from core.errors import ToolMissing
 from core.settings import config_path
-from core.widgets import add_shortcut, button, label, set_role, set_words, show_file, tab_focus
+from core.widgets import EmptyHint, add_shortcut, button, label, set_role, set_words, show_file, tab_focus
 
-from . import window_texts
+from . import made, window_texts
 
 def _state(state: str) -> str:
     """A job's state as shown (it is kept in English: ``core.jobs.DONE`` and the others)."""
@@ -30,6 +31,7 @@ def _state(state: str) -> str:
 
 
 ACTIVITY_KEYS = 'Ctrl+J'        # opens and closes Activity anywhere in the window (Cmd+J on a Mac)
+KEY_WIDTH = 132                 # px: the column with Cancel and Show file
 STATE_ICONS = {jobs_module.DONE: ('check', 'text'), jobs_module.FAILED: ('warning', 'warning')}   # a job's state: icon + words
 
 
@@ -53,9 +55,10 @@ class ActivityPanel(QWidget):
         header = self.tree.header()
         header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.columns = Columns(self.tree, [*window_texts.JOBS_COLUMNS, ''], keys=['Job', 'Status', 'Progress', 'Cancel'],
-                               key=('activity', 'hidden_columns'), widths={0: 180, 2: 150, 3: 86}, fixed=(2, 3), fill=1,
+                               key=('activity', 'hidden_columns'), widths={0: 180, 2: 150, 3: KEY_WIDTH}, fixed=(2, 3), fill=1,
                                weights={0: 1, 1: 1.4})
         layout.addWidget(self.tree)
+        EmptyHint(self.tree, window_texts.JOBS_EMPTY)
         self.tree.itemDoubleClicked.connect(lambda item, _column: self.show_details(item))
         for keys in ('Return', 'Enter'):            # a WidgetShortcut: Qt on a Mac would start renaming instead
             add_shortcut(self.tree, keys, self.show_details, what=core_texts.DETAILS_KEY).setContext(
@@ -81,21 +84,20 @@ class ActivityPanel(QWidget):
         box.setContentsMargins(4, 0, 12, 0)
         box.addWidget(bar)
         self.tree.setItemWidget(item, 2, holder)
-        cancel = QPushButton(window_texts.JOB_CANCEL)
-        cancel.setProperty('role', 'ghost')
-        cancel.setAccessibleName(window_texts.JOB_CANCEL_NAME.format(title=job.title))
-        cancel.setToolTip(window_texts.JOB_CANCEL_TIP.format(title=job.title))
-        tab_focus(cancel)
-        cancel.clicked.connect(job.cancel)
-        keep = cancel.sizePolicy()              # every row is as high as the first one: a finished job on top, without
-        keep.setRetainSizeWhenHidden(True)      # its Cancel, made the rows below too low for theirs
-        cancel.setSizePolicy(keep)
-        # In a holder: the list shows every widget placed in a row again each time it lays its rows out, so a Cancel
+        key = QPushButton(window_texts.JOB_CANCEL)          # Cancel; once it is over: Show file, if there is one
+        key.setProperty('role', 'ghost')
+        tab_focus(key)
+        key.clicked.connect(lambda: self.press(job))
+        keep = key.sizePolicy()                 # every row is as high as the first one: a finished job on top, without
+        keep.setRetainSizeWhenHidden(True)      # its key, made the rows below too low for theirs
+        key.setSizePolicy(keep)
+        # In a holder: the list shows every widget placed in a row again each time it lays its rows out, so a key
         # hidden directly came back on finished jobs. The holder is what the list shows; the button inside stays hidden.
         holder = QWidget()
         box = QHBoxLayout(holder)
         box.setContentsMargins(0, 0, 0, 0)
-        box.addWidget(cancel)
+        box.addWidget(key)
+        box.addStretch()
         self.tree.setItemWidget(item, 3, holder)
         self.items[job] = item
         job.changed.connect(lambda job=job: self.update_job(job))
@@ -126,16 +128,44 @@ class ActivityPanel(QWidget):
             else:
                 bar.setRange(0, 100)
                 bar.setValue(int(job.progress or 0))
-        cancel = self.cancel_button(job)
-        if cancel is not None:
-            cancel.setVisible(job.active)
+        self._show_key(job)
         self.changed.emit()
 
+    def _show_key(self, job: jobs_module.Job):
+        key = self.cancel_button(job)
+        if key is None:
+            return
+        show = '' if job.active else self._show_words(job)
+        words = show or window_texts.JOB_CANCEL
+        name = window_texts.JOB_SHOW_NAME.format(show=show, title=job.title) if show else window_texts.JOB_CANCEL_NAME.format(title=job.title)
+        if key.accessibleName() != name:            # only then: a job reports often
+            key.setText(words)
+            key.setAccessibleName(name)
+            key.setToolTip('' if show else window_texts.JOB_CANCEL_TIP.format(title=job.title))
+        key.setVisible(job.active or bool(show))
+
+    @staticmethod
+    def _show_words(job: jobs_module.Job) -> str:
+        """"Show file", when it made one."""
+        count = len(made.files(job))
+        return '' if not count else window_texts.JOB_SHOW_FILE if count == 1 else window_texts.JOB_SHOW_FILES
+
     def cancel_button(self, job: jobs_module.Job) -> QPushButton | None:
-        """The Cancel button on a job's row (inside its holder, see ``add``)."""
+        """The button on a job's row (inside its holder, see ``add``): Cancel, or Show file when it is over."""
         item = self.items.get(job)
         holder = self.tree.itemWidget(item, 3) if item is not None else None
         return holder.findChild(QPushButton) if holder is not None else None
+
+    def press(self, job: jobs_module.Job):
+        if job.active:
+            job.cancel()
+        else:
+            self.show_made(job)
+
+    def show_made(self, job: jobs_module.Job):
+        """In Explorer or Finder. Of several files the last one: it is there most surely. One that was moved since is said so."""
+        if found := made.files(job):
+            show_file(found[-1], self)
 
     def job_at(self, item: QTreeWidgetItem | None):
         return next((job for job, shown in self.items.items() if shown is item), None) if item else None
@@ -155,9 +185,17 @@ class ActivityPanel(QWidget):
         item = self.tree.itemAt(point)
         if item is None:
             return
-        menu = QMenu(self)
-        add_details_action(menu, lambda: self.show_details(item))
+        menu = self.menu_of(item)
         menu.exec(self.tree.viewport().mapToGlobal(point))
+
+    def menu_of(self, item: QTreeWidgetItem) -> QMenu:
+        menu, job = QMenu(self), self.job_at(item)
+        if job is not None and not job.active and (words := self._show_words(job)):
+            menu.addAction(words, lambda: self.show_made(job))
+        add_details_action(menu, lambda: self.show_details(item))
+        if job is not None and job.waiting:
+            menu.addAction(core_texts.JOB_START_NOW, job.start_now)
+        return menu
 
     def remove(self, job: jobs_module.Job):
         item = self.items.pop(job, None)
@@ -180,8 +218,18 @@ class LogView(QPlainTextEdit):
         self.setMaximumBlockCount(5000)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
         self.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.empty = QLabel(window_texts.LOG_EMPTY, self.viewport())         # as an empty list says it
+        self.empty.setProperty('role', 'empty')
+        self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty.setWordWrap(True)
+        self.empty.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+    def resizeEvent(self, event):           # noqa: N802 (Qt's name)
+        super().resizeEvent(event)
+        self.empty.setGeometry(self.viewport().rect().adjusted(40, 0, -40, 0))
 
     def append_line(self, text: str):
+        self.empty.setVisible(False)
         self.appendPlainText(f'{datetime.now():%H:%M:%S}  {text}')
 
 
@@ -226,15 +274,26 @@ class ActivityDrawer(QFrame):
         corner_box.addWidget(cancel_all)
         corner_box.addWidget(clear)
         tabs.setCornerWidget(corner, Qt.Corner.TopRightCorner)
+        self._shown_tab = 0
         tabs.currentChanged.connect(self._tab_changed)
         layout.addWidget(tabs)
         # Backwards-compatible names
         self.tree = self.panel.tree
 
     def _tab_changed(self, index: int):
-        on_log = self.tabs.widget(index) is self.log_view
+        """The one goes over into the other, as pages do. Qt has switched already: for the picture of how it was it goes back once."""
+        before, self._shown_tab = self._shown_tab, index
+        if motion.enabled() and self.tabs.isVisible():
+            self._show_tab(before)
+        with moves.change(self.tabs, duration=motion.PAGE, pressed=True):
+            self._show_tab(index)
+
+    def _show_tab(self, index: int):
+        self.tabs.blockSignals(True)
+        self.tabs.setCurrentIndex(index)
+        self.tabs.blockSignals(False)
         for key in (self.copy_log, self.open_log):
-            key.setVisible(on_log)
+            key.setVisible(self.tabs.widget(index) is self.log_view)
 
     def copy_the_log(self):
         QGuiApplication.clipboard().setText(self.log_view.toPlainText())
@@ -255,6 +314,7 @@ class ActivityDrawer(QFrame):
 
 
 WORDS_ROOM = 150        # px the words keep while there is something else that can give way
+PROGRESS = 80           # px: the line that fills while something works
 
 
 class StatusText(QLabel):
@@ -327,23 +387,38 @@ class BottomBar(QFrame):
         self._message, self._error, self._message_after = '', False, None
         self._message_serial = 0            # counts show_message calls, so the same words twice are read out twice
         self._announced = None
+        self._held, self._held_error = '', False    # said while files are held over the window
+        self._seen = None                   # what the words are about: something else comes softly, news of the same at once
         self._page_line = ''                # the open page's own line while it works ("2 of 5, about 3 min left")
         self._note, self._output, self._opened = '', '', False
         self._folder, self._elsewhere = '', ''      # the output folder; where the open page saves when it is not there
         layout = QHBoxLayout(self)
         layout.setContentsMargins(theme.SIDE, 0, theme.SIDE - 9, 0)
         layout.setSpacing(theme.GAP)
+        self.said = QWidget()                   # the sign or the progress, and the words
+        said = QHBoxLayout(self.said)
+        said.setContentsMargins(0, 0, 0, 0)
+        said.setSpacing(theme.GAP)
         self.sign = QLabel()                    # before a problem's words
         theme.bind(self.sign, lambda: self.sign.setPixmap(icons.line_icon('warning', theme.PALETTE['warning'], 16)))
         self.sign.setFixedSize(16, 16)
-        layout.addWidget(self.sign)
+        said.addWidget(self.sign)
         self.sign.setVisible(False)             # only once it is in the bar: before, it would be a window of its own
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 100)
+        self.progress.setTextVisible(False)
+        self.progress.setProperty('role', 'thin')
+        self.progress.setFixedWidth(PROGRESS)
+        self.progress.setAccessibleName(window_texts.JOBS_COLUMNS[2])
+        said.addWidget(self.progress)
+        self.progress.setVisible(False)
         self.text = StatusText()
         self.text.clicked.connect(lambda: self.message_clicked.emit(self.job))
         # The words give way first when the window is narrow; they never push the buttons off.
         self.text.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.text.setMinimumWidth(60)
-        layout.addWidget(self.text, 1)
+        said.addWidget(self.text, 1)
+        layout.addWidget(self.said, 1)
         self.note = button('', self.note_clicked.emit, icon='install')       # "Update available: 0.2.0" until dealt with
         layout.addWidget(self.note)
         self.note.setVisible(False)
@@ -448,13 +523,20 @@ class BottomBar(QFrame):
         self._page_line = text
         self.refresh()
 
+    def show_held(self, text: str, error: bool = False):
+        """What letting go of the files that are held over the window would do; '' when they are gone. Before everything else."""
+        self._held, self._held_error = text, error
+        self.refresh()
+
     def refresh(self):
         active = self.manager.active()
-        role, key = None, None
+        role, key, about, percent = None, None, None, None
         if active:
             job = next((j for j in reversed(active) if j.state == jobs_module.RUNNING), active[-1])   # not one that waits
             self.job = job
-            text = self._page_line or self._job_line(job)
+            text, about = self._page_line or self._job_line(job), ('at work', id(job))
+            if job.ask_before_close and job.state == jobs_module.RUNNING and job.progress:         # (not for a short look at a file)
+                percent = int(job.progress)
         else:
             last = self._last_finished()
             if last is self._message_after:
@@ -468,13 +550,25 @@ class BottomBar(QFrame):
             else:
                 text, key = self._message, ('message', self._message_serial)
                 role = 'error' if self._error else None
+        if self._held:
+            text, role, key, about, percent = self._held, 'error' if self._held_error else None, None, ('held', self._held), None
+        seen = about or key, percent is not None
+        soft = seen != self._seen and self.text.text() != text
+        self._seen = seen
+        with moves.change(self.said, duration=motion.MENU, pressed=True) if soft else nullcontext():
+            self._say(text, role, percent)
+        self.set_open(self._opened)
+        if key is not None:
+            self._announce(key)
+
+    def _say(self, text: str, role: str | None, percent: int | None):
         self.text.setText(text)
         if self.text.property('role') != role:          # only then: a job reports often, and restyling costs time
             set_role(self.text, role)
         self.sign.setVisible(role == 'error' and bool(text))
-        self.set_open(self._opened)
-        if key is not None:
-            self._announce(key)
+        if percent is not None:
+            self.progress.setValue(percent)
+        self.progress.setVisible(percent is not None)
 
     @staticmethod
     def _job_line(job) -> str:

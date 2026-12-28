@@ -62,6 +62,74 @@ def test_options_a_preset_does_not_offer_are_not_used():
     assert logic.settings_of(choice(preset='custom', size='720', rate='24')).box == (1280, 720)
 
 
+def test_as_it_is_only_changes_the_kind_of_file():
+    for format_ in logic.FORMATS:
+        asked = choice(preset='custom', quality=logic.SAME, format=format_, size='720', rate='24', graphics_card=True)
+        made = logic.settings_of(asked)
+        assert (made.format, made.stay, made.sound, made.box, made.fps, made.graphics_card) == (format_, 'only', 'copy', None, None, False)
+        assert logic.settings_of({**asked, 'sound': 'none'}).sound == 'none'
+        assert logic.options_of(asked) == ('sound', 'beside', 'folders') and logic.sounds_of(asked) == ('small', 'none')
+    assert logic.settings_of(choice(preset='phone', quality=logic.SAME)) == encode.presets.PHONE          # another preset's choice
+
+
+def test_only_the_sound_belongs_to_custom():
+    for kind in logic.SOUND_FORMATS:
+        asked = choice(preset='custom', sound_format=kind, quality=logic.SAME)
+        assert logic.settings_of(asked) == encode.SoundOnly(kind) and logic.options_of(asked) == ('beside', 'folders')
+        for preset in set(logic.PRESETS) - {'custom'}:
+            assert isinstance(logic.settings_of({**asked, 'preset': preset}), encode.Settings)
+    assert set(texts.SOUND_FORMATS) == set(texts_es_mx.SOUND_FORMATS) == set(logic.SOUND_FORMATS)
+    assert logic.usable({'sound_format': 'wav'})['sound_format'] == ''
+
+
+def test_folders_are_kept_only_in_the_output_folder():
+    assert logic.way_of(choice(folders=True))[1:] == (False, True)
+    assert logic.way_of(choice(folders=True, beside=True))[1:] == (True, False)
+    assert 'folders' not in logic.options_of(choice(beside=True)) and 'folders' in logic.options_of(choice())
+
+
+def test_the_folders_a_file_came_in(tmp_path):
+    trip, alone = tmp_path / 'Trip', tmp_path / 'alone.mp4'
+    (trip / 'Day 1' / 'Morning').mkdir(parents=True)
+    files = [trip / 'a.mp4', trip / 'Day 1' / 'b.mp4', trip / 'Day 1' / 'Morning' / 'c.mp4', alone]
+    for path in files:
+        path.write_bytes(b'')
+    found = [path.resolve() for path in files]
+    assert list(logic.folders_of([str(trip), alone], found).values()) == [('Trip',), ('Trip', 'Day 1'), ('Trip', 'Day 1', 'Morning'), ()]
+
+
+def test_what_a_video_will_become():
+    from tests.test_encode_plan import FakeEngine, clip as video
+    settings = logic.settings_of(choice())
+    assert logic.foresee(video(size=5_000_000), settings, FakeEngine()) == logic.Foreseen(5_000_000, True)
+    big = logic.foresee(video(), settings, FakeEngine())
+    assert 50_000_000 < big.bytes <= 100_000_000 and not big.copied and not big.problem
+    assert 'does not fit' in logic.foresee(video(seconds=36_000.0), logic.settings_of(choice(megabytes=1)), FakeEngine()).problem
+    sound = logic.settings_of(choice(preset='custom', sound_format='m4a'))
+    assert logic.foresee(video(), sound, FakeEngine()).copied and 'no sound' in logic.foresee(video(audio=0), sound, FakeEngine()).problem
+
+
+@pytest.mark.parametrize('count, words', [(96_437_000, '96 MB'), (1_234_000_000, '1.2 GB'), (4_720_000, '4.7 MB'), (55_400, '55 KB'), (0, '0 KB'),
+                                          (999_000_000, '1 GB')])
+def test_an_expected_size_does_not_promise_too_much(count, words):
+    assert logic.about(count) == words
+
+
+def test_up_to_where_a_damaged_video_can_be_saved():
+    assert logic.rescued_at(encode.Damaged(71.63)) == 71 and logic.rescued_at(encode.Damaged(0.6)) is None
+    assert logic.rescued_at(ConversionError('no')) is None and logic.rescued_at(None) is None
+
+
+def test_an_e_mail_takes_it():
+    """A file grows by a third and a little on its way (base64, with its line ends)."""
+    assert limits.EMAIL_MB * 1_000_000 * 4 / 3 * 1.03 < 20_000_000
+
+
+def test_smaller_leaves_other_codecs_alone_until_one_is_chosen():
+    assert logic.settings_of(choice()).stay == 'any'
+    assert logic.settings_of(choice(codec='hevc')).stay == 'same'
+
+
 @pytest.mark.parametrize('text, number', [('100', 100), ('100 MB', 100), (' 1.5 gb ', 1500), ('1,5GB', 1500), ('24.5', 24.5),
                                           ('500 KB', None), ('', None), ('big', None), ('0', None), ('-3', None), ('1.2.3', None)])
 def test_read_megabytes(text, number):
@@ -146,6 +214,24 @@ def test_one_failure_does_not_stop_the_others(queue, monkeypatch):
     assert (queue.done, queue.failed) == (2, 2)
     assert job.message == '2 converted, 2 failed. The list says why.'
     assert job.percents == sorted(job.percents) and job.percents[-1] < 100
+
+
+def test_folders_and_a_part_reach_the_engine(monkeypatch):
+    asked = []
+
+    def make(source, settings, guard, folder, name, **_):
+        asked.append((folder, settings.end, type(settings).__name__))
+        return made(name)
+    fake(monkeypatch, make)
+    monkeypatch.setattr(logic.encode, 'make_sound', make)
+    for settings, folders in ((encode.Settings(), True), (encode.Settings(), False), (encode.SoundOnly(), True)):
+        queue = logic.Queue(settings, 'Converted', Teller(), folders=folders)
+        queue.add(1, clip('a.mov'), into=('Trip', 'Day 1'), until=71)
+        queue.add(2, clip('b.mov'))
+        queue.run(Job(), None)
+    deep = ('Converted', 'Trip', 'Day 1')
+    assert asked == [(deep, 71.0, 'Settings'), ('Converted', None, 'Settings'), ('Converted', 71.0, 'Settings'), ('Converted', None, 'Settings'),
+                     (deep, 71.0, 'SoundOnly'), ('Converted', None, 'SoundOnly')]
 
 
 def test_a_video_can_join_and_leave_while_it_works(queue, monkeypatch):

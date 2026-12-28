@@ -11,7 +11,9 @@ from core import encode, frames, hidden, media
 from core.encode import cut, fit, texts, tracks
 from core.errors import ConversionError
 from tests.encode_help import first_loud, pictures, raw, seconds_of
-from tools.trim import logic
+from tests.pages import need
+
+logic = need('trim.logic')
 
 LATE = 0.8
 

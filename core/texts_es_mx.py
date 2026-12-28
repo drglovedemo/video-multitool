@@ -19,6 +19,12 @@ DRIVE_ERROR = ('La unidad reportó un error al trabajar con “{name}”. Revisa
                'nuevo.')
 BAD_NAME = ('El sistema no acepta el nombre “{name}”. Puede que sea demasiado largo o que tenga un carácter que ahí no se '
             'permite: cambia el nombre del archivo o de la carpeta e inténtalo de nuevo.')
+SOURCE_DAMAGED = ('El archivo está dañado o incompleto, así que no se hizo nada con él. Revisa que se reproduzca hasta el final o '
+                  'consigue otra copia.')
+NOT_MADE = ('No se pudo hacer. El original no cambió. Inténtalo de nuevo; si vuelve a pasar, prueba con otro archivo u otras '
+            'opciones.')
+UNEXPECTED = ('Algo salió mal dentro de la app, así que esto no se terminó. Inténtalo de nuevo. Si vuelve a pasar, abre Detalles, '
+              'copia todo y envíalo.')
 UNKNOWN_FILE_PROBLEM = 'Algo salió mal con “{name}”: {reason}'
 A_FILE = 'un archivo'
 A_TEMPORARY_FILE = 'un archivo temporal en {folder}'
@@ -41,8 +47,9 @@ TAKEN_MEANWHILE = ('Otro programa puso un archivo nuevo en “{name}” mientras
 # ----- core.proc -----
 PATH_GONE = '{name}: la ruta indicada en Configuración no existe: {path}'
 NOT_FOUND = 'Falta el motor de video (ffmpeg). Instálalo en Configuración › Programas.'
-CANNOT_START = 'No se puede iniciar {program}: {reason}'
-NOT_A_PROGRAM = 'el archivo está dañado o no es un programa. Vuelve a instalarlo.'
+CANNOT_START = '{program} está dañado o no puede iniciarse en esta computadora. Vuelve a instalarlo en Configuración › Programas.'
+CANNOT_START_DETAILS = 'No se puede iniciar {program}: {reason}'
+NOT_A_PROGRAM = 'el archivo está dañado o no es un programa.'
 TOO_SLOW = '{program} tardó más de {seconds} s y se detuvo.'
 FAILED = '{program} falló (código de salida {code}): {output}'
 
@@ -99,8 +106,8 @@ MEDIA_NOT_FOUND = '{name} (no encontrado)'
 MEDIA_NOT_A_FILE = 'No es un archivo: {path}'
 MEDIA_EMPTY = '{name} está vacío (0 bytes).'
 MEDIA_NOT_MEDIA = 'No se pudo leer {name}: está dañado, incompleto o no es un video.'
-MEDIA_FFPROBE_FAILED = 'ffprobe no pudo leer {name}: {reason}'
-MEDIA_FFPROBE_UNREADABLE = 'ffprobe devolvió datos ilegibles de {name}'
+MEDIA_FFPROBE_FAILED = 'No se pudo leer {name}. Puede que esté dañado o incompleto, o que sea de un tipo que esta app no conoce.'
+MEDIA_FFPROBE_UNREADABLE = MEDIA_FFPROBE_FAILED
 MEDIA_NO_ROOM = ('No hay suficiente espacio libre: se necesitan unos {needed} GB y hay {free} GB libres. Libera espacio o elige '
                  'otra carpeta de salida en Configuración.')
 
@@ -108,6 +115,10 @@ MEDIA_NO_ROOM = ('No hay suficiente espacio libre: se necesitan unos {needed} GB
 JOB_STATES = {'Queued': 'En cola', 'Running': 'En curso', 'Done': 'Terminado', 'Failed': 'Falló',
               'Cancelled': 'Cancelado'}
 JOB_CANCELLING = 'Cancelando…'
+LIST_DAMAGED = ('La lista de archivos que creó la app ({name} en la carpeta de salida) está dañada y no se pudo respaldar, así que '
+                'no se modificó. Mueve ese archivo a un lugar seguro y vuelve a intentarlo.')
+JOB_WAITING = 'Esperando a que termine “{title}”'
+JOB_START_NOW = 'Empezar ahora'
 JOB_FAILED = 'Falló'
 
 # ----- core.safety: a folder typed for Settings → Output folder that cannot be used -----

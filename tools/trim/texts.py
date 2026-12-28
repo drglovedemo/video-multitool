@@ -51,7 +51,6 @@ SAVE_NONE = 'Save'
 MARK_FIRST = 'Mark a part first'
 STOP = 'Stop'
 STOPPING = 'Stopping…'
-SHOW_FILES = Plural('Show file', 'Show files')
 PROBLEM = 'Part {number}: {reason}'
 
 # ----- the strip -----

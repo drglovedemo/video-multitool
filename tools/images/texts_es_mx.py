@@ -60,7 +60,6 @@ ALL_DONE_ONE = '1 imagen convertida.'
 ALL_DONE = '{count} imágenes convertidas.'
 SOME_FAILED = '{count} convertidas, {failed} no. Haz clic en una imagen para ver por qué.'
 STOPPED = 'Se detuvo. Convertidas: {count}.'
-SHOW_FILE = 'Mostrar archivo'
 
 # ----- what went wrong -----
 NOT_READABLE = '“{name}” no se pudo leer como imagen.'

@@ -26,7 +26,7 @@ def window(qtbot):
 
 def test_settings_are_grouped_rows_with_switches_not_boxes(window):
     page = window.settings_page
-    assert list(page.groups) == ['Files', 'Programs', 'App', 'Advanced']
+    assert list(page.groups) == ['Files', 'Programs', 'App', 'Advanced', 'Version and updates']
     assert [group.heading.text() for group in page.findChildren(SettingGroup)] == list(page.groups)
     assert page.findChildren(QGroupBox) == [] and page.findChildren(QCheckBox) == []
     for switch in (page.animations, page.close_to_tray, page.start_with_windows, page.bring_forward, page.play_opened):
@@ -34,11 +34,12 @@ def test_settings_are_grouped_rows_with_switches_not_boxes(window):
     # each row: a title, a note in dim text, the control on the right; a thin line between rows (not the first)
     app_rows = page.groups['App'].rows
     assert [row.title.text() for row in app_rows] == [
-        'Language', 'Updates', texts.VIDEOS_AT_ONCE, texts.APPEARANCE, texts.LOOK, texts.ANIMATIONS, texts.TRAY,
-        texts.START_WITH_WINDOWS, texts.BRING_FORWARD, texts.PLAY_OPENED, texts.OPEN_WITH]
-    assert page.language.parentWidget() is app_rows[0] and page.parallel_files.parentWidget() is app_rows[2]
-    assert app_rows[2].note_labels[0].property('role') == 'dim'
+        'Language', texts.VIDEOS_AT_ONCE, texts.APPEARANCE, texts.LOOK, texts.ANIMATIONS, texts.TRAY,
+        texts.START_WITH_WINDOWS, texts.BRING_FORWARD, texts.TELL_WHEN_DONE, texts.PLAY_OPENED, texts.OPEN_WITH]
+    assert page.language.parentWidget() is app_rows[0] and page.parallel_files.parentWidget() is app_rows[1]
+    assert app_rows[1].note_labels[0].property('role') == 'dim'
     assert [row.title.text() for row in page.groups['Advanced'].rows] == [window_texts.SHORTCUTS, texts.RUN_TESTS]
+    assert [row.title.text() for row in page.groups['Version and updates'].rows] == ['Updates']
     assert page.groups['Files'].parentWidget().maximumWidth() == 860
 
 
@@ -122,20 +123,20 @@ def test_created_files_row_counts_them(qtbot, window, guard):
     assert page.table.rowCount() == 2 and page.created_count.text().startswith('2 files made by the app')
 
 
-def test_with_animations_the_fold_slides(qtbot, window, monkeypatch):
-    from core import motion
+def test_with_animations_the_page_makes_room_for_a_fold(qtbot, window, monkeypatch):
+    """(tests/test_frame.py looks at the pictures on the way.)"""
+    from core import motion, moves
     monkeypatch.setenv(motion.ENV, 'on')
 
-    def finish(animation):
-        animation.setCurrentTime(animation.duration())
+    def finish():
+        qtbot.waitUntil(lambda: motion.at_rest() and not moves._sheets, timeout=5000)
     page = window.settings_page
     window.show_tool('settings')
+    finish()
     page.tests_row.set_open(True)
-    sliding = motion.running(page.tests_row, 'reveal')
-    assert sliding is not None and page.tests_row.body.isVisible()
-    finish(sliding)
-    assert page.tests_row.body.maximumHeight() == 16777215 and page.tests_row.body.isVisible()
-    qtbot.wait(30)                                          # laid out, as before any real click
+    assert id(page.scroll) in moves._sheets and page.tests_row.body.isVisible()
+    finish()
     page.tests_row.set_open(False)
-    finish(motion.running(page.tests_row, 'reveal'))
+    assert id(page.scroll) in moves._sheets
+    finish()
     assert page.tests_row.body.isHidden()

@@ -70,7 +70,6 @@ CHOOSE_SOUND_FIRST = 'Choose the new sound first.'
 SAVE = 'Save video'
 STOP = 'Stop'
 STOPPING = 'Stopping…'
-SHOW_FILE = 'Show file'
 SAVED = 'Saved {name}.'
 
 # ----- the picture and the strip -----

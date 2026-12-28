@@ -20,7 +20,7 @@ def open_releases_page():
 
 
 class UpdatesBox(SettingRow):
-    """Settings → App → Updates (a settings row): version, Check for updates, and once a newer
+    """Settings → Version and updates (a settings row): version, Check for updates, and once a newer
     version is found: its notes and Update (Cancel while it runs, Restart now once it is ready) under the row. The
     source version only says it is updated with git."""
 

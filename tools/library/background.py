@@ -7,8 +7,11 @@ import weakref
 
 from PySide6.QtCore import QCoreApplication, QObject, Qt, Signal
 
-from core.errors import Cancelled, MultitoolError, any_file_problem
+from core import applog
+from core.errors import Cancelled, MultitoolError, any_file_problem, technical
 from core.proc import CancelToken
+
+from . import texts
 
 
 class _Post(QObject):
@@ -85,7 +88,8 @@ class Background:
             except OSError as error:
                 result = any_file_problem(error)
             except Exception as error:          # unexpected: say it instead of waiting for ever
-                result = MultitoolError(f'{type(error).__name__}: {error}')
+                result = MultitoolError(texts.WENT_WRONG, details=technical(error))
+                applog.write(f'Library: {applog.without_paths(result.details)}')
             if not request.cancel.cancelled:
                 self._post.done.emit(request, result)
 

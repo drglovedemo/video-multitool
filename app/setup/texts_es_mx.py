@@ -2,7 +2,9 @@
 
 # ----- the language step -----
 WELCOME_TITLE = 'Te damos la bienvenida a Video Multitool'
-WELCOME_INTRO = 'Convierte, recorta, une y reproduce los videos de esta computadora. Tus originales nunca se cambian.'
+WELCOME_INTRO = ('Convierte, recorta, une y reproduce los videos de esta computadora. Tus originales se quedan '
+                 'como están, a menos que elijas cambiarlos.')
+STEP = 'Paso {number} de {count}'
 LANGUAGE_TITLE = 'Idioma'
 LANGUAGE_INTRO = 'Elige tu idioma. Puedes cambiarlo después en Configuración › Aplicación.'
 
@@ -37,7 +39,8 @@ WITHOUT = 'Puedes seguir sin él, pero la app no puede trabajar con videos hasta
 GOES_ON = 'Ya puedes seguir. La descarga continúa en segundo plano.'
 APP_READY = 'La app está lista para usarse.'
 ALL_READY = 'Todo está listo.'
-UNEXPECTED = 'Algo salió mal, así que no se instaló nada. Inténtalo de nuevo. Los detalles están en Actividad › Registro.'
+UNEXPECTED = 'No funcionó, así que no se instaló nada. Revisa tu conexión a internet y presiona Reintentar.'
+DETAILS_NAME = 'Por qué no se instaló {unit}'
 BUTTON_INSTALL = 'Instalar'
 BUTTON_REINSTALL = 'Reinstalar'
 BUTTON_UPDATE = 'Actualizar'

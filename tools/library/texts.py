@@ -11,6 +11,8 @@ SEARCH_NAME = 'Search in titles, shows, file names and folders'
 CLEAR_SEARCH = 'Clear the search'
 COUNT = Plural('{count} video, {size}', '{count} videos, {size}')
 COUNT_OF = Plural('{found} of {count} video', '{found} of {count} videos')
+ONLY = {'': 'All videos', 'unreadable': 'Unreadable', 'no_cover': 'No cover', 'missing': 'Missing'}
+ONLY_NAME = 'Which videos are listed'
 ADD_FOLDER = 'Add folder…'
 FOLDERS = 'Folders'
 FOLDERS_TIP = 'The folders in this list'
@@ -26,24 +28,34 @@ DROP_HERE = 'Drop a folder of videos here'
 CHOOSE_FOLDER = 'Choose folder…'
 LOOKING = 'Looking for videos…'
 NOTHING_FOUND = 'No video matches “{words}”.'
+NONE_OF_THESE = {'unreadable': 'Every video could be read.', 'no_cover': 'Every video has a cover.', 'missing': 'No video is missing.'}
 NO_VIDEOS = 'There are no videos in these folders.'
 MISSING_ONE = '“{name}” was not found. Connect its drive and look again.'
 MISSING_MORE = '{count} folders were not found: {names}. Connect their drives and look again.'
 MISSING_TIP = 'Their videos stay in the list as they were last seen.'
+GONE_ONE = '“{name}” is no longer there.'
+GONE_MORE = '{count} videos are no longer there: {names}.'
+GONE_TIP = 'Deleted, moved or renamed. Under Folders you can take it off the list.'
 
 # ----- the list -----
 COLUMNS = {'cover': 'Cover', 'title': 'Title', 'year': 'Year', 'show': 'Show', 'season': 'Season', 'episode': 'Episode',
-           'length': 'Length', 'codec': 'Codec', 'size': 'Size', 'file': 'File name', 'folder': 'Folder'}
+           'length': 'Length', 'picture': 'Picture', 'codec': 'Codec', 'size': 'Size', 'added': 'Added',
+           'file': 'File name', 'folder': 'Folder'}
 LIST_NAME = 'Videos'
 NOT_READ = 'Unreadable'
+WENT_WRONG = 'Something went wrong inside the app. Try Look again. If it happens again, what happened is in Activity, under Log.'
 AWAY = 'Missing'
 AWAY_TIP = 'This folder or drive is not there now.'
+GONE = '“{name}” is no longer there: it was deleted, moved or renamed.'
+GONE_CHOSEN = Plural('{count} of the chosen videos is no longer there.', '{count} of the chosen videos are no longer there.')
+AWAY_CHOSEN = Plural('The folder or drive of {count} chosen video is not there now.', 'The folders or drives of {count} chosen videos are not there now.')
 FROM_NAME = 'The file has no title; this is its file name.'
 HAS_COVER = 'The cover in the file'
 NO_COVER = 'The file has no cover; this is a picture from the video.'
 NO_PICTURE = 'This file has sound but no picture.'
 
 # ----- the right-click menu -----
+PLAY = 'Play'
 EDIT_MENU = 'Edit details…'
 SHOW_FILE = 'Show file'
 PUT_BACK_MENU = 'Put the old version back…'
@@ -116,12 +128,31 @@ SAVE_ORIGINAL = 'Save to original…'
 SAVE_ORIGINAL_TIP = 'Changes the file itself, after proving that picture and sound stay the same. The old version is kept.'
 CHANGE_FIRST = 'Change something first'
 BUSY = 'Another video is being saved. Wait until it is done.'
+DIFFERENT = 'Varies'
+SEVERAL_NOTE = Plural('What you change here goes into {count} video. Title, episode and cover are for one video at a time.',
+                      'What you change here goes into all {count} videos. Title, episode and cover are for one video at a time.')
+LEFT_OUT = Plural('{count} chosen video is missing or cannot be read, and is left out.',
+                  '{count} chosen videos are missing or cannot be read, and are left out.')
+ONE_AT_A_TIME = 'Only for one video at a time'
+SAVE_COPIES = Plural('Save {count} copy', 'Save {count} copies')
+SAVE_COPIES_TIP = 'New files in the folder Library of your output folder. The originals stay as they are.'
+SAVE_ORIGINALS = 'Save to originals…'
+SAVE_ORIGINALS_TIP = 'Changes the files themselves, after proving that picture and sound stay the same. The old versions are kept.'
 
 # ----- saving -----
 CONFIRM_TITLE = 'Save to original'
 CONFIRM = ('Change “{name}” itself?\n\nFirst the new version is compared with the original. Only when picture and sound are exactly the '
            'same does it take its place. The old version goes to the {bin}, and you can put it back here.\n\n'
            'A large file is read several times, so it can take some minutes.')
+CONFIRM_SEVERAL_TITLE = 'Save to originals'
+CONFIRM_SEVERAL = Plural(
+    'Change {count} file itself?\n\nFirst the new version is compared with the original. Only when picture and sound are exactly the same '
+    'does it take its place. The old version goes to the {bin}, and you can put it back here.\n\n'
+    'A large file is read several times, so it can take some minutes.',
+    'Change {count} files themselves?\n\nEach new version is first compared with its original. Only when picture and sound are exactly the '
+    'same does it take its place. The old versions go to the {bin}, and you can put each one back here.\n\n'
+    'Large files are read several times, so it can take a long time. You can stop after any file.')
+CONFIRM_SEVERAL_YES = 'Change the files'
 BINS = {'windows': 'Recycle Bin', 'mac': 'Trash'}
 CONFIRM_YES = 'Change the file'
 OTHER_NAME = 'This file also has another name on the drive (a hard link). Under that name the old version stays.'
@@ -129,6 +160,8 @@ STOP = 'Stop'
 STOPPING = 'Stopping…'
 JOB_COPY = 'Save a copy with details'
 JOB_ORIGINAL = 'Save details to the original'
+JOB_COPIES = 'Save copies with details'
+JOB_ORIGINALS = 'Save details to the originals'
 JOB_BACK = 'Put the old version back'
 JOB_LOOK = 'Look through the library'
 WORKING = {'copy': 'Saving a copy', 'original': 'Saving to the original', 'back': 'Putting the old version back'}
@@ -137,12 +170,28 @@ WORKING_NOTE = {'copy': 'The copy is compared with the original before it is kep
                 'back': 'The file stays as it is until the old version is ready.'}
 LINE = {'copy': 'Saving a copy of {name}: {percent}%', 'original': 'Saving to {name}: {percent}%',
         'back': 'Putting back {name}: {percent}%'}
+SEVERAL_WORKING = {'copy': 'Saving copies', 'original': 'Saving to the originals'}
+SEVERAL_WORKING_NOTE = {'copy': 'Each copy is compared with its original before it is kept.',
+                        'original': 'Each file stays as it is until its new version is proven to have the same picture and sound.'}
+SEVERAL_AT = '{number} of {count}: {name}'
+SEVERAL_LINE = {'copy': 'Saving copies, {number} of {count}: {percent}%', 'original': 'Saving to the originals, {number} of {count}: {percent}%'}
 LINE_READING = 'Reading {done} of {count} videos'
 DONE = {'copy': 'Copy saved in the folder Library', 'original': 'Saved to the original', 'back': 'The old version is back'}
 DONE_NOTE = {'copy': '{name}', 'rebuilt': '{name}. The file was put together anew; picture and sound are the same.',
              'bin': 'The old version is in the {bin}.', 'kept': 'The old version is in “{folder}” in your output folder.',
              'back': 'The version with your changes is in the {bin}.'}
 FAILED = {'copy': 'No copy was saved', 'original': 'The original was not changed', 'back': 'The old version was not put back'}
+SEVERAL_DONE = {'copy': Plural('{count} copy saved in the folder Library', '{count} copies saved in the folder Library'),
+                'original': Plural('{count} original changed', '{count} originals changed')}
+SEVERAL_SOME = {'copy': '{done} of {count} copies saved', 'original': '{done} of {count} originals changed'}
+SEVERAL_STOPPED = {'copy': 'Stopped. {done} of {count} copies saved.', 'original': 'Stopped. {done} of {count} originals changed.'}
+SEVERAL_SAME = Plural('{count} had these details already.', '{count} had these details already.')
+SEVERAL_NOT = 'Not saved:'
+SEVERAL_FAILED = '{name}: {reason}'
+SEVERAL_BIN = 'The old versions are in the {bin}.'
+SEVERAL_KEPT = 'Old versions are in “{folder}” in your output folder.'
+SEVERAL_OTHER_NAMES = Plural('{count} file also has another name on the drive (a hard link). Under that name the old version stays.',
+                             '{count} files also have another name on the drive (a hard link). Under that name the old version stays.')
 STOPPED = {'copy': 'Stopped. No copy was saved.', 'original': 'Stopped. The original was not changed.',
            'back': 'Stopped. Nothing was changed.'}
 CHANGED_HERE = 'You changed this file here on {date}.'

@@ -2,17 +2,17 @@
 from __future__ import annotations
 
 import threading
-from pathlib import Path
 
 from PySide6.QtCore import QObject, QSize, Qt, Signal
-from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
-from core import media, motion, moves, safety, theme, words
-from core.bus import busy_note
-from core.errors import Cancelled, MediaError, MultitoolError
+from core import media, moves, safety, theme, words
+from core.errors import Cancelled, MultitoolError
+from core.onevideo import OneVideoPage
 from core.playback import Picture, Player
 from core.proc import CancelToken
-from core.widgets import Segmented, add_shortcut, button, confirm, label, page, set_action, set_icon, set_role, show_file
+from core.result import ResultRow
+from core.widgets import Segmented, add_shortcut, button, confirm, label, set_action, set_icon, set_role
 
 from . import logic, texts
 from .cutstrip import CutStrip
@@ -27,15 +27,14 @@ class _Told(QObject):
     moved = Signal(int, float, object)
 
 
-class TrimPage(QWidget):
+class TrimPage(OneVideoPage):
+    texts = texts
+
     def __init__(self, ctx, parent=None):
-        super().__init__(parent)
-        page(self)
-        self.ctx = ctx
-        self.clip = None
+        super().__init__(ctx, parent)
         self.parts = logic.Parts(0.0)
         self.keyframes: list[float] | None = None       # None: still looking
-        self.job = self.opening = self.outcome = None
+        self.outcome = None
         self._look = CancelToken()                      # stops looking for key frames
         self._saved_parts: list = []                    # the parts as they were last saved
         self.told = _Told(self)
@@ -45,40 +44,11 @@ class TrimPage(QWidget):
         self.player.moved.connect(self._player_moved)
         self.player.state_changed.connect(self._show_playing)
         self.player.failed.connect(lambda text: self.ctx.bus.message.emit(text))
-        self.stack = QStackedWidget()
-        self.stack.addWidget(self._empty())
-        self.stack.addWidget(self._work())
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.stack)
+        self.lay_out(self._work())
         self._shortcuts()
         self._refresh()
 
     # ----- the parts of the page -----
-    def _empty(self) -> QWidget:
-        outer = QWidget()
-        around = QVBoxLayout(outer)
-        around.setContentsMargins(*(theme.SIDE,) * 4)
-        area = QFrame()
-        area.setProperty('role', 'drop')
-        inside = QVBoxLayout(area)
-        inside.setContentsMargins(28, 26, 28, 0)
-        line = QHBoxLayout()
-        line.setSpacing(24)
-        self.empty_words = label(texts.DROP_HERE, 'big_title')
-        line.addWidget(self.empty_words)
-        self.choose = button(texts.CHOOSE_FILE, self.choose_file, 'line')
-        line.addWidget(self.choose)
-        line.addStretch(1)
-        self.empty_problem = label('', 'warning', wrap=True)
-        self.empty_problem.setVisible(False)
-        inside.addLayout(line)
-        inside.addSpacing(12)
-        inside.addWidget(self.empty_problem)
-        inside.addStretch(1)
-        around.addWidget(area)
-        return outer
-
     def _work(self) -> QWidget:
         outer = QWidget()
         layout = QVBoxLayout(outer)
@@ -149,8 +119,7 @@ class TrimPage(QWidget):
         self.how = Segmented(list(texts.HOWS.items()), saved if saved in texts.HOWS else logic.EXACT, big=True)
         self.how.on_change(self._how_changed)
         self.note = label('', 'dim', wrap=True)
-        self.result = label('', wrap=True)
-        self.show_files = button('', self._show_saved)
+        self.result = ResultRow(self.ctx.bus, 'trim')
         self.save = button(texts.SAVE_NONE, self.press, 'main')
         column.addWidget(label(texts.HOW, 'dim'))
         column.addSpacing(8)
@@ -159,8 +128,6 @@ class TrimPage(QWidget):
         column.addWidget(self.note)
         column.addStretch(1)
         column.addWidget(self.result)
-        column.addSpacing(6)
-        column.addWidget(self.show_files, 0, Qt.AlignmentFlag.AlignLeft)
         column.addSpacing(10)
         column.addWidget(self.save)
         return side
@@ -178,65 +145,17 @@ class TrimPage(QWidget):
             add_shortcut(self, keys, slot, shown_on=shown_on, what=what)
 
     # ----- opening -----
-    def choose_file(self):
-        kinds = ' '.join(f'*{suffix}' for suffix in sorted(media.suffixes_of(('video',))))
-        where = str(self.clip.path.parent) if self.clip else ''
-        chosen, _ = QFileDialog.getOpenFileName(self, texts.CHOOSE_TITLE, where,
-                                                f'{texts.VIDEO_FILES} ({kinds});;{texts.ALL_FILES} (*)')
-        if chosen:
-            self.accept_files([chosen])
-
     def saving(self) -> bool:
-        return self.job is not None and self.job.active
+        return self.working()
 
     def unsaved(self) -> bool:
         return self.clip is not None and len(self.parts) > 0 and self.parts.all != self._saved_parts
 
-    def accept_files(self, paths) -> str | None:
-        """Open the first video of these files and folders."""
-        if self.saving():
-            return busy_note(texts.TITLE)
-        if self.unsaved() and not confirm(self, texts.OTHER_TITLE, texts.OTHER_QUESTION, yes=texts.OTHER_YES):
-            return texts.OTHER_KEPT
-        if self.opening is not None and self.opening.active:
-            self.opening.cancel()
+    def keeps(self) -> str | None:
+        given_up = not self.unsaved() or confirm(self, texts.OTHER_TITLE, texts.OTHER_QUESTION, yes=texts.OTHER_YES)
+        return None if given_up else texts.OTHER_KEPT
 
-        def read(job):
-            found, _skipped = media.collect(paths)
-            if not found:
-                raise MediaError(texts_nothing())
-            clip = media.read(found[0], cancel=job.token)
-            if clip.video is None:
-                raise MediaError(texts.SOUND_ONLY.format(name=clip.path.name))
-            if not clip.seconds:
-                raise MediaError(texts.LENGTH_UNKNOWN.format(name=clip.path.name))
-            return clip, len(found)
-        with moves.change(self.stack):
-            self.empty_words.setText(texts.OPENING if self.clip is None else texts.DROP_HERE)
-            self.empty_problem.setVisible(False)            # about the file tried before
-        self.opening = job = self.ctx.jobs.submit(texts.OPENING.rstrip('…'), texts.TITLE, read, ask_before_close=False,
-                                                  on_done=lambda result: self._opened(job, result))
-        return None
-
-    @moves.gliding(lambda self: [(self.stack, ())], duration=motion.NORMAL)
-    def _opened(self, job, result):
-        if job is not self.opening:
-            return                                      # another one was opened meanwhile
-        self.empty_words.setText(texts.DROP_HERE)
-        if result is None:
-            if job.error:
-                self.empty_problem.setText(job.error)
-                self.empty_problem.setVisible(True)
-                if self.clip is not None:               # the one that is open stays
-                    self.ctx.bus.message.emit(job.error)
-            return
-        self.empty_problem.setVisible(False)
-        clip, found = result
-        self._show_clip(clip)
-        if found > 1:
-            self.ctx.bus.message.emit(texts.ONE_AT_A_TIME)
-
-    def _show_clip(self, clip):
+    def show_clip(self, clip):
         self._look.cancel()
         self._look = CancelToken()
         self.clip, self.keyframes, self.outcome = clip, None, None
@@ -381,10 +300,6 @@ class TrimPage(QWidget):
             self._saved_parts = wanted
         self._refresh()
 
-    def _show_saved(self):
-        if self.outcome is not None and self.outcome.saved:
-            show_file(Path(self.outcome.saved[0].path), self)
-
     # ----- the look of it all -----
     def _gliding(self) -> list:
         """Where a change is seen as a movement. The strip only while nothing plays: its line must not stand still."""
@@ -421,13 +336,11 @@ class TrimPage(QWidget):
         saved = outcome.saved if outcome else []
         said = [texts.PROBLEM.format(number=number, reason=error) for number, error in problems[:2]]
         notes = list(dict.fromkeys(note for one in saved for note in one.notes))
-        set_role(self.result, 'warning' if problems else None if outcome else 'dim')
-        nothing = outcome is None and self.clip is not None and not len(self.parts)
-        self.result.setText(texts.MARK_FIRST if nothing else
-                            '\n'.join([*([logic.summary(outcome)] if outcome else []), *said, *notes[:2]]))
-        self.result.setVisible(nothing or outcome is not None)
-        self.show_files.setText(texts.SHOW_FILES.format(count=len(saved)))
-        self.show_files.setVisible(bool(saved))
+        if outcome is not None:
+            self.result.say('\n'.join([logic.summary(outcome), *said, *notes[:2]]), [one.path for one in saved],
+                            sign='warning' if problems else None)
+        else:
+            self.result.say(texts.MARK_FIRST if self.clip is not None and not len(self.parts) else '', role='dim')
 
     # ----- what the window calls -----
     def hidden(self):
@@ -445,8 +358,3 @@ class TrimPage(QWidget):
         self._look.cancel()
         self.strip.release()
         self.player.close()
-
-
-def texts_nothing() -> str:
-    from core import texts as core_texts
-    return core_texts.NOTHING_FOUND

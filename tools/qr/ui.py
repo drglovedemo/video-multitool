@@ -14,17 +14,18 @@ from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QStackedWidget, QVBoxLay
 from core import moves, safety, theme
 from core.errors import MultitoolError
 from core.jobs import FAILED
-from core.widgets import MenuButton, Segmented, add_shortcut, button, label, page, show_file
+from core.latest import Latest
+from core.result import ResultRow
+from core.widgets import MenuButton, Segmented, add_shortcut, button, label, page
 
 from . import content, draw, logic, texts
-from .background import Latest
 from .forms import make_forms
-from .look import Colours, LogoRow, Preview, StateLine
+from .look import Colours, LogoRow, Preview
 
 DEFAULTS = {'kind': content.LINK, 'format': 'png', 'size': 1024, 'dark': logic.BLACK, 'light': logic.WHITE}
 TYPING_PAUSE = 120          # ms without a key before the preview is made again
 FORM_NARROW, FORM_WIDE = 420, 520
-LINES_ROOM = 64             # px kept under the preview for its lines, so the code does not jump as they come and go
+LINES_ROOM = 76             # px kept under the preview for its lines, so the code does not jump as they come and go
 
 
 def usable(saved: dict) -> dict:
@@ -75,8 +76,8 @@ class QrPage(QWidget):
         self.failure = ''
         self.job = None
         self.unanswered = False                     # a save whose end the page has not heard of yet
-        self.previews = Latest(lambda asked: logic.preview(asked[1]), self._previewed, self)
-        self.logos = Latest(draw.load_logo, self._logo_read, self)
+        self.previews = Latest(lambda asked, _cancel: logic.preview(asked[1]), self._previewed, self)
+        self.logos = Latest(lambda path, _cancel: draw.load_logo(path), self._logo_read, self)
         self.pause = QTimer(self)
         self.pause.setSingleShot(True)
         self.pause.setInterval(TYPING_PAUSE)
@@ -138,10 +139,7 @@ class QrPage(QWidget):
         self.colours = Colours(values['dark'], values['light'])
         self.colours.changed.connect(self._colours_chosen)
         self.logo_row = LogoRow(self.choose_logo, self.remove_logo)
-        self.state = StateLine()
-        self.state.show_file.clicked.connect(self._show_saved)
-        self.advice = StateLine()
-        self.warnings = StateLine()
+        self.state, self.advice, self.warnings = (ResultRow(self.ctx.bus, 'qr') for _ in range(3))
         right.addWidget(self.preview, 1)
         right.addWidget(self.colours)
         right.addWidget(self.logo_row)
@@ -302,10 +300,6 @@ class QrPage(QWidget):
             self.failure = self.job.error
         self._refresh()
 
-    def _show_saved(self):
-        if self.saved is not None:
-            show_file(self.saved, self)
-
     # ----- what is shown -----
     @moves.gliding(lambda self: [self.preview, self.main.parentWidget(), self.state.parentWidget()])
     def _refresh(self):
@@ -335,21 +329,21 @@ class QrPage(QWidget):
         if self.saving():
             self.state.say('')                  # the button and the bottom bar say it
         elif self.failure:
-            self.state.say(self.failure, 'warning', 'warning')
+            self.state.say(self.failure, sign='warning')
         elif self.saved is not None:
-            self.state.say(texts.SAVED.format(name=self.saved.name), 'check', show_file=True)
+            self.state.say(texts.SAVED.format(name=self.saved.name), [self.saved])
             self.advice.say(texts.QUIET_ADVICE, role='dim')
         elif current is not None and current.picture is not None:
             if current.problem:
-                self.state.say(current.problem, 'warning', 'warning')
+                self.state.say(current.problem, sign='warning')
             else:
-                self.state.say(texts.READS_BACK, 'check')
+                self.state.say(texts.READS_BACK, sign='check')
         elif self.content.ready and current is None:
             self.state.say(texts.MAKING, role='dim')
         else:
             self.state.say('')                  # the empty preview says it
         cautions = current.warnings if current is not None and current.picture is not None else ()
-        self.warnings.say('\n'.join(cautions), 'warning' if cautions else '', 'warning' if cautions else '')
+        self.warnings.say('\n'.join(cautions), sign='warning' if cautions else '')
 
     # ----- the page as a whole -----
     def shown(self):

@@ -56,6 +56,21 @@ def test_a_tween_eases_out_ends_exactly_and_an_interrupted_one_carries_on(qtbot,
     assert motion.running(owner, 'x') is None and max(seen) <= 100
 
 
+@pytest.mark.parametrize('every', [0.004, 0.017, 0.05, 0.12, 0.3], ids=lambda every: f'a picture every {every * 1000:.0f} ms')
+def test_a_movement_arrives_after_twice_its_time_however_slow_the_computer_is(qtbot, moving, every):
+    owner, seen = QObject(), []
+    move = motion.tween(owner, 'x', 0, 100, seen.append)
+    now, begun = 100.0, None
+    while motion.running(owner, 'x') is move:
+        move.advance(now)
+        begun = now if begun is None else begun
+        now += every
+    assert seen[-1] == 100 and seen == sorted(seen)
+    assert now - every - begun <= 2 * motion.NORMAL / 1000 + every
+    if every <= 0.05:
+        assert len({round(value) for value in seen}) >= 4           # it is still seen on its way
+
+
 def test_without_animation_everything_jumps_to_the_end(qtbot):
     owner, seen, ended = QObject(), [], []
     assert motion.tween(owner, 'x', 0, 100, seen.append, done=lambda: ended.append(True)) is None
@@ -111,10 +126,16 @@ def test_activity_slides_open_and_closed_and_turns_round(qtbot, window):
     middle(animation)
     seen = sheet.places_now()[name]
     assert window.split.handle(1).y() < seen.top() < window.middle.height()
+    looked, now = [], sheet.places_now                         # where it is seen when it turns, a picture or so later
+    def places_now():
+        looked.append(now())
+        return looked[-1]
+    sheet.places_now = places_now
     window.toggle_drawer()                                     # close again half-way: from where it is seen
     assert not window.drawer.isVisible()
     qtbot.waitUntil(lambda: sheet.new[name].top() == window.middle.height(), timeout=2000)
-    assert sheet.old[name].top() == pytest.approx(seen.top(), abs=2)
+    assert sheet.old[name].top() == looked[0][name].top()
+    assert window.split.handle(1).y() < looked[0][name].top() <= seen.top()        # still on its way up then, not somewhere else
     window.toggle_drawer()                                     # and open after all
     qtbot.waitUntil(lambda: motion.at_rest() and not moves._sheets, timeout=5000)
     assert window.drawer.isVisible() and window.split.sizes()[1] == height

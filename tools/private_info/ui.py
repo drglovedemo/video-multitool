@@ -7,19 +7,19 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QSizePolicy,
-                               QStackedWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QHBoxLayout, QHeaderView, QStackedWidget, QTreeWidget, QTreeWidgetItem,
+                               QVBoxLayout, QWidget)
 
 from core import media, moves, safety, theme
 from core.bus import busy_note
+from core.emptypage import EmptyArea
 from core.errors import Cancelled, MultitoolError
-from core.icons import line_icon
 from core.jobs import FAILED
-from core.widgets import add_shortcut, button, label, page, set_role, show_file
+from core.result import ResultRow
+from core.widgets import add_shortcut, button, label, page
 
 from . import logic, texts
 
-SIGN = 16
 CELL = 32                   # px around the words in the first column
 ROW_HIGH = 26
 
@@ -53,20 +53,16 @@ class PrivateInfoPage(QWidget):
         self.save_tip = self.main.toolTip()
 
         self.stack = QStackedWidget()
-        empty = QWidget()
-        empty.setProperty('role', 'drop')
-        self.empty_words = label('', 'big_title', wrap=True)
-        self.empty_words.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        empty_box = QVBoxLayout(empty)
-        empty_box.setContentsMargins(24, 24, 24, 24)
-        empty_box.addWidget(self.empty_words)
-        self.stack.addWidget(empty)
+        self.empty = EmptyArea(texts.DROP, texts.DESCRIPTION)
+        self.empty_words = self.empty.words
+        self.stack.addWidget(self.empty)
         self.stack.addWidget(self._found())
         body = QVBoxLayout()
         body.setContentsMargins(theme.SIDE, 8, theme.SIDE, 14)
         body.setSpacing(10)
         body.addWidget(self.stack, 1)
-        body.addLayout(self._state())
+        self.state = ResultRow(ctx.bus, 'private_info')
+        body.addWidget(self.state)
         layout.addLayout(body, 1)
         theme.bind(self, self._refresh)
 
@@ -97,20 +93,6 @@ class PrivateInfoPage(QWidget):
         box.addWidget(self.note)
         box.addStretch(0)                       # without the list, the words stay together at the top
         return found
-
-    def _state(self) -> QHBoxLayout:
-        row = QHBoxLayout()
-        row.setSpacing(8)
-        self.sign = QLabel()
-        self.sign.setFixedWidth(SIGN)
-        self.words = label('', wrap=True)
-        self.words.setTextFormat(Qt.TextFormat.PlainText)
-        self.words.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.show_button = button(texts.SHOW_FILE, self._show_saved, 'outlined')
-        row.addWidget(self.sign)
-        row.addWidget(self.words, 1)
-        row.addWidget(self.show_button)
-        return row
 
     # ----- reading -----
     def choose_file(self):
@@ -208,16 +190,12 @@ class PrivateInfoPage(QWidget):
             self.problem = self.job.error
         self._refresh()
 
-    def _show_saved(self):
-        if self.saved is not None:
-            show_file(self.saved, self)
-
     # ----- what is shown -----
     @moves.gliding(lambda self: [self])
     def _refresh(self):
         report = self.report
         self.stack.setCurrentIndex(1 if report else 0)
-        self.empty_words.setText(texts.READING if self.reading is not None else texts.DROP)
+        self.empty.say(texts.READING if self.reading is not None else '')
         if report:
             count = len(report.findings)
             none = texts.FOUND_NONE_PARTIAL if report.partial else texts.FOUND_NONE
@@ -235,18 +213,10 @@ class PrivateInfoPage(QWidget):
                texts.NOTHING_TO_REMOVE if not report.findings and not report.partial else self.save_tip)
         self.main.setToolTip(why)
         if self.problem:
-            self._say(self.problem, 'warning', 'warning')
+            self.state.say(self.problem, sign='warning')
         elif self.saved is not None:
             same = texts.SAME_PICTURE if report.picture else texts.SAME_STREAMS
             saved = texts.SAVED_PARTIAL if report.partial else texts.SAVED
-            self._say(saved.format(name=self.saved.name, same=same), 'check')
+            self.state.say(saved.format(name=self.saved.name, same=same), [self.saved])
         else:
-            self._say('')
-        self.show_button.setVisible(self.saved is not None)
-
-    def _say(self, words: str, icon: str = '', role: str | None = None):
-        self.words.setText(words)
-        set_role(self.words, role)
-        self.sign.setVisible(bool(icon))
-        if icon:
-            self.sign.setPixmap(line_icon(icon, theme.PALETTE['warning' if icon == 'warning' else 'text'], SIGN))
+            self.state.say()

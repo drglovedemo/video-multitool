@@ -6,13 +6,14 @@ from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QSize, Qt, Signal
-from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QVBoxLayout, QWidget
 
-from core import media, motion, moves, safety, theme, words
-from core.bus import busy_note
+from core import media, moves, safety, theme, words
 from core.errors import MediaError
+from core.onevideo import OneVideoPage
 from core.playback import Player
-from core.widgets import add_shortcut, button, confirm, label, page, set_action, set_icon, set_role, show_file
+from core.result import ResultRow
+from core.widgets import add_shortcut, button, confirm, label, set_action, set_icon
 
 from . import logic, save, texts
 from .options import Name, Options
@@ -28,15 +29,14 @@ class _Told(QObject):
     moved = Signal(float, object)
 
 
-class AdjustPage(QWidget):
+class AdjustPage(OneVideoPage):
+    texts = texts
+
     def __init__(self, ctx, parent=None):
-        super().__init__(parent)
-        page(self)
-        self.ctx = ctx
-        self.clip = None
+        super().__init__(ctx, parent)
         self.choices = logic.Choices()
         self.shape = 'off'
-        self.job = self.opening = self.sound_job = self.outcome = None
+        self.sound_job = self.outcome = None
         self.problem = ''
         self._saved_choices = logic.Choices()
         self.told = _Told(self)
@@ -47,40 +47,11 @@ class AdjustPage(QWidget):
         self.player.failed.connect(lambda text: self.ctx.bus.message.emit(text))
         self.other = Player(self)                       # plays a replacing sound beside the picture
         self.other.opened.connect(self._follow)
-        self.stack = QStackedWidget()
-        self.stack.addWidget(self._empty())
-        self.stack.addWidget(self._work())
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.stack)
+        self.lay_out(self._work())
         self._shortcuts()
         self._refresh()
 
     # ----- the parts of the page -----
-    def _empty(self) -> QWidget:
-        outer = QWidget()
-        around = QVBoxLayout(outer)
-        around.setContentsMargins(*(theme.SIDE,) * 4)
-        area = QFrame()
-        area.setProperty('role', 'drop')
-        inside = QVBoxLayout(area)
-        inside.setContentsMargins(28, 26, 28, 0)
-        line = QHBoxLayout()
-        line.setSpacing(24)
-        self.empty_words = label(texts.DROP_HERE, 'big_title')
-        line.addWidget(self.empty_words)
-        self.choose = button(texts.CHOOSE_FILE, self.choose_file, 'line')
-        line.addWidget(self.choose)
-        line.addStretch(1)
-        self.empty_problem = label('', 'warning', wrap=True)
-        self.empty_problem.setVisible(False)
-        inside.addLayout(line)
-        inside.addSpacing(12)
-        inside.addWidget(self.empty_problem)
-        inside.addStretch(1)
-        around.addWidget(area)
-        return outer
-
     def _work(self) -> QWidget:
         outer = QWidget()
         layout = QHBoxLayout(outer)
@@ -154,15 +125,12 @@ class AdjustPage(QWidget):
         column.setSpacing(0)
         self.options = Options()
         self.options.changed.connect(self._chose)
-        self.result = label('', wrap=True)
-        self.show_file_button = button(texts.SHOW_FILE, self._show_saved)
+        self.result = ResultRow(self.ctx.bus, 'adjust')
         self.save = button(texts.SAVE, self.press, 'main')
         column.addWidget(self.options)
         column.addStretch(1)
         column.addSpacing(8)
         column.addWidget(self.result)
-        column.addSpacing(6)
-        column.addWidget(self.show_file_button, 0, Qt.AlignmentFlag.AlignLeft)
         column.addSpacing(8)
         column.addWidget(self.save)
         return side
@@ -179,74 +147,18 @@ class AdjustPage(QWidget):
             add_shortcut(self, keys, slot, shown_on=shown_on, what=what)
 
     # ----- opening -----
-    def choose_file(self):
-        kinds = ' '.join(f'*{suffix}' for suffix in sorted(media.suffixes_of(('video',))))
-        where = str(self.clip.path.parent) if self.clip else ''
-        chosen, _ = QFileDialog.getOpenFileName(self, texts.CHOOSE_TITLE, where,
-                                                f'{texts.VIDEO_FILES} ({kinds});;{texts.ALL_FILES} (*)')
-        if chosen:
-            self.accept_files([chosen])
-
-    @staticmethod
-    def _listen(job, ended):
-        """Hear the job's end, also one that comes at once: it starts only after someone is listening."""
-        job.finished.connect(ended)
-        job.start()
-
     def saving(self) -> bool:
-        return self.job is not None and self.job.active
+        return self.working()
 
     def unsaved(self) -> bool:
         return (self.clip is not None and logic.anything_to_do(self.clip, self.choices)
                 and self.choices != self._saved_choices)
 
-    def accept_files(self, paths) -> str | None:
-        """Open the first video of these files and folders."""
-        if self.saving():
-            return busy_note(texts.TITLE)
-        if self.unsaved() and not confirm(self, texts.OTHER_TITLE, texts.OTHER_QUESTION, yes=texts.OTHER_YES):
-            return texts.OTHER_KEPT
-        if self.opening is not None and self.opening.active:
-            self.opening.cancel()
+    def keeps(self) -> str | None:
+        given_up = not self.unsaved() or confirm(self, texts.OTHER_TITLE, texts.OTHER_QUESTION, yes=texts.OTHER_YES)
+        return None if given_up else texts.OTHER_KEPT
 
-        def read(job):
-            found, _skipped = media.collect(paths)
-            if not found:
-                from core import texts as core_texts
-                raise MediaError(core_texts.NOTHING_FOUND)
-            clip = media.read(found[0], cancel=job.token)
-            if clip.video is None:
-                raise MediaError(texts.SOUND_ONLY.format(name=clip.path.name))
-            if not clip.seconds:
-                raise MediaError(texts.LENGTH_UNKNOWN.format(name=clip.path.name))
-            return clip, len(found)
-        with moves.change(self.stack):
-            self.empty_words.setText(texts.OPENING if self.clip is None else texts.DROP_HERE)
-            self.empty_problem.setVisible(False)            # about the file tried before
-        self.opening = job = self.ctx.jobs.submit(texts.OPENING.rstrip('…'), texts.TITLE, read, ask_before_close=False,
-                                                  start=False)
-        self._listen(job, lambda result: self._opened(job, result))
-        return None
-
-    @moves.gliding(lambda self: [(self.stack, ())], duration=motion.NORMAL)
-    def _opened(self, job, result):
-        if job is not self.opening:
-            return                                      # another one was opened meanwhile
-        self.empty_words.setText(texts.DROP_HERE)
-        if result is None:
-            if job.error:
-                self.empty_problem.setText(job.error)
-                self.empty_problem.setVisible(True)
-                if self.clip is not None:               # the one that is open stays
-                    self.ctx.bus.message.emit(job.error)
-            return
-        self.empty_problem.setVisible(False)
-        clip, found = result
-        self._show_clip(clip)
-        if found > 1:
-            self.ctx.bus.message.emit(texts.ONE_AT_A_TIME)
-
-    def _show_clip(self, clip):
+    def show_clip(self, clip):
         self.clip, self.outcome, self.problem = clip, None, ''
         self.choices = self._saved_choices = logic.Choices()
         self.shape = 'off'
@@ -335,7 +247,7 @@ class AdjustPage(QWidget):
             return found
         self.sound_job = job = self.ctx.jobs.submit(texts.OPENING.rstrip('…'), texts.TITLE, read, ask_before_close=False,
                                                     start=False)
-        self._listen(job, lambda found: self._sound_read(job, path, found))
+        self.listen(job, lambda found: self._sound_read(job, path, found))
 
     def _sound_read(self, job, path: Path, found):
         if job is not self.sound_job:
@@ -435,7 +347,7 @@ class AdjustPage(QWidget):
             return save.save(clip, choices, self.ctx.guard(root), clip.path.stem, progress=progress, cancel=job.token,
                              log=job.log)
         self.job = job = self.ctx.jobs.submit(texts.JOB, texts.TITLE, work, start=False)
-        self._listen(job, lambda made: self._saved(job, choices, made))
+        self.listen(job, lambda made: self._saved(job, choices, made))
         self.ctx.bus.status.emit('adjust', texts.STATUS)
         self._refresh()
 
@@ -454,10 +366,6 @@ class AdjustPage(QWidget):
         elif job.error:
             self.problem = job.error
         self._refresh()
-
-    def _show_saved(self):
-        if self.outcome is not None:
-            show_file(Path(self.outcome.path), self)
 
     # ----- the look of it all -----
     @moves.gliding(lambda self: [self.name.parentWidget(), self.save.parentWidget()])
@@ -487,12 +395,12 @@ class AdjustPage(QWidget):
 
     def _show_result(self):
         clip, choices = self.clip, self.choices
-        lines = []
-        role = 'dim'
+        lines, role, made, sign = [], 'dim', [], None
         if clip is not None and self.problem:
-            lines, role = [self.problem], 'warning'
+            lines, role, sign = [self.problem], None, 'warning'
         elif self.outcome is not None:
             lines, role = [texts.SAVED.format(name=Path(self.outcome.path).name), *self.outcome.notes[:2]], None
+            made = [self.outcome.path]
         elif clip is not None and choices.sound == 'replace' and choices.new_sound is None:
             lines = [texts.CHOOSE_SOUND_FIRST]
         elif clip is not None and not logic.anything_to_do(clip, choices):
@@ -504,11 +412,7 @@ class AdjustPage(QWidget):
             if not logic.picture_changed(clip, choices):
                 lines.append(texts.COPIED)
             role = None
-        set_role(self.result, role)
-        self.result.setText('\n'.join(lines))
-        self.result.setVisible(bool(lines))
-        self.result.setToolTip(self.result.text())
-        self.show_file_button.setVisible(self.outcome is not None)
+        self.result.say('\n'.join(lines), made, sign=sign, role=role)
 
     # ----- what the window calls -----
     def hidden(self):

@@ -50,7 +50,6 @@ SAVE_NONE = 'Guardar'
 MARK_FIRST = 'Primero marca una parte'
 STOP = 'Detener'
 STOPPING = 'Deteniendo…'
-SHOW_FILES = Plural('Mostrar archivo', 'Mostrar archivos')
 PROBLEM = 'Parte {number}: {reason}'
 
 # ----- the strip -----

@@ -8,7 +8,7 @@ import os
 import pytest
 
 from conftest import ffmpeg, make_clip
-from core import frames, media, proc
+from core import encode, frames, media, proc
 from core.errors import Cancelled, MediaError
 
 BARS = r"geq=lum='if(mod(floor(N/pow(2,floor(X/20))),2),235,16)':cb=128:cr=128"
@@ -135,8 +135,8 @@ def test_hdr_is_toned_down(tmp_path):
         clip = media.read(tmp_path / f'{transfer}.mkv')
         assert clip.video.hdr
         for picture in (still(clip, 0.5), frames.small(clip, 0.5, height=90)):
-            assert 60 < pixel(picture, 20, 45)[0] < 100
-            assert 210 < pixel(picture, 60, 45)[0] < 235
+            assert 95 < pixel(picture, 20, 45)[0] < 125
+            assert 200 < pixel(picture, 60, 45)[0] < 235
             assert pixel(picture, 100, 45)[0] >= 252
             assert pixel(picture, 140, 45)[0] <= 3
             assert max(pixel(picture, 60, 45)) - min(pixel(picture, 60, 45)) <= 3      # white stays white
@@ -144,18 +144,33 @@ def test_hdr_is_toned_down(tmp_path):
 
 def hdr_code(rgb, transfer) -> tuple[int, ...]:
     """What an HDR video stores (10 bit; brightness, blue, red) for a colour as a normal screen shows it."""
-    light = [((value / 255 + 0.099) / 1.099) ** (1 / 0.45) for value in rgb]
+    light = [(value / 255) ** 2.4 for value in rgb]
     wide = [sum(part * value for part, value in zip(row, light)) for row in
             ((0.6274, 0.3293, 0.0433), (0.0691, 0.9195, 0.0114), (0.0164, 0.0880, 0.8956))]
     if transfer == 'smpte2084':
         powers = [(203 * value / 10000) ** 0.1593017578125 for value in wide]
         red, green, blue = (((0.8359375 + 18.8515625 * power) / (1 + 18.6875 * power)) ** 78.84375 for power in powers)
     else:
-        scene = [(203 * value / 1000) ** (1 / 1.2) for value in wide]
+        screen = [203 * value / 1000 for value in wide]            # BT.2100: the 1.2 is for the brightness, not for each colour
+        bright = 0.2627 * screen[0] + 0.6780 * screen[1] + 0.0593 * screen[2]
+        scene = [value * bright ** (1 / 1.2 - 1) for value in screen]
         red, green, blue = (math.sqrt(3 * value) if value <= 1 / 12 else 0.17883277 * math.log(12 * value - 0.28466892) + 0.55991073
                             for value in scene)
     bright = 0.2627 * red + 0.6780 * green + 0.0593 * blue
     return round(64 + 876 * bright), round(512 + 896 * (blue - bright) / 1.8814), round(512 + 896 * (red - bright) / 1.4746)
+
+
+@pytest.mark.parametrize('transfer', ['smpte2084', 'arib-std-b67'])
+@pytest.mark.parametrize('colour', [(28, 100, 50), (45, 60, 130), (130, 40, 40), (128, 128, 128)])
+def test_strong_hdr_colours_are_not_made_stronger(tmp_path, guard, transfer, colour):
+    """A saved frame, the palette and a converted video show the same colours."""
+    code = hdr_code(colour, transfer)
+    ffmpeg('-f', 'lavfi', '-i', 'color=black:s=160x90:r=10:d=1,format=yuv420p10le,geq=lum={}:cb={}:cr={},'.format(*code) +
+           f'setparams=color_primaries=bt2020:color_trc={transfer}:colorspace=bt2020nc:range=tv', '-c:v', 'ffv1', tmp_path / 'hdr.mkv')
+    clip = media.read(tmp_path / 'hdr.mkv')
+    assert pixel(frames.still(clip, 0.5, max_width=160, max_height=90), 80, 45) == pytest.approx(colour, abs=6)
+    made = encode.make(clip, encode.Settings(quality='high'), guard, 'Out', 'normal')
+    assert pixel(frames.still(media.read(made.path), 0.5, max_width=160, max_height=90), 80, 45) == pytest.approx(colour, abs=6)
 
 
 @pytest.mark.parametrize('transfer', ['smpte2084', 'arib-std-b67'])

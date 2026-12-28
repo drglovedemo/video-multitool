@@ -6,11 +6,12 @@ waits in these tests.
 """
 import pytest
 from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
-from PySide6.QtGui import QDragEnterEvent, QDropEvent
+from PySide6.QtGui import QDragEnterEvent, QDropEvent, QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import QMessageBox
 
 from app import registry, window_texts
 from app.window import OPENED_FILES_GO_TO, MainWindow
+from core import clipboard
 from core.bus import Bus, busy_note, intake_note
 
 pytestmark = pytest.mark.gui
@@ -99,6 +100,28 @@ def test_opened_files_go_to_the_open_page_when_that_page_is_not_there(window, ta
     window.show_tool('convert')
     window.open_paths([str(tmp_path / 'beach.mp4')])
     assert [name for name, _paths in taken] == ['convert']
+
+
+def test_the_rest_of_an_opened_selection_is_marked_as_such(window, monkeypatch, tmp_path):
+    marks = []
+    for way in ('accept_files', 'play_files'):
+        monkeypatch.setattr(window.tool_widgets['player'], way, lambda paths: marks.append(window.bus.rest))
+    window.open_paths([str(tmp_path / 'one.mp4')])
+    window.open_paths([str(tmp_path / 'two.mp4')], True)
+    assert marks == [False, True]
+
+
+def test_files_copied_in_explorer_are_pasted_into_the_open_page(window, taken, tmp_path):
+    clip = tmp_path / 'beach.mp4'
+    clip.write_bytes(b'x')
+    paste = next(key for key in window.findChildren(QShortcut) if key.key() == QKeySequence(clipboard.PASTE) and key.parent() is window)
+    window.show_tool('trim')
+    clipboard.copy_files([clip])
+    paste.activated.emit()
+    assert [(name, [QUrl.fromLocalFile(path) for path in paths]) for name, paths in taken] == [('trim', [QUrl.fromLocalFile(str(clip))])]
+    QGuiApplication.clipboard().setText('only words')
+    paste.activated.emit()
+    assert len(taken) == 1 and window.bottom_bar._message
 
 
 def test_a_drop_on_settings_opens_the_first_page_that_takes_it(window, taken, tmp_path):

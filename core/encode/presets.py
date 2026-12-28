@@ -6,14 +6,15 @@ from .settings import FULL_HD, STRICT_FPS, Settings
 
 SMALLER_MB = 100
 
-PHONE = Settings(box=FULL_HD, fps=STRICT_FPS, sound_kbps=160, strict=True)
-TV = Settings(box=FULL_HD, fps=60, quality='high', sound_kbps=192, one_sound=True)
+PHONE = Settings(box=FULL_HD, fps=STRICT_FPS, sound_kbps=160, strict=True, stay='same')
+TV = Settings(box=FULL_HD, fps=60, quality='high', sound_kbps=192, one_sound=True, stay='same')
 CUSTOM = Settings()
+AS_IT_IS = Settings(sound='copy', stay='only')        # only another kind of file
 
 
 def smaller(megabytes: float = SMALLER_MB) -> Settings:
-    """Fit under a size; the picture stays as big as that allows."""
-    return Settings(fit_bytes=int(megabytes * MB), sound_kbps=128)
+    """Fit under a size; the picture stays as big as that allows, and a clip that fits already stays as it is."""
+    return Settings(fit_bytes=int(megabytes * MB), sound_kbps=128, stay='any')
 
 
 def discord(limit: str = 'free') -> Settings:

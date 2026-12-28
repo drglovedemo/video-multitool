@@ -1,6 +1,6 @@
 """The list behind the page: folders, what is remembered, searching and sorting, and what plays where."""
 import json
-import os
+import time
 from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,7 +9,8 @@ import pytest
 
 from conftest import make_clip
 from core import tags
-from core.errors import Cancelled
+from core import texts as core_texts
+from core.errors import Cancelled, MultitoolError
 from core.media import AudioTrack
 from core.proc import CancelToken
 from tools.library import logic, plays, texts
@@ -57,6 +58,28 @@ def test_the_videos_of_a_drive_that_is_off_stay_listed(tmp_path):
     assert logic.look([str(gone)], known) == ([], [])
 
 
+def test_a_thousand_single_files_are_added_at_once(tmp_path):
+    """Comparing each with each took seconds, in the window's thread."""
+    many = [str(tmp_path / 'videos' / f'{number}.mp4') for number in range(3000)]
+    began = time.perf_counter()
+    places, fresh = logic.with_places(many[:1500], many)
+    assert places == many and fresh == many[1500:] and time.perf_counter() - began < 0.5
+    assert logic.with_places(places, [str(tmp_path / 'videos')]) == ([str(tmp_path / 'videos')],) * 2
+
+
+def test_a_file_that_is_gone_is_told_apart_from_a_drive_that_is_off(tmp_path):
+    here, off = tmp_path / 'one.mp4', tmp_path / 'Drive' / 'two.mp4'
+    known = {video.key: video for video in (Video(here, ready=True), Video(off, ready=True))}
+    videos, missing = logic.look([str(here), str(off)], known)
+    assert [(video.away, video.gone) for video in videos] == [(True, True), (True, False)] and len(missing) == 2
+    assert logic.sorted_out([here, off, __file__]) == ([Path(__file__)], [here], [off])
+    with pytest.raises(logic.Gone, match=r'one\.mp4'):
+        logic.check_there(here)
+    with pytest.raises(MultitoolError) as told:
+        logic.check_there(off)
+    assert str(told.value) == texts.AWAY_TIP
+
+
 def test_looking_can_be_stopped(tmp_path):
     token = CancelToken()
     token.cancel()
@@ -72,6 +95,38 @@ def test_what_was_read_comes_back(tmp_path):
                 seconds=1.5, codec='h264')
     assert known.save([one, Video(tmp_path / 'unread.mp4'), Video(tmp_path / 'bad.mp4', ready=True, problem='no')])
     assert known.load() == {one.key: one}
+
+
+def test_an_older_memory_keeps_its_videos_and_they_are_read_once_more(tmp_path):
+    """It knows neither the size of the picture nor when the file came."""
+    file, known = tmp_path / 'a.mp4', Known(tmp_path / 'library.json')
+    file.write_bytes(b'x')
+    stat = file.stat()
+    known.save([Video(file, stat.st_size, stat.st_mtime_ns, ready=True, title='Kept')])
+    saved = json.loads(known.path.read_text('utf-8'))
+    for name in logic.LATER:
+        del saved['videos'][str(file)][name]
+    del saved['unreadable']
+    known.path.write_text(json.dumps(saved), 'utf-8')
+    videos, _ = logic.look([str(tmp_path)], known.load())
+    assert [(video.title, video.ready, video.old) for video in videos] == [('Kept', True, True)] and videos[0].added
+    known.save(videos)                                          # stopped before it was read: the next time again
+    assert [video.old for video in known.load().values()] == [True]
+
+
+def test_only_a_file_that_is_no_video_is_remembered_as_unreadable(tmp_path, monkeypatch):
+    known, name = Known(tmp_path / 'library.json'), 'bad.mp4'
+    (tmp_path / name).write_bytes(b'x')
+    (tmp_path / 'busy.mp4').write_bytes(b'x')
+    stats = {each: (tmp_path / each).stat() for each in (name, 'busy.mp4')}
+    known.save([Video(tmp_path / each, stat.st_size, stat.st_mtime_ns, ready=True,
+                      problem=core_texts.MEDIA_NOT_MEDIA.format(name=each) if each == name else 'Access was denied.') for each, stat in stats.items()])
+    loaded = known.load()
+    assert [video.path.name for video in loaded.values()] == [name]
+    assert {video.path.name: video.ready for video in logic.look([str(tmp_path)], loaded)[0]} == {name: True, 'busy.mp4': False}
+    assert not any(video.ready for video in logic.look([str(tmp_path)], known.load(), again=True)[0])
+    monkeypatch.setattr(core_texts, 'MEDIA_NOT_MEDIA', 'No se pudo leer {name}.')               # the app speaks another language now
+    assert not known.load()
 
 
 @pytest.mark.parametrize('text', ['', '{', '[]', '{"version": 99, "videos": {}}', '{"version": 1}', '{"version": 1, "videos": {"a": {}}}',

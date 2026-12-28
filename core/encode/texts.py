@@ -13,7 +13,6 @@ LENGTH_UNKNOWN = 'The length of this video cannot be read, so it cannot be made 
 DOLBY_VISION_ONLY = ('This is a kind of Dolby Vision video (profile 5) whose colours cannot be converted. Nothing was made, '
                      'because it would come out green and purple.')
 NO_HDR_FILTER = 'This ffmpeg cannot change HDR to normal colours. Install another one in Settings › Programs.'
-FFMPEG_FAILED = 'The video could not be made: {reason}'
 CHECK_UNREADABLE = 'The finished video could not be read back, so it was not saved.'
 CHECK_NO_PICTURE = 'The finished file had no picture, so it was not saved.'
 CHECK_TOO_BIG = 'The finished video was {made}, more than {wanted}, so it was not saved. Try a slightly bigger size.'
@@ -23,8 +22,18 @@ CHECK_SOUND = 'The finished video had sound that should not be there, so it was 
 CHECK_TOO_LONG = 'The finished video was longer than it should be, so it was not saved.'
 CHECK_DAMAGED = 'The finished video could not be played to the end, so it was not saved.'
 
+CHECK_SOUND_UNREADABLE = 'The finished sound file could not be played to the end, so it was not saved.'
+NO_SOUND = 'This video has no sound.'
+CANNOT_HOLD = '{format} cannot hold this kind of picture as it is. Choose MKV, or another quality.'
+COPY_FAILED = 'This video cannot be kept as it is. Choose another quality, and it is made anew.'
+
 # ----- good to know -----
 ALREADY_FITS = 'Already under {limit}: copied as it is, with no loss of quality.'
+SOUND_COPIED = 'The sound was copied as it is, with no loss of quality.'
+ALREADY_PLAYS = 'It already plays on these devices: copied as it is, with no loss of quality.'
+ONLY_THE_KIND = 'Only the kind of file changed: picture and sound are as they were.'
+ONLY_THE_SOUND = 'The picture was copied with no loss of quality. Only the sound was converted.'
+CAME_OUT_BIGGER = 'It came out bigger than the original, which was already very small for its quality.'
 FITS_ALREADY = 'It was already under {limit}, but it could not be kept as it is, so it was converted.'
 MADE_SMALLER = 'Made smaller to look good at this size: {width} × {height}, {fps} pictures per second.'
 HDR_TO_NORMAL = 'HDR was changed to normal colours, which play everywhere.'
@@ -38,6 +47,7 @@ SUBTITLES_NOT_KEPT = Plural('{count} subtitle track could not be kept.', '{count
 SOUND_TRACKS_LEFT = Plural('{count} more sound track was left out.', '{count} more sound tracks were left out.')
 SUBTITLES_LEFT = Plural('{count} subtitle track made of pictures was left out. Only MKV can hold it.',
                         '{count} subtitle tracks made of pictures were left out. Only MKV can hold them.')
+PLACE_LEFT = 'The place where it was taken was left out.'
 COVER_LEFT = 'The cover picture was left out.'
 
 # ----- lossless cuts -----

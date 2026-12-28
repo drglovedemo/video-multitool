@@ -95,7 +95,9 @@ def colours(video: VideoTrack, stream: dict, keep_wide: bool) -> Colours:
 def _to_normal(matrix: str, transfer: str, hdr: bool) -> tuple[str, ...]:
     """HDR brings white paper at 203 nits: that becomes a bright but not blinding white here, and highlights up to about
     1000 nits still differ. Darker parts keep their brightness."""
-    begin = f'zscale=min={matrix}:pin=bt2020:tin={transfer}:t=linear:npl=203,format=gbrpf32le,zscale=p=bt709'
+    # HLG: how bright a screen shows a spot depends on its brightness; the quick way ("agamma") does it for each colour, too strong
+    exact = ':agamma=0' if transfer == 'arib-std-b67' else ''
+    begin = f'zscale=min={matrix}:pin=bt2020:tin={transfer}:t=linear:npl=203{exact},format=gbrpf32le,zscale=p=bt709'
     end = 'zscale=t=bt709:m=bt709:r=tv,format=yuv420p'
     return (begin, 'tonemap=tonemap=mobius:param=0.3:desat=0:peak=5', end) if hdr else (begin, end)
 

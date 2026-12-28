@@ -38,7 +38,8 @@ RISE = 6                        # px: how far something new rises into its place
 EASING = QEasingCurve.Type.OutCubic     # fast start, gentle stop; never past the end
 FAR = QEasingCurve.Type.OutQuart        # the same for what crosses a part of the screen: a longer, softer stop
 SLOWEST, FASTEST = 30.0, 240.0          # pictures a second: what the clock follows a screen to
-_HOLD = 0.034                   # s: no single picture brings a movement further than this, however late it comes
+_HOLD = 0.034                   # s: no single picture brings a movement further than this, however late it comes,
+_LATEST = 2                     # as long as it arrives after this many times its planned time: a slow computer takes larger steps
 SETTING = 'animations'          # settings key (default on)
 ENV = identity.ENV_MOTION  # 'off' or 'on': overrides the setting (tests)
 
@@ -110,13 +111,14 @@ class Move:
             self.step(self._start + (self._end - self._start) * part)
 
     def advance(self, now: float):
-        """The next picture. A late one does not swallow the movement: it goes on nearly where it was. Not for ever, though."""
+        """The next picture. A late one does not swallow the movement: it goes on nearly where it was. Where all of them are late the
+        steps are as large as it takes to arrive in time."""
         if self._seen is None:
             self._seen, self._began = now - 1 / self.rate, now
-        passed, self._seen = now - self._seen, now
-        if now - self._began > 4 * self._duration / 1000:
-            passed = self._duration
-        self.setCurrentTime(self._time + 1000 * min(passed, _HOLD if passed < self._duration else passed))
+        passed, left = now - self._seen, self._began + _LATEST * self._duration / 1000 - self._seen
+        self._seen = now
+        way = self._duration - self._time
+        self.setCurrentTime(self._time + (way if passed >= left else max(1000 * min(passed, _HOLD), way * passed / left)))
 
 
 class _Clock(QObject):

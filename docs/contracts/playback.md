@@ -20,6 +20,8 @@ For the Player, usable by all:
 - Subtitles in the file: `subtitle_track` (which of `clip.subtitles`, None: none), `set_subtitle_track(number | None)`; only
   those with `text=True`. `Picture` writes them over the picture; `subtitle` holds the words shown now, signal
   `subtitle_changed(str)`. Both choices end with the clip and may be made right after `open`.
+- Subtitles from a file: `show_words(cues | None)`, by time (`core/subtitles` finds and reads such files).
+- `not_shown()`: from `Picture`, when Qt's pictures cannot be turned into colours: `failed` says so, and ffmpeg's exact pictures remain.
 - Equalizer: `set_equalizer(gains | None)`: ten gains in dB, -12 to 12, for `core.playback.equalizer.BANDS`; stays for the
   following clips. `equalizer.available()`: whether Qt's library with the Fourier transform is there.
 

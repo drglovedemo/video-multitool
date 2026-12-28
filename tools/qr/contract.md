@@ -18,7 +18,7 @@ output folder.
 
 **Files** `content.py` the text of each kind, `draw.py` squares to PNG or SVG, `readback.py` reading a picture or a saved
 file back, `logic.py` preview and save (none of these four needs Qt, except drawing an SVG in `readback.py`),
-`background.py` the preview's thread, `forms.py` the four forms, `look.py` the preview and the rows under it, `ui.py`
+`forms.py` the four forms, `look.py` the preview and the rows under it, `ui.py`
 the page.
 
 **Rules**

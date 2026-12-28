@@ -16,6 +16,14 @@ RESTORE = 'Restore'
 CLOSE = 'Close'
 FULLSCREEN = 'Fullscreen, on or off'
 
+# ----- the menu at the top of a Mac's screen (app/macmenu.py) -----
+MENU_FILE = 'File'
+MENU_OPEN = 'Open…'
+MENU_CLOSE = 'Close Window'
+MENU_SETTINGS = 'Settings…'
+MENU_WINDOW = 'Window'
+MENU_HELP = 'Help'
+
 # ----- the bar at the bottom -----
 SAVE_TO = 'Save to {folder}'
 SAVE_TO_SHORT = 'Save to…'
@@ -37,7 +45,9 @@ TAB_JOBS = 'Jobs'
 TAB_LOG = 'Log'
 JOBS_COLUMNS = ('Job', 'Status', 'Progress')
 JOBS_NAME = 'Jobs'
+JOBS_EMPTY = 'Nothing yet. What the app works on is listed here.'
 LOG_NAME = 'Technical log'
+LOG_EMPTY = 'Nothing yet. Notes that help to find a problem are kept here.'
 LOG_COPY = 'Copy'
 LOG_COPY_TIP = 'Copy the whole log, to paste it elsewhere.'
 LOG_COPY_NAME = 'Copy the log'
@@ -52,6 +62,9 @@ JOB_PROGRESS_NAME = 'Progress of {title}'
 JOB_CANCEL = 'Cancel'
 JOB_CANCEL_NAME = 'Cancel job: {title}'
 JOB_CANCEL_TIP = 'Cancel: {title}'
+JOB_SHOW_FILE = 'Show file'
+JOB_SHOW_FILES = 'Show files'              # it made several
+JOB_SHOW_NAME = '{show}: {title}'           # for a screen reader
 JOB_STATUS = '{state} · {message}'
 JOB_RUNNING_LINE = '{title} · {message}'
 JOB_FAILED_LINE = '{title} failed: {message}'
@@ -71,6 +84,7 @@ SHORTCUTS_EVERYWHERE = 'Everywhere'
 # ----- the window's own messages -----
 PAGE_FAILED = 'The page “{name}” could not be loaded. The other pages still work.'
 NO_PAGE_TAKES = 'No page can use these files.'
+LET_GO = 'Let go to open in {page}'          # files are held over the window
 READY = 'Ready'
 SETTINGS_DAMAGED = ('Your settings file was damaged, so Video Multitool started with the standard settings. '
                     'The old file was kept as “{name}” in the same folder.')
@@ -87,6 +101,6 @@ SETTINGS_NOT_SAVED = ('Your settings could not be saved: another program may be 
 FILES_NOT_ADDED = 'The files could not be added (the technical log under Activity says why).'
 CLOSE_QUESTION = Plural('{count} job is still running. Cancel it and close?',
                         '{count} jobs are still running. Cancel them and close?')
-UNEXPECTED_ERROR = 'Unexpected error: {error} (details under Activity › Log)'
+UNEXPECTED_ERROR = 'Something went wrong inside the app. If it happens again, open Activity › Log and send what it says.'
 
 language.register(__name__)

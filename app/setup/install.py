@@ -39,7 +39,7 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import urljoin, urlparse
 
 from core import identity, programs, proc, system, web
-from core.errors import MultitoolError, ProcessFailed, ToolMissing
+from core.errors import MultitoolError, ProcessFailed, ToolMissing, technical
 
 from . import sources, texts
 
@@ -245,7 +245,7 @@ def _check_signature(path: Path, program: str, team: str) -> None:
         valid = proc.run([codesign, '--verify', '--strict', path], timeout=60, check=False)
         about = proc.run([codesign, '-d', '--verbose=2', path], timeout=60, check=False)
     except (ToolMissing, ProcessFailed) as error:
-        raise SetupFailed(texts.BAD_SIGNATURE, detail=f'{program}: codesign: {error}') from error
+        raise SetupFailed(texts.BAD_SIGNATURE, detail=f'{program}: codesign: {technical(error)}') from error
     lines = (about.stderr + '\n' + about.stdout).splitlines()
     if valid.returncode or about.returncode or f'TeamIdentifier={team}' not in (line.strip() for line in lines):
         raise SetupFailed(texts.BAD_SIGNATURE, detail=f'{program} is not signed by team {team}: {_tail(about.stderr)}')
@@ -262,7 +262,7 @@ def check_runs(path: Path, program: str, cancel=None) -> str:
     try:
         result = proc.run([path, flag], cancel=cancel, timeout=RUN_TIMEOUT_S, check=False)
     except (ToolMissing, ProcessFailed) as error:
-        raise SetupFailed(texts.DOES_NOT_RUN, detail=f'{program}: {error}') from error
+        raise SetupFailed(texts.DOES_NOT_RUN, detail=f'{program}: {technical(error)}') from error
     answer = (result.stdout or result.stderr).strip()
     first = answer.splitlines()[0] if answer else ''
     if result.returncode or not re.match(pattern, first):

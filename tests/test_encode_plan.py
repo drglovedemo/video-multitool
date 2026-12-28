@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from core import language
-from core.encode import CannotFit, Settings, fit, limits, picture, plan, presets, texts
+from core.encode import CannotFit, Settings, fit, limits, picture, plan, presets, texts, tracks
 from core.errors import ConversionError, FileProblem, MultitoolError
 from core.media import AudioTrack, Clip, SubtitleTrack, VideoTrack
 
@@ -193,3 +193,9 @@ def test_a_full_drive_is_noticed_before_the_work(guard, monkeypatch):
     with pytest.raises(FileProblem, match='1.0 GB is needed and 0.5 GB is free') as stop:
         guard.check_room(10 ** 9)
     assert isinstance(stop.value, MultitoolError) and not guard.root.exists()
+
+
+@pytest.mark.parametrize('asked', [{}, {'places': True}])
+def test_no_page_can_keep_the_place(asked):
+    args = tracks.other_args(tracks.choose(clip(), 'mp4'), 'mp4', **asked)
+    assert {f'{name}=' for name in tracks.PLACES} <= set(args)

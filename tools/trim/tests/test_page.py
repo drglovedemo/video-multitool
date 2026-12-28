@@ -68,7 +68,7 @@ def test_exact_parts_are_saved_at_the_marks(opened, qtbot, video, ctx):
     assert [clip.path.name for clip in made] == ['beach, part 1.mp4', 'beach, part 2.mp4']
     assert made[0].path.parent == ctx.guard().folder('Trimmed')
     assert [round(clip.seconds, 1) for clip in made] == [0.7, 1.2]
-    assert opened.result.text() == '2 parts saved.' and opened.show_files.isVisibleTo(opened)
+    assert opened.result.text() == '2 parts saved.' and opened.result.show_button.isVisibleTo(opened)
     assert snapshot(video.parent) == before and not opened.unsaved()
 
 
@@ -266,7 +266,7 @@ def test_what_was_saved_before_a_stop_is_shown(opened, qtbot, monkeypatch):
     qtbot.waitUntil(lambda: len(calls) == 2, timeout=30000)
     opened.press()
     qtbot.waitUntil(lambda: not opened.saving() and opened.outcome is not None, timeout=10000)
-    assert len(opened.outcome.saved) == 1 and opened.show_files.isVisibleTo(opened)
+    assert len(opened.outcome.saved) == 1 and opened.result.show_button.isVisibleTo(opened)
     assert opened.result.text() == texts.SAVED.format(count=1) and opened.unsaved()
 
 

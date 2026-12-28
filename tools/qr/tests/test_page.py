@@ -81,7 +81,7 @@ def test_type_see_save(page, qtbot, ctx):
     over(page, qtbot)
     path, = saved_files(ctx)
     assert page.saved == path and path.name == 'QR code, example.com.png'
-    assert page.state.words.text() == texts.SAVED.format(name=path.name) and page.state.show_file.isVisibleTo(page)
+    assert page.state.words.text() == texts.SAVED.format(name=path.name) and page.state.show_button.isVisibleTo(page)
     assert page.advice.words.text() == texts.QUIET_ADVICE
     found, = zxingcpp.read_barcodes(Image.open(path))
     assert found.text == 'https://example.com/menu' and Image.open(path).size == (1024, 1024)

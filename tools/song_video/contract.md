@@ -18,7 +18,7 @@ output folder. The list, the pictures and the marked parts are not kept when the
 | `pictures.py` | reads a picture (turned as the camera noted, in sRGB) and puts it into the shape: `compose` |
 | `maker.py` | makes the videos one after the other: pictures, ffmpeg, check, publish |
 | `drawer.py` | the finished pictures for the page, in the background |
-| `ui.py`, `rows.py`, `preview.py`, `songstrip.py`, `controls.py` | the page, a line of the list, the picture, the strip, two small controls |
+| `ui.py`, `rows.py`, `preview.py`, `songstrip.py` | the page, a line of the list, the picture, the strip |
 
 **Rules**
 

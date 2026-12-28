@@ -13,7 +13,7 @@ from core import frames, media
 from core.encode import damage
 from core.safety import current_guard
 from tests import video_types as types
-from tools.adjust import logic, preview
+from tests.pages import need
 
 # One clip of each file type, the kind of content that type usually has.
 ONE_OF_EACH = ('mp4', 'm4v', 'mov', 'mkv', 'webm vp9', 'avi', 'divx', 'wmv', 'asf', 'flv', 'f4v', '3gp', '3g2', 'ts', 'm2ts',
@@ -50,7 +50,7 @@ def test_a_bare_stream_is_read_from_its_start(qapp, tmp_path, isolated_settings)
     assert all(result == types.OK for result in trial.results.values()), trial.results
     # Adjust draws its own picture of a moment.
     index = 63
-    drawn = preview.frame(trial.clip, logic.Choices(), trial.truth.middle(index), max_width=320, max_height=320)
+    drawn = need('adjust.preview').frame(trial.clip, need('adjust.logic').Choices(), trial.truth.middle(index), max_width=320, max_height=320)
     assert types.number_of(drawn.rgb[1::3], drawn.width, drawn.height) == trial.truth.numbers[index]
 
 

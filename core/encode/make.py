@@ -9,7 +9,7 @@ from .. import media
 from ..errors import ConversionError, FileProblem, ProcessFailed
 from . import fit, texts
 from .checks import check
-from .damage import first_damage, is_serious, lost_seconds
+from .damage import first_damage, is_serious, lost_seconds, stops_at
 from .engine import engine
 from .plan import Plan, plan
 from .problems import Damaged, TooShort, clock, in_words, megabytes
@@ -28,14 +28,20 @@ class Made:
     notes: tuple[str, ...] = ()
 
 
+def inside(folder) -> tuple[str, ...]:
+    """An output folder's name, or several names, one inside the other."""
+    return (folder,) if isinstance(folder, str) else tuple(folder)
+
+
 def with_ending(name: str, ending: str) -> str:
     return name if name.lower().endswith('.' + ending) else f'{name}.{ending}'
 
 
 @in_words
-def make(clip: media.Clip, settings: Settings, guard, folder: str, name: str, *, progress=None, notice=None, cancel=None,
+def make(clip: media.Clip, settings: Settings, guard, folder: str | tuple[str, ...], name: str, *, progress=None, notice=None, cancel=None,
          publish=nullcontext, log=None) -> Made:
-    """Make one video and put it in the output folder ``folder`` as ``name`` (without the file type).
+    """Make one video and put it in the output folder ``folder`` (a name, or several: one inside the other) as ``name`` (without
+    the file type).
 
     ``progress(percent, seconds_left)``; ``notice(text)``: something the user should know (also in ``Made.notes``);
     ``publish()``: a context manager entered while the file gets its name (``parallel.NameOrder.turn``). Damaged,
@@ -56,24 +62,32 @@ def make(clip: media.Clip, settings: Settings, guard, folder: str, name: str, *,
             cancel.check()
     wanted = plan(clip, settings, tools)
     guard.check_room(round(wanted.bytes * 1.1))
+    stop = stops_at(clip, cancel)
+    if stop is not None and (settings.end is None or settings.end > stop):
+        raise Damaged(stop)
     if wanted.encoder:                      # (a copy says so once it is there)
         for text in wanted.notes:
             tell(text)
-    with guard.workspace(folder) as workspace:
+    with guard.workspace(*inside(folder)) as workspace:
         job = _Job(clip, settings, workspace, name, tell, progress, cancel, log)
         try:
             made, result = job.encode(wanted)
         except _GraphicsFailed:
             tell(texts.GRAPHICS_FAILED)
             made, result = job.encode(plan(clip, replace(settings, graphics_card=False), tools))
-        except _CopyFailed:                 # a small fault, say, that a new picture does not have
+        except _CopyFailed as error:        # a small fault, say, that a new picture does not have
+            if settings.stay == 'only':
+                raise (error.__cause__ if isinstance(error.__cause__, Damaged) else ConversionError(texts.COPY_FAILED)) from error
             wanted = plan(clip, settings, tools, may_copy=False)
             guard.check_room(round(wanted.bytes * 1.1))
             made, result = job.encode(wanted)
         for text in wanted.notes:
             tell(text)
+        if settings.fit_bytes and made.size > clip.size and wanted.start == 0 and settings.end is None:
+            tell(texts.CAME_OUT_BIGGER)
+            notes.insert(0, notes.pop(notes.index(texts.CAME_OUT_BIGGER)))      # what matters most comes first
         with publish():
-            path = guard.finalize(result, guard.folder(folder), with_ending(name, settings.format), source=clip.path,
+            path = guard.finalize(result, guard.folder(*inside(folder)), with_ending(name, settings.format), source=clip.path,
                                   kind='video', cancel=cancel)
     if progress:
         progress(100.0, 0.0)

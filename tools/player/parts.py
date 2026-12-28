@@ -1,19 +1,32 @@
 """Small parts the page, the full screen and the small window are built from."""
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QAction, QColor, QPainter
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QSlider, QToolTip, QVBoxLayout, QWidget
+from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QColor, QFontMetrics, QPainter
+from PySide6.QtWidgets import QApplication, QFileDialog, QHBoxLayout, QLineEdit, QMenu, QSizePolicy, QSlider, QToolTip, QVBoxLayout, QWidget
 
 from core import strip, theme, words
 from core.playback import Picture
+from core.subtitles.cues import KINDS as SUBTITLES
 from core.widgets import MenuButton, button, label, set_icon
 
 from . import logic, texts
-from .session import Session, track_names
+from .session import Session
 
 FAST_PICTURE = False        # large videos drawn by the graphics card (core.playback): off until it was seen on a real screen
+WAITS = 220                 # ms after a click on the picture: the second one of a double click may come
+NOTCH = 120                 # what one step of a mouse wheel turns; a touchpad sends many small parts of it
 LINE = 22                   # px: the height of the plain seek line
+
+
+def choose_words(session: Session, parent):
+    """A subtitle file for the video that is open."""
+    if session.current is None:
+        return
+    kinds = ' '.join(f'*{suffix}' for suffix in SUBTITLES)
+    chosen, _ = QFileDialog.getOpenFileName(parent, texts.CHOOSE_WORDS_TITLE, str(session.current.path.parent), f'{texts.WORDS_FILES} ({kinds})')
+    if chosen:
+        session.add([chosen])
 
 
 def key_button(icon: str, name: str, slot, *, role: str = 'icon', width: int = 34):
@@ -40,12 +53,19 @@ class Screen(Picture):
         layout = QVBoxLayout(self)
         layout.addWidget(self.hint)
         self._pressed = False
+        self._turned = 0                        # of the wheel, since the last step
+        self._clicked = False                   # the click before did something that a double click takes back
+        self._click = QTimer(self, singleShot=True, interval=min(WAITS, QApplication.doubleClickInterval()), timeout=self._was_click)
+        self._cover = None, None, None          # the song's cover, the room it has, and how it looks there
         session.changed.connect(self._say)
         self._say()
 
     def _say(self):
         clip = self.session.clip
-        self.hint.setText(texts.OPENING if self.session.opening else
+        if self.session.cover is not self._cover[0]:
+            self._cover = self.session.cover, None, None
+            self.update()
+        self.hint.setText(texts.OPENING if self.session.opening else '' if self.session.cover is not None else
                           texts.ONLY_SOUND if clip is not None and clip.video is None else
                           texts.CHOOSE_ONE if clip is None and not self.session.notice else '')
 
@@ -54,17 +74,66 @@ class Screen(Picture):
 
     def mouseReleaseEvent(self, event):         # noqa: N802
         if self._pressed and event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
-            self.session.toggle()
+            self._clicked = False
+            self._click.start()                 # not yet: before the full screen it would be heard stopping and going on
         self._pressed = False
+
+    def _was_click(self):
+        self._clicked = True
+        self.session.toggle()
 
     def mouseDoubleClickEvent(self, event):     # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton:
-            self.session.toggle()               # takes back what the first of the two clicks did
+            if self._clicked:                   # the second click came late: take back what the first one did
+                self.session.toggle()
+            self._click.stop()
+            self._clicked = False
             self.double_clicked.emit()
 
     def wheelEvent(self, event):                # noqa: N802
-        if event.angleDelta().y():
-            self.session.set_volume(self.session.volume + logic.LOUDER * (1 if event.angleDelta().y() > 0 else -1))
+        turned = event.angleDelta().y()
+        self._turned = turned + (self._turned if turned * self._turned > 0 else 0)
+        steps = int(self._turned / NOTCH)
+        if steps:
+            self._turned -= steps * NOTCH
+            self.session.louder(steps)
+
+    def _paint(self, painter):
+        super()._paint(painter)
+        cover = self._cover[0]
+        if cover is None or self.session.clip is None:
+            return
+        ratio = self.devicePixelRatioF()
+        room = (self.size() * ratio).boundedTo(cover.size())
+        if self._cover[1] != room:
+            self._cover = cover, room, cover.scaled(room, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        picture = self._cover[2]
+        wide, high = picture.width() / ratio, picture.height() / ratio
+        painter.drawImage(QRectF((self.width() - wide) / 2, (self.height() - high) / 2, wide, high), picture)
+
+    def contextMenuEvent(self, event):          # noqa: N802
+        self.open_menu(event.globalPos())
+
+    def open_menu(self, spot) -> QMenu | None:
+        session, clip = self.session, self.session.clip
+        if clip is None:
+            return None
+        menu = QMenu(self)
+        menu.aboutToHide.connect(menu.deleteLater)
+        menu.addAction(texts.PAUSE if session.playing else texts.PLAY, session.toggle)
+        if clip.video is not None:
+            menu.addAction(texts.COPY_PICTURE, session.copy_picture)
+            menu.addAction(texts.CHOOSE_WORDS, lambda: choose_words(session, self.window()))
+        if session.chapters:
+            chapters, now = menu.addMenu(texts.CHAPTERS), session.chapter_name(session.position)
+            for start, _name in session.chapters:
+                name = session.chapter_name(start)
+                line = texts.CHAPTER_LINE.format(time=words.clock(start), name=name).replace('&', '&&')
+                action = chapters.addAction(line, lambda start=start: session.seek(start))
+                action.setCheckable(True)
+                action.setChecked(name == now)
+        menu.popup(spot)
+        return menu
 
 
 class SeekStrip(QWidget):
@@ -139,7 +208,8 @@ class SeekStrip(QWidget):
         if not self.session.seconds:
             return
         seconds = self.seconds_at(event.position().x())
-        QToolTip.showText(event.globalPosition().toPoint(), words.clock(seconds), self)
+        name = self.session.chapter_name(seconds)
+        QToolTip.showText(event.globalPosition().toPoint(), texts.CHAPTER_LINE.format(time=words.clock(seconds), name=name).rstrip(), self)
         if self._held:
             self.session.seek(seconds)
 
@@ -157,6 +227,7 @@ class SeekStrip(QWidget):
         if self.frames is not None:
             strip.paint(painter, place, self.frames, done=(x - place.x()) / max(1.0, place.width()),
                         state='working' if playing else 'paused', gives=strip.bar_room(self))
+            self._marks(painter, place.y(), place.height())
             if theme.look().playhead:
                 strip.playhead(painter, x, 1, self.height() - 1)
             else:
@@ -165,10 +236,20 @@ class SeekStrip(QWidget):
             return
         middle = place.center().y()
         painter.fillRect(QRectF(place.x(), middle - 1, place.width(), 2), QColor(theme.PALETTE['edge']))
+        self._marks(painter, middle - 4, 8)
         if self.session.clip is not None:
             painter.fillRect(QRectF(place.x(), middle - 1, x - place.x(), 2), QColor(theme.PALETTE['text']))
             knob = QRectF(x - 7, middle - 7, 14, 14) if theme.look().corner else QRectF(x - 2, middle - 8, 4, 16)
             theme.fill(painter, knob, theme.PALETTE['live' if playing else 'text'], min(7, theme.look().corner))
+
+
+    def _marks(self, painter: QPainter, y: float, high: float):
+        """Where a chapter begins: a light line between two dark ones, to be seen on any picture."""
+        for start, _name in self.session.chapters:
+            if start > 0:
+                x = round(self.x_of(start))
+                painter.fillRect(QRectF(x - 1, y, 3, high), QColor(theme.PALETTE['ground']))
+                painter.fillRect(QRectF(x, y, 1, high), QColor(theme.PALETTE['text']))
 
 
 class Keys(QWidget):
@@ -287,19 +368,22 @@ class Tracks(Choice):
 
     def refresh(self):
         clip = self.session.clip
-        made = clip, self.session.track(self.kind)
+        made = clip, self.session.track(self.kind), tuple(self.session.current.words) if clip is not None else ()
         if made == self._made:
             return
         self._made = made
-        tracks = getattr(clip, self.kind) if clip is not None else ()
-        choices = [(number, name, '' if getattr(track, 'text', True) else texts.PICTURE_SUBTITLES)
-                   for number, (name, track) in enumerate(zip(track_names(tracks), tracks))]
+        there = self.session.choices(self.kind)
+        choices = [(choice, name, '' if can else texts.PICTURE_SUBTITLES) for choice, name, can in there]
+        words_too = self.kind == 'subtitles' and clip is not None and clip.video is not None
         if self.kind == 'subtitles':
             choices.insert(0, (None, texts.SUBTITLES_OFF, ''))
-        self.fill(choices, made[1], lambda number: self.session.set_track(self.kind, number))
-        self.setEnabled(len(choices) > 1)
-        self.setToolTip(texts.NOTHING_OPEN if clip is None else self.none if not tracks else
-                        texts.ONE_SOUND if len(choices) < 2 else self.tip)
+        self.fill(choices, made[1], lambda choice: self.session.set_track(self.kind, choice))
+        if words_too:
+            self.menu.addSeparator()
+            self.add_action(texts.CHOOSE_WORDS, lambda: choose_words(self.session, self.window()))
+        self.setEnabled(words_too or len(choices) > 1)
+        self.setToolTip(texts.NOTHING_OPEN if clip is None else texts.SOUND_HAS_NONE if self.kind == 'subtitles' and clip.video is None
+                        else self.none if not there else texts.ONE_SOUND if len(choices) < 2 else self.tip)
 
 
 class Clock(QWidget):
@@ -334,3 +418,62 @@ class Clock(QWidget):
             self.now.setMinimumWidth(self.now.fontMetrics().horizontalAdvance('0' * len(length)))    # nothing beside it moves
 
 
+class Line(QLineEdit):
+    """A line to write in that is there only while it is needed: Esc or ``left`` empty is through with it."""
+    over = Signal()
+    left = Signal()
+    down = Signal()
+
+    def __init__(self, name: str):
+        super().__init__()
+        self.setPlaceholderText(name)
+        self.setAccessibleName(name)
+
+    def keyPressEvent(self, event):         # noqa: N802
+        if event.key() == Qt.Key.Key_Escape:
+            self.over.emit()
+        elif event.key() == Qt.Key.Key_Down:
+            self.down.emit()
+        else:
+            super().keyPressEvent(event)
+
+    def focusOutEvent(self, event):         # noqa: N802
+        super().focusOutEvent(event)
+        if event.reason() not in (Qt.FocusReason.PopupFocusReason, Qt.FocusReason.ActiveWindowFocusReason):
+            self.left.emit()
+
+
+class Sign(QWidget):
+    """A few words over the picture for a moment: what a key did while the controls are hidden."""
+    STAYS = 1200                # ms
+
+    def __init__(self, session: Session, parent):
+        super().__init__(parent)
+        self.text = ''
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._goes = QTimer(self, singleShot=True, interval=self.STAYS, timeout=self.hide)
+        self.hide()
+        session.said.connect(self.say)
+
+    def say(self, text: str):
+        if not text or not self.window().isVisible():
+            return
+        font = theme.font(theme.BODY, 500)
+        metrics = QFontMetrics(font)
+        room = self.parentWidget().width() - 2 * theme.SIDE
+        self.text = metrics.elidedText(text, Qt.TextElideMode.ElideMiddle, room - 24)
+        self.setFont(font)
+        self.setAccessibleName(text)
+        self.resize(min(room, metrics.horizontalAdvance(self.text) + 24), metrics.height() + 14)
+        self.move((self.parentWidget().width() - self.width()) // 2, theme.SIDE)
+        self._goes.start(max(self.STAYS, 45 * len(text)))
+        self.show()
+        self.raise_()
+        self.update()
+
+    def paintEvent(self, _event):       # noqa: N802
+        painter = QPainter(self)
+        theme.fill(painter, self.rect(), theme.PALETTE['raised'], theme.look().corner)
+        painter.setPen(QColor(theme.PALETTE['text']))
+        painter.setFont(self.font())
+        painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.text)

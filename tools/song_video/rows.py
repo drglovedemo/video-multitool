@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
 
-from core import icons, theme, words
+from core import icons, page_texts, theme, words
 from core.shortlabel import ShortLabel
 from core.widgets import button, label, set_icon, set_role
 
@@ -40,7 +40,7 @@ class Row(QWidget):
         self.facts = label('', 'data')
         for words_ in (self.how, self.facts):
             words_.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
-        self.act = button(texts.SHOW_FILE, lambda: self.action.emit(self))
+        self.act = button(page_texts.SHOW_FILE, lambda: self.action.emit(self))
         self.cross = button('', lambda: self.off.emit(self), 'icon', texts.TAKE_OFF)
         self.cross.setAccessibleName(texts.TAKE_OFF)
         set_icon(self.cross, 'close', 13)

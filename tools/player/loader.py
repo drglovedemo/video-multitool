@@ -1,5 +1,6 @@
 """Reads files for the Player in the background: the one to be opened at once, those in sight in the queue one after the
-other (their length and one small picture)."""
+other (their length and one small picture). What takes longer than opening may last comes after it: the files that follow in the
+folder, a song's cover."""
 from __future__ import annotations
 
 import threading
@@ -7,15 +8,18 @@ import threading
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QImage
 
-from core import frames, media, strip
+from core import frames, media, proc, strip
 from core.errors import Cancelled, MultitoolError, file_problem
 from core.proc import CancelToken
+from core.subtitles import cues
+from core.subtitles.files import beside
 
-from . import texts
+from . import incoming, texts
 
 PICTURE_HEIGHT = 80             # pixels: a row's picture on a sharp screen
 MOST_WAITING = 40
 AT = 0.2                        # which part of a video stands for it
+COVER = 1200                    # pixels: a song's cover, at most
 
 
 class Loader(QObject):
@@ -23,6 +27,10 @@ class Loader(QObject):
     opened = Signal(object, object, str, bool)      # entry, its clip or None, why not, whether the file is gone
     looked = Signal(object, object, str, bool)      # the same for a file in sight
     pictured = Signal(object, QImage)               # entry, its picture
+    covered = Signal(object, QImage)                # the open entry, its song's cover
+    followed = Signal(object, object)               # the open entry, the files after it in its folder
+    worded = Signal(object, object, object, str)    # entry, a subtitle file, its lines (core.subtitles.cues) or None, why not
+    copied = Signal(object)                         # a whole picture, or None
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -36,7 +44,40 @@ class Loader(QObject):
         """Read this file now; an earlier one that is still being read is given up."""
         self._opening.cancel()
         self._opening = cancel = CancelToken()
-        threading.Thread(target=self._read, args=(entry, cancel, self.opened), name='frames-open', daemon=True).start()
+        threading.Thread(target=self._open, args=(entry, cancel), name='frames-open', daemon=True).start()
+
+    def _open(self, entry, cancel):
+        clip = self._read(entry, cancel, self.opened, words=True)
+        if clip is None or cancel.cancelled:
+            return
+        self._tell(self.followed, entry, incoming.following(entry.path))
+        if clip.video is None and clip.covers and (cover := cover_of(clip, COVER, cancel)) is not None and not cancel.cancelled:
+            self._tell(self.covered, entry, cover)
+
+    def read_words(self, entry, path):
+        """A subtitle file, for this video."""
+        def read():
+            found, why = None, ''
+            try:
+                found = cues.read(path).cues
+            except MultitoolError as error:
+                why = str(error)
+            except OSError as error:
+                why = str(file_problem(error) or texts.UNREADABLE.format(name=path.name))
+            self._tell(self.worded, entry, path, found, why)
+        threading.Thread(target=read, name='frames-words', daemon=True).start()
+
+    def copy(self, clip, seconds: float):
+        """The picture of this moment, exactly and with all its pixels."""
+        def make():
+            picture = None
+            try:
+                picture = strip.image(frames.still(clip, seconds, max_width=clip.video.width, max_height=clip.video.height,
+                                                   cancel=self._cancel)).copy()
+            except (MultitoolError, OSError):
+                pass
+            self._tell(self.copied, picture)
+        threading.Thread(target=make, name='frames-copy', daemon=True).start()
 
     def look_at(self, entry):
         """This file came into sight."""
@@ -64,7 +105,11 @@ class Loader(QObject):
                     return
                 entry = self._wanted.pop(0)
             clip = self._read(entry, self._cancel, self.looked)
-            if clip is None or clip.video is None or not clip.seconds:
+            if clip is None or not clip.seconds:
+                continue
+            if clip.video is None:
+                if clip.covers and (cover := cover_of(clip, 2 * PICTURE_HEIGHT, self._cancel)) is not None:
+                    self._tell(self.pictured, entry, cover)
                 continue
             try:
                 made = frames.small(clip, clip.seconds * AT, height=PICTURE_HEIGHT, cancel=self._cancel)
@@ -73,7 +118,7 @@ class Loader(QObject):
             except (MultitoolError, OSError):       # stopped, or no ffmpeg: the place stays empty
                 continue
 
-    def _read(self, entry, cancel, signal):
+    def _read(self, entry, cancel, signal, words: bool = False):
         clip, why, gone = None, '', False
         try:
             gone = not entry.path.is_file()
@@ -81,6 +126,9 @@ class Loader(QObject):
                 why = texts.GONE.format(name=entry.name)
             else:
                 clip = media.read(entry.path, cancel=cancel)
+                if words and clip.video is not None:
+                    found = beside(entry.path)
+                    entry.words = [path for path in entry.words if path not in found and path.is_file()] + found
         except Cancelled:
             return None
         except MultitoolError as error:
@@ -97,3 +145,15 @@ class Loader(QObject):
             signal.emit(*news)
         except RuntimeError:                        # the window is gone
             pass
+
+
+def cover_of(clip, side: int, cancel) -> QImage | None:
+    """The picture that comes with a song, no larger than this."""
+    try:
+        data = proc.run([proc.exe('ffmpeg'), '-v', 'error', '-nostdin', '-protocol_whitelist', 'file,pipe', '-i', str(clip.path), '-map',
+                         f'0:{clip.covers[0]}', '-frames:v', '1', '-vf', f"scale='min({side},iw)':'min({side},ih)':force_original_aspect_ratio=decrease",
+                         '-c:v', 'png', '-f', 'image2pipe', '-'], cancel=cancel, check=False, text=False, timeout=20).stdout
+    except (MultitoolError, OSError):               # stopped, or no ffmpeg
+        return None
+    picture = QImage.fromData(data)
+    return None if picture.isNull() else picture

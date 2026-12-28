@@ -37,12 +37,12 @@ in **Settings → App**). Then it lists what the app can download, each free and
 - **Video engine (ffmpeg)**, needed: it does the work on videos (about 265 MB on Windows, 57 MB on a Mac).
 - **Subtitles from speech (Whisper)**, optional: it writes down what people say in a video (about 200 MB). You can also get it later on the Subtitles page.
 
-Both are checked before use. To see the window again: **Settings → Programs → Run setup again**. New versions: **Settings → Updates → Check for updates**.
+Both are checked before use. To see the window again: **Settings → Programs → Run setup again**. New versions: **Settings → Version and updates → Check for updates**.
 
 ## Use it
 
 **Convert:** drop videos or folders on the page, pick what they are for, press **Convert**. "Fit under" accepts any size you type. *More options*
-has the picture size, frames per second, codec, sound, the graphics card, and *Save next to the originals*. If a video cannot look acceptable under your size, the app says so and
+has the picture size, frames per second, codec, sound, the graphics card, and *Save next to the originals*. *Custom* can also change only the kind of file without loss, or save only the sound. If a video cannot look acceptable under your size, the app says so and
 names a size that works.
 
 **Trim:** drop a video, go to a place, press **Start part here** and **End part here**. Drag the edges on the strip to correct them. Press
@@ -55,9 +55,11 @@ around the picture, and press **Make video**. **Start here** and **End here** us
 the picture you see, or one every few seconds; *Sheet* puts pictures from the whole video on one page.
 
 **Player:** drop videos, music or folders; they join the queue. Double-click one to play it. Files opened with the app (a double-click, "Open with") go here too and play at once;
-**Settings → App → Auto-Play in Player on Double-Click** switches that off.
+**Settings → App → Auto-Play in Player on Double-Click** switches that off. Subtitle files beside a video are shown by themselves, and long films go on
+where you left them.
 
-**Library:** add a folder; choose a video to see what is inside it. Change its title, year, show, season, episode or cover and save a copy.
+**Library:** add a folder; choose a video to see what is inside it. Change its title, year, show, season, episode or cover and save a copy. Choose
+several to change show, season and year of all of them. A double-click plays them in the Player.
 
 **Adjust:** drop a video. Turn it, drag the frame on the picture to crop it, and choose size, speed and sound; the picture shows the result while
 you change it. Press **Save**.
@@ -100,7 +102,11 @@ F1 lists all shortcuts.
   fully; the page says so.
 - *Write from speech* makes mistakes, most of all with names: read the lines before you use them. Of several sound tracks
   it hears only the first. No video and no sound leaves your computer.
-- Something went wrong? **Activity**, at the bottom right, has every job with its messages.
+- Something went wrong? **Activity**, at the bottom right, has every job with its messages. In the downloaded app, **Settings → Advanced → Check the
+  app** tells you in a few seconds what does not work, as text you can copy.
+- If the power went off in the middle of an update and the app no longer opens: next to the place where the app was is a folder whose name begins
+  with `.Video Multitool-update-` (hidden on a Mac: press ⌘⇧. in Finder). The folder `old` in it (on a Mac: the app `old`) is your old copy. Move it back to where the app was and name it
+  `Video Multitool` again (Mac: `Video Multitool.app`).
 
 ## Run it from the source
 
@@ -127,6 +133,8 @@ python3.15 -m venv .venv
 .venv/bin/python -m pip install -r requirements-lock.txt
 .venv/bin/python run.pyw
 ```
+
+After you get a newer version with `git pull`, run the `pip install` line once more. Without it, a page that needs a new part says that it could not be loaded.
 
 Tests: **Settings → Advanced → Run tests**, or `python -m pytest -q`. How the code is built: [ARCHITECTURE.md](ARCHITECTURE.md).
 

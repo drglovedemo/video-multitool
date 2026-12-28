@@ -11,14 +11,14 @@ from PySide6.QtCore import QObject, QSize, Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QHBoxLayout, QHeaderView, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
-from core import media, moves, safety, theme, words
+from core import intake, media, moves, safety, theme, words
 from core.errors import Cancelled, MultitoolError
 from core.jobs import FAILED
+from core.result import ResultRow
 from core.stepper import Stepper
-from core.widgets import EmptyHint, MenuButton, Segmented, add_shortcut, button, label, page, show_file
+from core.widgets import EmptyHint, MenuButton, Segmented, add_shortcut, button, label, page
 
 from . import convert, texts
-from .look import StateLine
 
 DEFAULTS = {'format': 'jpg', 'level': 'good', 'side': 0, 'other_side': 1600, 'limit': 0, 'other_limit': 800}
 SIDES = (0, 3840, 2560, 1920, 1280, 800)
@@ -121,8 +121,8 @@ class ImagesPage(QWidget):
         self.reading = 0
         self.note = ''                  # what the last adding or converting came to
         self.note_bad = False
-        self.last: Path | None = None   # the newest file made
-        self.done = self.failed = 0
+        self.files: list[Path] = []     # made by the last converting
+        self.failed = 0
         self.told = Told(self)
         self.told.found.connect(self._found)
         self.told.read.connect(self._read)
@@ -139,8 +139,7 @@ class ImagesPage(QWidget):
         left = QVBoxLayout()
         left.setSpacing(10)
         left.addWidget(self._list(), 1)
-        self.state = StateLine()
-        self.state.show_file.clicked.connect(self._show_saved)
+        self.state = ResultRow(ctx.bus, 'images', room=theme.KEY)
         left.addWidget(self.state)
         body.addLayout(left, 1)
         body.addWidget(self._side(values))
@@ -191,7 +190,7 @@ class ImagesPage(QWidget):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
             header.resizeSection(column, max(figures.horizontalAdvance(sample), figures.horizontalAdvance(title)) + CELL)
         header.setSectionResizeMode(RESULT, QHeaderView.ResizeMode.Stretch)
-        EmptyHint(tree, texts.DROP)
+        EmptyHint(tree, texts.DROP, texts.DESCRIPTION)
         tree.itemSelectionChanged.connect(self._refresh)
         add_shortcut(tree, 'Delete', self.remove_selected, what=texts.REMOVE)
         return tree
@@ -252,8 +251,8 @@ class ImagesPage(QWidget):
         listed = set(self.rows)
 
         def read(job):
-            found, _skipped = media.collect(paths, kinds=('image',))
-            fresh = [path for path in found if path not in listed]
+            taken = intake.take(paths, ('image',))
+            fresh = [path for path in taken.files if path not in listed]
             self.told.found.emit(fresh)
             for path in fresh:
                 job.token.check()
@@ -261,7 +260,9 @@ class ImagesPage(QWidget):
                     self.told.read.emit(path, convert.info(path))
                 except MultitoolError as error:
                     self.told.read.emit(path, str(error))
-            return len(fresh)
+            if not taken.files:
+                return '', taken.nothing()
+            return texts.ADDED.format(count=len(fresh)) if fresh else texts.ADDED_NONE, taken.note()
         self.reading += 1
         self.ctx.jobs.submit(texts.JOB_ADD, texts.TITLE, read, on_done=self._all_read, ask_before_close=False)
 
@@ -298,10 +299,10 @@ class ImagesPage(QWidget):
         self._show_row(row)
         self._refresh()
 
-    def _all_read(self, count):
+    def _all_read(self, said):
         self.reading -= 1
-        if count is not None and not self.converting:
-            self.note, self.note_bad = texts.ADDED.format(count=count) if count else texts.ADDED_NONE, False
+        if said is not None and not self.converting:
+            self.note, self.note_bad = ' '.join(filter(None, said)), not said[0]
         self._refresh()
 
     def clear_list(self):
@@ -310,7 +311,7 @@ class ImagesPage(QWidget):
         with self._rows_moving():
             self.tree.clear()
             self.rows.clear()
-        self.note, self.last = '', None
+        self.note, self.files = '', []
         self._refresh()
 
     def remove_selected(self):
@@ -377,8 +378,8 @@ class ImagesPage(QWidget):
         for row in rows:
             row.result, row.problem = None, ''
             self._show_row(row, waiting=True)
-        self.done = self.failed = 0
-        self.last, self.note = None, ''
+        self.failed = 0
+        self.files, self.note = [], ''
 
         def work(job):
             guard = self.ctx.guard(root)
@@ -408,8 +409,7 @@ class ImagesPage(QWidget):
             self._show_row(row)
 
     def _made(self, path, result):
-        self.done += 1
-        self.last = result.path
+        self.files.append(result.path)
         row = self.rows.get(path)
         if row is not None:
             row.working, row.result = False, result
@@ -431,23 +431,17 @@ class ImagesPage(QWidget):
         if result is None and self.job.state == FAILED:
             self.note, self.note_bad = self.job.error, True
         elif result is None:
-            self.note, self.note_bad = texts.STOPPED.format(count=self.done), False
+            self.note, self.note_bad = texts.STOPPED.format(count=len(self.files)), False
         elif self.failed:
-            self.note, self.note_bad = texts.SOME_FAILED.format(count=self.done, failed=self.failed), True
+            self.note, self.note_bad = texts.SOME_FAILED.format(count=len(self.files), failed=self.failed), True
         else:
-            self.note = texts.ALL_DONE_ONE if self.done == 1 else texts.ALL_DONE.format(count=self.done)
+            self.note = texts.ALL_DONE_ONE if len(self.files) == 1 else texts.ALL_DONE.format(count=len(self.files))
             self.note_bad = False
         self._refresh()
 
     def _selected(self) -> Row | None:
         items = self.tree.selectedItems()
         return self.rows.get(Path(items[0].data(NAME, Qt.ItemDataRole.UserRole))) if len(items) == 1 else None
-
-    def _show_saved(self):
-        row = self._selected()
-        path = row.result.path if row is not None and row.result is not None else self.last
-        if path is not None:
-            show_file(path, self)
 
     # ----- what is shown -----
     @moves.gliding(lambda self: [part.parentWidget() for part in (self.main, self.flatten)] + [self.state])
@@ -473,11 +467,10 @@ class ImagesPage(QWidget):
         self.clear.setEnabled(bool(self.rows) and not self.converting)
         row = self._selected()
         if row is not None and row.problem:
-            self.state.say(row.problem, 'warning', 'warning')
+            self.state.say(row.problem, sign='warning')
         elif row is not None and row.result is not None:
-            self.state.say(row.result.path.name, 'check', show_file=True)
+            self.state.say(row.result.path.name, [row.result.path])
         elif self.note and not self.converting:
-            self.state.say(self.note, 'warning' if self.note_bad else 'check', 'warning' if self.note_bad else None,
-                           show_file=self.last is not None)
+            self.state.say(self.note, self.files, sign='warning' if self.note_bad else 'check')
         else:
             self.state.say('')

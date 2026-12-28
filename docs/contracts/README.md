@@ -6,6 +6,7 @@ changing a contract means checking everyone who uses it (`grep` the names) in th
 | Shared part | File |
 |---|---|
 | Pages: how one is added, what it may use | [pages.md](pages.md) |
+| Parts all pages share: files coming in, long lists, after saving, empty pages, undo | [page-parts.md](page-parts.md) |
 | Reading media files | [media.md](media.md) |
 | Making video files | [encode.md](encode.md) |
 | Frames and frame strips | [frames.md](frames.md) |

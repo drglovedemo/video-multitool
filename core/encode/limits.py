@@ -28,6 +28,12 @@ DISCORD = {limit.name: limit for limit in (
 )}
 
 
+# ----- e-mail -----
+# Looked up on 2026-12-27. Gmail's help: 25 MB for personal accounts. Outlook.com: 20 or 25 MB, depending on who says it. A file grows
+# by about a third on its way through e-mail, so this much fits in both.
+EMAIL_MB = 14
+
+
 # ----- how long a video may be (hints only, never a block) -----
 # Looked up on 2026-12-22. Official: YouTube Help (Shorts: up to 3 minutes, square or upright; a Short over 1 minute with music
 # that Content ID claims is blocked), Instagram's help (Reels over 3 minutes are not recommended to people who do not follow
