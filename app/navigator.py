@@ -8,11 +8,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QPainter
 from PySide6.QtWidgets import QApplication, QMenu, QPushButton, QScrollArea, QStackedWidget, QWidget
 
-from core import motion, style, theme
+from core import motion, moves, style, theme
 from core.live import between
 from core.toolkit import EXTRAS, VIDEO
 from core.widgets import SteadyButton, chevron_icon, label, on_keyboard, tab_focus
@@ -170,14 +170,12 @@ class Navigator(QWidget):
         if self.before_open is not None:
             self.before_open(index)
         switched, marked = index != self.stack.currentIndex(), self.mark()
-        self.stack.setCurrentIndex(index)
+        moves.open_page(self.stack, index)
         self._mark()
         self._clear_stale_hover()
         self.changed.emit(index)
         if switched and marked is not None and self.isVisible():
             self._slide_mark(marked)
-        if switched and self.stack.isVisible():
-            motion.page_in(self.stack.widget(index), owner=self.stack)
 
     def _mark(self):
         """Light the open page's name, or the menu it stands in, which then shows the page's name."""
@@ -205,8 +203,13 @@ class Navigator(QWidget):
         if self.lit() is None or start == QRectF(self.lit().geometry()) or not motion.enabled():
             self._mark_rests()
             return
+        motion.stop(self, 'mark')
         self._mark_from, self._mark_part = start, 0.0
-        motion.tween(self, 'mark', 0.0, 1.0, self._mark_at, duration=motion.PAGE, done=self._mark_rests)
+        QTimer.singleShot(0, self, self._mark_goes)         # after the page's own start, so that both move together
+
+    def _mark_goes(self):
+        if self.mark_moves() and motion.running(self, 'mark') is None:
+            motion.tween(self, 'mark', 0.0, 1.0, self._mark_at, duration=motion.PAGE, done=self._mark_rests)
 
     def _mark_at(self, part: float):
         self._mark_part = part

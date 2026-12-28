@@ -154,7 +154,7 @@ class Session(QObject):
 
     # ----- opening -----
     def open(self, entry, *, play: bool = False, at: float = 0.0, by_itself: bool = False):
-        self.player.close()
+        self.player.close(follows=True)
         self.queue.choose(entry)
         self.clip, self.notice, self.convertible = None, '', False
         self.opening, self._plays_then, self._by_itself, self._start_at = True, play, by_itself, at

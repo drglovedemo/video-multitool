@@ -32,5 +32,9 @@ class Surface:
         self._widget.show()
         self.frames += 1
 
+    def last(self):
+        """The frame that is seen now, and where."""
+        return self._widget.videoSink().videoFrame(), QRectF(self._widget.geometry())
+
     def hide(self):
         self._widget.hide()

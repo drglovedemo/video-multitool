@@ -29,7 +29,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QRegion
 from PySide6.QtWidgets import (QAbstractItemView, QAbstractScrollArea, QAbstractSlider, QAbstractSpinBox, QApplication, QLineEdit,
                                QMainWindow, QPlainTextEdit, QScrollArea, QSplitter, QStackedWidget, QTextEdit, QWidget)
 
-from . import live, motion, theme
+from . import live, middle, motion, theme
 from .live import between
 
 _INPUTS = QLineEdit, QAbstractSpinBox, QTextEdit, QPlainTextEdit, QAbstractSlider
@@ -204,27 +204,28 @@ def finish(area: QWidget):
         sheet.end()
 
 
-def _plain(page: QWidget) -> QImage:
-    """The plain ground, as large as the page."""
-    ratio = page.devicePixelRatioF()
-    ground = QImage(page.rect().size() * ratio, QImage.Format.Format_RGB32)
-    ground.setDevicePixelRatio(ratio)
-    ground.fill(QColor(theme.PALETTE['ground']))
-    return ground
+def _page_area(stack: QStackedWidget) -> QWidget:
+    """What the pages are seen in: it keeps its size when they have different heights."""
+    view = stack.parentWidget().parentWidget() if stack.parentWidget() is not None else None
+    return view if isinstance(view, QScrollArea) else stack
 
 
-def page_in(page: QWidget):
-    """A page that has just been opened comes in from the plain ground. One picture of it moves: painting a full page anew for each step
-    is too slow."""
-    finish(page)
-    if not _can_move(page):
+def open_page(stack: QStackedWidget, index: int):
+    """``setCurrentIndex`` for the app's pages: the page that is seen goes over straight into the new one. There is never an empty moment
+    between them, for in the dark that is a black flash. Whoever opens the next page meanwhile goes on from what is seen."""
+    area = _page_area(stack)
+    if stack.currentIndex() == index or not _can_move(area) or QApplication.mouseButtons():
+        if stack.currentIndex() != index:
+            finish(area)
+        stack.setCurrentIndex(index)
         return
-    sheet = _Sheet(page, _plain(page), ())
-    for other in list(_sheets.values()):
-        if other is not sheet and page.isAncestorOf(other.area):
-            other.end()
-    sheet.items, sheet.duration, sheet.whole = lambda: {'page': page.rect()}, motion.PAGE, True
-    QTimer.singleShot(0, sheet, sheet.go)
+    playing = live.Playing(area)            # what the graphics card draws gets into the picture of the old page, which stops now
+    try:
+        with change(area, duration=motion.PAGE):
+            _sheets[id(area)].whole = True
+            stack.setCurrentIndex(index)
+    finally:
+        playing.end()
 
 
 def _or_ends(step):
@@ -260,6 +261,7 @@ class _Sheet(QWidget):
         self._part = 0.0
         self._still = self._parts = None    # the ground under the parts; the parts that are in sight
         self._lower: set = set()            # those that get lower or higher
+        self._middles: dict = {}            # those of them with words in the middle
         self._others: set = set()           # those of them that look different now
         self._last = False
         self.ensurePolished()               # first: the app's style sheet makes every widget see-through, and all under it is painted too
@@ -378,7 +380,10 @@ class _Sheet(QWidget):
         if self._still[0] == self._still[1]:
             self._still = self._still[1:]
         self._lower = {name for name in self._parts if self._gets_lower(name)}
-        self._others = {name for name in self._parts if name in self.old and name in self.new and self._looks_new(name)}
+        found = {name: middle.of(self._cut(self.before, self.old[name]), self._cut(self.after, self.new[name])) for name in self._lower}
+        self._middles = {name: words for name, words in found.items() if words is not None}
+        self._others = {name for name in self._parts if name in self.old and name in self.new
+                        and name not in self._lower and self._looks_new(name)}
 
     def _scrolled(self, *_):
         if not self.waits:
@@ -493,10 +498,7 @@ class _Sheet(QWidget):
             self.deleteLater()
 
     def eventFilter(self, _area, event):        # noqa: N802 (Qt's name)
-        if self.whole and self.fresh and event.type() == QEvent.Type.Resize:        # a page finds its size when it is opened first
-            self.before = _plain(self.area)
-            self.setGeometry(self.area.rect())
-        elif event.type() in (QEvent.Type.Resize, QEvent.Type.Hide, QEvent.Type.PaletteChange, QEvent.Type.StyleChange):
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.Hide, QEvent.Type.PaletteChange, QEvent.Type.StyleChange):
             self.end()
         return False
 
@@ -533,7 +535,7 @@ class _Sheet(QWidget):
 
     def _draw_moving(self, painter: QPainter, name, old: QRect, new: QRect):
         if name in self._lower:
-            self._draw_lower(painter, old, new)
+            self._draw_lower(painter, name, old, new)
             return
         place, fades = self._between(old, new), name in self._others
         was, now = self._seen(name, self.old), self._seen(name, self.new)
@@ -550,10 +552,14 @@ class _Sheet(QWidget):
         if fades:
             self._draw(painter, self.before, was, old, place, 1 - self._part)
 
-    def _draw_lower(self, painter: QPainter, old: QRect, new: QRect):
+    def _draw_lower(self, painter: QPainter, name, old: QRect, new: QRect):
         """Its lower edge goes along; what it holds stays at its upper one."""
         place = self._between(old, new)
         place.setHeight(round(old.height() + (new.height() - old.height()) * self._part))
+        if name in self._middles:
+            painter.setOpacity(1)
+            self._middles[name].paint(painter, QRectF(place), self._part)
+            return
         looks = [(self.before, old, 1 - self._part), (self.after, new, self._part)]
         looks.sort(key=lambda look: -look[1].height())          # the higher one is there all the way, the other one over it
         window = painter.clipBoundingRect().toRect()
