@@ -9,6 +9,8 @@ from PySide6.QtWidgets import QWidget
 from app.window import MainWindow
 from conftest import make_clip
 from core import motion, moves, strip
+from tests.pages import each
+from tests.test_page_change import answered
 
 pytestmark = pytest.mark.gui
 WITH_FILES = {'convert': 'many', 'join': 'many', 'player': 'many', 'trim': 'one', 'gifs': 'one', 'adjust': 'one'}
@@ -48,7 +50,7 @@ def alike(one, other) -> bool:
     return far <= one.width() * one.height() / 9 * 0.0005
 
 
-@pytest.mark.parametrize('key', WITH_FILES)
+@pytest.mark.parametrize('key', each(*WITH_FILES))
 def test_files_come_and_go_while_it_moves(window, qtbot, tmp_path, key):
     window.show_tool(key)
     page = window.tool_widgets[key]
@@ -66,7 +68,7 @@ def test_files_come_and_go_while_it_moves(window, qtbot, tmp_path, key):
     still(qtbot, window)
 
 
-@pytest.mark.parametrize('key', ['convert', 'images', 'player', 'trim', 'settings'])
+@pytest.mark.parametrize('key', [*each('convert', 'images', 'player', 'trim'), 'settings'])
 def test_activitys_first_picture_is_the_page_before_and_its_last_one_the_page_after(window, qtbot, tmp_path, key):
     window.show_tool(key)
     if key in ('player', 'trim'):
@@ -76,6 +78,8 @@ def test_activitys_first_picture_is_the_page_before_and_its_last_one_the_page_af
         while quiet < 10:                       # the small pictures are asked for only a moment after the video is there
             QTest.qWait(50)
             quiet = 0 if page.player.busy or strip._queue._threads or window.jobs.active() else quiet + 1
+    elif key == 'settings':                     # what the first opening asks for is there: words that come later belong to no movement
+        qtbot.waitUntil(lambda: answered(window.settings_page), timeout=20000)
     still(qtbot, window)
     for _ in ('opens', 'closes'):
         was = moves.picture_of(window.middle)

@@ -1,6 +1,6 @@
 # Song to video (`tools/song_video/`)
 
-**Offers** `accept_files(paths)`: songs join the list, pictures (PNG, JPG, WebP) go to the open song; songs that come along with
+**Offers** `accept_files(paths)`: songs join the list, pictures (JPG, PNG, WebP, HEIC, AVIF) go to the open song; songs that come along with
 pictures: to the first of them. Refuses while it makes videos, and pictures alone while there is no song.
 
 **Needs** `core.encode` (`run`, `check`; it builds its own command), `core.media`, `core.playback` (`Player` to hear the part,

@@ -12,9 +12,9 @@ DISK_FULL = 'The drive is full, so “{name}” could not be written. Free up so
 ACCESS = ('The app was not allowed to open “{name}”. Check that the file or folder is not protected, or choose another '
           'output folder in Settings.')
 IN_USE = '“{name}” is open in another program. Close it there and try again.'
-TOO_LONG = ('The name or folder path of “{name}” is too long. Use a shorter file name or an output folder closer to the '
-            'top of the drive.')
-READ_ONLY = 'The drive is read-only, so “{name}” could not be written. Choose another output folder in Settings.'
+TOO_LONG = ('The name or folder path of “{name}” is too long. Use a shorter file name, or an output folder that lies inside '
+            'fewer folders.')
+READ_ONLY = 'Nothing can be written to this drive, so “{name}” could not be saved. Choose another output folder in Settings.'
 FILE_GONE = ('“{name}” could not be found. If it is on an external or network drive, check that the drive is connected, then '
              'try again.')
 CONNECTION_LOST = 'The connection was lost while working with “{name}”. Check the network or the drive and try again.'
@@ -27,7 +27,7 @@ SOURCE_DAMAGED = ('The file is damaged or incomplete, so nothing was made from i
 NOT_MADE = ('This could not be made. The original was not changed. Try again; if it happens again, try another file or '
             'other choices.')
 UNEXPECTED = ('Something went wrong inside the app, so this was not finished. Try again. If it happens again, open Details, '
-              'copy everything and send it along.')
+              'copy everything and send it to whoever helps you with the app.')
 UNKNOWN_FILE_PROBLEM = 'Something went wrong with “{name}”: {reason}'
 A_FILE = 'a file'                                   # {name} when the system did not say which file
 A_TEMPORARY_FILE = 'a temporary file in {folder}'   # {name} for a file in the app's own temporary folder
@@ -48,13 +48,13 @@ TAKEN_MEANWHILE = ('Another program put a new file at “{name}” while it was 
                    'your edit was not saved there. The old version is safe at {where}.')
 
 # ----- core.proc: finding and starting ffmpeg and ffprobe -----
-PATH_GONE = '{name}: the path set in Settings does not exist: {path}'
+PATH_GONE = '{name} is not where Settings says: {path}'
 NOT_FOUND = 'The video engine (ffmpeg) is missing. Install it in Settings › Programs.'
 CANNOT_START = '{program} is damaged or cannot start on this computer. Install it again in Settings › Programs.'
 CANNOT_START_DETAILS = 'Cannot start {program}: {reason}'     # for the log and the Details window
 NOT_A_PROGRAM = 'the file is damaged or is not a program.'
 TOO_SLOW = '{program} took longer than {seconds} s and was stopped.'
-FAILED = '{program} failed (exit code {code}): {output}'     # never shown as it is: core.errors.plain_failure
+FAILED = '{program} failed (error {code}): {output}'     # never shown as it is: core.errors.plain_failure
 
 # ----- core.widgets -----
 SHORTCUT = 'Shortcut: {keys}'                       # added to a button's tooltip
@@ -106,7 +106,7 @@ SEND_NOTHING = 'There is nothing to send.'
 
 # ----- reading media (core/media.py): messages that reach a page -----
 MEDIA_NOT_FOUND = '{name} (not found)'
-MEDIA_NOT_A_FILE = 'Not a file: {path}'
+MEDIA_NOT_A_FILE = '{path.name} is no longer where it was. Was it moved, renamed or deleted?'
 MEDIA_EMPTY = '{name} is empty (0 bytes).'
 MEDIA_NOT_MEDIA = '{name} could not be read: it is damaged, incomplete, or not a video.'
 MEDIA_FFPROBE_FAILED = '{name} could not be read. It may be damaged or incomplete, or of a kind this app does not know.'
@@ -115,7 +115,7 @@ MEDIA_NO_ROOM = ('There is not enough free space for this: about {needed} GB is 
                  'or choose another output folder in Settings.')
 
 # ----- jobs (core/jobs.py, shown in Activity and Details) -----
-JOB_STATES = {'Queued': 'Queued', 'Running': 'Running', 'Done': 'Done', 'Failed': 'Failed',
+JOB_STATES = {'Queued': 'Waiting', 'Running': 'Running', 'Done': 'Done', 'Failed': 'Failed',
               'Cancelled': 'Cancelled'}             # a job's state is kept in English; these are the shown words
 JOB_CANCELLING = 'Cancelling…'
 LIST_DAMAGED = ('The list of files the app created ({name} in the output folder) is damaged and could not be backed up, so it was '
@@ -129,6 +129,7 @@ FOLDER_EMPTY = 'Type a folder, or use Choose….'
 FOLDER_NOT_WHOLE_WINDOWS = 'Type the whole path, starting with a drive letter (such as C:\\).'
 FOLDER_NOT_WHOLE_MAC = 'Type the whole path, starting with / (or ~ for your home folder).'
 FOLDER_IS_A_FILE = '“{name}” is a file, not a folder.'
+FOLDER_BAD_NAME = 'Windows does not allow a folder called “{name}”. Leave out < > : " | ? * or choose another name.'
 FOLDER_IN_THE_APP = 'That is inside the app itself, which an update replaces. Choose another folder.'
 FOLDER_NOT_ALLOWED = 'This app is not allowed to write in “{folder}”. Choose another folder.'
 

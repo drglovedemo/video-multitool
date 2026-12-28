@@ -11,9 +11,11 @@ from PySide6.QtGui import QColor, QImage
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractScrollArea
 
+from app import texts
 from app.window import MainWindow
 from core import live, motion, moves, theme
 from core.playback import picture as pictures
+from tests.pages import using
 
 pytestmark = pytest.mark.gui
 
@@ -34,6 +36,10 @@ def window(qtbot, monkeypatch):
 def at_rest(qtbot):
     QTest.qWait(20)
     qtbot.waitUntil(lambda: motion.at_rest() and not moves._sheets, timeout=8000)
+
+
+def answered(page) -> bool:
+    return page.created_count.text() != '' and page.programs_summary.text() not in ('', texts.CHECKING)
 
 
 def seen(window) -> bytes:
@@ -79,11 +85,14 @@ def test_no_moment_is_emptier_than_the_page_before_and_the_page_after(window, qt
             assert outside(picture, before, after) <= len(picture) * 0.001, f'{old} to {new}, picture {number}'
 
 
+@using('convert', 'trim')
 def test_pages_changed_quickly_go_on_from_what_is_seen(window, qtbot):
     looks = {}
     for name in ('convert', 'settings', 'trim'):
         window.show_tool(name)
         at_rest(qtbot)
+        if name == 'settings':                              # its first answers come once it has come in
+            qtbot.waitUntil(lambda: answered(window.settings_page), timeout=8000)
         looks[name] = seen(window)
     window.show_tool('convert')
     on = on_the_way(window)
@@ -97,6 +106,7 @@ def test_pages_changed_quickly_go_on_from_what_is_seen(window, qtbot):
     assert outside(seen(window), looks['settings']) == 0
 
 
+@using('convert', 'library')
 def test_the_mark_and_the_page_start_together(window, qtbot):
     window.show_tool('convert')
     at_rest(qtbot)
@@ -117,6 +127,7 @@ def test_with_animations_off_the_page_is_there_at_once(window, qtbot, monkeypatc
     assert not moves._sheets and window.settings_page.isVisible()
 
 
+@using('convert')
 def test_scrolling_the_new_page_is_seen_at_once(window, qtbot):
     window.show_tool('convert')
     at_rest(qtbot)
@@ -128,6 +139,7 @@ def test_scrolling_the_new_page_is_seen_at_once(window, qtbot):
     assert not moves._sheets                                # no picture of the page as it was lies over it
 
 
+@using('convert', 'library', 'trim')
 def test_nothing_of_the_movements_is_kept(window, qtbot, monkeypatch):
     """Each has pictures as large as the window: neither quick changes nor closing the window half-way may leave one behind."""
     made, begin = weakref.WeakSet(), moves._Sheet.__init__
@@ -140,7 +152,7 @@ def test_nothing_of_the_movements_is_kept(window, qtbot, monkeypatch):
         for name in ('trim', 'settings', 'convert'):
             window.show_tool(name)
             areas = [sheet.area for sheet in moves._sheets.values()]
-            assert areas.count(window.page_area) == 1 and set(areas) <= {window.page_area, window.bottom_bar.said}
+            assert areas.count(window.page_area) == 1 and set(areas) <= {window.page_area, window.bottom_bar}
             QTest.qWait(wait)
     window.show_tool('library')
     assert moves._sheets and len(made)
@@ -151,6 +163,7 @@ def test_nothing_of_the_movements_is_kept(window, qtbot, monkeypatch):
     qtbot.waitUntil(lambda: not gc.collect() and not len(made), timeout=5000)
 
 
+@using('convert', 'player')
 def test_a_video_the_graphics_card_draws_is_in_the_picture_of_the_page_that_goes(window, qtbot, monkeypatch):
     """It is in no picture of the window by itself, so there would be a hole in the old page."""
     asked = []

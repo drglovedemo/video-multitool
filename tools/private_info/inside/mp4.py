@@ -20,7 +20,7 @@ IPOD = bytes.fromhex('6B6840F25F244FC5BA39A51BCF0323F300000000')
 DEPTH = 12
 
 # what each box may hold: names of boxes without anything personal, and of boxes that are looked into
-_LEAVES = {
+KNOWN = {
     b'': b'ftyp styp mdat sidx ssix pdin',
     b'moov': b'mvhd iods',
     b'trak': b'tkhd tref load imap',
@@ -36,15 +36,16 @@ _LEAVES = {
     b'traf': b'tfhd tfdt trun sbgp sgpd subs saiz saio senc',
     b'mfra': b'tfra mfro',
 }
-_LEAVES = {parent: {one.ljust(4) for one in names.split()} for parent, names in _LEAVES.items()}
-_DEEPER = {b'': b'moov moof mfra udta', b'moov': b'trak mvex', b'trak': b'mdia edts tapt', b'mdia': b'minf',
+KNOWN = {parent: {one.ljust(4) for one in names.split()} for parent, names in KNOWN.items()}
+INSIDE = {b'': b'moov moof mfra udta', b'moov': b'trak mvex', b'trak': b'mdia edts tapt', b'mdia': b'minf',
            b'minf': b'dinf stbl gmhd tmcd', b'gmhd': b'tmcd', b'moof': b'traf'}
-_DEEPER = {parent: set(names.split()) for parent, names in _DEEPER.items()}
+INSIDE = {parent: set(names.split()) for parent, names in INSIDE.items()}
 # inside the description of a picture or sound track
 _CODEC = {one.ljust(4) for one in
           b'avcC hvcC av1C vpcC esds colr pasp btrt fiel chan dac3 dec3 dac4 dOps dfLa alac mdcv clli dvcC dvvC dvwC '
           b'st3d sv3d SmDm CoLL gama glbl d263 damr pcmC srat chnl lhvC amve vexu hfov ccst auxi APRG ARES ACLR AORD '
-          b'clap enda frma mp4a sinf SA3D ADHR dmlp'.split()} | {b'ms\x00U', b'ms\x00\x02', b'ms\x00\x11', b'\x00\x00\x00\x00'}
+          b'clap enda frma mp4a sinf SA3D ADHR dmlp ftab vttC'.split()} | {b'ms\x00U', b'ms\x00\x02', b'ms\x00\x11', b'\x00\x00\x00\x00'}
+_WORDS_BEFORE = {b'tx3g': 38, b'wvtt': 8, b'c608': 8, b'c708': 8, b'mp4s': 8}       # subtitles: what comes before their boxes
 _COMMON_CODECS = ('lavc', 'h.264', 'h.265', 'hevc', 'avc coding', 'apple prores', 'photo - jpeg', 'mpeg-4 video')
 
 _WORDS = {b'\xa9nam': 'title', b'\xa9ART': 'artist', b'\xa9art': 'artist', b'\xa9aut': 'author', b'aART': 'album_artist',
@@ -109,9 +110,9 @@ class Movie:
                 self.descriptions(content, stop, here)
             elif kind in (b'stsz', b'stsc', b'stco', b'co64') and parent == b'stbl':
                 self.track[kind] = (content, stop)
-            elif kind in _DEEPER.get(parent, ()):
+            elif kind in INSIDE.get(parent, ()):
                 self.inner(kind, content, stop, here, depth)
-            elif kind in _LEAVES.get(parent, ()):
+            elif kind in KNOWN.get(parent, ()):
                 self.leaf(parent, kind, content, stop)
             else:
                 self.notes.unread(here)
@@ -135,7 +136,7 @@ class Movie:
             made = struct.unpack_from('>Q' if long else '>I', self.data, content + 4)[0]
             if made and not any(one.kind == 'date' for one in self.notes.findings):
                 if made < 1 << 34:
-                    self.notes.add('date', f'{datetime(1904, 1, 1) + timedelta(seconds=made):%Y-%m-%d %H:%M}')
+                    self.notes.add('date', f'{datetime(1904, 1, 1) + timedelta(seconds=made):%Y-%m-%d %H:%MZ}')
 
     # ----- tracks -----
     def handler(self, parent: bytes, content: int, stop: int):
@@ -172,6 +173,8 @@ class Movie:
                 each = struct.unpack_from('>I', self.data, begin + 36)[0] if version == 1 and end - begin >= 44 else 0
                 self.track['frame'] = each or channels * bits // 8
                 self.codec(begin + {1: 44, 2: 64}.get(version, 28), end, here)
+            elif kind in _WORDS_BEFORE:
+                self.codec(begin + _WORDS_BEFORE[kind], end, here)
             elif kind == b'tmcd':                   # a timecode track can carry the name of a tape or a reel
                 found = bytes(self.data[begin:min(end, begin + 400)])
                 at = found.find(b'name')

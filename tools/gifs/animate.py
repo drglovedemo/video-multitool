@@ -257,7 +257,7 @@ class _Maker:
         look = picture.Look(attempt.size, rate, 'yuv444p', colours)
         # Each picture of the animation is the one the video shows at that moment, as a still would be: everything read
         # is kept (the first may have begun long before the part) and ``round=up`` never takes a later one.
-        window = picture.Window(start + _ROUNDED, start + _ROUNDED, count)
+        window = picture.Window(start + _ROUNDED, count)
         chain = picture.filters(video, look, window, (), None).replace(':start_time=0,', ':start_time=0:round=up,', 1)
         # A picture that ends a moment before the file says so: its last frame stays.
         return (f'tpad=stop_mode=clone:stop_duration=1,{chain},'

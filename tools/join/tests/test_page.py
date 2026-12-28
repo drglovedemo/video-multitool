@@ -11,7 +11,8 @@ from PySide6.QtWidgets import QApplication
 
 from core import media
 from core import texts as core_texts
-from tools.join import plan, texts, work
+from core import unfinished
+from tools.join import leftover, plan, texts, work
 from tools.join.ui import JoinPage
 
 from .helpers import flashing
@@ -226,3 +227,91 @@ def test_two_hundred_clips_come_without_the_window_standing_still(the_page, qtbo
     assert [row.number for row in page.list.rows] == list(range(1, 201)) and not page.list.rows[-1].down.isEnabled()
     assert shown.count(True) < 10                                   # not once for every file
     assert longest[0] < 0.4
+
+
+def test_every_button_of_a_clip_says_what_it_does_to_which(the_page, qtbot, clips):
+    add(the_page, qtbot, clips[:2])
+    second = the_page.list.rows[1]
+    assert second.up.accessibleName() == texts.EARLIER_NAME.format(number=2, name='b.mp4')
+    assert second.down.accessibleName() == texts.LATER_NAME.format(number=2, name='b.mp4')
+    assert second.cross.accessibleName() == texts.TAKE_OFF_NAME.format(number=2, name='b.mp4')
+    the_page.list._step(second, -1)
+    assert second.up.accessibleName() == texts.EARLIER_NAME.format(number=1, name='b.mp4')
+
+
+def test_stop_looks_as_on_every_page(the_page, qtbot, clips, monkeypatch):
+    add(the_page, qtbot, clips[:2])
+    monkeypatch.setattr(the_page, 'working', lambda: True)
+    the_page.job = type('Job', (), {'token': type('Token', (), {'cancelled': False})(), 'active': True})()
+    the_page._show()
+    assert the_page.main.text() == texts.STOP and the_page.main.property('strong') is True
+    the_page.job = None
+
+
+def test_a_clip_that_was_cut_off_is_found_before_the_work(the_page, qtbot, clips, tmp_path):
+    whole = flashing(tmp_path / 'whole.mp4', 30, size='320x180', extra=('-movflags', '+faststart'))
+    half = tmp_path / 'half.mp4'
+    half.write_bytes(whole.read_bytes()[:whole.stat().st_size // 2])
+    add(the_page, qtbot, [clips[3], half])                  # (another size: everything would be converted)
+    ran = []
+    real = work.run
+    work.run = lambda *args, **more: ran.append(args) or real(*args, **more)
+    try:
+        the_page.press()
+        over(the_page, qtbot)
+    finally:
+        work.run = real
+    assert not ran and the_page.made is None
+    row = the_page.list.rows[1]
+    assert 10 < row.error.at < 20 and the_page.result.text().startswith('Clip 2: Damaged at 0:1')
+
+
+# ----- after a crash -----
+
+def crash(page, monkeypatch):
+    """The app ends while it joins: nothing is tidied up."""
+    monkeypatch.setattr(unfinished.Work, 'end', lambda self: None)
+    unfinished._at_work.clear()
+
+
+def test_after_a_crash_the_clips_come_back_in_their_order(the_page, ctx, qtbot, clips, monkeypatch):
+    gone = clips[0].with_name('gone.mp4')
+    leftover.begin([clips[3], clips[0], gone, clips[3]], (320, 180))
+    crash(the_page, monkeypatch)
+    page = JoinPage(ctx)
+    qtbot.addWidget(page)
+    page.show()
+    said = []
+    ctx.bus.message.connect(said.append)
+    try:
+        assert page.offer.isVisible() and page.offer_words.text() == texts.LEFT.format(count=4)
+        qtbot.mouseClick(page.put_back, Qt.MouseButton.LeftButton)
+        qtbot.waitUntil(lambda: len(page.list.rows) == 3 and all(row.ready for row in page.list.rows) and not page._soon.isActive(),
+                        timeout=20000)
+        assert names(page) == ['big', 'a', 'big'] and page.size == (320, 180) and page.job is None      # nothing starts by itself
+        assert not page.offer.isVisible() and any('gone.mp4' in one for one in said)
+        assert leftover.found() is None
+    finally:
+        page.shutdown()
+
+
+def test_no_thanks_is_final_and_an_odd_note_does_no_harm(ctx, qtbot):
+    unfinished.begin(leftover.PAGE, ['a.mp4', 'b.mp4'], {'size': ['x', None]})
+    unfinished._at_work.clear()
+    page = JoinPage(ctx)
+    qtbot.addWidget(page)
+    assert page.before.size is None
+    page.forget.click()
+    assert not page.list.rows and leftover.found() is None
+    page.shutdown()
+
+
+def test_what_ends_in_the_ordinary_way_leaves_nothing(the_page, qtbot, clips, monkeypatch):
+    begun = []
+    real = leftover.begin
+    monkeypatch.setattr(leftover, 'begin', lambda *args: begun.append(real(*args)) or begun[-1])
+    add(the_page, qtbot, clips[:2])
+    the_page.press()
+    assert begun[0].path.exists()
+    over(the_page, qtbot)
+    assert the_page.made is not None and not begun[0].path.exists()

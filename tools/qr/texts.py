@@ -62,7 +62,7 @@ LOGO_READING = 'Reading the logo…'
 PREVIEW_NAME = 'QR code preview'
 EMPTY = 'Your code appears here'
 MAKING = 'Making the code…'
-READS_BACK = 'Read back: it holds exactly what you typed.'
+READS_BACK = 'Checked: the code says exactly what you typed.'
 SAVED = 'Saved as {name}.'
 LIGHT_ON_DARK = 'A light code on a dark background: many phone cameras cannot read it. Swap the two colours.'
 WEAK_CONTRAST = 'These two colours are close: some phone cameras will not read the code. Use a darker code or a lighter background.'
@@ -86,10 +86,10 @@ SAME_COLOURS = 'The two colours are too alike to be read. Use a darker code or a
 TOO_MUCH = 'That is too much for one QR code. Shorten it: about {count} plain characters fit.'
 TOO_MUCH_LOGO = ('That is too much for a code with a logo. About {count} plain characters fit: shorten it or remove '
                  'the logo.')
-UNREADABLE = 'The code could not be read back, so it was not saved. Use a darker code and a lighter background.'
-UNREADABLE_LOGO = ('With this logo the code could not be read back, so it was not saved. Remove the logo, change the '
+UNREADABLE = 'The check could not read the code, so it was not saved. Use a darker code and a lighter background.'
+UNREADABLE_LOGO = ('With this logo the check could not read the code, so it was not saved. Remove the logo, change the '
                    'colours or shorten what it holds.')
-BAD_LOGO = 'That picture could not be used as a logo. Choose a PNG or JPEG picture.'
+BAD_LOGO = 'That picture could not be used as a logo. Choose a PNG or JPG picture.'
 UNEXPECTED = 'The code could not be made, and nothing was saved. Try again.'
 
 # ----- jobs, the bottom bar and file names -----

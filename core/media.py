@@ -111,11 +111,16 @@ _NOT_MEDIA = ('Invalid data found when processing input', 'moov atom not found',
 _ADDRESS = re.compile(r'\[[^\]\n]* @ [0-9a-fA-Fx]+\]\s*')
 
 
+def gone(path) -> MediaError | None:
+    """What to say about a file that was moved, renamed or deleted since it was added; None while it is there."""
+    return None if Path(path).is_file() else MediaError(texts.MEDIA_NOT_A_FILE.format(path=Path(path)))
+
+
 def _probe(path, chapters: bool, cancel, level: str) -> tuple[dict, str]:
     """ffprobe's streams and format as JSON, and what it wrote to stderr at ``level``."""
     path = Path(path)
-    if not path.is_file():
-        raise MediaError(texts.MEDIA_NOT_A_FILE.format(path=path))
+    if missing := gone(path):
+        raise missing
     args = [proc.exe('ffprobe'), '-v', level, '-protocol_whitelist', 'file,pipe',
             '-show_format', '-show_streams']
     if chapters:
@@ -519,6 +524,7 @@ def stream_hashes(path, *, cancel=None) -> dict[int, str]:
                       cancel=cancel, check=False)
     if result.returncode:
         raise MediaError(texts.MEDIA_NOT_MEDIA.format(name=path.name))
-    found = re.findall(r'^\s*(\d+)\s*,.*?([0-9a-fA-F]{64})\s*$', result.stdout, re.MULTILINE)
-    # "0,v,SHA256=1302aa..." up to ffmpeg 8, "0,      307200, 1302aa..." from 9 on
+    # "0,v,SHA256=1302aa..." up to ffmpeg 8, "0,      307200, 1302aa..." from 9 on; behind that one there can be more: ", S=1,       36,
+    # a17e3a..." is what is noted beside the picture, such as its turn
+    found = re.findall(r'^\s*(\d+)\s*,.*?\b([0-9a-fA-F]{64})\b', result.stdout, re.MULTILINE)
     return {int(number): value.lower() for number, value in found}

@@ -18,9 +18,10 @@ def _folder_key(folder: str) -> tuple:
 
 def natural_key(path) -> tuple:
     """Sort key: folder, then file name, both with numbers compared as numbers ("2 clip" before "10 clip", "Season 2" before
-    "Season 10"), case ignored. A folder's own files stay together, before those of the folders inside it."""
+    "Season 10"), case ignored; "holiday" before "holiday2", whatever their endings. A folder's own files stay together, before those of
+    the folders inside it."""
     path = Path(path)
-    return _folder_key(str(path.parent)), _counted(path.name)
+    return _folder_key(str(path.parent)), (_counted(path.stem), path.suffix.casefold())
 
 
 def in_order(paths) -> list:

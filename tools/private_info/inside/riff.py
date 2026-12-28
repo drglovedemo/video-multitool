@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 import struct
+from datetime import datetime, timedelta
 
 from .id3 import id3v2
 from .notes import Notes, name_of, words, zeros
@@ -98,8 +99,9 @@ class Chunks:
         elif kind == b'bext' and form == b'WAVE':
             self.broadcast(raw, here)
         elif kind == b'PEAK' and len(raw) >= 8:
-            if struct.unpack_from(self.length, raw, 4)[0]:
-                notes.tag('date', str(struct.unpack_from(self.length, raw, 4)[0]))
+            made = struct.unpack_from(self.length, raw, 4)[0]
+            if made:
+                notes.add('date', f'{datetime(1970, 1, 1) + timedelta(seconds=made):%Y-%m-%d %H:%MZ}')
         elif form in (b'AIFF', b'AIFC') and kind in AIFF_WORDS:
             notes.tag(AIFF_WORDS[kind], words(raw))
         elif form in (b'AIFF', b'AIFC') and kind in (b'COMT', b'MARK') and len(raw) >= 2:

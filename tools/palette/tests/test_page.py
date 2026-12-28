@@ -90,6 +90,16 @@ def test_the_moment_of_a_video(qtbot, tmp_path, page):
     assert page.source.seconds == pytest.approx(2.4, abs=0.01) and page.main.isEnabled()
 
 
+def test_a_video_that_was_moved_away_is_not_called_unreadable(qtbot, tmp_path, page):
+    from conftest import make_clip
+    clip = make_clip(tmp_path / 'clip.mp4', seconds=3, sound=False)
+    open_(qtbot, page, clip)
+    clip.rename(tmp_path / 'elsewhere.mp4')
+    page.slider.setValue(800)
+    qtbot.waitUntil(lambda: bool(page.problem), timeout=30_000)
+    assert page.state.words.text().startswith('clip.mp4 is no longer where it was')
+
+
 def test_busy_while_saving(qtbot, tmp_path, page):
     open_(qtbot, page, bands(tmp_path, 'poster.png'))
     page.unanswered = True

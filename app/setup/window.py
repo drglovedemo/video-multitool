@@ -9,7 +9,8 @@ All three steps show on the first start, even when the programs are found, and w
 before; when only a program is missing the window opens with the downloads. The window is as tall as the tallest of the three from the
 beginning, and one step goes over into the next. The language step has a welcome on the first start: two choices, each written in its own language, the computer's language picked to begin with. The choice is saved and the rest of
 setup shows in it at once (Run setup again has no welcome). The main window keeps the language it was built in until a restart:
-when they differ, the program step says so and offers Restart now.
+when they differ, the program step says so and offers Restart now. Closed without it, the whole app speaks the window's language
+again (``SettingsPage._setup_closed``).
 """
 from __future__ import annotations
 
@@ -269,8 +270,9 @@ class SetupWindow(QDialog):
             widget.setVisible(self._whole)
         self.programs_step.setVisible(True)
         self.setWindowTitle(texts.WINDOW_TITLE)
-        changed = language.current() != self.built_language
-        self.restart_note.setText(app_texts.LANGUAGE_RESTART.format(language=language.LANGUAGES[language.current()]))
+        chosen = language.saved(self.installs.ctx.settings) or language.current()
+        changed = chosen != self.built_language
+        self.restart_note.setText(app_texts.LANGUAGE_RESTART.format(language=language.LANGUAGES[chosen]))
         for widget in (self.restart_note, self.restart_button):
             widget.setVisible(changed)
         self.refresh()

@@ -178,7 +178,8 @@ QPushButton[role="menu"][words="true"] {{ font-family: {sans}; }}
 QPushButton[role="primary"] {{ background: {p['inverse']}; color: {p['on_inverse']}; padding: 0 13px; font-weight: 500; }}
 QPushButton[role="main"] {{ background: {p['inverse']}; color: {p['on_inverse']}; padding: 0 25px;
     min-height: {MAIN_KEY - 2}px; font-size: {STRONG}px; font-weight: 600; }}
-QPushButton[strong="true"] {{ font-size: {STRONG}px; font-weight: 600; }}     /* "Stop" in the place of the main action */
+QPushButton[strong="true"] {{ font-size: {STRONG}px; font-weight: 600; }}     /* "Stop" in the place of the main action, */
+QPushButton[strong="true"][role="line"] {{ min-height: {MAIN_KEY - 2}px; }}      /* and as high: nothing under it moves */
 QPushButton[role="primary"]:hover, QPushButton[role="main"]:hover {{ background: {main}; }}
 QPushButton[role="primary"]:pressed, QPushButton[role="main"]:pressed {{ background: {p['muted']}; }}
 QPushButton[role="icon"] {{ padding: 0; min-width: 28px; }}
@@ -209,6 +210,7 @@ QPushButton[role="segment"]:checked:disabled {{ background: {p['pressed']}; colo
 QPushButton:focus {{ border: 1px solid {p['text']}; }}
 QPushButton[role="line"]:focus, QPushButton[role="outlined"]:focus {{ border: 2px solid {p['text']}; padding: 0 10px; }}
 QPushButton[role="line"]:focus {{ padding: 0 15px; min-height: {KEY - 4}px; }}
+QPushButton[strong="true"][role="line"]:focus {{ min-height: {MAIN_KEY - 4}px; }}
 QPushButton[role="outlined"]:focus {{ min-height: {SMALL_KEY - 4}px; }}
 QPushButton[role="primary"]:focus, QPushButton[role="main"]:focus, QPushButton[role="page"]:checked:focus,
 QPushButton[role="segment"]:checked:focus {{ border: 2px solid {p['on_inverse']}; outline: 0; }}
@@ -291,6 +293,7 @@ QSplitter::handle {{ background: transparent; }}
 QSplitter::handle:vertical {{ height: 6px; }}
 QSplitter::handle:vertical:hover {{ background: {p['edge']}; }}   /* Activity's height can be dragged */
 QMessageBox QLabel {{ min-width: 320px; }}
+QMessageBox QPushButton {{ border-color: {p['edge']}; padding: 0 11px; }}     /* else a question ends in bare words */
 QMessageBox QLabel#qt_msgboxex_icon_label, QMessageBox QLabel#qt_msgbox_label {{ min-width: 0px; }}
 """
 

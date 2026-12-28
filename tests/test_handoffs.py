@@ -12,7 +12,9 @@ from PySide6.QtWidgets import QMessageBox
 from app import registry, window_texts
 from app.window import OPENED_FILES_GO_TO, MainWindow
 from core import clipboard
-from core.bus import Bus, busy_note, intake_note
+from core import page_texts
+from core.bus import Bus, busy_note, intake_note, missing_note
+from tests.pages import using
 
 pytestmark = pytest.mark.gui
 SPECS = [loaded.spec for loaded in registry.discover()]
@@ -88,6 +90,7 @@ def test_a_drop_goes_to_the_open_page_that_takes_videos(window, taken, spec, tmp
     assert window.current_id() == spec.id
 
 
+@using('player')
 @pytest.mark.parametrize('spec', TAKERS, ids=lambda spec: spec.id)
 def test_opened_files_go_to_one_page_whichever_is_open(window, taken, spec, tmp_path):
     window.show_tool(spec.id)
@@ -95,6 +98,7 @@ def test_opened_files_go_to_one_page_whichever_is_open(window, taken, spec, tmp_
     assert [name for name, _paths in taken] == [OPENED_FILES_GO_TO] == [window.current_id()] == ['player']
 
 
+@using('convert')
 def test_opened_files_go_to_the_open_page_when_that_page_is_not_there(window, taken, monkeypatch, tmp_path):
     monkeypatch.setattr(window.bus, 'tools', [spec for spec in window.bus.tools if spec.id != OPENED_FILES_GO_TO])
     window.show_tool('convert')
@@ -102,6 +106,7 @@ def test_opened_files_go_to_the_open_page_when_that_page_is_not_there(window, ta
     assert [name for name, _paths in taken] == ['convert']
 
 
+@using('player')
 def test_the_rest_of_an_opened_selection_is_marked_as_such(window, monkeypatch, tmp_path):
     marks = []
     for way in ('accept_files', 'play_files'):
@@ -111,6 +116,7 @@ def test_the_rest_of_an_opened_selection_is_marked_as_such(window, monkeypatch, 
     assert marks == [False, True]
 
 
+@using('trim')
 def test_files_copied_in_explorer_are_pasted_into_the_open_page(window, taken, tmp_path):
     clip = tmp_path / 'beach.mp4'
     clip.write_bytes(b'x')
@@ -128,6 +134,31 @@ def test_a_drop_on_settings_opens_the_first_page_that_takes_it(window, taken, tm
     window.show_tool('settings')
     drop(window, tmp_path)                                      # a folder: tried as videos
     assert [name for name, _paths in taken] == [TAKERS[0].id] and window.current_id() == TAKERS[0].id
+
+
+def page_for(window, *paths):
+    return window.taker([str(path) for path in paths])
+
+
+@using('song_video', 'convert', 'adjust', 'private_info')
+def test_music_goes_to_the_page_that_is_made_for_music(window, tmp_path):
+    """It went to Remove private info, the first in the menu that takes music at all."""
+    for page in ('convert', 'adjust'):
+        window.show_tool(page)
+        assert page_for(window, tmp_path / 'song.mp3') == 'song_video'
+    window.show_tool('private_info')
+    assert page_for(window, tmp_path / 'song.mp3') == 'private_info'
+
+
+@using('images', 'song_video', 'convert', 'qr')
+def test_a_folder_goes_to_the_open_page(window, tmp_path):
+    for page in ('images', 'song_video', 'convert'):
+        window.show_tool(page)
+        assert page_for(window, tmp_path) == page
+    window.show_tool('qr')                      # takes no files
+    assert page_for(window, tmp_path) == TAKERS[0].id
+    window.show_tool('images')
+    assert page_for(window, tmp_path, tmp_path / 'a.mp4') == TAKERS[0].id
 
 
 def test_a_drop_on_a_busy_page_is_reported_in_the_bottom_bar_and_goes_nowhere_else(window, taken, monkeypatch, tmp_path):
@@ -170,6 +201,7 @@ def test_a_link_from_the_web_is_not_taken(window):
     assert enters(QUrl.fromLocalFile('/beach.mp4'))
 
 
+@using('convert')
 def test_adding_only_files_already_in_the_list_or_nothing_usable_says_which(qtbot, window, sources, tmp_path):
     convert = window.tool_widgets['convert']
     qtbot.waitUntil(lambda: window._programs_missing is not None, timeout=10000)        # the start-up check has said "Ready"
@@ -182,8 +214,8 @@ def test_adding_only_files_already_in_the_list_or_nothing_usable_says_which(qtbo
 
     assert add(sources / 'clip.mp4') == '' and len(convert.rows) == 1       # the new row says it
     assert add(sources / 'clip.mp4') == intake_note(0, 1, 0)
-    assert add(tmp_path / 'gone.mp4') == intake_note(0, 0, 1)
+    assert add(tmp_path / 'gone.mp4') == missing_note(['gone.mp4'])
     empty = tmp_path / 'Empty folder'
     empty.mkdir()
-    assert add(empty) == intake_note(0, 0, 0)
+    assert add(empty) == page_texts.NONE_THERE.format(wanted='videos')
     assert len(convert.rows) == 1

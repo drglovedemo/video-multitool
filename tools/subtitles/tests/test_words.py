@@ -4,8 +4,10 @@ import time
 import pytest
 
 from core.errors import MediaError
-from tools.subtitles import cues, languages, letters, texts
-from tools.subtitles.cues import Cue
+from core.subtitles import cues, letters
+from core.subtitles import texts as file_texts
+from core.subtitles.cues import Cue
+from tools.subtitles import languages, texts
 
 SRT = '1\n00:00:01,000 --> 00:00:02,500\nHello\n<i>there</i>\n\n2\n00:01:00,000 --> 01:00:00,001\nBye\n'
 
@@ -90,8 +92,8 @@ def test_an_ass_file_is_written_as_it_was():
     assert cues.write(cues.parse(source, 'ass'), 'ass').decode('utf-8-sig') == source
 
 
-@pytest.mark.parametrize('data, sentence', [(b'', texts.EMPTY_FILE), (b'Buy milk.\n', texts.NOT_SUBTITLES), (bytes(range(256)) * 40, texts.NOT_SUBTITLES),
-                                            (b'WEBVTT\n\n', texts.NOT_SUBTITLES)])
+@pytest.mark.parametrize('data, sentence', [(b'', file_texts.EMPTY_FILE), (b'Buy milk.\n', file_texts.NOT_SUBTITLES), (bytes(range(256)) * 40, file_texts.NOT_SUBTITLES),
+                                            (b'WEBVTT\n\n', file_texts.NOT_SUBTITLES)])
 def test_files_that_are_no_subtitles(tmp_path, data, sentence):
     (tmp_path / 'a.srt').write_bytes(data)
     with pytest.raises(MediaError) as problem:

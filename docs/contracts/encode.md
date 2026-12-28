@@ -29,6 +29,10 @@
 - `make_sound(clip, SoundOnly(format, end), guard, folder, name, ...) -> Made`: only the sound, as 'mp3' or 'm4a', copied where the
   video holds that kind already; `sound_only.plan(clip, settings)` says what to expect. Its own check: it reads back, has only
   sound, has the right length and decodes to the end.
+- `make_parts(clip, parts, settings, guard, folder, name, ...) -> Made` (`parts.py`): one video of several parts ((start, end) in seconds), in the
+  order given. Each part's picture is encoded once by the plan of an exact cut; the pieces are copied together, and the sound is encoded once,
+  cut to the pictures, so nothing drifts. `fit_bytes` counts for the whole; `stay`, `graphics_card` and `sound_filters` are not used. All sound
+  tracks are kept; subtitles and chapters are left out, with a note. The result is checked, decoded and its pictures are counted.
 - `damage.stops_at(clip) -> float | None`: where a file that is cut short (a download that stopped) ends; asks a few packets, so
   it takes less than a second. `make` asks it before the work and raises `Damaged` at once.
 - `run(args, *, seconds, progress, cancel, log, cwd) -> Report`: one ffmpeg run with progress, at below-normal priority. `args`
@@ -40,6 +44,7 @@
   at that key frame; same kind of file where possible, else MP4 or MKV. The end can be up to a few pictures late (B-frames).
 - `limits.py`: every size limit that depends on somebody else (Discord, e-mail...), with the date it was looked up. The only place to
   edit them.
+  `read_size(text, least, most)` reads a size somebody types ("20", "1,5 GB"): bytes, None for nothing, False when it is no size.
 
 `progress(percent, seconds_left)`: 0-100, never going back, and the estimate in seconds, or None while unknown.
 

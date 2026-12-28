@@ -89,7 +89,7 @@ def test_a_rotated_phone_clip(tmp_path, guard):
     seen = shown(tmp_path / 'phone.mp4')
     for name, choices in (('turned', logic.Choices(turn=90)), ('cut', logic.Choices(crop=logic.Crop(0, 0, 90, 160)))):
         data, size = shown(made(clip, choices, guard, name).path)
-        assert media.read(guard.folder('Adjusted') / f'{name}.mp4').video.rotation == 0
+        assert media.read(guard.folder('Adjusted') / f'{name}.mp4').video.rotation == (180 if name == 'turned' else 0)
         if name == 'turned':
             assert size == (320, 180) and corners(data, size) == ('yellow', 'blue', 'lime', 'red')
         else:
@@ -108,12 +108,13 @@ def test_wide_pixels_are_cropped_as_they_look(tmp_path, guard):
     assert streams(result.path, 'video')[0]['sample_aspect_ratio'] == '1:1'
 
 
-def test_hdr_becomes_normal_and_the_preview_shows_that(tmp_path, guard):
+def test_hdr_that_cannot_stay_becomes_normal_and_the_preview_shows_that(tmp_path, guard):
     ffmpeg('-f', 'lavfi', '-i', 'color=black:s=160x90:r=10:d=0.5', '-vf', 'format=yuv420p10le,geq=lum=594:cb=512:cr=512,'
-           'setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc:range=tv', '-c:v', 'libx265',
-           '-preset', 'ultrafast', '-x265-params', 'log-level=error', '-tag:v', 'hvc1', tmp_path / 'white.mp4')
+           'setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc:range=tv', '-c:v', 'libx264',
+           '-preset', 'ultrafast', tmp_path / 'white.mp4')
     clip = media.read(tmp_path / 'white.mp4')
-    choices = logic.Choices(turn=90)
+    choices = logic.Choices(turn=90, anew=True)
+    assert clip.video.hdr and clip.video.bits == 10 and not logic.keeps_hdr(clip, choices)
     result = made(clip, choices, guard)
     assert encode_texts.HDR_TO_NORMAL in result.notes
     fact = streams(result.path, 'video')[0]
@@ -365,3 +366,16 @@ def test_progress_only_goes_forward(tmp_path, guard):
     seen = []
     made(clip, logic.Choices(speed=2.0, sound='level'), guard, progress=lambda percent, left: seen.append(percent))
     assert seen == sorted(seen) and seen[-1] == 100
+
+
+@pytest.mark.parametrize('turn', [90, 180])
+def test_the_turn_is_for_the_picture_that_is_played_not_for_the_first_one(turn, tmp_path, guard):
+    plain = helpers.quarters(tmp_path / 'plain.mp4')
+    two = tmp_path / 'two.mp4'
+    ffmpeg('-i', plain.path, '-f', 'lavfi', '-i', 'color=gray:s=320x180:r=10:d=1', '-map', '1:v', '-map', '0:v', '-c:v', 'libx264', '-pix_fmt',
+           'yuv420p', '-disposition:v:0', '0', '-disposition:v:1', 'default', two)
+    clip = media.read(two)
+    assert clip.video.index == 1
+    result = made(clip, logic.Choices(turn=turn), guard, 'two')
+    assert corners(*shown(result.path)) == corners(*shown(made(plain, logic.Choices(turn=turn), guard, 'one').path))
+    assert media.read(result.path).video.rotation == turn           # marked, not made anew

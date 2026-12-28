@@ -2,12 +2,15 @@
 amber is what a lossless cut takes along before the mark; the red line is where the video is."""
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPen
-from PySide6.QtWidgets import QSizePolicy, QToolTip, QWidget
+from PySide6.QtWidgets import QApplication, QSizePolicy, QToolTip, QWidget
 
 from core import strip, theme, words
-from core.widgets import button, set_icon
+from core.timefield import TimeMark
+from core.widgets import button, label, set_icon
 
 from . import logic, texts
 
@@ -16,15 +19,27 @@ TOP, TALL, LOW = 22, 96, 40             # px: where the pictures begin, a kept p
 RULER, RULER_WORDS = 14, 44
 LABELS = TOP + TALL + 12
 LABEL_WIDTH = 176                       # px a part's words need
+NUMBER, WITH_CROSS = 12, 36             # px its number alone needs, and the number with the cross beside it
 GRAB = 6                                # px around an edge that take hold of it
 BETWEEN = 2                             # px between two frames
 
 
+@dataclass(frozen=True)
+class _Words:
+    """What stands under a part: ``whole``: all of its words; else only its ``number``, or nothing; ``cross``: the cross that removes it."""
+    x: float
+    whole: bool
+    number: bool = True
+    cross: bool = True
+
+
 class CutStrip(QWidget):
     """``went(seconds, still_dragging)``: a place was clicked or dragged to. ``moved(number, side, seconds, still_dragging)``: the
-    'start' or 'end' of a part was dragged. ``removed(number)``: its cross was pressed."""
+    'start' or 'end' of a part was dragged. ``typed(number, side, seconds)``: the same, typed as a time. ``removed(number)``: its cross was
+    pressed."""
     went = Signal(float, bool)
     moved = Signal(int, str, float, bool)
+    typed = Signal(int, str, float)
     removed = Signal(int)
 
     def __init__(self, parent=None):
@@ -37,11 +52,19 @@ class CutStrip(QWidget):
         self.clip = self.frames = None
         self.parts: list[logic.Part] = []
         self.starts: list[float | None] = []        # where each part really starts; None: at its mark
+        self.way = logic.SEPARATE                   # what the parts become: with CUT_OUT they are what goes
         self.length, self.now = 1.0, 0.0
-        self.working: tuple[int, float] | None = None       # (part, percent) while it saves
+        self.working: tuple[int | None, float] | None = None        # (part, percent) while it saves; None for the part: all of them
         self.saved: set[int] = set()
         self._held = None                           # what the mouse has: 'now' or (number, side)
+        self._near, self._from = None, 0.0          # the edge that was pressed, until it is pulled, and where the press was
         self._crosses: list = []
+        self._times: dict[int, tuple[TimeMark, TimeMark]] = {}      # part -> where it starts and ends, to type another time
+        self.how_to = label(texts.MARK_HOW.format(start=texts.START_HERE, end=texts.END_HERE), 'dim')      # while nothing is marked
+        self.how_to.setParent(self)
+        self.how_to.move(theme.SIDE, LABELS)
+        self.how_to.hide()
+        self._chosen: int | None = None             # the part the video is in: its words are there also where room is short
 
     # ----- what it shows -----
     def set_clip(self, clip):
@@ -50,6 +73,9 @@ class CutStrip(QWidget):
         self.frames = strip.Frames.of(clip)
         self.frames.ready.connect(self.update)
         self.now, self.working, self.saved = 0.0, None, set()
+        for pair in self._times.values():
+            for mark in pair:
+                mark.close_field()
         self.set_parts([], [])
 
     def release(self):
@@ -58,8 +84,9 @@ class CutStrip(QWidget):
             self.frames.drop()
             self.frames = None
 
-    def set_parts(self, parts, starts):
-        self.parts, self.starts = list(parts), list(starts)
+    def set_parts(self, parts, starts, way: str = logic.SEPARATE):
+        self.parts, self.starts, self.way = list(parts), list(starts), way
+        self._chosen = self._part_at(self.now)
         while len(self._crosses) < len(self.parts):
             number = len(self._crosses)
             cross = button('', lambda _=False, number=number: self.removed.emit(number), 'icon', texts.REMOVE_PART.format(number=number + 1))
@@ -69,7 +96,8 @@ class CutStrip(QWidget):
             cross.setParent(self)
             cross.setFixedSize(22, 22)
             self._crosses.append(cross)
-        self._place_crosses()
+        self.how_to.setVisible(self.clip is not None and not self.parts)
+        self._place_words()
         self.update()
 
     def set_now(self, seconds: float):
@@ -77,11 +105,20 @@ class CutStrip(QWidget):
             old, self.now = self.now, seconds
             for place in (old, seconds):            # only the line moves: no need to draw the pictures again
                 self.update(QRectF(self.x_of(place) - 4, TOP - 6, 8, TALL + 12).toAlignedRect())
+            if (chosen := self._part_at(seconds)) != self._chosen:
+                self._chosen = chosen
+                self._place_words()
+                self.update(QRectF(0, LABELS - 4, self.width(), HEIGHT - LABELS + 4).toAlignedRect())
 
-    def show_working(self, working: tuple[int, float] | None, saved=()):
+    def _part_at(self, seconds: float) -> int | None:
+        """The part this moment is in; where two meet, the one that begins."""
+        found = [number for number, part in enumerate(self.parts) if part.start - logic.SAME <= seconds <= part.end + logic.SAME]
+        return found[-1] if found else None
+
+    def show_working(self, working: tuple[int | None, float] | None, saved=()):
         self.working, self.saved = working, set(saved)
-        for cross in self._crosses:
-            cross.setEnabled(working is None)
+        for item in (*self._crosses, *(mark for pair in self._times.values() for mark in pair)):
+            item.setEnabled(working is None)
         self.update()
 
     # ----- places -----
@@ -94,38 +131,82 @@ class CutStrip(QWidget):
     def seconds_at(self, x: float) -> float:
         return min(self.length, max(0.0, (x - theme.SIDE) / self._inside() * self.length))
 
-    def _label_places(self) -> list[tuple[float, bool]]:
-        """For each part: where its words begin, and whether there is room for all of them (else only its number)."""
+    def _label_places(self) -> list[_Words]:
+        """What each part has under it: all of its words where there is room, else its number, with the cross if that fits too. The part the video
+        is in always has all of its words; numbers in their way go."""
         places, free = [], theme.SIDE
         right = theme.SIDE + self._inside()
         for number, part in enumerate(self.parts):
             x = min(max(self.x_of(part.start), theme.SIDE), right - LABEL_WIDTH)
             following = self.x_of(self.parts[number + 1].start) if number + 1 < len(self.parts) else right + 1
             whole = x >= free and (x + LABEL_WIDTH <= following or number + 1 == len(self.parts))
-            if not whole:
-                x = max(self.x_of(part.start), theme.SIDE)
-            places.append((x, whole))
+            places.append(_Words(x, True) if whole else self._only_number(part))
             if whole:
                 free = x + LABEL_WIDTH
+        chosen = self._chosen
+        if chosen is not None and chosen < len(places) and not places[chosen].whole:
+            x = min(max(self.x_of(self.parts[chosen].start), theme.SIDE), right - LABEL_WIDTH)
+            for number, other in enumerate(places):
+                if other.whole and other.x < x + LABEL_WIDTH and x < other.x + LABEL_WIDTH:
+                    other = self._only_number(self.parts[number])
+                if not other.whole:
+                    if other.x < x + LABEL_WIDTH and x < other.x + NUMBER:
+                        other = _Words(other.x, False, False, False)
+                    elif other.x < x + LABEL_WIDTH and x < other.x + WITH_CROSS:
+                        other = _Words(other.x, False, other.number, False)
+                places[number] = other
+            places[chosen] = _Words(x, True)
         return places
 
-    def _place_crosses(self):
+    def _only_number(self, part) -> _Words:
+        x = max(self.x_of(part.start), theme.SIDE)
+        wide = self.x_of(part.end) - x
+        return _Words(x, False, wide > NUMBER, wide >= WITH_CROSS)
+
+    def _place_words(self):
+        """The crosses and the times one can type: they are controls of their own, the other words are painted."""
         places = self._label_places()
         for number, cross in enumerate(self._crosses):
-            shown = number < len(places)
+            shown = number < len(places) and places[number].cross
             if shown:
-                x, whole = places[number]
-                wide, y = self.x_of(self.parts[number].end) - x, LABELS - 2
-                if not whole and wide <= 34:            # no room beside the number: below it
-                    x, y = x - 18, LABELS + 16
-                end = max(x + wide - 18, x + 104) if whole else x + 14
-                cross.move(round(min(end, self.width() - theme.SIDE - 18)), y)
-                shown = whole or wide > 12              # (a narrower one goes with the Delete key)
+                x, whole = places[number].x, places[number].whole
+                end = max(x + self.x_of(self.parts[number].end) - self.x_of(self.parts[number].start) - 18, x + 104) if whole else x + 14
+                if whole and number + 1 < len(places):          # not under the words after it
+                    following = next((other.x for other in places[number + 1:] if other.whole or other.number), self.width())
+                    end = min(end, max(x + 104, following - 24))
+                cross.move(round(min(end, self.width() - theme.SIDE - 18)), LABELS - 2)
             cross.setVisible(shown)
+        for number in range(max(len(places), max(self._times, default=-1) + 1)):
+            whole = number < len(places) and places[number].whole
+            if whole:
+                start, end = self._times_of(number)
+                part, x = self.parts[number], places[number].x
+                start.set_seconds(part.start, self.length)
+                end.set_seconds(part.end, self.length)
+                start.move(round(x) - 1, LABELS + 17)           # (a button's words begin 1 px inside it)
+                end.move(round(x) - 1 + start.width() + self._to_width(), LABELS + 17)
+            for mark in self._times.get(number, ()):
+                mark.setVisible(whole)
+
+    def _times_of(self, number: int) -> tuple[TimeMark, TimeMark]:
+        if number not in self._times:
+            pair = []
+            for side, name in (('start', texts.PART_START), ('end', texts.PART_END)):
+                mark = TimeMark(name.format(number=number + 1), self)
+                mark.typed.connect(lambda seconds, side=side: self.typed.emit(number, side, seconds))
+                mark.setEnabled(self.working is None)
+                pair.append(mark)
+            self._times[number] = tuple(pair)
+        return self._times[number]
+
+    @staticmethod
+    def _to_width() -> int:
+        """The word between the two times, and the space around it."""
+        return QFontMetrics(theme.font(theme.BODY)).horizontalAdvance(texts.TO) + 12
 
     def resizeEvent(self, event):           # noqa: N802 (Qt's name)
         super().resizeEvent(event)
-        self._place_crosses()
+        self._place_words()
 
     # ----- drawing -----
     def _count(self) -> int:
@@ -141,21 +222,49 @@ class CutStrip(QWidget):
         if self.clip is None or self.frames is None:
             return
         self.frames.want(self._count() * 2, self.clip.video.upright)
-        spot = 0.0
         apart = BETWEEN / self._inside() * self.length
-        for part, start in [*zip(self.parts, self._shown_starts()), (None, None)]:      # what goes: low and grey
-            until = start - apart if part else self.length
-            self._pieces(painter, spot, until, TOP + (TALL - LOW) / 2, LOW, True)
-            if part:
-                spot = part.end + apart
-        for part, start in zip(self.parts, self._shown_starts()):
-            self._extra(painter, part, start)
-        for number, part in enumerate(self.parts):      # above every extra: one can reach into the part before it
-            self._part(painter, number, part)
-        for number, (x, whole) in enumerate(self._label_places()):
-            self._label(painter, number, x, whole)
+        if self.way == logic.CUT_OUT:
+            self._cut_out(painter, apart)
+        else:
+            spot = 0.0
+            for part, start in [*zip(self.parts, self._shown_starts()), (None, None)]:      # what goes: low and grey
+                until = start - apart if part else self.length
+                self._pieces(painter, spot, until, TOP + (TALL - LOW) / 2, LOW, True)
+                if part:
+                    spot = part.end + apart
+            for part, start in zip(self.parts, self._shown_starts()):
+                self._extra(painter, part, start)
+            for number, part in enumerate(self.parts):      # above every extra: one can reach into the part before it
+                self._part(painter, number, part)
+        for number, place in enumerate(self._label_places()):
+            self._label(painter, number, place)
         now = self.x_of(self.now)
         strip.playhead(painter, now, TOP - 5, TALL + 10)
+
+    def _cut_out(self, painter, apart: float):
+        """The marked parts go, so they are the low grey ones here; the rest stands tall. Their frames stay: they can be dragged as ever."""
+        for number, kept in enumerate(kept_ones := logic.wanted(self.parts, self.way, self.length)):
+            ends = logic.Part(kept.start + (apart if kept.start else 0), kept.end - (apart if kept.end < self.length else 0))
+            self._filling(painter, ends, self._done(number, kept_ones))
+        for part in self.parts:
+            self._pieces(painter, part.start, part.end, TOP + (TALL - LOW) / 2, LOW, True)
+            self._frame(painter, part, theme.PALETTE['text'])
+
+    def _done(self, number: int, parts) -> float | None:
+        """How far this one of the ``parts`` is, 0 to 1; None while nothing is made of it."""
+        if self.working is None:
+            return None
+        which, percent = self.working
+        if which is not None:
+            return percent / 100 if which == number else None
+        reached = percent / 100 * sum(part.seconds for part in parts) - sum(part.seconds for part in parts[:number])
+        return min(1.0, max(0.0, reached / max(0.001, parts[number].seconds)))
+
+    def _filling(self, painter, part, done: float | None):
+        """The pictures of a part that is kept. While it is saved it fills up like the rows of a list."""
+        middle = part.end if done is None else part.start + part.seconds * done
+        self._pieces(painter, middle, part.end, TOP, TALL, True)
+        self._pieces(painter, part.start, middle, TOP, TALL, False)
 
     def _shown_starts(self) -> list[float]:
         return [part.start if start is None else start for part, start in zip(self.parts, self.starts)]
@@ -199,27 +308,25 @@ class CutStrip(QWidget):
                 painter.fillRect(QRectF(left, y, max(2.0, self.x_of(part.start) - left - 2), 4), QColor(theme.PALETTE['warning']))
 
     def _part(self, painter, number: int, part):
-        colours = theme.PALETTE
+        done = self._done(number, self.parts)
+        self._filling(painter, part, done)
+        self._frame(painter, part, theme.PALETTE['live' if done is not None and (done < 1 or self.working[0] is not None) else 'text'])
+
+    def _frame(self, painter, part, colour: str):
         a, b = self.x_of(part.start), self.x_of(part.end)
-        now = self.working[1] / 100 if self.working and self.working[0] == number else None
-        if now is None:
-            self._pieces(painter, part.start, part.end, TOP, TALL, False)
-        else:                               # being saved: it fills up like the rows of a list
-            middle = part.start + part.seconds * now
-            self._pieces(painter, middle, part.end, TOP, TALL, True)
-            self._pieces(painter, part.start, middle, TOP, TALL, False)
-        pen = QPen(QColor(colours['live' if now is not None else 'text']), theme.FRAME)
+        pen = QPen(QColor(colour), theme.FRAME)
         pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
         painter.setPen(pen)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawRect(QRectF(a - 1, TOP - 1, max(2.0, b - a + 2), TALL + 2))
 
-    def _label(self, painter, number: int, x: float, whole: bool):
-        colours, part = theme.PALETTE, self.parts[number]
+    def _label(self, painter, number: int, place: _Words):
+        """The words that are no controls: "Part 1", its length, and what stands between and under its times."""
+        colours, part, x = theme.PALETTE, self.parts[number], place.x
         start = self._shown_starts()[number]
         strong, data, body = theme.font(theme.BODY, 500), theme.font(theme.SMALL, mono=True), theme.font(theme.BODY)
-        if not whole:
-            if self.x_of(part.end) - x > 12:
+        if not place.whole:
+            if place.number:
                 self._write(painter, str(number + 1), strong, colours['text'], x, LABELS)
             return
         after = self._write(painter, texts.PART.format(number=number + 1), strong, colours['text'], x, LABELS) + 14
@@ -227,9 +334,7 @@ class CutStrip(QWidget):
         if self.working and self.working[0] == number:
             said = f'{int(self.working[1])}%'
         self._write(painter, said, data, colours['muted'], after, LABELS)
-        at = self._write(painter, words.clock(part.start, 2), data, colours['text'], x, LABELS + 18) + 7
-        at = self._write(painter, texts.TO, body, colours['text'], at, LABELS + 18) + 7
-        self._write(painter, words.clock(part.end, 2), data, colours['text'], at, LABELS + 18)
+        self._write(painter, texts.TO, body, colours['text'], round(x) + self._times[number][0].width() + 5, LABELS + 18)
         if start != part.start:             # (later, too: a clip cut before can begin with a hidden key frame)
             self._write(painter, texts.WILL_START.format(time=words.clock(start, 2)), theme.font(theme.SMALL), colours['warning'],
                         x, LABELS + 36)
@@ -254,7 +359,7 @@ class CutStrip(QWidget):
 
     def mousePressEvent(self, event):       # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton and self.clip is not None and event.position().y() < LABELS:
-            self._held = self._edge_at(event.position()) or 'now'
+            self._held, self._near, self._from = 'now', self._edge_at(event.position()), event.position().x()
             self._drag(event.position().x(), True)
 
     def mouseMoveEvent(self, event):        # noqa: N802
@@ -270,6 +375,8 @@ class CutStrip(QWidget):
             self._held = None
 
     def _drag(self, x: float, dragging: bool):
+        if self._near and abs(x - self._from) >= QApplication.startDragDistance():      # a pull, no click: it takes the edge along
+            self._held, self._near = self._near, None
         seconds = self.seconds_at(x)
         if self._held == 'now':
             self.went.emit(seconds, dragging)

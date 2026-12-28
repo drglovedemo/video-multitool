@@ -1,4 +1,5 @@
 """Looking at finished videos: what colour each picture has, and when there is sound."""
+import json
 import shutil
 import struct
 
@@ -42,3 +43,16 @@ def loud(path, track=0) -> list[bool]:
 
 def first_loud(path) -> float:
     return loud(path).index(True) / 100
+
+
+def spoil(path, kind: str, first: float, last: float):
+    """Empty the stored pieces of the picture ('v') or the sound ('a') that belong to these seconds: nothing can read them."""
+    listed = hidden.run([shutil.which('ffprobe'), '-v', 'error', '-select_streams', kind, '-show_entries', 'packet=pos,size,pts_time', '-of',
+                         'json', str(path)], capture_output=True, check=True).stdout
+    data = bytearray(path.read_bytes())
+    for packet in json.loads(listed)['packets']:
+        if first <= float(packet['pts_time']) < last:
+            at, size = int(packet['pos']), int(packet['size'])
+            data[at:at + size] = bytes(size)
+    path.write_bytes(data)
+    return path

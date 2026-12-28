@@ -31,6 +31,13 @@ def test_output_folder_checks(tmp_path):
     assert not new.exists()
 
 
+@pytest.mark.skipif(os.name != 'nt', reason='a Mac allows these names')
+@pytest.mark.parametrize('name', ['my|videos?', 'a<b', 'CON', 'nul.old', 'x' * 256])
+def test_a_folder_windows_cannot_make_is_refused_at_once(tmp_path, name):
+    folder, why = safety.check_output_folder(str(tmp_path / name / 'Inside'))
+    assert folder is None and f'“{name}”' in why
+
+
 def test_output_folder_problems_are_in_the_apps_language(tmp_path, monkeypatch):
     from core import language
     afile = tmp_path / 'notes.txt'

@@ -2,7 +2,7 @@
 import pytest
 
 from tools.subtitles import edit
-from tools.subtitles.cues import Cue, Words
+from core.subtitles.cues import Cue, Words
 
 WORDS = Words('srt', (Cue(1, 2, 'One'), Cue(3, 5, '<i>Two, and a half</i>'), Cue(6, 7, 'Three')))
 

@@ -141,8 +141,9 @@ class Row(QWidget):
         self._place, self.number, self.change = place, number, change
         self.up.setEnabled(number > 1)
         self.down.setEnabled(number < count)
-        for key in (self.up, self.down, self.cross):
+        for key, name in ((self.up, texts.EARLIER_NAME), (self.down, texts.LATER_NAME), (self.cross, texts.TAKE_OFF_NAME)):
             key.setVisible(not working)
+            key.setAccessibleName(name.format(number=number, name=self.path.name))
         self.setCursor(Qt.CursorShape.OpenHandCursor if count > 1 and not working else Qt.CursorShape.ArrowCursor)
         self.show_state()
 

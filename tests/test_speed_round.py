@@ -10,6 +10,7 @@ from app import registry, single
 from app.window import MainWindow, ToolError
 from core import settings, system, theme, widgets
 from core.flow import FlowRow
+from tests.pages import using
 
 
 # ---------- the key guard watches only the windows and the focused control ----------
@@ -216,6 +217,7 @@ def test_update_section_still_never_writes_over_an_unreadable_file(tmp_path, mon
 
 # ---------- pages are built inside the page stack ----------
 
+@using('convert', 'trim')
 def test_pages_that_take_a_parent_are_built_inside_the_page_stack(qtbot):
     window = MainWindow()
     qtbot.addWidget(window)
@@ -224,6 +226,7 @@ def test_pages_that_take_a_parent_are_built_inside_the_page_stack(qtbot):
     assert window.settings_page.parentWidget() is window.stack
 
 
+@using('trim')
 def test_a_page_that_fails_halfway_inside_the_stack_leaves_only_the_error_page(qtbot, monkeypatch):
     original = registry.widget_class
 

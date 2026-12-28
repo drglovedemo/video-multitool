@@ -11,11 +11,11 @@ import pytest
 
 from conftest import ffmpeg, make_clip, snapshot
 from core import media, proc
-from core.encode import CannotFit, Damaged, Settings, check, damage, engine, make, plan, presets, run, texts, tracks
+from core.encode import CannotFit, Damaged, Settings, check, damage, engine, make, make_parts, plan, presets, run, texts, tracks
 from core.encode.cut import cut_lossless
 from core.encode.engine import GRAPHICS, Engine
 from core.errors import Cancelled, ConversionError, FileProblem, MultitoolError, ProcessFailed
-from tests.encode_help import first_loud, loud, pictures, raw, seconds_of
+from tests.encode_help import first_loud, loud, pictures, raw, seconds_of, spoil
 
 FAST = ('-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p')
 
@@ -431,3 +431,18 @@ def test_a_real_graphics_card_makes_the_same_video(tmp_path, guard, codec):
     assert plan(media.read(source), settings, engine()).encoder == engine().graphics(codec)
     made = convert(source, settings, guard)
     assert texts.GRAPHICS_FAILED not in made.notes and seconds_of(made.path) == [0] * 10 + [1] * 10
+
+
+@pytest.mark.parametrize('kind', ['v', 'a'])
+def test_damage_after_the_wanted_part_does_not_count(kind, tmp_path, guard):
+    """What is read goes on a little after the part; "Save up to" the place of the damage would never work."""
+    source = spoil(noisy(tmp_path / 'clip.mp4', seconds=8, extra=('-g', 30)), kind, 4, 6)
+    with pytest.raises(Damaged) as stopped:
+        convert(source, Settings(), guard)
+    assert stopped.value.at == pytest.approx(4.0, abs=0.05)         # not where the sound was by then
+    for part in (Settings(end=4.0), Settings(start=1.0, end=3.9)):
+        made = convert(source, part, guard)
+        assert made.seconds == pytest.approx(part.end - (part.start or 0), abs=0.1)
+    assert make_parts(media.read(source), [(0, 1), (2, 3.8)], Settings(), guard, 'Convert', 'parts').seconds == pytest.approx(2.8, abs=0.1)
+    with pytest.raises(Damaged):
+        convert(source, Settings(end=5.0), guard)

@@ -195,11 +195,23 @@ def picture_filter(order: Order) -> str:
             f'trim=end_frame={order.frames},setsar=1,setparams=colorspace={colours}')
 
 
+_KEPT = 'title', 'artist', 'album'
+
+
+def names(clip: media.Clip) -> list[str]:
+    """The song's title, artist and album, for the video. Everything else that a file tells stays out."""
+    streams = [stream.get('tags') or {} for stream in clip.info.get('streams', []) if stream.get('index') == clip.sound.index]
+    told = {}
+    for tags in (*streams, clip.tags):              # (Ogg files keep them with the sound)
+        told.update({key.lower(): str(value).strip()[:500] for key, value in tags.items()})
+    return [part for key in _KEPT if told.get(key) for part in ('-metadata', f'{key}={told[key]}')]
+
+
 def command(order: Order) -> list[str]:
     """ffmpeg's arguments, for the workspace that holds the finished pictures. The sound is encoded here, once."""
     return ['-f', 'image2', '-framerate', str(FPS), '-start_number', '0', '-i', 'picture%05d.png', *source(order.clip.path),
             '-filter_complex', f'[0:v]{picture_filter(order)}[v];[1:{order.clip.sound.index}]{sound_filter(order)}[a]',
-            '-map', '[v]', '-map', '[a]', '-map_metadata', '-1', '-map_chapters', '-1',
+            '-map', '[v]', '-map', '[a]', '-map_metadata', '-1', '-map_chapters', '-1', *names(order.clip),
             # (for a picture that stands still, slower presets make larger files and look the same)
             '-c:v', 'libx264', '-profile:v', 'high', '-preset', 'veryfast', '-tune', 'stillimage', '-crf', '18',
             '-maxrate', '20M', '-bufsize', '25M', '-g', str(2 * FPS),

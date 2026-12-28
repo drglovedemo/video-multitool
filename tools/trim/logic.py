@@ -1,18 +1,23 @@
 """The work of Trim: the marked parts, the ruler, and saving. No Qt."""
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 from core import encode, frames, words
-from core.encode import cut
+from core.encode import cut, limits, presets
 from core.errors import Cancelled, MultitoolError, any_file_problem
 
 from . import texts
 
 EXACT, LOSSLESS = 'exact', 'lossless'
+SEPARATE, TOGETHER, CUT_OUT = 'separate', 'together', 'cut_out'         # what the marked parts become
 DEFAULTS = {'how': EXACT}
 SHORTEST = 0.1          # s
+SHORTEST_PIECE = 0.5    # s, of a video split into equal ones
+MOST_PIECES = 100       # the strip cannot show more in a way that makes sense
+SMALLEST, LARGEST = 100_000, 100_000 * limits.MB        # bytes one can ask for
 SAME = 0.02             # s: a lossless cut that starts this close to the mark starts at the mark
 
 
@@ -82,6 +87,28 @@ class Parts:
         self.all[number] = moved
         return True
 
+    def put(self, number: int, side: str, seconds: float) -> int | None:
+        """A time was typed for one side of a part: unlike a dragged one it may be anywhere. Where the other side would be on the wrong side of
+        it, or another part in between, the part moves there and keeps its length as far as there is room. The part's number then; None
+        when another part is there."""
+        part = self.all[number]
+        before = self.all[number - 1].end if number else 0.0
+        after = self.all[number + 1].start if number + 1 < len(self.all) else self.length
+        if (before <= seconds <= part.end - SHORTEST) if side == 'start' else (part.start + SHORTEST <= seconds <= after):
+            self.move(number, **{side: seconds})
+            return number
+        others = self.all[:number] + self.all[number + 1:]
+        low = max((other.end for other in others if other.start < seconds), default=0.0)
+        high = min((other.start for other in others if other.end > seconds), default=self.length)
+        if side == 'start':
+            moved = Part(seconds, min(high, seconds + part.seconds))
+        else:
+            moved = Part(max(low, seconds - part.seconds), seconds)
+        if not low <= seconds <= high or moved.seconds < SHORTEST:
+            return None
+        self.all = sorted([*others, moved], key=lambda p: p.start)
+        return self.all.index(moved)
+
     def remove(self, number: int):
         del self.all[number]
 
@@ -93,6 +120,29 @@ class Parts:
 
     def mark_after(self, seconds: float) -> float:
         return min((mark for mark in self.marks() if mark > seconds + SAME), default=self.length)
+
+
+def wanted(parts, way: str, length: float) -> list[Part]:
+    """What is saved, in the video's order: the marked parts, or everything but them."""
+    if way != CUT_OUT:
+        return list(parts)
+    kept, spot = [], 0.0
+    for part in [*parts, Part(length, length)]:
+        if part.start - spot >= SHORTEST:
+            kept.append(Part(spot, part.start))
+        spot = part.end
+    return kept
+
+
+def pieces(clip, length: float, *, every: float | None = None, into: int | None = None) -> list[Part]:
+    """The whole video in pieces of ``every`` seconds (the last one shorter), or ``into`` so many equal ones. Too many: only their number counts."""
+    count = into or math.ceil(length / every - 1e-6)
+    edges = [length * number / into if into else every * number for number in range(1, count)]
+    edges = [0.0, *(nearest_frame(clip, edge + 0.001) if frames.steady(clip) else edge for edge in edges), length]
+    found = [Part(start, end) for start, end in zip(edges, edges[1:])]
+    if len(found) > 1 and found[-1].seconds < min(SHORTEST_PIECE, found[0].seconds / 2):        # a leftover nobody wants as a file
+        found[-2:] = [Part(found[-2].start, length)]
+    return found
 
 
 def real_start(clip, part: Part, keyframes: list[float] | None) -> float | None:
@@ -132,8 +182,20 @@ def exact_settings(clip) -> encode.Settings:
                            codec='hevc' if clip.video.codec == 'hevc' else 'h264', quality='high', sound_kbps=256)
 
 
-def names(clip, count: int) -> list[str]:
+def read_limit(text: str) -> int | None | bool:
+    """What is typed beside "Fit under": bytes; None when nothing is (no limit); False when it is no size."""
+    return limits.read_size(text, SMALLEST, LARGEST)
+
+
+def settings_for(clip, limit: int | None) -> encode.Settings:
+    """With a size: as Convert's "Smaller", an MP4 that plays everywhere, for it is made to be sent."""
+    return exact_settings(clip) if limit is None else replace(presets.smaller(), fit_bytes=limit, stay='')
+
+
+def names(clip, count: int, way: str = SEPARATE) -> list[str]:
     stem = Path(clip.path).stem
+    if way != SEPARATE:
+        return [(texts.FILE_TOGETHER if way == TOGETHER else texts.FILE_CUT_OUT).format(name=stem)]
     if count == 1:
         return [texts.FILE_ONE.format(name=stem)]
     return [texts.FILE_MANY.format(name=stem, number=number) for number in range(1, count + 1)]
@@ -141,8 +203,9 @@ def names(clip, count: int) -> list[str]:
 
 @dataclass(frozen=True)
 class Outcome:
-    """What became of the parts: ``made[n]`` is an encode.Made or the MultitoolError that stopped that part."""
+    """What became of the parts: ``made[n]`` is an encode.Made or the MultitoolError that stopped that part. One video of them all: one."""
     made: tuple
+    way: str = SEPARATE
 
     @property
     def saved(self) -> list:
@@ -153,9 +216,9 @@ class Outcome:
         return [(number, one) for number, one in enumerate(self.made, 1) if isinstance(one, Exception)]
 
 
-def save(job, clip, parts: list[Part], how: str, keyframes, guard, folder: str, moved, made: list | None = None) -> Outcome:
-    """The job: every part its own file. ``moved(number, percent, seconds_left)`` for the part being saved.
-    ``made``: gets every part's outcome as it comes, so what is saved is known after a Stop too."""
+def save(job, clip, parts: list[Part], how: str, keyframes, guard, folder: str, moved, made: list | None = None, limit: int | None = None) -> Outcome:
+    """The job: every part its own file. ``moved(number, percent, seconds_left)`` for the part being saved. ``limit``: bytes for each, exact
+    cuts only. ``made``: gets every part's outcome as it comes, so what is saved is known after a Stop too."""
     whole = sum(part.seconds for part in parts)
     before, made = 0.0, [] if made is None else made
     for number, (part, name) in enumerate(zip(parts, names(clip, len(parts)))):
@@ -164,32 +227,62 @@ def save(job, clip, parts: list[Part], how: str, keyframes, guard, folder: str, 
             job.report(min(99.0, (before + part.seconds * percent / 100) / whole * 100))
         job.token.check()
         progress(0.0)
-        try:
+
+        def one(part=part, name=name, progress=progress):
             if how == LOSSLESS:
-                made.append(cut.cut_lossless(clip, part.start, part.end, guard, folder, name, keyframes=keyframes,
-                                             progress=progress, cancel=job.token, log=job.log))
-            else:
-                settings = replace(exact_settings(clip), start=part.start, end=part.end)
-                made.append(encode.make(clip, settings, guard, folder, name, progress=progress, cancel=job.token, log=job.log))
-        except Cancelled:
-            raise
-        except MultitoolError as error:
-            made.append(error)
-        except OSError as error:
-            made.append(any_file_problem(error))
+                return cut.cut_lossless(clip, part.start, part.end, guard, folder, name, keyframes=keyframes,
+                                        progress=progress, cancel=job.token, log=job.log)
+            settings = replace(settings_for(clip, limit), start=part.start, end=part.end)
+            return encode.make(clip, settings, guard, folder, name, progress=progress, cancel=job.token, log=job.log)
+        made.append(_tried(one))
         before += part.seconds
     outcome = Outcome(tuple(made))
     job.report(message=summary(outcome))
     return outcome
 
 
+def save_together(job, clip, parts: list[Part], way: str, guard, folder: str, moved, limit: int | None = None) -> Outcome:
+    """The job: one video of these ``parts``. ``moved(None, percent, seconds_left)``."""
+    def progress(percent, left=None):
+        moved(None, percent, left)
+        job.report(min(99.0, percent))
+    settings, (name,) = settings_for(clip, limit), names(clip, 1, way)
+    more = dict(progress=progress, cancel=job.token, log=job.log)
+    progress(0.0)
+
+    def one():
+        if len(parts) == 1:                 # nothing to put together: an exact cut keeps subtitles and chapters too
+            return encode.make(clip, replace(settings, start=parts[0].start, end=parts[0].end), guard, folder, name, **more)
+        return encode.make_parts(clip, [(part.start, part.end) for part in parts], settings, guard, folder, name, **more)
+    outcome = Outcome((_tried(one),), way)
+    job.report(message=summary(outcome))
+    return outcome
+
+
+def _tried(work):
+    """What the work made, or the problem as a sentence. A Stop goes on up."""
+    try:
+        return work()
+    except Cancelled:
+        raise
+    except MultitoolError as error:
+        return error
+    except OSError as error:
+        return any_file_problem(error)
+
+
 def summary(outcome: Outcome) -> str:
+    if not outcome.made:                    # stopped before anything was saved
+        return texts.STOPPED
+    if outcome.way != SEPARATE:
+        return (texts.SAVED_TOGETHER.format(length=words.clock(outcome.saved[0].seconds)) if outcome.saved else str(outcome.made[0]))
     if outcome.problems:
         return texts.SAVED_SOME.format(saved=len(outcome.saved), failed=len(outcome.problems))
     return texts.SAVED.format(count=len(outcome.saved))
 
 
-def line(number: int, count: int, left: float | None) -> str:
-    """For the bottom bar."""
-    text = texts.STATUS_ONE if count == 1 else texts.STATUS_MANY.format(number=number + 1, count=count)
+def line(number: int | None, count: int, left: float | None) -> str:
+    """For the bottom bar. ``number`` None: one video of all."""
+    text = (texts.STATUS_TOGETHER if number is None else texts.STATUS_ONE if count == 1 else
+            texts.STATUS_MANY.format(number=number + 1, count=count))
     return f'{text} {words.about_left(left)}'.rstrip()

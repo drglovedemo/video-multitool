@@ -1,6 +1,7 @@
 """Making a video: plan, room, encode in a workspace, check, publish. Sources are only ever read."""
 from __future__ import annotations
 
+import math
 from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -9,9 +10,9 @@ from .. import media
 from ..errors import ConversionError, FileProblem, ProcessFailed
 from . import fit, texts
 from .checks import check
-from .damage import first_damage, is_serious, lost_seconds, stops_at
+from .damage import first_damage, hides_pictures, is_serious, lost_seconds, stops_at
 from .engine import engine
-from .plan import Plan, plan
+from .plan import Plan, begins_reading, plan
 from .problems import Damaged, TooShort, clock, in_words, megabytes
 from .progress import Meter, never_back
 from .run import Report, explain, run
@@ -60,7 +61,8 @@ def make(clip: media.Clip, settings: Settings, guard, folder: str | tuple[str, .
         tools.find_graphics(settings.codec)
         if cancel is not None:
             cancel.check()
-    wanted = plan(clip, settings, tools)
+    read_from = begins_reading(clip, settings, cancel)
+    wanted = plan(clip, settings, tools, read_from=read_from)
     guard.check_room(round(wanted.bytes * 1.1))
     stop = stops_at(clip, cancel)
     if stop is not None and (settings.end is None or settings.end > stop):
@@ -74,18 +76,18 @@ def make(clip: media.Clip, settings: Settings, guard, folder: str | tuple[str, .
             made, result = job.encode(wanted)
         except _GraphicsFailed:
             tell(texts.GRAPHICS_FAILED)
-            made, result = job.encode(plan(clip, replace(settings, graphics_card=False), tools))
+            made, result = job.encode(plan(clip, replace(settings, graphics_card=False), tools, read_from=read_from))
         except _CopyFailed as error:        # a small fault, say, that a new picture does not have
             if settings.stay == 'only':
                 raise (error.__cause__ if isinstance(error.__cause__, Damaged) else ConversionError(texts.COPY_FAILED)) from error
-            wanted = plan(clip, settings, tools, may_copy=False)
+            wanted = plan(clip, settings, tools, may_copy=False, read_from=read_from)
             guard.check_room(round(wanted.bytes * 1.1))
             made, result = job.encode(wanted)
         for text in wanted.notes:
             tell(text)
         if settings.fit_bytes and made.size > clip.size and wanted.start == 0 and settings.end is None:
             tell(texts.CAME_OUT_BIGGER)
-            notes.insert(0, notes.pop(notes.index(texts.CAME_OUT_BIGGER)))      # what matters most comes first
+            notes.insert(wanted.lost, notes.pop(notes.index(texts.CAME_OUT_BIGGER)))        # what matters most comes first
         with publish():
             path = guard.finalize(result, guard.folder(*inside(folder)), with_ending(name, settings.format), source=clip.path,
                                   kind='video', cancel=cancel)
@@ -116,6 +118,8 @@ class _Job:
             raise _CopyFailed from error
 
     def _encode(self, wanted: Plan) -> tuple[media.Clip, Path]:
+        if not wanted.encoder and wanted.format in ('mkv', 'webm') and hides_pictures(self.clip, self.cancel):
+            raise ConversionError(texts.COPY_FAILED)        # what was cut off there would be seen again
         limit = self.settings.fit_bytes
         meter = Meter(self.progress, [*(step.weight for step in wanted.runs), CHECK_WEIGHT])
         result = self.workspace / wanted.result
@@ -153,9 +157,12 @@ class _Job:
         if report.lost_from is None:
             return
         at = first_damage(self.clip, wanted.start + report.lost_from, self.cancel)
+        left = math.inf if self.settings.end is None or wanted.seconds is None else wanted.start + wanted.seconds - at
+        if left <= 0:                       # reading goes on a little after the part
+            return
         if at <= wanted.start:              # a recording that begins in the middle of a scene, or what is before the part
             if wanted.start:
                 return
-        elif is_serious(lost_seconds(self.clip, report), wanted.seconds):
+        elif is_serious(min(left, lost_seconds(self.clip, report)), wanted.seconds):
             raise Damaged(at)
         self.tell(texts.SMALL_DAMAGE_AT.format(time=clock(at)))

@@ -7,14 +7,17 @@ from __future__ import annotations
 
 import io
 import math
+import re
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 
 from PIL import Image, ImageCms, ImageOps
 
+from core import media
 from core.errors import MultitoolError, any_file_problem
 
-from . import texts
+from . import colours, texts
 
 FOLDER = 'Images'               # the page's folder in the output folder (tool.py says the same)
 FORMATS = {'jpg': ('.jpg', 'JPEG'), 'png': ('.png', 'PNG'), 'webp': ('.webp', 'WEBP'), 'avif': ('.avif', 'AVIF'),
@@ -27,6 +30,7 @@ LOWEST = 20                     # quality: under this the picture is made smalle
 SHRUNK_QUALITY = 60
 SMALLEST_SIDE = 16              # px
 EXIF_HEAD = b'Exif\x00\x00'
+MADE_FOR_HDR = 'made for HDR'   # among what is known about a loaded picture
 # TIFF tags that describe how the old file stores its pixels, and the turn that is already applied
 STRUCTURE = (254, 255, 256, 257, 258, 259, 262, 266, 273, 274, 277, 278, 279, 284, 317, 320, 322, 323, 324, 325, 330,
              338, 339, 347, 512, 513, 514, 529, 530, 531, 532, 700, 34675)
@@ -69,7 +73,9 @@ def register_heif():
     pillow_heif.register_heif_opener()
 
 
-def _opening_problem(path: Path, error: BaseException) -> ImageError:
+def _opening_problem(path: Path, error: BaseException) -> MultitoolError:
+    if missing := media.gone(path):
+        return missing
     big = isinstance(error, (MemoryError, Image.DecompressionBombError))
     return ImageError((texts.TOO_BIG if big else texts.NOT_READABLE).format(name=path.name))
 
@@ -117,13 +123,28 @@ def load(path: Path) -> tuple[Image.Image, int, bytes | None, bool]:
     register_heif()
     try:
         with Image.open(path) as opened:
-            frames = getattr(opened, 'n_frames', 1)
+            # a JPG with several pictures is a phone's photo with extra data behind it, not one that moves
+            frames = 1 if opened.format == 'MPO' else getattr(opened, 'n_frames', 1)
             picture = ImageOps.exif_transpose(opened)
             picture.load()
+            if not picture.info.get('icc_profile'):
+                picture.info['icc_profile'], picture.info[MADE_FOR_HDR] = colours.stated(path)
             details, lost = _details(picture, opened)
     except _OPENING as error:
         raise _opening_problem(path, error) from None
     return picture, frames, details, lost
+
+
+_FOR_HDR = re.compile(rb'hdrgm|hdrgainmap|urn:iso:std:iso:ts:21496', re.IGNORECASE)
+
+
+def has_extra_brightness(path: Path) -> bool:
+    """A JPG with the second picture that makes it brighter on HDR screens. The converted one looks as on any other screen."""
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return False
+    return data[:2] == b'\xff\xd8' and _FOR_HDR.search(data) is not None
 
 
 def _to_srgb(picture: Image.Image, profile: bytes | None, mode: str) -> Image.Image:
@@ -139,10 +160,10 @@ def _to_srgb(picture: Image.Image, profile: bytes | None, mode: str) -> Image.Im
 def prepare(picture: Image.Image, format_: str) -> tuple[Image.Image, bytes | None, list]:
     """(the pixels in a mode the format takes, the colour profile that still fits them, notes)."""
     profile = picture.info.get('icc_profile')
-    notes: list = []
+    notes: list = ['hdr_colours'] if picture.info.get(MADE_FOR_HDR) else []
     if picture.mode.startswith(('I', 'F')):                     # deep greys
         deep = picture.convert('F')
-        if deep.getextrema()[1] > 255:
+        if picture.mode.startswith('I;16') or deep.getextrema()[1] > 255:
             deep = deep.point(lambda value: value * (1 / 256))
         picture = deep.convert('L')
     see_through = 'A' in picture.getbands() or 'transparency' in picture.info
@@ -235,7 +256,12 @@ def _fitted(picture, options: Options, profile, details, notes: list, check, nam
     return data, small
 
 
-def convert(guard, source: Path, options: Options, check=lambda: None) -> Result:
+def name_of(source: Path, options: Options) -> str:
+    return f'{source.stem}{FORMATS[options.format][0]}'
+
+
+def convert(guard, source: Path, options: Options, check=lambda: None, turn=nullcontext()) -> Result:
+    """``turn``: held while the file gets its name, so equal names are given in the order of the list."""
     picture, frames, details, lost = load(source)
     check()
     try:
@@ -243,6 +269,8 @@ def convert(guard, source: Path, options: Options, check=lambda: None) -> Result
         picture = _shrink(picture, options.side)
         if frames > 1:
             notes.append('first_frame')
+        elif has_extra_brightness(source):
+            notes.append('no_hdr')
         try:
             data, made = _fitted(picture, options, profile, details, notes, check, source.name)
         except ValueError:                  # camera details too large for the format, or broken
@@ -261,13 +289,13 @@ def convert(guard, source: Path, options: Options, check=lambda: None) -> Result
     if lost:
         notes.append('no_details')
     check()
-    suffix = FORMATS[options.format][0]
     try:
         guard.check_room(len(data))
         with guard.workspace(FOLDER) as temp:
-            made_file = temp / f'picture{suffix}'
+            made_file = temp / f'picture{FORMATS[options.format][0]}'
             made_file.write_bytes(data)
-            path = guard.finalize(made_file, guard.folder(FOLDER), f'{source.stem}{suffix}', source=source, kind='image')
+            with turn:
+                path = guard.finalize(made_file, guard.folder(FOLDER), name_of(source, options), source=source, kind='image')
     except OSError as error:
         raise any_file_problem(error) from None
     return Result(path, made.width, made.height, len(data), tuple(notes))

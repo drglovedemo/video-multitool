@@ -135,6 +135,18 @@ def test_of_a_moving_picture_only_the_first_frame_and_it_is_said(tmp_path, guard
     assert result.notes == ('first_frame',) and opened(result.path).convert('RGB').getpixel((5, 5))[0] > 200
 
 
+@pytest.mark.parametrize('extra, notes', [(b'', ()), (b'<rdf:Description hdrgm:Version="1.0"/>', ('no_hdr',))])
+def test_a_phone_photo_with_a_second_picture_is_no_moving_picture(tmp_path, guard, extra, notes):
+    main, second = Image.new('RGB', (120, 80), 'red'), Image.new('L', (60, 40), 200)
+    main.save(tmp_path / 'phone.jpg', 'MPO', save_all=True, append_images=[second])
+    with (tmp_path / 'phone.jpg').open('ab') as handle:
+        handle.write(extra)                 # (phones write it in the second picture's own details)
+    with Image.open(tmp_path / 'phone.jpg') as opened_:
+        assert opened_.n_frames == 2
+    result = convert.convert(guard, tmp_path / 'phone.jpg', convert.Options('png'))
+    assert result.notes == notes and opened(result.path).size == (120, 80)
+
+
 def test_the_longest_side_is_only_ever_made_smaller(tmp_path, guard):
     source = saved(tmp_path, 'wide.png', picture((200, 100)), 'PNG')
     assert opened(convert.convert(guard, source, convert.Options('png', side=50)).path).size == (50, 25)
@@ -198,3 +210,47 @@ def test_half_a_picture_is_refused(tmp_path, guard):
     (tmp_path / 'half.jpg').write_bytes(data.getvalue()[:len(data.getvalue()) // 2])
     with pytest.raises(convert.ImageError, match='half.jpg'):
         convert.convert(guard, tmp_path / 'half.jpg', convert.Options('png'))
+
+
+def looks(path) -> tuple[int, int, int]:
+    """The colour in the middle, as an ordinary screen shows it."""
+    with Image.open(path) as made:
+        profile, seen = made.info.get('icc_profile'), made.convert('RGB')
+    if profile:
+        seen = ImageCms.profileToProfile(seen, ImageCms.ImageCmsProfile(io.BytesIO(profile)), ImageCms.createProfile('sRGB'))
+    return seen.getpixel((seen.width // 2, seen.height // 2))
+
+
+@pytest.mark.parametrize('target', TARGETS)
+@pytest.mark.parametrize('kind, name', [('HEIF', 'p3.heic'), ('AVIF', 'p3.avif')])
+def test_wide_colours_that_are_only_said_by_number_stay(kind, name, target, tmp_path, guard):
+    """A phone's colours (Display P3) without a colour profile: the same numbers mean a duller colour in an ordinary picture."""
+    path = tmp_path / name
+    seen = Image.new('RGB', (64, 64), (200, 90, 60))
+    if kind == 'HEIF':
+        seen.save(path, kind, quality=95, color_primaries=12, transfer_characteristics=13, matrix_coefficients=6, full_range_flag=1)
+    else:
+        seen.save(path, kind, quality=95)
+        data = path.read_bytes()
+        at = data.index(b'colrnclx') + 8
+        path.write_bytes(data[:at] + b'\0\x0c' + data[at + 2:])
+    made = convert.convert(guard, path, convert.Options(target, 'high'))
+    assert looks(made.path) == pytest.approx((216, 81, 49), abs=4) and not made.notes      # P3 to sRGB, by the usual matrix
+
+
+def test_a_picture_for_hdr_screens_says_why_it_looks_dull(tmp_path, guard):
+    seen = Image.new('RGB', (64, 64), (150, 160, 100))
+    seen.save(tmp_path / 'hdr.heic', 'HEIF', quality=95, color_primaries=9, transfer_characteristics=16, matrix_coefficients=9, full_range_flag=1)
+    assert convert.convert(guard, tmp_path / 'hdr.heic', convert.Options('png')).notes == ('hdr_colours',)
+    seen.save(tmp_path / 'usual.heic', 'HEIF', quality=95)
+    made = convert.convert(guard, tmp_path / 'usual.heic', convert.Options('png'))
+    with Image.open(made.path) as opened:
+        assert made.notes == () and not opened.info.get('icc_profile')
+
+
+def test_a_dark_grey_of_16_bits_stays_dark(tmp_path, guard):
+    import struct
+    for value, grey in ((200, 0), (2570, 10), (51400, 200)):
+        Image.frombytes('I;16', (16, 16), struct.pack('<H', value) * 256).save(tmp_path / f'{value}.png')
+        with Image.open(convert.convert(guard, tmp_path / f'{value}.png', convert.Options('png')).path) as made:
+            assert made.getpixel((8, 8)) == pytest.approx(grey, abs=1)

@@ -16,7 +16,7 @@ def _page(window):
     window.show_tool('private_info')
     page = window.tool_widgets['private_info']
     _settle(page)
-    page.path, page.report, page.saved, page.problem = None, None, None, ''
+    page.entries, page.note, page.problem, page.stopped = [], '', '', False
     page._refresh()
     return page
 
@@ -73,6 +73,30 @@ def partial(window, temp):
     _open(window, path)
 
 
+def _several(temp):
+    folder = temp / 'a trip'
+    folder.mkdir(exist_ok=True)
+    if not list(folder.iterdir()):
+        for number in range(1, 4):
+            samples.phone_photo(folder / f'IMG_000{number}.jpg')
+        samples.plain().save(folder / 'drawing.png')
+        samples.plain().save(folder / 'scan of an old photo.tiff')
+        samples.film(folder)
+    return folder
+
+
+def several(window, temp):
+    page = _open(window, _several(temp))
+    page.tree.topLevelItem(1).setExpanded(True)
+
+
+def several_saved(window, temp):
+    page = _open(window, _several(temp))
+    page.save()
+    _settle(page)
+
+
 SCENES = {'private_info-empty': empty, 'private_info-photo': photo, 'private_info-video': video,
           'private_info-saved': saved, 'private_info-nothing': nothing, 'private_info-cannot': cannot,
-          'private_info-unread': unread, 'private_info-partial': partial}
+          'private_info-unread': unread, 'private_info-partial': partial,
+          'private_info-several': several, 'private_info-several-saved': several_saved}

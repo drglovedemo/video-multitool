@@ -8,6 +8,11 @@ def test_numbers_in_names_are_sorted_as_numbers():
     assert sorted(names, key=folders.natural_key) == ['3.mp4', 'b.mp4', 'Clip 1.mp4', 'clip 2.mp4', 'Clip 10.mp4']
 
 
+def test_a_name_comes_before_the_same_name_with_a_number():
+    names = ['holiday2.mp4', 'holiday.mp4', 'Holiday.mkv', 'holiday10.mp4']
+    assert sorted(names, key=folders.natural_key) == ['Holiday.mkv', 'holiday.mp4', 'holiday2.mp4', 'holiday10.mp4']
+
+
 def test_names_that_only_look_alike_are_two_files(tmp_path):
     two_look_alikes(tmp_path, b'x')
     assert len(media.collect([tmp_path])[0]) == 2

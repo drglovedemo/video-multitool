@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import inspect
+import os
 import sys
 import threading
 import time
@@ -428,10 +429,13 @@ class MainWindow(QMainWindow):
 
     def taker(self, paths: list, first: str | None = None) -> str | None:
         """The page that gets files: ``first``, else the open one, if it takes this kind of file; else the first in the menu
-        that does."""
+        that is made for it, or takes it at all. Folders alone go to the open page if it takes any files: it says what it did not find."""
         kinds = {media.kind_of(path) or 'video' for path in paths}      # a folder, or a type nobody knows: tried as video
-        able = [spec.id for spec in self.bus.tools if kinds & set(spec.accepts) and self.takes_files(spec.id)]
-        return next((page for page in (first, self.current_id(), *able) if page in able), None)
+        takers = [spec for spec in self.bus.tools if spec.accepts and self.takes_files(spec.id)]
+        able = [spec.id for spec in sorted((spec for spec in takers if kinds & set(spec.accepts)), key=lambda spec: spec.accepts[0] not in kinds)]
+        folders = bool(paths) and all(media.kind_of(path) is None and os.path.isdir(path) for path in paths)
+        asked = [spec.id for spec in takers] if folders else able
+        return next((page for page in (first, self.current_id()) if page in asked), able[0] if able else None)
 
     def take_files(self, paths: list, first: str | None = None, play: bool = False, rest: bool = False):
         """Hand files to the page they belong to (``taker``), and say so if it does not take them. ``rest``: see ``Bus.send``."""
@@ -511,6 +515,8 @@ class MainWindow(QMainWindow):
         """Tab and Shift+Tab: the names at the top, the open page, Activity, the bar at the bottom (app/taborder.py)."""
         if not hasattr(self, 'bottom_bar'):                  # Qt may move the focus while the window is still being built
             return super().focusNextPrevChild(forward)
+        if self.tabs.turning:                   # the old page had it, and the stack gives it to the new one: nothing to look for
+            return True
         areas = (self.page_area, self.drawer, self.bottom_bar)
         return taborder.move(self, forward, self.title_bar, areas) or super().focusNextPrevChild(forward)
 
@@ -523,10 +529,10 @@ class MainWindow(QMainWindow):
         keyboard = self.testAttribute(Qt.WidgetAttribute.WA_KeyboardFocusChange) or QAccessible.isActive()
         if opening and keyboard:                # with the mouse, the focus stays where it is
             self._focus_before_drawer = QApplication.focusWidget() or self.bottom_bar.button
-        total = sum(self.split.sizes())
+        total, line = sum(self.split.sizes()), self.split.handleWidth()         # (the line between them is shown only with Activity)
         if opening and not self._drawer_sized:  # first opening: as tall as it was dragged last time, else 240 px, or less on a small window
             self._drawer_sized = True
-            room = total - self.stack.currentWidget().minimumSizeHint().height()         # what the page can spare
+            room = total - line - self.stack.currentWidget().minimumSizeHint().height()         # what the page can spare
             wanted = self.placement.activity or min(ActivityDrawer.HEIGHT, total * 2 // 5)
             self._drawer_height = max(ActivityDrawer.MIN_HEIGHT, min(wanted, room))
         elif not opening:
@@ -535,7 +541,7 @@ class MainWindow(QMainWindow):
             self.bottom_bar.set_open(opening)
             self.drawer.setVisible(opening)
             if opening:
-                self.split.setSizes([total - self._drawer_height, self._drawer_height])
+                self.split.setSizes([total - line - self._drawer_height, self._drawer_height])
         if opening:
             if keyboard:
                 self.drawer.focus_content()

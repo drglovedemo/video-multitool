@@ -276,7 +276,7 @@ def done_several(window, temp):
     page.outcomes[ui._group(videos)] = work.Outcome('copy', several=work.Several(len(videos), done=[
         SimpleNamespace(path=video.path, replaced=None) for video in videos[2:]], failed=[
         ('old tape.avi', 'This kind of file has no place for: show.'),
-        ('recording.ts', 'This kind of file has no place for details.')]))
+        ('recording.ts', 'This kind of file cannot hold details. Convert it to MP4 or MKV to give it a title, a cover and so on.')]))
     page._show()
 
 

@@ -8,6 +8,7 @@ from PySide6.QtTest import QTest
 
 from core import middle, motion, moves
 from core.emptypage import EmptyArea
+from tests.pages import each, using
 
 pytestmark = pytest.mark.gui
 GROUND, WORDS, HEAD = QColor(20, 20, 20), QColor(240, 240, 240), QColor(90, 90, 90)
@@ -125,6 +126,7 @@ def rest(qtbot):
     qtbot.waitUntil(lambda: motion.at_rest() and not moves._sheets, timeout=5000)
 
 
+@using('images')
 def test_activity_takes_the_words_of_an_empty_page_along(qtbot, empty_page):
     window = empty_page('images')
     for _ in range(2):                          # open, and closed again
@@ -136,7 +138,7 @@ def test_activity_takes_the_words_of_an_empty_page_along(qtbot, empty_page):
     window.close()
 
 
-@pytest.mark.parametrize('key', ['private_info', 'palette'])
+@pytest.mark.parametrize('key', each('private_info', 'palette'))
 def test_words_at_the_top_of_an_empty_page_stay_while_activity_moves(qtbot, empty_page, key):
     window = empty_page(key)
     words = next(area for area in window.tool_widgets[key].findChildren(EmptyArea) if area.isVisible()).words

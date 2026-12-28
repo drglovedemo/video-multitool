@@ -169,7 +169,7 @@ def test_lookup_order_is_settings_path_then_programs_folder_then_path(isolated_s
     assert Path(proc.exe('ffmpeg')) == chosen
     # A path chosen in Settings that is gone is an error, not quietly replaced by another copy.
     isolated_settings.set('tool_paths', {'ffmpeg': str(tmp_path / 'gone.exe'), 'ffprobe': ''})
-    with pytest.raises(ToolMissing, match='does not exist'):
+    with pytest.raises(ToolMissing, match='is not where Settings says'):
         proc.exe('ffmpeg')
     assert runner.broken_path('ffmpeg') == str(tmp_path / 'gone.exe')
 

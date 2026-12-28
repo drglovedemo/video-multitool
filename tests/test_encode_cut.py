@@ -2,10 +2,10 @@
 import pytest
 
 from conftest import ffmpeg, make_clip
-from core import media, proc
+from core import encode, media, proc
 from core.encode import Damaged, cut, texts
 from core.errors import Cancelled, ConversionError
-from tests.encode_help import first_loud, seconds_of
+from tests.encode_help import first_loud, pictures, seconds_of
 
 B_FRAMES = ('-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-bf', '3')
 BEEP = "aevalsrc='if(between(t,2,2.5),sin(2*PI*440*t)/2,0)':d=4:s=48000"       # exactly when the third colour begins
@@ -131,3 +131,26 @@ def test_a_copy_that_differs_is_not_published(tmp_path, guard, monkeypatch):
     with pytest.raises(ConversionError, match=texts.CUT_DIFFERS[:30]):
         lossless(source, 1, 3, guard)
     assert not list(guard.root.rglob('*.mp4'))
+
+
+def still_screen(path):
+    """A recording of a screen that stands still: red for a second, green from 1.0 s to 5.0 s without any new picture, then blue."""
+    ffmpeg('-f', 'lavfi', '-i', 'color=red:s=160x90:r=25:d=1', '-f', 'lavfi', '-i', 'color=lime:s=160x90:r=25:d=4', '-f', 'lavfi', '-i',
+           'color=blue:s=160x90:r=25:d=1', '-f', 'lavfi', '-i', 'sine=400:d=6', '-filter_complex',
+           "[0][1][2]concat=n=3:v=1,select='lt(n,26)+gte(n,125)'[v]", '-map', '[v]', '-map', '3:a', '-fps_mode', 'vfr', '-c:v', 'libx264',
+           '-pix_fmt', 'yuv420p', path)
+    return media.read(path)
+
+
+@pytest.mark.parametrize('suffix', ['mp4', 'mkv'])
+@pytest.mark.parametrize('start, end', [(2.0, 6.0), (2.0, 4.0), (4.5, 5.5)])
+def test_a_cut_begins_with_the_picture_on_the_screen_even_when_it_came_up_long_before(suffix, start, end, tmp_path, guard):
+    clip = still_screen(tmp_path / f'still.{suffix}')
+    alone = encode.make(clip, encode.Settings(start=start, end=end), guard, 'Out', 'alone')
+    parts = encode.make_parts(clip, [(0.2, 0.8), (start, end)], encode.Settings(), guard, 'Out', 'parts')
+    for made, before in ((alone, 0.0), (parts, 0.6)):
+        rate = float(media.read(made.path).video.fps)
+        green = [colour[1] > 128 for colour in pictures(made.path)[round(before * rate):]]
+        assert len(green) == pytest.approx((end - start) * rate, abs=1)
+        assert green.count(True) == pytest.approx((min(end, 5.0) - start) * rate, abs=1.1)
+        assert green == sorted(green, reverse=True)

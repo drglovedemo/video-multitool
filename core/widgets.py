@@ -1049,18 +1049,6 @@ class Pick(MenuButton):
 
 # ---------- settings rows ----------
 
-def _set_property(widget: QWidget, name: str, value):
-    """Change a style property and refresh the look (like ``set_role``). A frame's border can change with it (a row's
-    thin line above), so it is also told its style changed, as Qt's own restyle does: only then does it take the
-    border's width into its size (before, the second restyle each page got when moved into the window did
-    that by chance, and a row whose place changed later sat 1 px off)."""
-    if widget.property(name) != value:
-        widget.setProperty(name, value)
-        widget.style().unpolish(widget)
-        widget.style().polish(widget)
-        QApplication.sendEvent(widget, QEvent(QEvent.Type.StyleChange))
-
-
 class SettingRow(QFrame):
     """One setting: its title, short notes in dim text under it, and its controls on the right. ``add_below`` puts a
     widget across the row's whole width under that line (a path box, release notes). ``sub=True``: a row inside a

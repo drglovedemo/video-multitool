@@ -45,6 +45,11 @@ class Work:
         self._write(settings.as_json({'version': VERSION, 'page': page, 'copy': running.this(), 'files': files,
                                       'choices': choices}) + b'\n', new=True)
 
+    @property
+    def noted(self) -> bool:
+        """Whether it is on the drive. Not when that is full: then an earlier note of the same work is worth keeping."""
+        return not self._over
+
     def done(self, file):
         """``file`` (as it was given to ``begin``) needs nothing more. The same file twice in the list: one of them."""
         with self._lock:

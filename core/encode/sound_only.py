@@ -1,6 +1,7 @@
 """Only the sound of a video, as an MP3 or M4A file: copied where the video already holds that kind, else made anew."""
 from __future__ import annotations
 
+import math
 from contextlib import nullcontext
 from dataclasses import dataclass
 
@@ -40,6 +41,7 @@ class Plan:
     seconds: float | None
     bytes: int
     notes: tuple[str, ...]
+    lost: int = 0               # as in ``tracks.Tracks``
 
 
 def plan(clip: media.Clip, settings: SoundOnly) -> Plan:
@@ -54,9 +56,10 @@ def plan(clip: media.Clip, settings: SoundOnly) -> Plan:
     kbps = tracks.kbps(min(track.channels or 2, 2), KBPS)
     if copied:
         kbps = _stated_kbps(clip, track) or kbps
-    notes = (texts.SOUND_COPIED,) if copied else ()
-    left = tuple(note for note in chosen.notes if note != texts.COVER_LEFT)     # nobody expects a picture here
-    return Plan(track, '' if copied else FORMATS[settings.format], seconds, round((seconds or 0.0) * kbps * 125) + _BESIDES, notes + left)
+    told = chosen.told(*((texts.SOUND_COPIED,) if copied else ()))
+    notes = tuple(note for note in told if note != texts.COVER_LEFT)            # nobody expects a picture here
+    return Plan(track, '' if copied else FORMATS[settings.format], seconds, round((seconds or 0.0) * kbps * 125) + _BESIDES, notes,
+                chosen.lost)
 
 
 def _stated_kbps(clip: media.Clip, track) -> float | None:
@@ -89,9 +92,11 @@ def make_sound(clip: media.Clip, settings: SoundOnly, guard, folder, name: str, 
         made = _check(result, clip, settings, wanted, meter.step(1), cancel, log)
         if report.lost_from is not None and clip.video is not None:
             at = first_damage(clip, report.lost_from, cancel)
-            if is_serious(lost_seconds(clip, report), wanted.seconds):
+            left = math.inf if settings.end is None else settings.end - at      # (reading goes on a little after the wanted end)
+            if is_serious(min(left, lost_seconds(clip, report)), wanted.seconds):
                 raise Damaged(at)
-            notes.insert(0, texts.SMALL_DAMAGE_AT.format(time=clock(at)))
+            if left > 0:
+                notes.insert(0, texts.SMALL_DAMAGE_AT.format(time=clock(at)))
         for text in notes:
             if notice is not None:
                 notice(text)
@@ -122,6 +127,17 @@ def _arguments(clip, settings: SoundOnly, wanted: Plan, result: str) -> list:
     return [*args, *(['-id3v2_version', 3] if settings.format == 'mp3' else ['-movflags', '+faststart']), result]
 
 
+def _ends_early(clip, wanted: Plan, heard: float, cancel) -> bool:
+    """Whether the sound is over that early in the video, too. Only for a file that does not say how long its sound is: then the length of
+    the whole file was expected. In a file that was cut off, the pictures end early as well."""
+    if wanted.track.seconds is not None or clip.video is None or clip.seconds is None:
+        return False
+
+    def last(index: int) -> float:
+        return max((packet.time + packet.seconds for packet in media.packets(clip.path, index, cancel=cancel) if packet.time is not None), default=0.0)
+    return heard >= last(wanted.track.index) - TOLERANCE and last(clip.video.index) >= clip.seconds - TOLERANCE
+
+
 def _check(result, clip, settings: SoundOnly, wanted: Plan, progress, cancel, log) -> media.Clip:
     """Read it back: one sound track of the right kind, as long as in the video, and playable to its end."""
     try:
@@ -131,7 +147,7 @@ def _check(result, clip, settings: SoundOnly, wanted: Plan, progress, cancel, lo
     if made.video is not None or [track.codec for track in made.audio] != [FORMATS[settings.format]]:
         raise ConversionError(texts.CHECK_SOUND_UNREADABLE)
     lasts, late = made.seconds or 0.0, 0.0 if wanted.encoder else max(0.0, wanted.track.start)      # a copy begins with the sound itself
-    if wanted.seconds is not None and lasts < wanted.seconds - late - TOLERANCE:
+    if wanted.seconds is not None and lasts < wanted.seconds - late - TOLERANCE and not _ends_early(clip, wanted, lasts + late, cancel):
         raise Damaged(lasts + late)
     if wanted.seconds is not None and lasts > wanted.seconds + TOLERANCE:
         raise ConversionError(texts.CHECK_TOO_LONG)

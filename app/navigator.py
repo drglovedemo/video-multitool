@@ -36,6 +36,9 @@ class Pages(QStackedWidget):
         page = self.currentWidget()
         return page.minimumSizeHint() if page is not None else super().minimumSizeHint()
 
+    def sizeHint(self) -> QSize:            # noqa: N802 (Qt's own one lays out the words of all pages, at every page change)
+        return self.layout().sizeHint()
+
     def heightForWidth(self, _width: int) -> int:     # noqa: N802 (else the scroll area gives a page its usual height)
         return self.minimumSizeHint().height()
 
@@ -115,6 +118,7 @@ class Navigator(QWidget):
         self.stack = stack
         self.pages: list[_Page] = []
         self.before_open = None
+        self.turning = False                # one page is just going over into another
         self.more = self._menu_button(texts.MORE, texts.MORE_TIP, 'dots-three')
         self.extras = self._menu_button(texts.EXTRAS, '', 'toolbox')
         self.more.clicked.connect(lambda: self.open_menu(self.more))
@@ -170,7 +174,11 @@ class Navigator(QWidget):
         if self.before_open is not None:
             self.before_open(index)
         switched, marked = index != self.stack.currentIndex(), self.mark()
-        moves.open_page(self.stack, index)
+        self.turning = True
+        try:
+            moves.open_page(self.stack, index)
+        finally:
+            self.turning = False
         self._mark()
         self._clear_stale_hover()
         self.changed.emit(index)

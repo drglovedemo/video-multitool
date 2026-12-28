@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import time
 
+from PySide6.QtWidgets import QLineEdit
+
 LINES = ('I thought you would be asleep by now.', "The last bus left at <i>ten past one</i>.\nI walked.", 'All the way from the harbour?',
          'It is not that far. And the rain stopped.', "You could have called, you know.", 'My phone was off.', '♪',
          'There is soup on the stove.', 'What time do you leave tomorrow?', "Early. Don't get up.")
@@ -54,6 +56,7 @@ def _page(window, temp, video='Harbour at night.mkv', *files, how='put'):
     for entry in page.entries:
         entry.unsaved = False               # nobody is there to answer a question about corrections
     page.outcome = None
+    _no_offer(page)
     page.how.set_value(how)
     page._choose('how', how)
     if video:
@@ -110,7 +113,8 @@ def reading(window, temp):
     from tools.subtitles import entries
     page, _ = _page(window, temp)
     page.entry.state, page.entry.taken = entries.READING, None
-    page.lines.show_cues(())
+    page.table.show_cues(())
+    page.transport.show_cues()
     page.still.show_picture(None)
     page.entry.show_state()
     page._refresh()
@@ -119,10 +123,31 @@ def reading(window, temp):
 def working(window, temp):
     from tools.subtitles import texts
     page, _ = _page(window, temp, how='burn')
-    page.job = window.jobs.submit('Burn subtitles', 'Subtitles', _busy, ask_before_close=False)
+    page.job = window.jobs.submit('Add subtitles to the picture', 'Subtitles', _busy, ask_before_close=False)
     page._now_doing(texts.STATUS['burn'])
     page._refresh()
     page._moved(38.0, 40)
+
+
+def refused(window, temp):
+    """Files were dropped while it works."""
+    working(window, temp)
+    window.take_files([str(_files(temp) / 'Upright.mp4')])
+
+
+def half(window, temp):
+    """A download that stopped, put in as far as it goes."""
+    from design import clips
+    from conftest import ffmpeg
+    folder = _files(temp)
+    if not (folder / 'Half.mp4').exists():
+        ffmpeg('-i', folder / 'Harbour with sound.mp4', '-c', 'copy', '-movflags', '+faststart', folder / 'whole.mp4')
+        data = (folder / 'whole.mp4').read_bytes()
+        (folder / 'Half.mp4').write_bytes(data[:len(data) * 4 // 5])
+    page, _ = _page(window, temp, 'Half.mp4', 'harbour.en.srt')
+    page.press()
+    clips.wait_for(lambda: not page.working() and page.outcome is not None)
+    settle(page)
 
 
 def _busy(job):
@@ -154,7 +179,7 @@ def long_name(window, temp):
 
 def _with_speech(window, temp, **how):
     """What the computer wrote down, with its small mistakes."""
-    from tools.subtitles import cues
+    from core.subtitles import cues
     page, _ = _page(window, temp, 'Harbour with sound.mp4', **how)
     said = cues.parse(srt([line for line in LINES if line != '♪']).replace('asleep', 'a sleep'), 'srt')
     page._heard((said, 'en'))
@@ -174,9 +199,9 @@ def corrected(window, temp):
     page.table.selectRow(0)
     page._correct(lambda words, rows: (edit.say(words, 0, LINES[0]), rows))
     page.table.setFocus()
-    page.table.setCurrentIndex(page.lines.index(3, 1))
+    page.table.setCurrentIndex(page.lines.index(3, 2))
     settle(page)
-    page.table.edit(page.lines.index(3, 1))
+    page.table.edit(page.lines.index(3, 2))
 
 
 def deleted(window, temp):
@@ -203,7 +228,7 @@ def fetch_failed(window, temp):
     page._refresh()
 
 
-def _ask(window, temp, here=(), runs=True, model='small'):
+def _ask(window, temp, here=(), runs=True, model='small', tracks=()):
     from tools.subtitles import engine
     from tools.subtitles.speech_window import SpeechWindow
     real = engine.missing, engine.models, engine.size, engine.can_run
@@ -211,7 +236,7 @@ def _ask(window, temp, here=(), runs=True, model='small'):
     engine.models, engine.size, engine.can_run = lambda: tuple(here), lambda: 215_000_000 if here else 0, lambda: runs
     page, _ = _page(window, temp, 'Harbour with sound.mp4')
     try:
-        dialog = SpeechWindow(page.ctx, window)
+        dialog = SpeechWindow(page.ctx, window, tracks=tracks)
         dialog.model.set_value(model)
         dialog._refresh()
     finally:
@@ -236,8 +261,82 @@ def ask_without(window, temp):
     return _ask(window, temp, runs=False)
 
 
+def ask_tracks(window, temp):
+    return _ask(window, temp, here=('small',), tracks=('1. English', '2. Spanish, the director talks about the film'))
+
+
+def offered(window, temp):
+    from pathlib import Path
+    from tools.subtitles import recovery
+    page, _ = _page(window, temp, None)
+    page._forget()
+    page.stack.setCurrentIndex(0)
+    page.offer.some = [recovery.Before(Path('Harbour at night, second version.mkv'), (), None)]
+    page.offer._show()
+    page._refresh()
+
+
+def _no_offer(page):
+    page.offer.some = []
+    page.offer._show()
+
+
+def typing(window, temp):
+    """The first line by hand, half written."""
+    page, _ = _page(window, temp, 'Harbour, no words.mp4')
+    page._write_by_hand()
+    settle(page)
+    box = page.table.viewport().findChildren(QLineEdit)[-1]
+    box.setText('The harbour at')
+
+
+def by_hand(window, temp):
+    from core.subtitles.cues import Cue
+    page, _ = _page(window, temp, 'Harbour, no words.mp4', how='burn')
+    page._write_by_hand()
+    page.table.fresh = None
+    page._wrote(Cue(0, 2.5, 'The harbour at night'))
+    page._wrote(Cue(4, 5.5, 'The end'))
+    settle(page)
+
+
+def playing(window, temp):
+    from design import clips
+    page, _ = _page(window, temp, 'Harbour at night.mkv')
+    page.table.selectRow(2)
+    settle(page)
+    page.transport.toggle()
+    clips.wait_for(lambda: page.still.playing and page.still.film.isVisible() and page.transport.at > 1.7)
+
+
+def beside(window, temp):
+    import shutil
+    folder = _files(temp)
+    for language, name in (('en', 'harbour.en.srt'), ('es', 'harbour.es.srt')):
+        shutil.copyfile(folder / name, folder / f'Harbour with sound.{language}.srt')
+    _page(window, temp, 'Harbour with sound.mp4')
+    for language in ('en', 'es'):
+        (folder / f'Harbour with sound.{language}.srt').unlink()
+
+
+def wrong_time(window, temp):
+    from tools.subtitles.lines import START
+    page, _ = _page(window, temp)
+    page._time(1, START, 'soon')
+
+
+def waiting(window, temp):
+    from core import texts
+    page, _ = _page(window, temp, how='burn')
+    page.job = window.jobs.submit('Add subtitles to the picture', 'Subtitles', _busy, ask_before_close=False)
+    page._waits = texts.JOB_WAITING.format(title='Convert: Harbour at night, second version.mkv')
+    page._refresh()
+
+
 SCENES = {'subs-empty': empty, 'subs-reading': reading, 'subs-put': put, 'subs-burn': burn, 'subs-upright': upright, 'subs-take': take,
           'subs-none': none, 'subs-working': working, 'subs-done': done, 'subs-no-font': no_font, 'subs-failed': failed, 'subs-long-name': long_name,
           'subs-heard': heard, 'subs-corrected': corrected, 'subs-deleted': deleted, 'subs-listening': listening,
           'subs-fetch-failed': fetch_failed, 'subs-ask': ask, 'subs-ask-exact': ask_exact, 'subs-ask-again': ask_again,
-          'subs-ask-without': ask_without}
+          'subs-ask-without': ask_without, 'subs-ask-tracks': ask_tracks, 'subs-offered': offered, 'subs-typing': typing,
+          'subs-by-hand': by_hand, 'subs-playing': playing, 'subs-beside': beside, 'subs-wrong-time': wrong_time, 'subs-waiting': waiting,
+          'subs-refused': refused, 'subs-half': half}

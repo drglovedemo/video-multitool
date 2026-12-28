@@ -23,14 +23,14 @@ FIT_SIZES = {'email': '{size}, for an e-mail', 'usual': '{size}'}
 FIT_TIPS = {'email': 'Fits with Gmail and with Outlook'}
 SOUND_SHORT = {'mp3': 'MP3', 'm4a': 'M4A'}
 SOUND_FORMATS = {'mp3': 'MP3, only the sound', 'm4a': 'M4A, only the sound'}
-SOUND_FORMAT_TIPS = {'mp3': 'Plays everywhere', 'm4a': 'Copied with no loss where the video has this kind of sound, as most have'}
+SOUND_FORMAT_TIPS = {'mp3': 'Plays everywhere', 'm4a': 'Copied in the same quality from most videos'}
 PHONE_WORDS = 'Full HD, 30 frames per second, MP4'
 TV_WORDS = 'Full HD, 60 frames per second, MP4'
 DISCORD_NAMES = {'free': '{size}, free account', 'basic': '{size}, Nitro Basic', 'nitro': '{size}, Nitro',
                  'boosted_50': '{size}, boosted server (level 2)', 'boosted_100': '{size}, boosted server (level 3)'}
 DISCORD_TIP = 'Discord’s limits as of {date}. They can change.'
 QUALITY = 'Quality'
-QUALITIES = {'same': 'As it is (no loss)', 'high': 'High', 'good': 'Good', 'small': 'Small file'}
+QUALITIES = {'same': 'As it is (same quality)', 'high': 'High', 'good': 'Good', 'small': 'Small file'}
 QUALITY_SHORT = {'same': 'As it is'}           # on the button, where room is short
 QUALITY_TIPS = {'same': 'Quick: only the kind of file changes, the picture is copied'}
 FORMATS = {'mp4': 'MP4', 'mkv': 'MKV', 'webm': 'WebM', 'mov': 'MOV'}
@@ -45,16 +45,16 @@ STOPPING = 'Stopping…'
 NOTHING_TO_DO = 'Add videos first'
 
 # ----- more options -----
-SIZE = 'Picture'
+SIZE = 'Picture size'
 SIZES = {'same': 'Same size', '2160': '4K at most', '1440': '1440p at most', '1080': 'Full HD at most',
          '720': '720p at most', '480': '480p at most'}
 RATE = 'Frames per second'
 RATES = {'same': 'Same', '60': '60 at most', '30': '30 at most', '24': '24 at most'}
-CODEC = 'Codec'
+CODEC = 'Video type'
 CODECS = {'h264': 'H.264', 'hevc': 'H.265', 'av1': 'AV1', 'vp9': 'VP9'}
 CODEC_TIPS = {'h264': 'Plays everywhere', 'hevc': 'Smaller at the same quality; newer devices only',
               'av1': 'Smallest, but slow to make; new devices only', 'vp9': 'For web pages; slow to make'}
-CODEC_MISSING = 'The installed ffmpeg cannot make this'
+CODEC_MISSING = 'The video engine on this computer cannot make this'
 SOUND = 'Sound'
 SOUNDS = {'small': 'Normal', 'high': 'High quality', 'copy': 'As it is', 'none': 'No sound'}
 SOUND_SMALLER = {'small': 'Normal', 'high': 'High quality', 'none': 'No sound'}
@@ -70,7 +70,7 @@ BESIDE_TIP = ('Each new video goes into the folder of its original, not into the
               'replaced: a name that is taken gets “ (1)”.')
 BESIDE_ON = 'New videos go next to the originals'
 FOLDERS = 'Keep folders'
-FOLDERS_TIP = 'When you add a folder, the new videos lie in folders of the same names inside the output folder.'
+FOLDERS_TIP = 'When you add a folder, the new videos go into folders of the same names inside the output folder.'
 BESIDE_CANNOT = 'Its folder takes no new files. Switch off “Save next to the originals”.'
 BESIDE_NO_ROOM = 'Too little free space on the drive of the original.'
 BESIDE_NOT = 'The new video is in the output folder, because it could not be saved next to the original.'
@@ -79,8 +79,8 @@ BESIDE_NOT = 'The new video is in the output folder, because it could not be sav
 COUNT = Plural('{count} video, {size}', '{count} videos, {size}')
 ADD_FILES = 'Add files…'
 ADD_FOLDER = 'Add folder…'
-CLEAR = 'Clear'
-REMOVE_KEY = 'Take the video that has the focus off the list'
+CLEAR = 'Clear list'
+REMOVE_KEY = 'Remove the selected video from the list'
 CLEAR_TIP = 'Empty the list. The files stay where they are.'
 CHOOSE_TITLE = 'Choose videos'
 CHOOSE_FOLDER_TITLE = 'Choose a folder with videos'
@@ -101,11 +101,11 @@ TO = 'to'
 SHOW_FILE = 'Show file'
 TRY_AGAIN = 'Try again'
 CHOOSE_FILE = 'Choose file…'
-TAKE_OFF = 'Take off the list'
-TAKE_OFF_WORKING = 'Stop this one and take it off the list'
+TAKE_OFF = 'Remove from the list'
+TAKE_OFF_WORKING = 'Stop this one and remove it from the list'
 NOTES = 'What is different from the original'
 AFTER = 'about {size} after'
-COPIED = 'copied, no loss'
+COPIED = 'copied, same quality'
 SAVE_UP_TO = 'Save up to {time}'
 SAVED_UP_TO = 'Saved up to {time}. After that the original is damaged.'
 OTHER_FILE = 'Choose another file…'
@@ -121,7 +121,7 @@ ROW_PERCENT = '{percent}%'
 # ----- what a crash left undone -----
 LEFT_ALL = Plural('Last time {count} video was not finished.', 'Last time {count} videos were not finished.')
 LEFT_SOME = Plural('Last time {count} of {total} videos was not finished.', 'Last time {count} of {total} videos were not finished.')
-PUT_BACK = Plural('Put it back', 'Put them back')
+PUT_BACK = Plural('Bring it back', 'Bring them back')
 PUT_BACK_TIP = 'Back on the list, with the choices of that time. Nothing starts until you press Convert'
 FORGET = 'No, thanks'
 

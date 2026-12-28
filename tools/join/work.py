@@ -16,7 +16,7 @@ from core.encode import Made, check, engine, picture
 from core.encode.checks import decode
 from core.encode.codecs import software, tag
 from core.encode.cut import container_for
-from core.encode.damage import first_damage, is_serious, lost_seconds
+from core.encode.damage import first_damage, is_serious, lost_seconds, stops_at
 from core.encode.plan import counted_from_start
 from core.encode.problems import TooShort, clock, in_words
 from core.encode.progress import Meter
@@ -24,7 +24,7 @@ from core.encode.run import explain, run, source
 from core.encode.tracks import encoder
 from core.errors import ConversionError, FileProblem, ProcessFailed
 
-from . import plan, texts
+from . import about, plan, texts
 from .plan import CONVERT, COPY, ClipProblem, Decision, Look, Shape
 
 FOLDER = 'Joined'
@@ -54,6 +54,7 @@ def join(looks: list[Look], decision: Decision, guard, folder: str, name: str, *
         if decision.how == CONVERT and (why := plan.unplayable(one.clip)):
             raise ClipProblem(number, why)
     guard.check_room(room(looks, decision))
+    _all_there(looks, cancel)
     notes = list(decision.notes)
     for text in notes:
         if notice is not None:
@@ -67,6 +68,16 @@ def join(looks: list[Look], decision: Decision, guard, folder: str, name: str, *
     if progress:
         progress(100.0, 0.0)
     return Made(Path(path), made.size, made.seconds, tuple(notes))
+
+
+def _all_there(looks, cancel):
+    """A clip that was cut off (half a download) is found in a moment, before the others are worked through for nothing."""
+    ends: dict = {}
+    for number, one in enumerate(looks):
+        if one.clip.path not in ends:
+            ends[one.clip.path] = stops_at(one.clip, cancel)
+        if (at := ends[one.clip.path]) is not None:
+            raise ClipProblem(number, texts.DAMAGED.format(time=clock(at)), at)
 
 
 def seconds_of(looks) -> float:
@@ -222,7 +233,7 @@ class _Job:
             args += ['-movflags', '+faststart', '-strict', 'unofficial']       # for Dolby Vision's description
             if 'mov' not in first.container.split(','):
                 args += tag(first.video.codec, container)
-        return [*args, *self._names(), result.name]
+        return self._about(args, [one.seconds for one in self.looks], result, self.looks[0].begins)
 
     def _prove(self, result: Path, container: str, meter, step: int):
         """Every stored picture of the clips is in the result, bit for bit, in order, and nothing else is."""
@@ -258,9 +269,9 @@ class _Job:
             pieces.append((name, float(made / self.shape.fps), None))
         self._list('pictures.txt', pieces)
         result, whole = self.workspace / 'result.mp4', float(pictures / self.shape.fps)
-        self._run([*_listed('pictures.txt'), *self._sound_inputs(), '-map', '0:v:0', *self._sound_args('mp4'), '-c:v', 'copy',
-                   *tag(self.shape.codec, 'mp4'), '-movflags', '+faststart', *self._names(), result.name],
-                  meter.step(len(lengths)), whole)
+        args = [*_listed('pictures.txt'), *self._sound_inputs(), '-map', '0:v:0', *self._sound_args('mp4'), '-c:v', 'copy',
+                *tag(self.shape.codec, 'mp4'), '-movflags', '+faststart']
+        self._run(self._about(args, [seconds for _, seconds, _ in pieces], result), meter.step(len(lengths)), whole)
         made = check(result, seconds=whole, picture_seconds=whole, sound_seconds=whole if self.sounds else None,
                      size=self.shape.size, sound=bool(self.sounds), progress=meter.step(-1), cancel=self.cancel, log=self.log)
         stored = len(media.packets(result, made.video.index, cancel=self.cancel))
@@ -342,9 +353,14 @@ class _Job:
             args += ['-map', f'{number + 1}:a', *encoder('opus' if container == 'webm' else 'aac', self.shape.channels, kbps, number)]
         return args + _spoken(spoken)
 
-    def _names(self) -> list:
-        """Title, chapters and the place belong to one clip, not to the whole."""
-        return ['-map_metadata', -1, '-map_chapters', -1]
+    def _about(self, args: list, lengths: list, result: Path, begins: float = 0.0) -> list:
+        """The whole command, with a date, a title and one chapter for each clip. Their list is one input more, before the outputs."""
+        clips = [one.clip for one in self.looks]
+        (self.workspace / about.CHAPTERS).write_text(about.chapters(clips, lengths, begins), 'utf-8')
+        inputs = args.count('-i')
+        after = len(args) - args[::-1].index('-i') + 1
+        return [*args[:after], '-f', 'ffmetadata', '-i', about.CHAPTERS, *args[after:], '-map_metadata:g', -1, '-map_metadata:s', -1,
+                '-map_chapters', inputs, *about.args(clips), result.name]          # (without the :g and :s the chapters lose their names)
 
 
 def _spoken(tracks) -> list:

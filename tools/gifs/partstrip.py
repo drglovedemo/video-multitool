@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPen
-from PySide6.QtWidgets import QSizePolicy, QToolTip, QWidget
+from PySide6.QtWidgets import QApplication, QSizePolicy, QToolTip, QWidget
 
 from core import strip, theme, words
+from core.timefield import TimeMark
 
 from . import texts
 
@@ -14,6 +15,7 @@ HEIGHT = 130
 RULER, RULER_WORDS = 14, 44
 TOP, TALL = 20, 72                      # px: where the frames begin, and their height
 LABELS = TOP + TALL + 12
+SPACE = 14                              # px between the times and the length
 GRAB = 6                                # px around an edge that take hold of it
 BETWEEN = 2                             # px between two frames
 MOST_MARKS = 200                        # more marks than this would be one solid line
@@ -30,9 +32,10 @@ def ticks(length: float, width: float, room: float = 72) -> list[int]:
 
 class PartStrip(QWidget):
     """``went(seconds, still_dragging)``: a place was clicked or dragged to. ``moved(side, seconds, still_dragging)``: the
-    'start' or 'end' of the part was dragged."""
+    'start' or 'end' of the part was dragged. ``typed(side, seconds)``: the same, typed as a time."""
     went = Signal(float, bool)
     moved = Signal(str, float, bool)
+    typed = Signal(str, float)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -47,7 +50,13 @@ class PartStrip(QWidget):
         self.length, self.now = 1.0, 0.0
         self.working: float | None = None       # percent while something is made
         self._held = None                       # what the mouse has: 'now', 'start' or 'end'
+        self._near, self._from = None, 0.0      # the edge that was pressed, until it is pulled, and where the press was
         self.locked = False                     # nothing is moved while a job runs
+        self.times = {}                         # 'start' and 'end': the part's times, to type another one
+        for side, name in (('start', texts.PART_START), ('end', texts.PART_END)):
+            self.times[side] = mark = TimeMark(name, self)
+            mark.typed.connect(lambda seconds, side=side: self.typed.emit(side, seconds))
+            mark.hide()
 
     def set_clip(self, clip, length: float):
         self.release()
@@ -55,6 +64,8 @@ class PartStrip(QWidget):
         self.frames = strip.Frames.of(clip)
         self.frames.ready.connect(self.update)
         self.now, self.working, self.part, self.marks = 0.0, None, None, []
+        for mark in self.times.values():
+            mark.close_field()
         self.update()
 
     def release(self):
@@ -65,6 +76,7 @@ class PartStrip(QWidget):
 
     def show_part(self, part, marks=()):
         self.part, self.marks = part, list(marks)
+        self._place_times()
         self.update()
 
     def set_now(self, seconds: float):
@@ -75,6 +87,8 @@ class PartStrip(QWidget):
 
     def show_working(self, percent: float | None):
         self.working, self.locked = percent, percent is not None
+        for mark in self.times.values():
+            mark.setEnabled(not self.locked)
         self.update()
 
     # ----- places -----
@@ -136,16 +150,42 @@ class PartStrip(QWidget):
             painter.drawText(place, side | Qt.AlignmentFlag.AlignVCenter, words.clock(second))
 
     def _label(self, painter, colours):
-        """"0:02.00 to 0:07.00 · 5.0 s" under the part, kept inside the page."""
-        part = self.part
-        said = texts.RANGE.format(start=words.clock(part.start, 2), end=words.clock(part.end, 2))
-        said += '  ·  ' + texts.SECONDS.format(seconds=f'{part.seconds:.1f}')
-        font = theme.font(theme.SMALL, mono=True)
-        width = QFontMetrics(font).horizontalAdvance(said) + 4
-        x = min(max(self.x_of(part.start), theme.SIDE), theme.SIDE + self._inside() - width)
-        painter.setFont(font)
-        painter.setPen(QColor(colours['text']))
-        painter.drawText(QRectF(x, LABELS + 2, width, 16), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, said)
+        """What stands between and after the two times: "0:02.00 to 0:07.00  ·  5.0 s"."""
+        for font, said, x in self._words():
+            painter.setFont(font)
+            painter.setPen(QColor(colours['text']))
+            painter.drawText(QRectF(x, LABELS, 200, 20), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, said)
+
+    def _words(self) -> list[tuple]:
+        """(font, words, x)"""
+        start, end = self.times['start'].geometry(), self.times['end'].geometry()
+        return [(theme.font(theme.BODY), texts.TO, start.x() + start.width() + 6),
+                (theme.font(theme.SMALL, mono=True), self._seconds(), end.x() + end.width() + SPACE)]
+
+    def _seconds(self) -> str:
+        return '·  ' + texts.SECONDS.format(seconds=f'{self.part.seconds:.1f}')
+
+    def _place_times(self):
+        """Under the part, all of it kept inside the page."""
+        if self.part is None:
+            for mark in self.times.values():
+                mark.hide()
+            return
+        start, end = self.times['start'], self.times['end']
+        start.set_seconds(self.part.start, self.length)
+        end.set_seconds(self.part.end, self.length)
+        to = QFontMetrics(theme.font(theme.BODY)).horizontalAdvance(texts.TO) + 12
+        after = SPACE + QFontMetrics(theme.font(theme.SMALL, mono=True)).horizontalAdvance(self._seconds()) + 4
+        wide = start.width() + to + end.width() + after
+        x = round(min(max(self.x_of(self.part.start), theme.SIDE), theme.SIDE + self._inside() - wide)) - 1
+        start.move(x, LABELS)
+        end.move(x + start.width() + to, LABELS)
+        start.show()
+        end.show()
+
+    def resizeEvent(self, event):           # noqa: N802 (Qt's name)
+        super().resizeEvent(event)
+        self._place_times()
 
     def _pieces(self, painter, start: float, end: float, grey: bool):
         """The frames between two moments. They stand where the whole row would have them, so nothing jumps."""
@@ -175,7 +215,7 @@ class PartStrip(QWidget):
 
     def mousePressEvent(self, event):       # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton and self.clip is not None and event.position().y() < LABELS:
-            self._held = self._edge_at(event.position()) or 'now'
+            self._held, self._near, self._from = 'now', self._edge_at(event.position()), event.position().x()
             self._drag(event.position().x(), True)
 
     def mouseMoveEvent(self, event):        # noqa: N802
@@ -191,6 +231,8 @@ class PartStrip(QWidget):
             self._held = None
 
     def _drag(self, x: float, dragging: bool):
+        if self._near and abs(x - self._from) >= QApplication.startDragDistance():      # a pull, no click: it takes the edge along
+            self._held, self._near = self._near, None
         seconds = self.seconds_at(x)
         if self._held == 'now':
             self.went.emit(seconds, dragging)

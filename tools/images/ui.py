@@ -7,18 +7,19 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, Signal
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QHBoxLayout, QHeaderView, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
-from core import intake, media, moves, safety, theme, words
+from core import intake, media, moves, parallel, safety, theme, words
 from core.errors import Cancelled, MultitoolError
 from core.jobs import FAILED
 from core.result import ResultRow
 from core.stepper import Stepper
-from core.widgets import EmptyHint, MenuButton, Segmented, add_shortcut, button, label, page
+from core.widgets import EmptyHint, MenuButton, Segmented, add_shortcut, button, label, page, set_action
 
-from . import convert, texts
+from . import convert, crowd, texts
 
 DEFAULTS = {'format': 'jpg', 'level': 'good', 'side': 0, 'other_side': 1600, 'limit': 0, 'other_limit': 800}
 SIDES = (0, 3840, 2560, 1920, 1280, 800)
@@ -66,6 +67,7 @@ class Row:
     item: QTreeWidgetItem
     info: convert.Info | None = None
     result: convert.Result | None = None
+    made_with: convert.Options | None = None        # the choices of the result
     problem: str = ''
     working: bool = False
 
@@ -85,6 +87,7 @@ class Menu(MenuButton):
 
     def __init__(self, choices, value, words_of, name: str, chosen):
         super().__init__('', role='menu')
+        self.setProperty('words', 'true')
         self.words_of, self.name_, self.chosen = words_of, name, chosen
         self.choices = {}
         for choice in choices:
@@ -187,6 +190,7 @@ class ImagesPage(QWidget):
         figures = tree.fontMetrics()
         for column, sample in WIDEST.items():
             title = tree.headerItem().text(column)
+            tree.headerItem().setTextAlignment(column, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
             header.resizeSection(column, max(figures.horizontalAdvance(sample), figures.horizontalAdvance(title)) + CELL)
         header.setSectionResizeMode(RESULT, QHeaderView.ResizeMode.Stretch)
@@ -343,6 +347,8 @@ class ImagesPage(QWidget):
             said = texts.WAITING if waiting else ''
         item.setText(RESULT, said)
         item.setToolTip(RESULT, row.problem or said)
+        failed = bool(row.problem) and not row.working and row.result is None
+        item.setForeground(RESULT, QColor(theme.PALETTE['warning' if failed else 'text']))
 
     # ----- choices -----
     def _chose(self, name: str, value):
@@ -363,6 +369,12 @@ class ImagesPage(QWidget):
     def ready(self) -> list[Row]:
         return [row for row in self.rows.values() if row.info is not None]
 
+    def pending(self) -> list[Row]:
+        """What a press of the button makes: all but the pictures that are made with these very choices and still there."""
+        options, ready = self.options(), self.ready()
+        todo = [row for row in ready if row.result is None or row.made_with != options]
+        return todo or [row for row in ready if not row.result.path.exists()]
+
     def press(self):
         if self.converting:
             self.job.cancel()
@@ -370,25 +382,28 @@ class ImagesPage(QWidget):
             self.start()
 
     def start(self):
-        rows = self.ready()
+        rows = self.pending()
         if self.converting or self.reading or not rows:
             return
         options, root = self.options(), safety.output_folder()
-        paths = [row.path for row in rows]
+        paths, pixels = [row.path for row in rows], [row.info.width * row.info.height for row in rows]
         for row in rows:
-            row.result, row.problem = None, ''
+            row.result, row.problem, row.made_with = None, '', options
             self._show_row(row, waiting=True)
         self.failed = 0
         self.files, self.note = [], ''
 
         def work(job):
-            guard = self.ctx.guard(root)
-            for number, path in enumerate(paths, 1):
-                job.token.check()
-                self.told.started.emit(path, number, len(paths))
-                job.report((number - 1) * 100 / len(paths))       # no name: it would stay in the bottom bar
+            guard, many = self.ctx.guard(root), crowd.Crowd()
+            order = parallel.NameOrder([convert.name_of(path, options) for path in paths])
+            over = parallel.Progress(len(paths), job.report)
+
+            def one(index: int, path: Path):
                 try:
-                    self.told.made.emit(path, convert.convert(guard, path, options, job.token.check))
+                    with many.place(index, pixels[index]):
+                        job.token.check()
+                        self.told.started.emit(path, index + 1, len(paths))
+                        self.told.made.emit(path, convert.convert(guard, path, options, job.token.check, order.turn(index)))
                 except Cancelled:
                     raise
                 except MultitoolError as error:
@@ -396,6 +411,11 @@ class ImagesPage(QWidget):
                 except Exception as error:          # one odd file must not stop the others
                     job.log(type(error).__name__)
                     self.told.failed.emit(path, texts.UNEXPECTED.format(name=path.name))
+                finally:
+                    order.finish(index)
+                    over.set(index, 100)            # no name: it would stay in the bottom bar
+            parallel.run_all(one, paths, workers=crowd.workers(), cancel=job.token)
+            job.token.check()
             return len(paths)
         self.converting = True
         self.job = self.ctx.jobs.submit(texts.JOB_CONVERT, texts.TITLE, work, on_done=self._over)
@@ -439,6 +459,12 @@ class ImagesPage(QWidget):
             self.note_bad = False
         self._refresh()
 
+    def changeEvent(self, event):               # noqa: N802 (Qt's name)
+        """Back from another program: a converted file may be gone, and its picture can be converted again."""
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and hasattr(self, 'state') and self.isActiveWindow() and self.rows:
+            self._refresh()
+
     def _selected(self) -> Row | None:
         items = self.tree.selectedItems()
         return self.rows.get(Path(items[0].data(NAME, Qt.ItemDataRole.UserRole))) if len(items) == 1 else None
@@ -455,15 +481,17 @@ class ImagesPage(QWidget):
         self.other_limit.setVisible(self.limit.value() == OTHER)
         ready = self.ready()
         self.flatten.setVisible(format_ not in convert.ALPHA_FORMATS and any(row.info.see_through for row in ready))
+        count = 0 if self.converting else len(self.pending())
         if self.converting:
             text = texts.STOP
-        elif not ready:
-            text = texts.CONVERT_NONE
         else:
-            text = texts.CONVERT_ONE if len(ready) == 1 else texts.CONVERT_MANY.format(count=len(ready))
+            text = (texts.CONVERT_NONE if not count else texts.CONVERT_ONE if count == 1 else
+                    texts.CONVERT_MANY.format(count=count))
+        set_action(self.main, self.converting)
         self.main.setText(text)
         self.main.setAccessibleName(text)
-        self.main.setEnabled(self.converting or (bool(ready) and not self.reading))
+        self.main.setEnabled(self.converting or (count > 0 and not self.reading))
+        self.main.setToolTip(texts.CONVERTED if ready and not count and not self.converting else '')
         self.clear.setEnabled(bool(self.rows) and not self.converting)
         row = self._selected()
         if row is not None and row.problem:

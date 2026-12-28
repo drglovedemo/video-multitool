@@ -367,9 +367,8 @@ class Player(QObject):
     def pause(self):
         if not self._playing:
             return
-        position = self.position
+        position = self._position = self.position       # first: who hears that it stopped asks at once where, and shows it
         self._stop_playing()
-        self._position = position
         if self._loaded and self._sent is None and self.frame is not None and self.clip.video is not None:
             begin, _ = self._frame_span()
             if abs(begin - position) < 1:       # what is seen is where it is, not where the sound has got to

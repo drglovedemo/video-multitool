@@ -61,6 +61,18 @@ def test_lines_begin_where_somebody_speaks(film, programs, tmp_path):
         assert piece.getnframes() == round(4.4 * speech.RATE) and piece.getframerate() == speech.RATE and piece.getnchannels() == 1
 
 
+def test_the_chosen_sound_track_is_heard(programs, tmp_path):
+    """The first track is silent, the second is a tone."""
+    ffmpeg('-f', 'lavfi', '-i', 'testsrc=s=64x64:r=10', '-f', 'lavfi', '-i', 'anullsrc', '-f', 'lavfi', '-i', 'sine', '-t', 40, '-map', '0:v',
+           '-map', '1:a', '-map', '2:a', '-c:v', 'libx264', '-c:a', 'aac', tmp_path / 'two.mkv')
+    two, loud = media.read(tmp_path / 'two.mkv'), []
+    for track in (0, 1):
+        speech.write(two, 'small', tmp_path, language='en', track=track)
+        with wave.open(str(tmp_path / 'piece0.wav')) as piece:
+            loud.append(max(memoryview(piece.readframes(piece.getnframes())).cast('h')))
+    assert loud[0] < 50 < 1000 < loud[1]
+
+
 def test_what_whisper_left_out_is_heard_again(film, programs, tmp_path):
     programs.words = [(' Goodbye.', 0)]
     programs.again = [[(' Goodbye, my friend.', 0)], [(' Hello', 0), (' again, you.', 60)]]
@@ -125,5 +137,5 @@ def test_stop(film, programs, tmp_path):
 
 def test_a_program_that_fails_is_said_in_words(monkeypatch, tmp_path):
     monkeypatch.setattr(speech.proc, 'stream', lambda *args, **kwargs: 3)
-    with pytest.raises(ConversionError, match='code 3'):
+    with pytest.raises(ConversionError, match='error 3'):
         speech._run(['whisper'], tmp_path, None)

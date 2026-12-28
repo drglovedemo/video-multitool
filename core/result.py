@@ -16,7 +16,7 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer
 from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QLabel, QLayout, QSizePolicy, QWidget
 
-from . import clipboard, icons, page_texts as texts, sendto, theme
+from . import clipboard, icons, motion, moves, page_texts as texts, sendto, theme
 from .bus import missing_note
 from .widgets import MenuButton, button, label, set_role, show_file
 
@@ -189,8 +189,11 @@ class ResultRow(QWidget):
             self.sign.setPixmap(icons.line_icon(self._sign, theme.PALETTE['warning' if self._sign == 'warning' else 'text'], SIGN))
 
     def _name_copy(self, words: str):
-        self.copy_button.setText(words)
-        self.copy_button.setAccessibleName(words)
+        if self.copy_button.text() == words:
+            return
+        with moves.change(self, self.buttons, duration=motion.MENU, pressed=True):
+            self.copy_button.setText(words)
+            self.copy_button.setAccessibleName(words)
 
     # ----- beside each other, or under each other -----
     def _arrange(self):

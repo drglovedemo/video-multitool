@@ -9,4 +9,4 @@ ABOUT_LEFT = {'seconds': Plural('Falta cerca de {count} segundo.', 'Faltan unos 
               'both': 'Faltan unas {hours} h {minutes} min.'}
 SMALLER = '{percent}% más chico'
 BIGGER = '{percent}% más grande'
-SAME_SIZE = 'mismo tamaño'
+SAME_SIZE = 'mismo peso'

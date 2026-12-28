@@ -144,7 +144,7 @@ def megabytes_words(number: float) -> str:
 
 @dataclass(frozen=True)
 class Foreseen:
-    """What a video will become. ``problem``: why it cannot, in a sentence."""
+    """What a video will become. ``copied``: with all its sound and subtitles. ``problem``: why it cannot, in a sentence."""
     bytes: int = 0
     copied: bool = False
     problem: str = ''
@@ -157,7 +157,7 @@ def foresee(clip, settings, engine) -> Foreseen:
                   encode.plan(clip, settings, engine))
     except MultitoolError as error:
         return Foreseen(problem=str(error))
-    return Foreseen(wanted.bytes, not wanted.encoder)
+    return Foreseen(wanted.bytes, not wanted.encoder and not wanted.lost)
 
 
 def about(count: float) -> str:

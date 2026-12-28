@@ -8,6 +8,7 @@ import pytest
 
 from app import selftest
 from core.errors import MultitoolError
+from tests.pages import using
 
 
 def test_command_per_suite():
@@ -22,6 +23,7 @@ def test_command_per_suite():
         selftest.command('Nope')
 
 
+@using('convert')
 def test_there_is_a_suite_for_everything_each_page_and_the_shared_parts(monkeypatch):
     """A new page is in the list by itself, under its own title; one without tests is not."""
     def page(name, title):

@@ -60,7 +60,7 @@ def read_picture(path: Path) -> Image.Image:
             picture = picture.convert('I').point(lambda value: value * (1 / 256)).convert('L')
         picture = _to_srgb(picture).convert('RGBA')
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
-        raise SourceError(texts.NOT_READABLE.format(name=path.name)) from None
+        raise media.gone(path) or SourceError(texts.NOT_READABLE.format(name=path.name)) from None
     picture.thumbnail((SHOWN, SHOWN), Image.Resampling.LANCZOS)
     return picture
 

@@ -12,7 +12,7 @@ KIND_TIPS = {'link': 'Una página web o una dirección', 'text': 'Palabras que e
 FORMATS = {'png': 'PNG', 'svg': 'SVG'}
 FORMAT_TIPS = {'png': 'Una imagen, del tamaño que elijas',
                'svg': 'Un dibujo que se ve nítido a cualquier tamaño, para imprimir'}
-SIZE_NAME = 'Tamaño de la imagen'
+SIZE_NAME = 'Tamaño de imagen'
 SIZE_CHOICE = '{size} píxeles'
 ANY_SIZE = 'cualquier tamaño'
 SAVE = 'Guardar código'
@@ -53,7 +53,7 @@ COLOUR_NAME = '{what}: {colour}'
 BLACK_WHITE = 'Blanco y negro'
 ADD_LOGO = 'Agregar logo…'
 REMOVE_LOGO = 'Quitar el logo'
-LOGO_TITLE = 'Elige una imagen para el centro'
+LOGO_TITLE = 'Elegir una imagen para el centro'
 PICTURES = 'Imágenes'
 ALL_FILES = 'Todos los archivos'
 LOGO_IS = 'Tu logo: {name}'
@@ -62,8 +62,8 @@ LOGO_READING = 'Leyendo el logo…'
 # ----- the preview and what is said under it -----
 PREVIEW_NAME = 'Vista previa del código QR'
 EMPTY = 'Aquí aparece tu código'
-MAKING = 'Haciendo el código…'
-READS_BACK = 'Leído de vuelta: guarda exactamente lo que escribiste.'
+MAKING = 'Creando el código…'
+READS_BACK = 'Comprobado: el código dice exactamente lo que escribiste.'
 SAVED = 'Guardado como {name}.'
 LIGHT_ON_DARK = 'Código claro en fondo oscuro: muchas cámaras de celular no lo leen. Cambia los dos colores entre sí.'
 WEAK_CONTRAST = ('Estos colores se parecen: algunas cámaras de celular no leerán el código. Usa un código más '
@@ -88,11 +88,11 @@ SAME_COLOURS = 'Los dos colores se parecen demasiado para leerse. Usa un código
 TOO_MUCH = 'Es demasiado para un solo código QR. Acórtalo: caben unos {count} caracteres sencillos.'
 TOO_MUCH_LOGO = ('Es demasiado para un código con logo. Caben unos {count} caracteres sencillos: acórtalo o quita '
                  'el logo.')
-UNREADABLE = 'El código no se pudo leer de vuelta, así que no se guardó. Usa un código más oscuro y un fondo más claro.'
-UNREADABLE_LOGO = ('Con este logo el código no se pudo leer de vuelta, así que no se guardó. Quita el logo, cambia '
+UNREADABLE = 'El código no se pudo leer al comprobarlo, así que no se guardó. Usa un código más oscuro y un fondo más claro.'
+UNREADABLE_LOGO = ('Con este logo el código no se pudo leer al comprobarlo, así que no se guardó. Quita el logo, cambia '
                    'los colores o acorta lo que guarda.')
-BAD_LOGO = 'Esa imagen no se pudo usar como logo. Elige una imagen PNG o JPEG.'
-UNEXPECTED = 'No se pudo hacer el código y no se guardó nada. Intenta de nuevo.'
+BAD_LOGO = 'Esa imagen no se pudo usar como logo. Elige una imagen PNG o JPG.'
+UNEXPECTED = 'No se pudo crear el código y no se guardó nada. Inténtalo de nuevo.'
 
 # ----- jobs, the bottom bar and file names -----
 JOB_SAVE = 'Guardar un código QR'

@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFontMetrics, QTextDocument
-from PySide6.QtWidgets import QAbstractButton, QFileDialog, QLabel, QPushButton, QTreeWidget, QWidget
+from PySide6.QtWidgets import QAbstractButton, QApplication, QFileDialog, QLabel, QPushButton, QTreeWidget, QWidget
 
 from app import registry, titlebar
 from app.window import MINIMUM_SIZE, MainWindow
@@ -93,7 +93,15 @@ def cut_off(part: QWidget) -> list[str]:
 
 
 def settle(qtbot):
-    qtbot.wait(30)          # a control shown for the first time gets its look only then
+    """A control shown for the first time gets its look only then, and what changes its height in a new size is laid out once more: on a
+    slow computer that takes longer."""
+    def places():
+        return [(widget.geometry().getRect(), widget.isVisible()) for top in QApplication.topLevelWidgets() for widget in top.findChildren(QWidget)]
+    before = None
+    for _ in range(40):
+        qtbot.wait(30)
+        if before == (before := places()):
+            break
 
 
 def resize(qtbot, window, size):

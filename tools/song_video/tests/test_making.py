@@ -182,6 +182,44 @@ def test_the_turn_a_camera_noted_is_respected(folder):
     assert image.pixelColor(100, 50).red() > 200 and image.pixelColor(100, 350).blue() > 200
 
 
+@pytest.mark.parametrize('kind', ('heic', 'avif'))
+def test_phone_photos_upright_and_in_the_usual_colours(guard, folder, kind):
+    from PIL import Image, ImageCms
+    import pillow_heif
+    pillow_heif.register_heif_opener()
+    photo = Image.new('RGB', (600, 300), COLOUR_LEFT := (255, 0, 0))
+    photo.paste((0, 0, 255), (300, 0, 600, 300))
+    exif = Image.Exif()
+    exif[274] = 6                                           # a phone held upright: to be turned a quarter to the right
+    photo.save(folder / f'IMG_1.{kind}', format={'heic': 'HEIF', 'avif': 'AVIF'}[kind], quality=95, exif=exif.tobytes(),
+               icc_profile=ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB')).tobytes())
+    image = pictures.load(Source(folder / f'IMG_1.{kind}'))
+    assert (image.width(), image.height()) == (300, 600)
+    top, bottom = image.pixelColor(150, 50), image.pixelColor(150, 550)
+    assert math.dist((top.red(), top.green(), top.blue()), COLOUR_LEFT) < 20 and bottom.blue() > 235 > 20 > bottom.red()
+    song = read(samples.song(folder / 'song.wav', 1), folder / f'IMG_1.{kind}')
+    assert set(colours(maker.make(song.order(Look('1:1', 'fill')), guard, FOLDER).path)) <= {'red', 'blue'}
+
+
+def test_a_very_large_or_broken_phone_photo(folder):
+    from PIL import Image
+    Image.new('RGB', (4000, 3000), 'lime').save(folder / 'large.avif', quality=30, speed=10)
+    image = pictures.load(Source(folder / 'large.avif'))
+    assert (image.width(), image.height()) == (2560, 1920)
+    (folder / 'half.avif').write_bytes((folder / 'large.avif').read_bytes()[:300])
+    with pytest.raises(MultitoolError, match='half.avif'):
+        pictures.load(Source(folder / 'half.avif'))
+
+
+@pytest.mark.parametrize('kind', ('mp3', 'ogg', 'm4a', 'flac'))
+def test_title_artist_and_album_come_along_and_nothing_else(guard, folder, kind):
+    said = {'title': 'La canción = 1', 'artist': 'Made Up', 'album': 'First; second', 'comment': 'Not for the video', 'date': '1999'}
+    more = [part for key, value in said.items() for part in ('-metadata', f'{key}={value}')]
+    song = read(samples.song(folder / f'song.{kind}', 1.2, more=more), samples.picture(folder / 'red.png'))
+    tags = {key.lower(): value for key, value in media.read(maker.make(song.order(Look()), guard, FOLDER).path).tags.items()}
+    assert {key: tags.get(key) for key in said} == {**said, 'comment': None, 'date': None}
+
+
 def test_webp_and_see_through_pictures(folder):
     logo = QImage(100, 100, QImage.Format.Format_ARGB32)
     logo.fill(QColor(0, 0, 0, 0))

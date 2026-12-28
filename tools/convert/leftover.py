@@ -53,6 +53,8 @@ class Notes:
             if rest:
                 new = unfinished.begin(PAGE, [path for path, _ in rest.values()], {
                     'choice': self.choice, 'total': total, 'folders': {path: list(into) for path, into in rest.values() if into}})
+                if not new.noted:                   # the drive is full: what was written before is better than nothing
+                    return
             with self._lock:
                 old, self._work = self._work, new
                 gone = [rest[key][0] for key in rest.keys() - self._rest.keys()]        # over while it was being written
