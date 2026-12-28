@@ -3,7 +3,7 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
-## v.0.6.4 — 2026-12-27
+## v.0.6.4 — 2026-12-28
 
 - **Repaired: changing the page flashed black** (white in the light mode). Each change went through an empty page for a moment. Now the page
   you see goes over straight into the one you open, also when you click quickly from one to the next.
