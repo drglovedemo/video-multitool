@@ -24,14 +24,15 @@ class Bus(QObject):
         self.offers = lambda target: True
         self.tools = []                 # every page's ToolSpec, in menu order (the window fills it)
 
-    def send(self, target: str, paths, *, show: bool = True) -> str | None:
+    def send(self, target: str, paths, *, show: bool = True, play: bool = False) -> str | None:
         """Hand files to another tool ("Send to …"). Returns None when the tool took them (and then switches to it if
         ``show``), or a sentence for the person saying why not ("Convert is busy. No files were added…"): the sending
-        tool shows it, so a refused transfer never looks like a success."""
+        tool shows it, so a refused transfer never looks like a success. ``play``: they were opened with the app and
+        should play at once, where the tool can do that."""
         paths = [str(p) for p in paths]
         if not paths:
             return None
-        refusal = self.receiver(target, paths) if self.receiver is not None else None
+        refusal = self.receiver(target, paths, *([True] if play else [])) if self.receiver is not None else None
         if refusal:
             return refusal
         self.files.emit(target, paths)

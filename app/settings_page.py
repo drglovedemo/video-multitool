@@ -13,6 +13,7 @@ from core import language, looks, motion, parallel, proc, programs, safety, syst
 from core.details import job_text, show_details
 from core.errors import MultitoolError, ToolNotFound
 from core.jobs import CANCELLED
+from core.settings import PLAY_OPENED
 from core.toolkit import Context
 from core.stepper import Stepper
 from core.widgets import (EmptyHint, FoldRow, SettingGroup, SettingRow, Switch, button, file_manager_name, label,
@@ -262,6 +263,11 @@ class SettingsPage(QWidget):
         self.bring_forward.setAccessibleName(texts.BRING_FORWARD)
         self.bring_forward.toggled.connect(lambda on: self.ctx.settings.set(focus.SETTING, on))
         app_group.add(SettingRow(texts.BRING_FORWARD, texts.BRING_FORWARD_NOTE, self.bring_forward))
+        # Files opened from there play at once in Player (on unless switched off)
+        self.play_opened = Switch(checked=ctx.settings.get(PLAY_OPENED) is not False)
+        self.play_opened.setAccessibleName(texts.PLAY_OPENED)
+        self.play_opened.toggled.connect(lambda on: self.ctx.settings.set(PLAY_OPENED, on))
+        app_group.add(SettingRow(texts.PLAY_OPENED, texts.PLAY_OPENED_NOTE, self.play_opened))
         # Opening video files from Explorer / Finder
         self.open_with_note = StatusLabel()
         self.open_with_remove = button(texts.BUTTON_REMOVE, self.remove_open_with, 'outlined', texts.REMOVE_TIP)

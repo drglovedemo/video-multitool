@@ -53,7 +53,9 @@ def taken(window, monkeypatch):
     given = []
     for name, page in window.tool_widgets.items():
         if hasattr(page, 'accept_files'):
-            monkeypatch.setattr(page, 'accept_files', lambda paths, name=name: given.append((name, paths)))
+            for way in ('accept_files', 'play_files'):
+                if hasattr(page, way):
+                    monkeypatch.setattr(page, way, lambda paths, name=name: given.append((name, paths)))
     return given
 
 

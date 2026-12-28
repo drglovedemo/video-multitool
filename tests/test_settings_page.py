@@ -29,13 +29,13 @@ def test_settings_are_grouped_rows_with_switches_not_boxes(window):
     assert list(page.groups) == ['Files', 'Programs', 'App', 'Advanced']
     assert [group.heading.text() for group in page.findChildren(SettingGroup)] == list(page.groups)
     assert page.findChildren(QGroupBox) == [] and page.findChildren(QCheckBox) == []
-    for switch in (page.animations, page.close_to_tray, page.start_with_windows, page.bring_forward):
+    for switch in (page.animations, page.close_to_tray, page.start_with_windows, page.bring_forward, page.play_opened):
         assert isinstance(switch, Switch) and switch.accessibleName()
     # each row: a title, a note in dim text, the control on the right; a thin line between rows (not the first)
     app_rows = page.groups['App'].rows
     assert [row.title.text() for row in app_rows] == [
         'Language', 'Updates', texts.VIDEOS_AT_ONCE, texts.APPEARANCE, texts.LOOK, texts.ANIMATIONS, texts.TRAY,
-        texts.START_WITH_WINDOWS, texts.BRING_FORWARD, texts.OPEN_WITH]
+        texts.START_WITH_WINDOWS, texts.BRING_FORWARD, texts.PLAY_OPENED, texts.OPEN_WITH]
     assert page.language.parentWidget() is app_rows[0] and page.parallel_files.parentWidget() is app_rows[2]
     assert app_rows[2].note_labels[0].property('role') == 'dim'
     assert [row.title.text() for row in page.groups['Advanced'].rows] == [window_texts.SHORTCUTS, texts.RUN_TESTS]

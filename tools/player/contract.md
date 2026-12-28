@@ -6,8 +6,10 @@
 
 - Plays videos and music: a queue, full screen, a small window that stays on top, equalizer, speed, volume, the sound tracks and
   the text subtitles in the file, keys (F1 lists them).
-- `accept_files(paths)`: files and folders join the queue. Nothing plays without a click: if nothing plays, the first new one is
+- `accept_files(paths)`: files and folders join the queue. Nothing plays by itself: if nothing plays, the first new one is
   opened and stands ready. A file is in the queue once; sent again it is only chosen.
+- `play_files(paths)`: the same for files opened with the app (a double-click in Explorer or Finder), but the first one plays at once,
+  also in the place of another. The file of the last time goes on where it was. The setting is the app's (`core.settings.PLAY_OPENED`).
 - What cannot be played says why, is passed over when the queue goes on by itself, and offers "Send to Convert".
 
 **Needs** `core.playback` (`Player`, `Picture`, `equalizer`), `core.strip`, `core.frames`, `core.media`, `core.sendto`.

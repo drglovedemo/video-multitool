@@ -49,7 +49,8 @@ around the picture, and press **Make video**. **Start here** and **End here** us
 **GIFs & frames:** drop a video, mark a part as on Trim and press **Make GIF**. "Fit under" makes it as small as you type. *Stills* saves
 the picture you see, or one every few seconds; *Sheet* puts pictures from the whole video on one page.
 
-**Player:** drop videos, music or folders; they join the queue. Double-click one to play it. Files opened with the app ("Open with") go here too.
+**Player:** drop videos, music or folders; they join the queue. Double-click one to play it. Files opened with the app (a double-click, "Open with") go here too and play at once;
+**Settings → App → Auto-Play in Player on Double-Click** switches that off.
 
 **Library:** add a folder; choose a video to see what is inside it. Change its title, year, show, season, episode or cover and save a copy.
 

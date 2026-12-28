@@ -159,6 +159,10 @@ class PlayerPage(QWidget):
     def accept_files(self, paths) -> None:
         self.session.add(paths)
 
+    def play_files(self, paths) -> None:
+        """Files opened with the app: the first one plays at once."""
+        self.session.add(paths, play=True)
+
     def remove_chosen(self):
         self.session.remove(self.queue.list.chosen())
 

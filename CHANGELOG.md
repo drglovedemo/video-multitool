@@ -3,6 +3,11 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.6.2 — 2026-12-27
+
+- **Player:** a video you double-click in Explorer or Finder starts playing at once, also when the app was closed or another video was playing.
+  To have it open paused, as before, switch off **Settings, App, Auto-Play in Player on Double-Click**.
+
 ## v.0.6.1 — 2026-12-27
 
 - **Stop** keeps the size of its letters when you change the look, or light and dark, while something is running.

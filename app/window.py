@@ -189,6 +189,8 @@ class MainWindow(QMainWindow):
         # The programs are looked for on a thread: on the window's thread the search can freeze it for a moment. The settings note follows "Ready".
         self._programs_said = ''                # what the bottom bar was last told about missing programs
         self._programs_missing: list | None = None      # the start-up check's answer, once it came
+        self._lacking: list | None = None               # the answer of the latest check, and what was opened before
+        self._opened: list = []                         # every program was there (_play_when_ready)
         self._setup_when_checked = False                # offer_setup_when_checked() came before the answer
         self.programs_checked.connect(self._programs_known)
         QTimer.singleShot(200, self.check_programs_in_background)
@@ -398,11 +400,11 @@ class MainWindow(QMainWindow):
         """Whether files can be sent to this tool: it loaded, or its page is still to be built."""
         return target in self._waiting or hasattr(self.tool_widgets.get(target), 'accept_files')
 
-    def route_files(self, target: str, paths: list) -> str | None:
+    def route_files(self, target: str, paths: list, play: bool = False) -> str | None:
         """Hand files to a tool (the Bus's ``receiver``). Returns None when it took them, else the plain reason
-        (a busy tool says so; nothing is queued for later)."""
+        (a busy tool says so; nothing is queued for later). ``play``: a page with ``play_files`` plays them at once."""
         widget = self.tool_widget(target)
-        handler = getattr(widget, 'accept_files', None)
+        handler = play and getattr(widget, 'play_files', None) or getattr(widget, 'accept_files', None)
         if handler is None:
             self.sink.write(f'No tool “{target}” to receive {len(paths)} item(s).')
             return texts.NO_PAGE_TAKES
@@ -419,18 +421,22 @@ class MainWindow(QMainWindow):
         able = [spec.id for spec in self.bus.tools if kinds & set(spec.accepts) and self.takes_files(spec.id)]
         return next((page for page in (first, self.current_id(), *able) if page in able), None)
 
-    def take_files(self, paths: list, first: str | None = None):
+    def take_files(self, paths: list, first: str | None = None, play: bool = False):
         """Hand files to the page they belong to (``taker``), and say so if it does not take them."""
         target = self.taker(paths, first)
-        refusal = texts.NO_PAGE_TAKES if target is None else self.bus.send(target, paths)
+        refusal = texts.NO_PAGE_TAKES if target is None else self.bus.send(target, paths, play=play)
         if refusal:
             self.bottom_bar.show_message(refusal, error=True)
 
     def open_paths(self, paths: list, more: bool = False):
         """Files the computer asked the app to open ("Open with", a double-click once the app is the default, or
-        ``run.pyw file ...``), already in order. ``more``: the rest of the same selection, arriving late."""
+        ``run.pyw file ...``), already in order. ``more``: the rest of the same selection, arriving late.
+        The first of them plays at once, unless that is switched off in Settings."""
         self.sink.write(f'Asked to open {len(paths)} item(s)')
-        self.take_files(paths, first=OPENED_FILES_GO_TO)
+        play = not more and self.ctx.settings.get(settings.PLAY_OPENED) is not False
+        if play and self._lacking != []:         # programs not looked for yet, or missing: see _play_when_ready
+            self._opened = list(paths)
+        self.take_files(paths, first=OPENED_FILES_GO_TO, play=play)
         if focus.enabled(self.ctx.settings) and not more:
             self.bring_forward()
 
@@ -580,6 +586,15 @@ class MainWindow(QMainWindow):
             self._setup_when_checked = False
             self.offer_setup(missing)
 
+    def _play_when_ready(self, missing: list):
+        """A file opened while a needed program was missing plays once the setup has brought it."""
+        lacked, self._lacking = self._lacking, list(missing)
+        if missing:
+            return
+        opened, self._opened = self._opened, []
+        if lacked and opened:
+            self.take_files(opened, first=OPENED_FILES_GO_TO, play=True)
+
     def try_programs(self):
         """A little after a real start (``app.main``): start every program whose file changed since it last
         worked, in the background, so one that is there but does not start is noticed before it is needed. Normally none
@@ -625,6 +640,7 @@ class MainWindow(QMainWindow):
             bar.show_message(self._programs_said, error=True)
         elif bar.message() in ('', said):           # never in the place of something else that was just said
             bar.show_message(texts.READY, announce=False)
+        self._play_when_ready(missing)
 
     def report_settings_problem(self):
         """Once after start-up: say plainly if settings.json was damaged or unreadable (core.settings.load), in the

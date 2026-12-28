@@ -87,12 +87,13 @@ class Session(QObject):
         return (self.queue.following() if way > 0 else self.queue.before()) is not None
 
     # ----- files coming in -----
-    def add(self, paths):
-        """Files and folders, looked for in the background. Never plays; what is new stands ready if nothing plays."""
-        self.ctx.jobs.submit(texts.ADDING, texts.TITLE, lambda _job: media.collect(paths, KINDS), on_done=self._found,
-                             ask_before_close=False)
+    def add(self, paths, *, play: bool = False):
+        """Files and folders, looked for in the background. What is new stands ready if nothing plays; with ``play`` the
+        first one plays, also in the place of another."""
+        self.ctx.jobs.submit(texts.ADDING, texts.TITLE, lambda _job: media.collect(paths, KINDS),
+                             on_done=lambda result: self._found(result, play), ask_before_close=False)
 
-    def _found(self, result):
+    def _found(self, result, play: bool = False):
         if result is None or self._closed:
             return
         found, skipped = result
@@ -101,9 +102,21 @@ class Session(QObject):
             self.queue_changed.emit()
         self.ctx.bus.message.emit(intake_note(len(new), len(already), len(skipped)))
         first = (new or already or [None])[0]
-        if first is not None and not self.playing and first is not self.current:
+        if first is not None and play:
+            self._play_opened(first)
+        elif first is not None and not self.playing and first is not self.current:
             self.open(first)
         self._remember()
+
+    def _play_opened(self, entry):
+        """The file of the last time goes on where it was; any other starts at its beginning."""
+        if entry is self.current and not self.notice:
+            self.restore()
+        if entry is self.current and self.opening:
+            self._plays_then = True
+            self._tell()
+        else:
+            self.play_entry(entry)
 
     def look_at(self, entry):
         """A row is in sight: find out what it is."""

@@ -94,6 +94,8 @@ REDUCED_MOTION = 'Your computer asks for less motion, so nothing moves.'
 BRING_FORWARD = 'Bring the window forward when I open files'
 BRING_FORWARD_NOTE = ('Double-click a video in Explorer or Finder and the app comes to the front, even when it is '
                       'minimized or in the tray. Off: the file opens, but the window stays where it is.')
+PLAY_OPENED = 'Auto-Play in Player on Double-Click'
+PLAY_OPENED_NOTE = 'Double-click a video in Explorer or Finder and it starts playing. Off: it opens paused.'
 TRAY = 'Close button keeps the app running in the tray'
 TRAY_NOTE = ('The window hides instead of closing. Click the tray icon to show it; choose Quit in its menu to close '
              'the app.')

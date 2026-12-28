@@ -39,6 +39,7 @@ picture in the bar of a look that shows pictures: a name in both `assets/icons/r
 |---|---|
 | `__init__(self, ctx, parent=None)` | built when first shown; keep it fast, start no program here |
 | `accept_files(paths) -> str \| None` | files dropped, opened with the app or sent here; returns why not, or None. Drops go to the open page; files opened with the app go to `OPENED_FILES_GO_TO` (`app/window.py`) |
+| `play_files(paths)` | files opened with the app, in place of `accept_files`, while **Settings → App → Auto-Play in Player on Double-Click** is on: the first one plays at once |
 | `can_close() -> bool` | before closing: False keeps the window open (the page shows why) |
 | `has_unsaved() -> bool` | before quitting from the tray |
 | `shutdown()` | the app closes: stop playback, threads |

@@ -88,6 +88,8 @@ REDUCED_MOTION = 'Tu computadora pide menos movimiento, así que nada se mueve.'
 BRING_FORWARD = 'Traer la ventana al frente cuando abro archivos'
 BRING_FORWARD_NOTE = ('Haz doble clic en un video en el Explorador o en Finder y la app pasa al frente, aunque esté '
                       'minimizada o en la bandeja. Apagado: el archivo se abre, pero la ventana se queda donde está.')
+PLAY_OPENED = 'Reproducir automáticamente en Reproductor al hacer doble clic'
+PLAY_OPENED_NOTE = 'Haz doble clic en un video en el Explorador o en Finder y empieza a reproducirse. Apagado: se abre en pausa.'
 TRAY = 'El botón Cerrar deja la app abierta en la bandeja'
 TRAY_NOTE = ('La ventana se oculta en vez de cerrarse. Haz clic en el ícono de la bandeja para mostrarla; elige Salir '
              'en su menú para cerrar la app.')

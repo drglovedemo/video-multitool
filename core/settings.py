@@ -20,6 +20,8 @@ APP_NAME = identity.APP_NAME
 SAVE_TRIES, SAVE_STEP_S = 3, 0.02       # a save tries this often at once (it runs on the window's thread: never long),
 RETRY_S, RETRY_STEP_S = 5.0, 0.25       # then goes on in the background for this long
 
+PLAY_OPENED = 'play_opened_files'       # files opened with the app (a double-click, "Open with") play at once in Player
+
 DEFAULTS = {
     'output_root': str(system.videos_dir() / APP_NAME),
     # Optional full paths; empty means "find it on PATH".
@@ -29,6 +31,7 @@ DEFAULTS = {
     # Small animations that soften things appearing or moving (core.motion); off also when the computer asks
     # for reduced motion.
     'animations': True,
+    PLAY_OPENED: True,
     # Look of the window (core.theme): 'system' (follow Windows/macOS), 'light' or 'dark'.
     'appearance': 'system',
     # Its look: one of core.looks.KEYS.
