@@ -296,6 +296,8 @@ def test_another_look_while_something_moves(qtbot, app_look, window, what):
         qtbot.waitUntil(lambda: motion.at_rest() and not moves._sheets and not window.title_bar.flight.under_way, timeout=5000)
         QTest.qWait(50)
     other = next(key for key in looks.KEYS if key != app_look.key)
+    # the start-up check says Ready in the bar when it is done, which on a slow computer may be between the two pictures
+    qtbot.waitUntil(lambda: window._programs_missing is not None, timeout=15000)
     calm()
     button = window.bottom_bar.button
     start = {'page': lambda: window.show_tool('trim'), 'activity': window.toggle_drawer, 'full screen': window.title_bar.toggle_fullscreen,
