@@ -598,7 +598,10 @@ def test_no_setup_window_when_every_program_is_found(qtbot, empty_path, windows_
 
 
 @pytest.mark.gui
-def test_a_missing_program_opens_the_setup_window_and_install_works(qtbot, empty_path, windows_recipes, fake_install):
+@pytest.mark.parametrize('whisper', [True, False])      # is there a Whisper for this computer? Not on a Mac that runs from the source
+def test_a_missing_program_opens_the_setup_window_and_install_works(qtbot, empty_path, windows_recipes, fake_install, monkeypatch, whisper):
+    from tools.subtitles import engine
+    monkeypatch.setattr(engine, 'can_run', lambda: whisper)
     behaviour, calls = fake_install
     window = window_with(qtbot, 'ffmpeg')
     window.check_programs()
@@ -616,7 +619,8 @@ def test_a_missing_program_opens_the_setup_window_and_install_works(qtbot, empty
     finished(qtbot, setup.installs, 'ffmpeg')
     assert calls == [('ffmpeg', ['ffprobe'])]               # only the one that is missing
     assert row.status.text() == texts.STATUS_INSTALLED and not row.action.isVisible()
-    assert setup.summary.isVisible() and setup.summary.text() == texts.APP_READY and row.kind.text() == 'Needed'
+    assert ('whisper' in setup.rows) == whisper and row.kind.text() == 'Needed'
+    assert setup.summary.isVisible() and setup.summary.text() == (texts.APP_READY if whisper else texts.ALL_READY)
     assert setup.done_button.isDefault() and setup.done_button.property('role') == 'primary'
     assert window.bottom_bar.text.text() == 'Installed: Video engine (ffmpeg)'     # (not the last step, "Installing…")
     page = window.settings_page                 # Settings asks the new copies for their version after an install
