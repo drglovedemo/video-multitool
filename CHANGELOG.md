@@ -3,6 +3,15 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.6.4 — 2026-12-27
+
+- **Repaired: changing the page flashed black** (white in the light mode). Each change went through an empty page for a moment. Now the page
+  you see goes over straight into the one you open, also when you click quickly from one to the next.
+- **Player:** the same between two videos. The last picture stays until the next video has its first one, instead of a black moment.
+- The mark under the page's name starts together with the page, so it no longer jumps the first part of its way.
+- **Activity:** on the empty pages of Images, Palette and Private info, the words in the middle move along when Activity opens or closes. They were
+  seen twice on the way.
+
 ## v.0.6.3 — 2026-12-27
 
 - **First start:** the setup window welcomes you and lists everything the app downloads, with its size before you click: the video engine (ffmpeg),

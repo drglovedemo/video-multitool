@@ -382,7 +382,8 @@ class _Sheet(QWidget):
         self._lower = {name for name in self._parts if self._gets_lower(name)}
         found = {name: middle.of(self._cut(self.before, self.old[name]), self._cut(self.after, self.new[name])) for name in self._lower}
         self._middles = {name: words for name, words in found.items() if words is not None}
-        self._others = {name for name in self._parts if name in self.old and name in self.new and self._looks_new(name)}
+        self._others = {name for name in self._parts if name in self.old and name in self.new
+                        and name not in self._lower and self._looks_new(name)}
 
     def _scrolled(self, *_):
         if not self.waits:

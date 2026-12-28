@@ -53,33 +53,34 @@ def of(old: QImage, new: QImage) -> Middle | None:
     low, tall = (old, new) if grows else (new, old)
     if low.width() != tall.width() or low.width() < _STRIP or low.height() == tall.height() or low.isNull():
         return None
-    # A narrow strip in the middle is looked at first: that is quick, and enough for a list, which has nothing there or its rows.
-    for wide in (_STRIP, low.width()):
-        found = _between(*(image.copy((image.width() - wide) // 2, 0, wide, image.height()) for image in (low, tall)))
-        if found is None:
-            return None
-    made = Middle(tall, *found, ratio, grows)
-    return made if all(_as_painted(made, image, part) == image for image, part in ((low, 0 if grows else 1), (tall, 1 if grows else 0))) else None
-
-
-def _between(low: QImage, tall: QImage) -> tuple[int, int, tuple[int, int]] | None:
-    """How many rows both have at the top and at the bottom, and where the words between them are in the higher one."""
-    top = _most(lambda count: _rows(low, 0, count) == _rows(tall, 0, count), low.height())
-    bottom = _most(lambda count: _rows(low, low.height() - count, count) == _rows(tall, tall.height() - count, count), low.height() - top)
+    # Searched in a narrow strip in the middle first: that is quick, and enough for a list, which has nothing there or its rows. The whole
+    # width then only has to be searched beside the words.
+    middles = (image.copy((image.width() - _STRIP) // 2, 0, _STRIP, image.height()) for image in (low, tall))
+    top, bottom = _ends(*middles)
+    if not top or top + bottom == low.height():
+        return None
+    top, bottom = _ends(low, tall, max(0, top - _STRIP), top, max(0, bottom - _STRIP), bottom)
     high, room = low.height() - top - bottom, tall.height() - top - bottom
-    if high and top:
-        for below in ((room - high) // 2 + near for near in (0, 1, -1)):
-            if below > 0 and _rows(tall, top + below, high) == _rows(low, top, high):
-                return top, bottom, (below, high)
+    for below in ((room - high) // 2 + near for near in (0, 1, -1)):
+        if top and below > 0 and _rows(tall, top + below, high) == _rows(low, top, high):
+            under = room - below - high
+            proven = (_rows(low, 0, top) == _rows(tall, 0, top) and _even(tall, top, below) and _even(tall, top + below + high, under)
+                      and _rows(low, low.height() - bottom, bottom) == _rows(tall, tall.height() - bottom, bottom)
+                      and (not under or _rows(tall, top, 1) == _rows(tall, top + below + high, 1)))
+            return Middle(tall, top, bottom, (below, high), ratio, grows) if proven else None
     return None
 
 
-def _as_painted(found: Middle, like: QImage, part: float) -> QImage:
-    made = QImage(like.size(), like.format())
-    made.fill(0)
-    ratio, found.ratio = found.ratio, 1.0
-    painter = QPainter(made)
-    found.paint(painter, QRectF(made.rect()), part)
-    painter.end()
-    found.ratio = ratio
-    return made
+def _ends(low: QImage, tall: QImage, top: int = 0, top_most: int | None = None, bottom: int = 0,
+          bottom_most: int | None = None) -> tuple[int, int]:
+    """How many rows both have alike at the top and at the bottom. The first ``top`` and the last ``bottom`` are taken as alike."""
+    a, b = low.height(), tall.height()
+    top += _most(lambda count: _rows(low, top, count) == _rows(tall, top, count), (a if top_most is None else top_most) - top)
+    bottom += _most(lambda count: _rows(low, a - bottom - count, count) == _rows(tall, b - bottom - count, count),
+                    min(a - top, a if bottom_most is None else bottom_most) - bottom)
+    return top, bottom
+
+
+def _even(image: QImage, first: int, count: int) -> bool:
+    """The same row again and again."""
+    return count < 2 or _rows(image, first, count - 1) == _rows(image, first + 1, count - 1)

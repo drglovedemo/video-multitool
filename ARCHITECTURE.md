@@ -82,7 +82,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | `hidden.py`, `proc.py`, `winjob.py`, `programs.py` | starting programs without a window; running and ending ffmpeg; finding it |
 | `theme.py`, `style.py`, `fonts.py`, `icons.py` | the look: the tokens and the style sheet, painting the buttons, fonts, icons |
 | `motion.py` | animation: the times, the curves and the one clock, at the screen's own rate; `comes_first`, `let_pass`: background work that can wait lets a large movement pass |
-| `moves.py`, `fullscreen.py`, `live.py`, `wheel.py` | changes on a page (`change`, `around`, `show`, `turn`): the change is done at once, what moves is a picture of it; growing to the full screen and back; videos that play on the way; the mouse wheel |
+| `moves.py`, `middle.py`, `fullscreen.py`, `live.py`, `wheel.py` | changes on a page (`change`, `around`, `show`, `turn`) and from page to page (`open_page`): the change is done at once, what moves is a picture of it; words in the middle of a box that gets lower; growing to the full screen and back; videos that play on the way; the mouse wheel |
 | `looks.py`, `monochrome.py` | what a look consists of and the list of looks; all values of the second look. `theme.apply(mode, look=...)` puts one on |
 | `widgets.py`, `shortlabel.py`, `stepper.py`, `flow.py`, `columns.py`, `details.py` | shared controls |
 | `toolkit.py`, `bus.py`, `sendto.py`, `intake.py` | what a page declares and gets; news and files between pages; words for adding files |

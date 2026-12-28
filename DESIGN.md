@@ -87,7 +87,7 @@ same in both looks: `core/motion.py` holds the times, the curves and the clock.
 | Another page | 160 ms | the page that is seen goes over straight into the new one, never through an empty ground (in the dark that is a black flash); the mark under its name slides there at the same time |
 | A panel, a list, rows that come and go | 200 ms | the parts glide, new ones fade in, what goes is gone after 60 % of the time |
 | To the full screen and back, window or video | 230 ms | grows from its place and returns there |
-| Activity | 250 ms | slides over the page; the page's parts go along, a video gets its new size on the way |
+| Activity | 250 ms | slides over the page; the page's parts go along (words in the middle of a box too), a video gets its new size on the way |
 
 - Fast at the start, soft at the end. No bounce, no glow, nothing that loops, nothing at start-up.
 - Nobody waits for a movement: the change is done at once, and what moves is a picture of it that lets clicks and keys through. Whoever

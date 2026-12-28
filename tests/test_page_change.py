@@ -35,7 +35,8 @@ def at_rest(qtbot):
 def seen(window) -> bytes:
     """The place of the pages as it looks now: every fifth pixel, its colours."""
     image = window.page_area.grab().toImage().convertToFormat(QImage.Format.Format_RGB888)
-    whole = image.scaled(image.width() // 5, image.height() // 5, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.FastTransformation)
+    whole = image.scaled(image.width() // 5, image.height() // 5, Qt.AspectRatioMode.IgnoreAspectRatio,
+                         Qt.TransformationMode.FastTransformation)
     line = whole.width() * 3
     return b''.join(bytes(whole.constScanLine(y))[:line] for y in range(whole.height()))
 
