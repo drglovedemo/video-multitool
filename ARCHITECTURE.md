@@ -103,7 +103,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | `taborder.py` | where Tab goes in the main window: as the window is read |
 | `tray.py`, `autostart.py`, `fileassoc.py`, `shortcut.py`, `placement.py` | tray, start with Windows, "Open with", shortcut, window place |
 | `lostfiles.py`, `startcheck.py`, `startfail.py` | originals left out of place; the packaged app's own check; a start that failed |
-| `setup/`, `update/` | installing ffmpeg; the app's own updates (`docs/packaging.md`) |
+| `setup/`, `update/` | the first start: language, installing ffmpeg, and what pages offer to download (`core.toolkit.Extra`); the app's own updates (`docs/packaging.md`) |
 
 **`tools/<id>/`: the pages.** `tool.py` what the app must know, `contract.md`, `logic.py` the work, `ui.py` the page, `texts*.py`, `tests/`
 (`tests/scenes.py`: its pictures).
@@ -125,7 +125,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
   `loader.py` reads the rows in sight, `equalizer_panel.py`, `awake.py` keeps the screen on.
 - `join/`: `plan.py` decides whether clips can be copied and says why, `work.py` makes the video and proves a copy, `rows.py` the list and dragging.
 - `subtitles/`: `cues.py` reads and writes SRT, VTT and ASS, `drawn.py` the words on the picture, `fonts.py` and `fonts/` which font has which letters,
-  `maker.py` the work, `edit.py` corrections; `engine.py` fetches Whisper after a yes, `speech.py` and `heard.py` turn speech into lines; the rest is
+  `maker.py` the work, `edit.py` corrections; `engine.py` fetches Whisper after a yes, `extra.py` offers it in the setup window, `speech.py` and `heard.py` turn speech into lines; the rest is
   the page.
 - `images/`: `convert.py` one picture (Pillow, pillow-heif). `private_info/`: `pictures.py`, `films.py`, `findings.py`, and `logic.py` with the proof
   that nothing private stayed. `palette/`: `colours.py`, `source.py`, `save.py`. `size_calc/`: `logic.py`, with the figures Convert uses.

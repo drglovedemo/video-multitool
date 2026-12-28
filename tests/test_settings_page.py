@@ -82,15 +82,15 @@ def test_rarely_used_parts_fold_out_and_back(qtbot, window):
     assert page.table.isVisible()
 
 
-def test_programs_summary_says_both_found_or_what_is_missing(window):
+def test_programs_summary_says_installed_or_missing(window):
     page = window.settings_page
     both = {name: (True, '1.0') for name in ('ffmpeg', 'ffprobe')}
     page.programs_row.set_open(False)
     page.show_programs(page._check_number, both)
-    assert page.programs_summary.text() == 'Both found' and page.programs_summary.property('role') == 'ok'
+    assert page.programs_summary.text() == texts.PROGRAMS_ALL_FOUND and page.programs_summary.property('role') == 'ok'
     assert not page.programs_row.is_open()
     page.show_programs(page._check_number, both | {'ffprobe': (False, 'not found')})
-    assert page.programs_summary.text() == 'Missing or not working: ffprobe'
+    assert page.programs_summary.text() == texts.PROGRAMS_MISSING
     assert page.programs_summary.property('role') == 'error'
     assert page.programs_row.is_open()                      # what's missing (and its Install) shows by itself
 

@@ -146,6 +146,7 @@ QLabel[role="title"], QLabel[role="name"] {{ font-size: {STRONG}px; font-weight:
 QLabel[role="heading"], QLabel[role="section"] {{ font-size: {HEADING}px; font-weight: 500; }}
 QLabel[role="strong"], QLabel[role="problem"] {{ font-weight: 500; }}
 QLabel[role="dim"], QLabel[role="empty"] {{ color: {p['muted']}; }}
+QLabel[role="small"] {{ color: {p['muted']}; font-size: {SMALL}px; }}
 QLabel[role="data"] {{ color: {p['muted']}; font-family: {mono}; font-size: {SMALL}px; }}
 QLabel[role="figures"] {{ font-family: {mono}; font-size: {SMALL}px; }}
 QLabel[role="clock"] {{ font-family: {mono}; font-size: {CLOCK}px; }}
@@ -579,6 +580,13 @@ def _draw_icon(size: int, margin: float = 0.0) -> QImage:
             fill(place.adjusted(line, line, -line, -line), LOGO_GROUND, 0)
     painter.end()
     return image
+
+
+def logo(side: int, ratio: float = 1.0) -> QPixmap:
+    """The app's logo for a place in a window, ``side`` px wide, as sharp as the screen (``ratio``) allows."""
+    picture = QPixmap.fromImage(_draw_icon(round(side * ratio)))
+    picture.setDevicePixelRatio(ratio)
+    return picture
 
 
 ICO_SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)         # 20 and 40: a tray and taskbar at 125 %

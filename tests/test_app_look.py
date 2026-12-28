@@ -7,7 +7,7 @@ Hidden or off-screen windows only; nothing waits for an answer.
 import pytest
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QPlainTextEdit
 
-from app import bars, parts, titlebar
+from app import bars, parts, texts, titlebar
 from app.window import MainWindow, ToolError
 from core import jobs, programs, theme
 
@@ -46,7 +46,7 @@ def test_a_missing_program_gets_the_problem_look_and_words_without_glyphs(qtbot,
     assert not page.program_rows['ffmpeg'].property('problem')
     assert page.status['ffmpeg'].text() == 'ffmpeg 8.0' and page.status['ffmpeg'].icon_key() == 'check'
     assert page.status['ffprobe'].icon_key() == 'error' and page.programs_summary.icon_key() == 'error'
-    assert 'ffprobe' in page.programs_summary.text() and page.programs_summary.text()[:1] not in '✓✗'
+    assert page.programs_summary.text() == texts.PROGRAMS_MISSING
     page.show_programs(page._check_number, {name: (True, '1.0') for name in programs.NEEDED})
     assert not page.program_rows['ffprobe'].property('problem') and page.programs_summary.icon_key() == 'check'
 

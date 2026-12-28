@@ -3,6 +3,14 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.6.3 — 2026-12-27
+
+- **First start:** the setup window welcomes you and lists everything the app downloads, with its size before you click: the video engine (ffmpeg),
+  which is needed, and Whisper, which writes subtitles from speech and is optional. You can still get Whisper later on the Subtitles page.
+- Setup speaks plainly now, also when something goes wrong: it says what happened and what to do next. The technical details are in **Activity, Log**.
+- The bright button in setup is always the next step: **Install** while the video engine is missing, then **Continue**.
+- **Repaired:** in the setup window the lower edge of the letters was cut off while something was downloading.
+
 ## v.0.6.2 — 2026-12-27
 
 - **Player:** a video you double-click in Explorer or Finder starts playing at once, also when the app was closed or another video was playing.

@@ -24,6 +24,7 @@ output folder, the fonts in `tools/subtitles/fonts`, and the folder `speech` bes
 | `maker.py` | the work: `take`, `save`, `put`, `burn`, and `still` for the page |
 | `edit.py` | correcting lines: other words, times, dividing, deleting. No Qt |
 | `engine.py` | which files Whisper needs, fetching them after a yes, checking, trying out, removing. No Qt |
+| `extra.py` | Whisper's row in the setup window (`core.toolkit.Extra`): the normal model, fetched by `engine.py`. One download at a time |
 | `speech.py`, `heard.py` | from the video's sound to lines: the programs; and, without any program, which word was said when |
 | `speech_window.py`, `correcting.py` | the window that asks before anything is fetched; the controls under the lines |
 | `ui.py`, `entries.py`, `lines.py`, `controls.py` | the page, the list of subtitles, their lines and the picture, two small controls |

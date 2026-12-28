@@ -39,7 +39,9 @@ certificate, so macOS asks before the first start. The Windows app is not signed
 
 ffmpeg and ffprobe are separate programs, not part of the download: they are large, GPL-licensed, and updated on their
 own. `core.proc.exe` looks at a path set in Settings, then the app's own programs folder, then PATH. If one is missing,
-the setup window offers to install both into `programs` next to `settings.json` (no admin rights).
+the setup window offers to install both into `programs` next to `settings.json` (no admin rights). It also has a row for Whisper, which is
+optional, never opens the window and is fetched by the Subtitles page's own code (`tools/subtitles/extra.py`). What people read there is in
+plain words; the technical reason of a failure goes to the log (`SetupFailed.detail`).
 
 | System | Build | Checked with |
 |---|---|---|

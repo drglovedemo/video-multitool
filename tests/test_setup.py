@@ -14,6 +14,7 @@ import sys
 import time
 import urllib.error
 import zipfile
+from contextlib import contextmanager
 from email.message import Message
 from pathlib import Path
 
@@ -51,6 +52,14 @@ def a_zip(members: dict[str, bytes]) -> bytes:
 
 def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+@contextmanager
+def refused(message, detail):
+    """An install that says why in plain words (``message``) and keeps the technical reason for the log (``detail``)."""
+    with pytest.raises(install.SetupFailed, match=message) as problem:
+        yield
+    assert detail in problem.value.detail and detail not in str(problem.value)
 
 
 class FakeWeb:
@@ -97,7 +106,7 @@ FFMPEG_ZIP = a_zip({'build-9/bin/ffmpeg-file': b'the ffmpeg program',
                     'build-9/doc/ffmpeg.html': b'<html>'})
 TEST_RECIPES = {
     'ffmpeg': sources.Recipe('ffmpeg', 'example.test', (
-        sources.Download(LATEST, '.sha256', (('ffmpeg', 'ffmpeg-file'), ('ffprobe', 'ffprobe-file'))),)),
+        sources.Download(LATEST, '.sha256', (('ffmpeg', 'ffmpeg-file'), ('ffprobe', 'ffprobe-file'))),), 5_000_000),
 }
 
 
@@ -215,13 +224,13 @@ def test_only_the_missing_program_of_a_group_is_installed(recipes, empty_path):
 
 
 def test_a_wrong_checksum_is_refused_and_leaves_nothing(recipes, empty_path):
-    with pytest.raises(install.SetupFailed, match='does not match the checksum'):
+    with refused('damaged or changed', 'checksum'):
         install.install('ffmpeg', web=ffmpeg_web(**{PINNED + '.sha256': ('0' * 64).encode()}))
     assert leftovers() == [] and recipes == []                  # nothing kept, nothing started
 
 
 def test_no_published_checksum_means_no_install(recipes, empty_path):
-    with pytest.raises(install.SetupFailed, match='did not publish a checksum'):
+    with refused('the real download', 'published no checksum'):
         install.install('ffmpeg', web=ffmpeg_web(**{PINNED + '.sha256': b'no checksum here'}))
     assert leftovers() == []
 
@@ -238,7 +247,7 @@ def test_cancel_during_the_download_leaves_nothing(recipes, empty_path):
 def test_a_program_that_does_not_start_is_not_installed_nor_its_partner(recipes, empty_path, monkeypatch):
     def runs(path, program, cancel=None):
         if program == 'ffprobe':
-            raise install.SetupFailed(texts.DOES_NOT_RUN.format(program=program, output='Bad CPU type'))
+            raise install.SetupFailed(texts.DOES_NOT_RUN, detail='Bad CPU type')
         return 'ok'
     monkeypatch.setattr(install, 'check_runs', runs)
     with pytest.raises(install.SetupFailed, match='does not start'):
@@ -263,21 +272,21 @@ def test_a_failure_while_moving_in_takes_back_what_was_moved(recipes, empty_path
 def test_an_existing_program_is_never_overwritten(recipes, empty_path):
     mine = make_program(own('ffmpeg'), 'already here')
     web = ffmpeg_web()
-    with pytest.raises(install.SetupFailed, match='already in the app'):
+    with refused('already in the app', 'ffmpeg in '):
         install.install('ffmpeg', web=web)
     assert mine.read_bytes() == b'already here' and web.asked == []
     # also when it appears while the download runs: moving in refuses to replace it
     source = make_program(programs.folder() / 'new-copy')
-    with pytest.raises(install.SetupFailed, match='already in the app'):
+    with refused('already in the app', 'ffmpeg in '):
         install._place(source, mine, 'ffmpeg')
     assert mine.read_bytes() == b'already here'
 
 
-@pytest.mark.parametrize('pinned, message', [('https://elsewhere.test/v9/tools.zip', 'leads to another site'),
-                                             ('http://example.test/v9/tools.zip', 'not secure')])
+@pytest.mark.parametrize('pinned, message', [('https://elsewhere.test/v9/tools.zip', 'example.test now leads to elsewhere.test'),
+                                             ('http://example.test/v9/tools.zip', 'without https')])
 def test_a_latest_address_that_leads_elsewhere_is_refused(recipes, empty_path, pinned, message):
     web = FakeWeb({pinned: FFMPEG_ZIP, pinned + '.sha256': sha(FFMPEG_ZIP).encode()}, {LATEST: pinned})
-    with pytest.raises(install.SetupFailed, match=message):
+    with refused('to be safe|safe, so|not what the app expected|damaged or changed|real download', message):
         install.install('ffmpeg', web=web)
     assert ('save', pinned) not in web.asked and leftovers() == []
 
@@ -288,7 +297,7 @@ def test_a_latest_address_that_leads_elsewhere_is_refused(recipes, empty_path, p
     (b'PK not really a zip', 'damaged'),
 ])
 def test_an_unexpected_archive_is_refused(recipes, empty_path, archive, message):
-    with pytest.raises(install.SetupFailed, match=message):
+    with refused('to be safe|safe, so|not what the app expected|damaged or changed|real download', message):
         install.install('ffmpeg', web=ffmpeg_web(**{PINNED: archive, PINNED + '.sha256': sha(archive).encode()}))
     assert leftovers() == []
 
@@ -312,7 +321,7 @@ FILES = (('ffmpeg', 'ffmpeg-file'), ('ffprobe', 'ffprobe-file'))
 def from_a_release(monkeypatch, asset_url=ASSET_URL, digest=None):
     """The ffmpeg test recipe from a GitHub release, with the plain site as its fallback; the release's listing."""
     recipe = sources.Recipe('ffmpeg', 'the releases', (
-        sources.Download(RELEASE_API, sources.GITHUB_DIGEST, FILES, asset=r'tools-[0-9.]+-build\.zip'),),
+        sources.Download(RELEASE_API, sources.GITHUB_DIGEST, FILES, asset=r'tools-[0-9.]+-build\.zip'),), 5_000_000,
         mirror=(sources.Download(LATEST, '.sha256', FILES),), mirror_publisher='example.test')
     monkeypatch.setattr(sources, '_recipes', lambda: {'ffmpeg': recipe})
     listing = {'tag_name': '9.1', 'assets': [
@@ -355,19 +364,19 @@ def test_an_update_never_trades_a_working_copy_for_the_smaller_build(recipes, em
 
 def test_a_wrong_checksum_is_never_retried_from_the_other_place(recipes, empty_path, monkeypatch):
     web = FakeWeb(from_a_release(monkeypatch, digest='sha256:' + '0' * 64), {LATEST: PINNED})
-    with pytest.raises(install.SetupFailed, match='does not match the checksum'):
+    with refused('damaged or changed', 'checksum'):
         install.install('ffmpeg', web=web)
     assert ('pin', LATEST) not in web.asked and leftovers() == []
 
 
 @pytest.mark.parametrize('asset_url, digest, message', [
-    (ASSET_URL, '', 'did not publish a checksum'),                                  # GitHub lists no checksum
-    (ASSET_URL, 'sha256:' + '0' * 64, 'does not match the checksum'),
-    ('https://elsewhere.test/tools-9.1-build.zip', None, 'leads to another site'),
+    (ASSET_URL, '', 'published no checksum'),                                  # GitHub lists no checksum
+    (ASSET_URL, 'sha256:' + '0' * 64, 'checksum'),
+    ('https://elsewhere.test/tools-9.1-build.zip', None, 'now leads to elsewhere.test'),
 ])
 def test_a_release_is_checked_like_any_other_site(recipes, empty_path, monkeypatch, asset_url, digest, message):
     web = FakeWeb(from_a_release(monkeypatch, asset_url, digest))
-    with pytest.raises(install.SetupFailed, match=message):
+    with refused('to be safe|safe, so|not what the app expected|damaged or changed|real download', message):
         install.install('ffmpeg', web=web)
     assert leftovers() == []
 
@@ -375,10 +384,10 @@ def test_a_release_is_checked_like_any_other_site(recipes, empty_path, monkeypat
 def test_a_release_without_exactly_one_matching_file_is_refused(recipes, empty_path, monkeypatch):
     files = from_a_release(monkeypatch)
     files[RELEASE_API] = b'{"assets": []}'
-    with pytest.raises(install.SetupFailed, match='no single release file'):
+    with refused('no longer where', 'not exactly one file'):
         install.install('ffmpeg', web=FakeWeb(files))
     files[RELEASE_API] = b'not json'
-    with pytest.raises(install.SetupFailed, match='no single release file'):
+    with refused('no longer where', 'not exactly one file'):
         install.install('ffmpeg', web=FakeWeb(files))
     assert leftovers() == []
 
@@ -429,7 +438,7 @@ def test_the_mac_signature_must_be_valid_and_from_the_publishers_team(monkeypatc
     if ok:
         install._check_signature(tmp_path / 'ffmpeg', 'ffmpeg', sources.RIEDL_TEAM)
     else:
-        with pytest.raises(install.SetupFailed, match='not signed by its publisher'):
+        with refused('who made this download', 'not signed by team'):
             install._check_signature(tmp_path / 'ffmpeg', 'ffmpeg', sources.RIEDL_TEAM)
 
 
@@ -460,10 +469,10 @@ def test_web_downloads_hash_as_they_go_and_check_the_length(tmp_path):
                       proc.CancelToken())
     assert digest == sha(data) and (tmp_path / 'one').read_bytes() == data and seen[-1] == (len(data), len(data))
     web._follow = FakeOpener(FakeResponse(data, len(data) + 5))
-    with pytest.raises(install.SetupFailed, match='stopped before the end'):
+    with refused('stopped before the end', 'example.test: 700000 of 700005 bytes'):
         web.save('https://example.test/file', tmp_path / 'two', lambda *a: None, proc.CancelToken())
     web._follow = FakeOpener(FakeResponse(b'', install.MAX_BYTES + 1))
-    with pytest.raises(install.SetupFailed, match='much larger'):
+    with refused('much bigger', 'bytes'):
         web.save('https://example.test/file', tmp_path / 'three', lambda *a: None, proc.CancelToken())
     token = proc.CancelToken()
     token.cancel()
@@ -476,13 +485,13 @@ def test_web_turns_network_trouble_into_plain_messages(tmp_path):
     import ssl
     web = install.Web()
     web._follow = FakeOpener(urllib.error.URLError(OSError('getaddrinfo failed')))
-    with pytest.raises(install.SetupFailed, match='Could not reach example.test'):
+    with refused('could not be reached', 'example.test: '):
         web.text('https://example.test/SUMS')
     web._follow = FakeOpener(urllib.error.URLError(ssl.SSLCertVerificationError('certificate verify failed')))
-    with pytest.raises(install.SetupFailed, match='date and time'):
+    with refused('date and time', 'certificate verify failed'):
         web.save('https://example.test/file', tmp_path / 'x', lambda *a: None, proc.CancelToken())
     web._follow = FakeOpener(urllib.error.HTTPError('https://example.test/SUMS', 404, 'Not Found', Message(), None))
-    with pytest.raises(install.SetupFailed, match=r'error \(404\)'):
+    with refused('has a problem right now', 'example.test: error 404'):
         web.text('https://example.test/SUMS')
 
 
@@ -498,11 +507,11 @@ def test_web_pins_a_latest_address_to_where_it_leads():
 
 def test_web_never_uses_plain_http():
     web = install.Web()
-    with pytest.raises(install.SetupFailed, match='not secure'):
+    with refused('not safe', 'without https'):
         web.text('http://example.test/SUMS')
     handler = install._HttpsOnlyRedirects()
     request = install.urllib.request.Request('https://example.test/latest/x.zip')
-    with pytest.raises(install.SetupFailed, match='not secure'):
+    with refused('not safe', 'without https'):
         handler.redirect_request(request, None, 302, 'Found', Message(), 'http://example.test/x.zip')
 
 
@@ -549,7 +558,7 @@ def fake_install(monkeypatch):
         report(50, 'Downloading… 1 of 2 MB')
         action = behaviour.get(unit)
         if action == 'fail':
-            raise install.SetupFailed(texts.NO_CONNECTION.format(host='example.test', reason='offline'))
+            raise install.SetupFailed(texts.NO_CONNECTION.format(reason='offline'))
         if action == 'wait':
             while not cancel.cancelled:
                 time.sleep(0.01)
@@ -593,19 +602,23 @@ def test_a_missing_program_opens_the_setup_window_and_install_works(qtbot, empty
     behaviour, calls = fake_install
     window = window_with(qtbot, 'ffmpeg')
     window.check_programs()
-    assert window.bottom_bar.text.text() == texts.BAR_MISSING.format(count=1, names='ffprobe')
+    assert window.bottom_bar.text.text() == texts.BAR_MISSING
     setup = window.offer_setup()
     assert setup is not None and setup.isVisible() and setup.windowTitle() == texts.WINDOW_TITLE
-    row, = setup.rows.values()
+    row = setup.rows['ffmpeg']
     assert row.status.text() == texts.STATUS_MISSING and row.action.text() == texts.BUTTON_INSTALL
-    assert row.action.accessibleName() == 'Install ffmpeg and ffprobe'
-    assert "Gyan's GitHub releases" in row.detail.text() and not setup.summary.isVisible()
+    assert row.action.accessibleName() == 'Install Video engine (ffmpeg)'
+    assert row.kind.text() == 'Needed, about 265 MB' and row.publisher.text() == 'Free, from Gyan, on GitHub'
+    assert setup.summary.text() == texts.WITHOUT
+    # what to do now is the bright button, and the one Enter presses
+    assert row.action.isDefault() and row.action.property('role') == 'primary' != setup.done_button.property('role')
     row.action.click()
     finished(qtbot, setup.installs, 'ffmpeg')
     assert calls == [('ffmpeg', ['ffprobe'])]               # only the one that is missing
     assert row.status.text() == texts.STATUS_INSTALLED and not row.action.isVisible()
-    assert setup.summary.isVisible() and setup.summary.text() == texts.ALL_READY
-    assert window.bottom_bar.text.text() == 'Installed: ffmpeg and ffprobe'     # (not the last step, "Installing…")
+    assert setup.summary.isVisible() and setup.summary.text() == texts.APP_READY and row.kind.text() == 'Needed'
+    assert setup.done_button.isDefault() and setup.done_button.property('role') == 'primary'
+    assert window.bottom_bar.text.text() == 'Installed: Video engine (ffmpeg)'     # (not the last step, "Installing…")
     page = window.settings_page                 # Settings asks the new copies for their version after an install
     qtbot.waitUntil(lambda: page.programs_summary.text() == app_texts.PROGRAMS_ALL_FOUND, timeout=15000)
     assert window.offer_setup() is None                     # nothing missing any more: no window
@@ -635,7 +648,7 @@ def test_a_failed_install_says_why_and_offers_try_again(qtbot, empty_path, windo
     row = setup.rows['ffmpeg']
     row.action.click()
     finished(qtbot, setup.installs, 'ffmpeg')
-    assert 'Could not reach example.test' in row.status.text() and row.status.property('role') == 'error'
+    assert 'could not be reached: offline' in row.status.text() and row.status.property('role') == 'error'
     assert row.action.text() == texts.BUTTON_TRY_AGAIN
     behaviour['ffmpeg'] = None
     row.action.click()
@@ -651,7 +664,7 @@ def test_cancel_stops_an_install_and_install_comes_back(qtbot, empty_path, windo
     row = setup.rows['ffmpeg']
     row.action.click()
     qtbot.waitUntil(lambda: row.action.text() == texts.BUTTON_CANCEL and row.bar.isVisible(), timeout=5000)
-    assert row.action.accessibleName() == 'Cancel installing ffmpeg and ffprobe'
+    assert row.action.accessibleName() == 'Cancel installing Video engine (ffmpeg)'
     row.action.click()
     finished(qtbot, setup.installs, 'ffmpeg')
     assert row.status.text() == texts.STATUS_CANCELLED and row.action.text() == texts.BUTTON_INSTALL

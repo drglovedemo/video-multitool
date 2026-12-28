@@ -68,7 +68,7 @@ def exe(name: str) -> str:
         return str(own)
     found = _which(name)
     if not found:
-        raise ToolNotFound(texts.NOT_FOUND.format(name=name))
+        raise ToolNotFound(texts.NOT_FOUND)
     return found
 
 

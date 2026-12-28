@@ -92,7 +92,7 @@ def test_a_program_in_use_is_left_as_it_is(recipes, empty_path, monkeypatch):   
     monkeypatch.setattr(install.time, 'sleep', lambda _s: None)
     old_copies()
     with open(own('ffmpeg'), 'rb'):                             # a job is using it
-        with pytest.raises(install.SetupFailed, match='being used right now'):
+        with pytest.raises(install.SetupFailed, match='is in use right now'):
             install.install('ffmpeg', web=ffmpeg_web(), replace=True)
     assert contents() == [b'old', b'old'] and only_programs_left()
 
@@ -185,11 +185,11 @@ def test_a_copy_that_does_not_start_gets_reinstall_and_the_setup_window_says_so(
     setup = page.open_setup(language_step=False)
     row = setup.rows['ffmpeg']
     assert row.status.text() == texts.STATUS_BROKEN and row.status.property('role') == 'error'
-    assert row.action.text() == 'Reinstall' and not setup.summary.isVisible()
+    assert row.action.text() == 'Reinstall' and setup.summary.text() == texts.WITHOUT
     row.action.click()
     finished(qtbot, page.installs, 'ffmpeg')
     assert calls == [('ffmpeg', ['ffprobe'])] and page.installs.broken == set()
-    assert row.status.text() == texts.STATUS_INSTALLED and setup.summary.isVisible()
+    assert row.status.text() == texts.STATUS_INSTALLED and setup.summary.text() == texts.ALL_READY
 
 
 @pytest.mark.gui
@@ -333,7 +333,7 @@ def test_a_program_that_does_not_start_is_offered_again(qtbot, window, fake_inst
     monkeypatch.setattr(proc, 'version', version)       # (fake_install has an answer of its own)
     with qtbot.waitSignal(window.programs_tried, timeout=5000):
         window.try_programs()
-    assert 'ffprobe does not start' in window.bottom_bar.text.text()
+    assert 'The video engine does not start' in window.bottom_bar.text.text()
     row = window.settings_page.setup_window.rows['ffmpeg']
     assert row.status.text() == texts.STATUS_BROKEN and row.action.text() == texts.BUTTON_REINSTALL
     bad.clear()

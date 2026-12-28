@@ -416,7 +416,7 @@ class SettingsPage(QWidget):
         self.show_install_buttons()
         # The summary row: both found, or what's missing; then it folds out by itself.
         missing = [name for name in programs.NEEDED if not report[name][0]]
-        self.programs_summary.setText(texts.PROGRAMS_MISSING.format(names=', '.join(missing)) if missing else
+        self.programs_summary.setText(texts.PROGRAMS_MISSING if missing else
                                       texts.PROGRAMS_ALL_FOUND)
         set_role(self.programs_summary, 'error' if missing else 'ok')
         if missing:

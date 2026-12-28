@@ -55,6 +55,7 @@ class Recipe:
     unit: str
     publisher: str                  # shown in the setup window and in messages
     downloads: tuple
+    size: int                       # about how much is downloaded (bytes), said before it is
     mirror: tuple = ()              # a build from another official place, used only when the first cannot be
     mirror_publisher: str = ''      # reached (never after a wrong checksum)
 
@@ -63,6 +64,7 @@ WINDOWS = {
     'ffmpeg': Recipe('ffmpeg', "Gyan's GitHub releases", (
         Download(GYAN_GITHUB, GITHUB_DIGEST, (('ffmpeg', 'ffmpeg.exe'), ('ffprobe', 'ffprobe.exe')),
                  asset=r'ffmpeg-[0-9.]+-full_build\.zip'),),
+        size=265_000_000,
         mirror=(Download(GYAN, '.sha256', (('ffmpeg', 'ffmpeg.exe'), ('ffprobe', 'ffprobe.exe'))),),
         mirror_publisher='gyan.dev'),
 }
@@ -70,7 +72,7 @@ WINDOWS = {
 MAC_APPLE_SILICON = {
     'ffmpeg': Recipe('ffmpeg', 'ffmpeg.martin-riedl.de', (
         Download(RIEDL.format(file='ffmpeg.zip'), '.sha256', (('ffmpeg', 'ffmpeg'),), RIEDL_TEAM),
-        Download(RIEDL.format(file='ffprobe.zip'), '.sha256', (('ffprobe', 'ffprobe'),), RIEDL_TEAM))),
+        Download(RIEDL.format(file='ffprobe.zip'), '.sha256', (('ffprobe', 'ffprobe'),), RIEDL_TEAM)), size=57_000_000),
 }
 
 

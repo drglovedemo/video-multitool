@@ -42,7 +42,7 @@ FFmpeg's libraries are separate files in the app's `PySide6` folder, so they can
 their publishers into its own folder (`docs/packaging.md`); they stay under their own licence (GPL-3.0-or-later for those
 builds).
 
-"Write from speech" fetches these after the person agrees, from their publishers, into the app's own folder, where the app can remove them again:
+"Write from speech", or the row "Subtitles from speech (Whisper)" in the setup window, fetches these after the person agrees, from their publishers, into the app's own folder, where the app can remove them again:
 
 - on Windows, the programs of whisper.cpp v1.9.6, its official build b5907 (MIT, Copyright (c) 2023-2026 The ggml authors), with copies of the
   Microsoft Visual C++ runtime files that Qt for Python already brings;

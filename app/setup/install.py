@@ -61,8 +61,9 @@ class SetupFailed(MultitoolError):
     """A program could not be installed. The message says why in plain words; nothing was left behind.
     ``unreachable``: the site did not answer or refused (a mirror may still work); never for a wrong checksum."""
 
-    def __init__(self, message: str, unreachable: bool = False, reason: str = ''):
+    def __init__(self, message: str, unreachable: bool = False, reason: str = '', detail: str = ''):
         super().__init__(message)
+        self.detail = detail or reason          # what a technician needs: ``install`` writes it to the log
         self.unreachable = unreachable
         self.reason = reason or message         # short, for the log line when a mirror is used
 
@@ -74,7 +75,7 @@ class _HttpsOnlyRedirects(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if urlparse(urljoin(req.full_url, newurl)).scheme != 'https':
-            raise SetupFailed(texts.NOT_HTTPS.format(host=_host(req.full_url)))
+            raise SetupFailed(texts.NOT_HTTPS, detail=f'{_host(req.full_url)} leads to an address without https')
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -92,10 +93,10 @@ def _host(url: str) -> str:
 def _unreachable(url: str, error: BaseException) -> SetupFailed:
     reason = getattr(error, 'reason', None) or error
     if isinstance(reason, ssl.SSLCertVerificationError):
-        return SetupFailed(texts.NOT_SECURE.format(host=_host(url)), unreachable=True,
-                           reason=texts.REASON_CERTIFICATE)
-    return SetupFailed(texts.NO_CONNECTION.format(host=_host(url), reason=plain_reason(reason)), unreachable=True,
-                       reason=str(reason))
+        return SetupFailed(texts.NOT_SECURE, unreachable=True, reason=texts.REASON_CERTIFICATE,
+                           detail=f'{_host(url)}: {reason}')
+    return SetupFailed(texts.NO_CONNECTION.format(reason=plain_reason(reason)), unreachable=True, reason=str(reason),
+                       detail=f'{_host(url)}: {reason}')
 
 
 def plain_reason(reason) -> str:
@@ -114,8 +115,8 @@ def plain_reason(reason) -> str:
 
 
 def _refused(url: str, error: urllib.error.HTTPError) -> SetupFailed:
-    return SetupFailed(texts.HTTP_ERROR.format(host=_host(url), code=error.code), unreachable=True,
-                       reason=texts.REASON_HTTP.format(code=error.code))
+    return SetupFailed(texts.HTTP_ERROR, unreachable=True, reason=texts.REASON_HTTP.format(code=error.code),
+                       detail=f'{_host(url)}: {texts.REASON_HTTP.format(code=error.code)}')
 
 
 class Web:
@@ -129,7 +130,7 @@ class Web:
 
     def _open(self, opener, url: str):
         if urlparse(url).scheme != 'https':
-            raise SetupFailed(texts.NOT_HTTPS.format(host=_host(url)))
+            raise SetupFailed(texts.NOT_HTTPS, detail=f'{_host(url)}: an address without https')
         request = urllib.request.Request(url, headers={'User-Agent': USER_AGENT})
         return opener.open(request, timeout=TIMEOUT_S)
 
@@ -170,7 +171,7 @@ class Web:
                 length = response.headers.get('Content-Length', '')
                 total = int(length) if length.isdigit() else None
                 if total is not None and total > MAX_BYTES:
-                    raise SetupFailed(texts.TOO_BIG.format(unit=posixpath.basename(urlparse(url).path)))
+                    raise SetupFailed(texts.TOO_BIG, detail=f'{_host(url)}: {total} bytes')
                 progress(0, total)
                 with open(path, 'xb') as out:
                     while True:
@@ -180,7 +181,7 @@ class Web:
                             break
                         done += len(piece)
                         if done > MAX_BYTES:
-                            raise SetupFailed(texts.TOO_BIG.format(unit=posixpath.basename(urlparse(url).path)))
+                            raise SetupFailed(texts.TOO_BIG, detail=f'{_host(url)}: more than {MAX_BYTES} bytes')
                         out.write(piece)
                         digest.update(piece)
                         progress(done, total)
@@ -190,8 +191,8 @@ class Web:
         except (urllib.error.URLError, ssl.SSLError, ConnectionError, TimeoutError, http.client.HTTPException) as error:
             raise _unreachable(url, error) from error
         if total is not None and done != total:
-            raise SetupFailed(texts.CUT_OFF.format(unit=posixpath.basename(urlparse(url).path)), unreachable=True,
-                              reason=texts.REASON_CUT_OFF)
+            raise SetupFailed(texts.CUT_OFF, unreachable=True, reason=texts.REASON_CUT_OFF,
+                              detail=f'{_host(url)}: {done} of {total} bytes')
         return digest.hexdigest()
 
 
@@ -216,25 +217,25 @@ def published_sha256(text: str, file: str) -> str | None:
     return every.pop() if len(every) == 1 else None
 
 
-def _take_out(archive: Path, member: str, target: Path, unit: str) -> None:
+def _take_out(archive: Path, member: str, target: Path) -> None:
     """Copy the one file called ``member`` (anywhere in the zip) to ``target``. Only its contents are used: no name
     or folder from the zip ever reaches the disk."""
     def bad(problem):
-        return SetupFailed(texts.BAD_ARCHIVE.format(unit=unit, problem=problem))
+        return SetupFailed(texts.BAD_ARCHIVE, detail=f'the zip: {problem}')
     try:
         with zipfile.ZipFile(archive) as bundle:
             matches = [info for info in bundle.infolist() if not info.is_dir()
                        and PurePosixPath(info.filename.replace('\\', '/')).name == member]
             if not matches:
-                raise bad(texts.ARCHIVE_MISSING.format(file=member))
+                raise bad(f'{member} is not in it')
             if len(matches) > 1:
-                raise bad(texts.ARCHIVE_TWICE.format(file=member))
+                raise bad(f'{member} is in it more than once')
             if matches[0].file_size > MAX_BYTES:
-                raise SetupFailed(texts.TOO_BIG.format(unit=unit))
+                raise SetupFailed(texts.TOO_BIG, detail=f'{member} in the zip: {matches[0].file_size} bytes')
             with bundle.open(matches[0]) as source, open(target, 'xb') as out:
                 shutil.copyfileobj(source, out, CHUNK)          # zipfile checks the zip's own CRC at the end
     except (zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError, EOFError, NotImplementedError) as error:
-        raise bad(texts.ARCHIVE_DAMAGED) from error
+        raise bad(f'damaged ({error!r})') from error
 
 
 def _check_signature(path: Path, program: str, team: str) -> None:
@@ -244,10 +245,10 @@ def _check_signature(path: Path, program: str, team: str) -> None:
         valid = proc.run([codesign, '--verify', '--strict', path], timeout=60, check=False)
         about = proc.run([codesign, '-d', '--verbose=2', path], timeout=60, check=False)
     except (ToolMissing, ProcessFailed) as error:
-        raise SetupFailed(texts.BAD_SIGNATURE.format(program=program)) from error
+        raise SetupFailed(texts.BAD_SIGNATURE, detail=f'{program}: codesign: {error}') from error
     lines = (about.stderr + '\n' + about.stdout).splitlines()
     if valid.returncode or about.returncode or f'TeamIdentifier={team}' not in (line.strip() for line in lines):
-        raise SetupFailed(texts.BAD_SIGNATURE.format(program=program))
+        raise SetupFailed(texts.BAD_SIGNATURE, detail=f'{program} is not signed by team {team}: {_tail(about.stderr)}')
 
 
 def _tail(text: str, lines: int = 4) -> str:
@@ -261,12 +262,12 @@ def check_runs(path: Path, program: str, cancel=None) -> str:
     try:
         result = proc.run([path, flag], cancel=cancel, timeout=RUN_TIMEOUT_S, check=False)
     except (ToolMissing, ProcessFailed) as error:
-        raise SetupFailed(texts.DOES_NOT_RUN.format(program=program, output=error)) from error
+        raise SetupFailed(texts.DOES_NOT_RUN, detail=f'{program}: {error}') from error
     answer = (result.stdout or result.stderr).strip()
     first = answer.splitlines()[0] if answer else ''
     if result.returncode or not re.match(pattern, first):
         output = _tail(result.stderr or result.stdout) or f'exit code {result.returncode}'
-        raise SetupFailed(texts.DOES_NOT_RUN.format(program=program, output=output))
+        raise SetupFailed(texts.DOES_NOT_RUN, detail=f'{program}: {output}')
     return first
 
 
@@ -314,7 +315,7 @@ def _place(source: Path, target: Path, program: str) -> None:
                 os.unlink(source)
             return
         except FileExistsError as error:
-            raise SetupFailed(texts.ALREADY_THERE.format(program=program, folder=target.parent)) from error
+            raise SetupFailed(texts.ALREADY_THERE, detail=f'{program} in {target.parent}') from error
         except PermissionError:
             if not system.IS_WINDOWS or attempt == 9:
                 raise
@@ -351,7 +352,7 @@ class _Aside:
         try:
             _move(path, kept)
         except PermissionError as error:        # Windows: the program is running (a job uses it)
-            raise SetupFailed(texts.BUSY.format(program=program)) from error
+            raise SetupFailed(texts.BUSY, detail=f'{program}: {error}') from error
         self.moved.append((path, kept, program))
 
     def put_back(self) -> None:
@@ -384,11 +385,11 @@ class _Progress:
         self.report, self.count, self.index, self._last = report, count, 0, None
 
     def __call__(self, done: int, total: int | None):
-        mb_done = done // (1024 * 1024)
+        mb_done = done // 1_000_000                 # as sizes are written everywhere in the app (core.words.size)
         if total:
             share = (self.index + done / total) / self.count
             key = (self.index, int(share * 100))
-            message = texts.STATUS_DOWNLOADING.format(done=mb_done, total=max(1, round(total / (1024 * 1024))))
+            message = texts.STATUS_DOWNLOADING.format(done=mb_done, total=max(1, round(total / 1e6)))
             percent = share * 90
         else:
             key = (self.index, mb_done)
@@ -401,7 +402,7 @@ class _Progress:
 
 def _release_file(web, download, publisher: str) -> tuple[str, str, str | None]:
     """A GitHub release (API address) → (download address, file name, the SHA-256 GitHub lists for it or None)."""
-    problem = SetupFailed(texts.NO_RELEASE_FILE.format(publisher=publisher, pattern=download.asset))
+    problem = SetupFailed(texts.NO_RELEASE_FILE, detail=f'{publisher}: not exactly one file like {download.asset}')
     try:
         release = json.loads(web.text(download.url))
     except ValueError as error:
@@ -424,11 +425,10 @@ def _is_version(version: str | None, address: str) -> bool:
                                             urlparse(address).path) is not None
 
 
-def _fetch(web, download, unit_key: str, publisher: str, wanted, work: Path, index: int, progress: _Progress, cancel,
+def _fetch(web, download, publisher: str, wanted, work: Path, index: int, progress: _Progress, cancel,
            log, have: dict) -> dict:
     """Steps 1-5 for one download; returns {program: checked file in the temporary folder}. ``have``: versions of the
     app's own copies; nothing is downloaded when they already are the one offered."""
-    unit = texts.UNIT_NAMES[unit_key]
     if download.asset:                              # a GitHub release: its file and checksum come from GitHub's list
         pinned, file, expected = _release_file(web, download, publisher)
         home = 'github.com'
@@ -436,9 +436,9 @@ def _fetch(web, download, unit_key: str, publisher: str, wanted, work: Path, ind
         pinned = web.pin(download.url)
         file, expected, home = posixpath.basename(urlparse(pinned).path), None, _host(download.url)
     if urlparse(pinned).scheme != 'https':
-        raise SetupFailed(texts.NOT_HTTPS.format(host=_host(download.url)))
+        raise SetupFailed(texts.NOT_HTTPS, detail=f'{_host(download.url)} leads to an address without https')
     if _host(pinned) != home:
-        raise SetupFailed(texts.MOVED.format(unit=unit, host=_host(pinned)))
+        raise SetupFailed(texts.MOVED, detail=f'{_host(download.url)} now leads to {_host(pinned)}')
     ours = [program for program, _ in download.files if program in wanted]
     if all(_is_version(have.get(program), pinned) for program in ours):
         for program in ours:
@@ -448,21 +448,21 @@ def _fetch(web, download, unit_key: str, publisher: str, wanted, work: Path, ind
     if not download.asset:
         expected = published_sha256(web.text(pinned + download.checksum), file)
     if not expected:
-        raise SetupFailed(texts.NO_CHECKSUM.format(publisher=publisher, file=file))
+        raise SetupFailed(texts.NO_CHECKSUM, detail=f'{publisher} published no checksum for {file}')
     cancel.check()
     saved = work / f'download-{index}'               # the app's own name, never one from the internet
     progress.index = index
     actual = web.save(pinned, saved, progress, cancel)
     progress.report(None, texts.STATUS_CHECKING)
     if actual.lower() != expected:
-        raise SetupFailed(texts.BAD_CHECKSUM.format(unit=unit, publisher=publisher))
+        raise SetupFailed(texts.BAD_CHECKSUM, detail=f'{file}: checksum {actual}, {publisher} published {expected}')
     log(texts.LOG_CHECKSUM_OK.format(file=file, sha256=expected))
     ready = {}
     for program, member in download.files:
         if program not in wanted:
             continue
         path = work / programs.file_name(program)
-        _take_out(saved, member, path, unit)
+        _take_out(saved, member, path)
         if not system.IS_WINDOWS:
             os.chmod(path, 0o755)
         if download.team:
@@ -474,12 +474,12 @@ def _fetch(web, download, unit_key: str, publisher: str, wanted, work: Path, ind
     return ready
 
 
-def _fetch_all(web, downloads, unit: str, publisher: str, wanted, work: Path, report, cancel, log, have) -> dict:
+def _fetch_all(web, downloads, publisher: str, wanted, work: Path, report, cancel, log, have) -> dict:
     work.mkdir()
     progress = _Progress(report, len(downloads))
     ready = {}
     for index, download in enumerate(downloads):
-        ready.update(_fetch(web, download, unit, publisher, wanted, work, index, progress, cancel, log, have))
+        ready.update(_fetch(web, download, publisher, wanted, work, index, progress, cancel, log, have))
     return ready
 
 
@@ -509,7 +509,7 @@ def install(unit: str, *, only=None, replace=False, newest=False, cancel=None, r
     background job: ``report(percent or None, message)`` and ``log(text)`` are the job's, ``cancel`` its token."""
     recipe = sources.recipe(unit)
     if recipe is None:
-        raise SetupFailed(texts.NOT_HERE.format(unit=texts.UNIT_NAMES[unit], manual=sources.manual(unit)))
+        raise SetupFailed(texts.NOT_HERE.format(manual=sources.manual(unit)))
     wanted = [name for name in sources.UNITS[unit] if only is None or name in only]
     downloads = [d for d in recipe.downloads if any(program in wanted for program, _ in d.files)]
     if not downloads:
@@ -520,7 +520,7 @@ def install(unit: str, *, only=None, replace=False, newest=False, cancel=None, r
     target = Path(folder) if folder else programs.folder()
     for program in () if replace else wanted:
         if (target / programs.file_name(program)).exists():
-            raise SetupFailed(texts.ALREADY_THERE.format(program=program, folder=target))
+            raise SetupFailed(texts.ALREADY_THERE, detail=f'{program} in {target}')
     target.mkdir(parents=True, exist_ok=True)
     _sweep(target)
     work = Path(tempfile.mkdtemp(prefix=WORK_PREFIX, dir=target))
@@ -529,7 +529,7 @@ def install(unit: str, *, only=None, replace=False, newest=False, cancel=None, r
     try:
         have = _own_versions(downloads, wanted, target, cancel) if newest else {}
         try:
-            ready = _fetch_all(web, downloads, unit, sources.shown(recipe.publisher), wanted, work / 'first', report,
+            ready = _fetch_all(web, downloads, sources.shown(recipe.publisher), wanted, work / 'first', report,
                                cancel, log, have)
         except SetupFailed as error:
             mirror = [d for d in recipe.mirror if any(program in wanted for program, _ in d.files)]
@@ -537,14 +537,14 @@ def install(unit: str, *, only=None, replace=False, newest=False, cancel=None, r
                 raise                       # a working copy stays: the other place offers a smaller build
             log(texts.LOG_MIRROR.format(publisher=sources.shown(recipe.publisher), reason=error.reason,
                                         mirror=sources.shown(recipe.mirror_publisher)))
-            ready = _fetch_all(web, mirror, unit, sources.shown(recipe.mirror_publisher), wanted, work / 'mirror',
+            ready = _fetch_all(web, mirror, sources.shown(recipe.mirror_publisher), wanted, work / 'mirror',
                                report, cancel, log, have)
         for program, path in ready.items():
-            report(92, texts.STATUS_TESTING.format(program=program))
+            report(92, texts.STATUS_TESTING)
             log(texts.LOG_RUNS.format(program=program, version=check_runs(path, program, cancel)))
         cancel.check()
         if not ready:
-            report(100, texts.ALREADY_NEWEST.format(unit=texts.UNIT_NAMES[unit]))
+            report(100, texts.ALREADY_NEWEST)
             return []
         report(98, texts.STATUS_PLACING)
         for program, path in ready.items():
@@ -556,7 +556,9 @@ def install(unit: str, *, only=None, replace=False, newest=False, cancel=None, r
             log(texts.LOG_PLACED.format(program=program, folder=target))
         aside.drop()
         return placed
-    except BaseException:
+    except BaseException as error:
+        if getattr(error, 'detail', ''):
+            log(texts.LOG_DETAIL.format(detail=error.detail))
         for path in placed:                 # this install's own programs: all or nothing
             try:
                 path.unlink()

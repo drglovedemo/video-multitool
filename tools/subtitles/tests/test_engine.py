@@ -2,6 +2,7 @@
 import hashlib
 import io
 import ssl
+import threading
 import urllib.error
 import zipfile
 from types import SimpleNamespace
@@ -87,15 +88,20 @@ def test_fetch_use_and_remove(web):
     assert nothing_left()
 
 
-@pytest.mark.parametrize(('trouble', 'said'), [
-    (b'x' * 1000, 'not the expected file'), (b'x' * 5000, 'not the expected file'), (b'v' * 10, 'broke off'),
-    (urllib.error.HTTPError('', 503, '', {}, None), 'answer 503'), (urllib.error.URLError('no'), 'broke off'),
-    (ssl.SSLError(), 'broke off'), (TimeoutError(), 'broke off'), (ConnectionResetError(), 'broke off')])
-def test_a_broken_download_leaves_nothing(web, trouble, said):
+@pytest.mark.parametrize(('trouble', 'said', 'logged'), [
+    (b'x' * 1000, 'damaged or changed', 'another SHA-256'), (b'x' * 5000, 'damaged or changed', 'larger than'),
+    (b'v' * 10, 'broke off', 'ended after 10 of 1000 bytes'), (urllib.error.HTTPError('', 503, '', {}, None), 'has a problem', 'answer 503'),
+    (urllib.error.URLError('no'), 'broke off', 'URLError'), (ssl.SSLError(), 'broke off', 'SSLError'),
+    (TimeoutError(), 'broke off', 'TimeoutError'), (ConnectionResetError(), 'broke off', 'ConnectionResetError')])
+def test_a_broken_download_leaves_nothing(web, trouble, said, logged):
+    """Plain words for the person; what a technician needs goes to the log."""
     web.answers[engine.SILENCE.url] = trouble
+    log = []
     with pytest.raises(engine.EngineProblem, match=said):
-        engine.fetch('small')
+        engine.fetch('small', log=log.append)
     assert nothing_left()
+    line, = log
+    assert logged in line and 'huggingface.co' in line
 
 
 def test_stopping_leaves_nothing(web):
@@ -145,3 +151,28 @@ def test_a_mac_without_the_programs_says_so(web, monkeypatch, tmp_path):
     for name in (engine.WHISPER, engine.DETECTOR):
         (tmp_path / 'mac' / name).touch()
     assert engine.can_run() and engine.WINDOWS not in engine.missing('small')
+
+
+def test_two_that_want_it_at_once_fetch_it_once(web, monkeypatch):
+    """The setup window and "Write from speech": the second one waits and finds it there. Nothing is removed meanwhile."""
+    begun, go, answer, ended = threading.Event(), threading.Event(), engine._open, []
+
+    def slow(url):
+        begun.set()
+        assert go.wait(10)
+        return answer(url)
+    monkeypatch.setattr(engine, '_open', slow)
+    both = [threading.Thread(target=lambda: ended.append(engine.fetch('small'))) for _ in range(2)]
+    both[0].start()
+    assert begun.wait(10)
+    both[1].start()
+    token = CancelToken()
+    token.cancel()
+    with pytest.raises(Cancelled):                          # who waits can be stopped
+        engine.fetch('small', cancel=token)
+    with pytest.raises(engine.EngineProblem, match='being downloaded right now'):
+        engine.remove()
+    go.set()
+    for thread in both:
+        thread.join(10)
+    assert len(ended) == 2 and len(web.asked) == 3 and engine.ready('small')

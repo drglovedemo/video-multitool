@@ -4,11 +4,14 @@ imported only when an install starts, so nothing of it is loaded while the windo
 """
 from __future__ import annotations
 
+import importlib
+import traceback
+
 from PySide6.QtCore import QObject, Signal
 
-from core import programs, settings
+from core import applog, programs, settings
 from core.jobs import DONE, Job
-from core.toolkit import Context
+from core.toolkit import Context, Extra
 
 from . import sources, texts
 
@@ -102,7 +105,10 @@ class Installs(QObject):
             return placed
 
         title = texts.JOB_TITLE_UPDATE if update else texts.JOB_TITLE
-        job = self.ctx.jobs.submit(title.format(unit=texts.UNIT_NAMES[unit]), TOOL, work, start=False)
+        return self._begin(unit, title.format(unit=texts.UNIT_NAMES[unit]), work, wanted)
+
+    def _begin(self, unit: str, title: str, work, wanted: list[str]) -> Job:
+        job = self.ctx.jobs.submit(title, TOOL, work, start=False)
         job.setup_programs = wanted
         job.changed.connect(self.progress)
         job.finished.connect(self._ended)
@@ -110,6 +116,42 @@ class Installs(QObject):
         self.changed.emit()         # before it starts: one that ends at once must have been seen running
         job.start()
         return job
+
+    # ----- what a page brings: optional -----
+    def extras(self) -> dict[str, Extra]:
+        """What the pages can download for themselves and this computer can use (``ToolSpec.extra``). One that fails to load
+        has no row."""
+        found = {}
+        for spec in self.ctx.bus.tools:
+            if not spec.extra:
+                continue
+            try:
+                module, _, name = spec.extra.partition(':')
+                extra = getattr(importlib.import_module(module), name)
+                if extra.offered():
+                    found[extra.id] = extra
+            except Exception:
+                self.ctx.log(applog.without_paths(traceback.format_exc()))
+        return found
+
+    def fetch(self, extra: Extra) -> Job:
+        """Download one of them in the background (a running download is returned as it is)."""
+        if self.running(extra.id):
+            return self._jobs[extra.id]
+        name, total = extra.texts()[0], extra.size()
+
+        def work(job):
+            last = None
+
+            def told(percent):
+                nonlocal last
+                if int(percent) != last:
+                    last = int(percent)
+                    job.report(percent, texts.STATUS_TESTING if percent >= 98 else texts.STATUS_DOWNLOADING.format(
+                        done=round(total * percent / 98 / 1e6), total=max(1, round(total / 1e6))))
+            extra.fetch(progress=told, cancel=job.token, log=job.log)
+            job.report(100, texts.JOB_INSTALLED.format(unit=name))
+        return self._begin(extra.id, texts.JOB_TITLE.format(unit=name), work, [])
 
     def cancel(self, unit: str) -> None:
         job = self._jobs.get(unit)
@@ -123,7 +165,7 @@ class Installs(QObject):
             if job.active or getattr(job, 'setup_handled', False):
                 continue
             job.setup_handled = True
-            if job.state == DONE:
+            if job.state == DONE and unit in sources.UNITS:
                 self.broken -= set(job.setup_programs)
                 self._clear_broken_paths(unit)
         self.changed.emit()

@@ -274,7 +274,7 @@ def test_the_start_up_program_check_runs_off_the_windows_thread(qtbot, checked_w
     assert checked_window._programs_missing == ['ffprobe']
     checked_window.bottom_bar.show_message('other')
     checked_window.check_programs_in_background()
-    qtbot.waitUntil(lambda: 'ffprobe' in checked_window.bottom_bar.text.text(), timeout=5000)
+    qtbot.waitUntil(lambda: 'video engine' in checked_window.bottom_bar.text.text(), timeout=5000)
 
 
 def test_the_settings_note_follows_the_program_check(qtbot, monkeypatch):

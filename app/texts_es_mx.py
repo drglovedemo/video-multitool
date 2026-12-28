@@ -46,7 +46,7 @@ BUTTON_REFRESH = 'Recargar'
 REFRESH_NAME = 'Recargar la lista de archivos creados'
 
 # ----- Programs -----
-PROGRAMS = 'ffmpeg y ffprobe'
+PROGRAMS = 'Motor de video (ffmpeg)'
 BUTTON_CHECK_AGAIN = 'Revisar de nuevo'
 CHECK_AGAIN_NAME = 'Revisar los programas de nuevo'
 PATH_NAME = 'Ruta del programa {name}'
@@ -64,8 +64,8 @@ CHECKING = 'Revisando…'
 CHECKING_NAME = '{name}: revisando'
 FOUND_NAME = '{name}: encontrado, {text}'
 PROBLEM_NAME = '{name}: problema: {text}'
-PROGRAMS_MISSING = 'Faltan o no funcionan: {names}'
-PROGRAMS_ALL_FOUND = 'Se encontraron los dos'
+PROGRAMS_MISSING = 'Falta o no arranca'
+PROGRAMS_ALL_FOUND = 'Instalado'
 
 # ----- App -----
 LANGUAGE = 'Idioma'

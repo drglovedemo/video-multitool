@@ -635,8 +635,7 @@ class MainWindow(QMainWindow):
         bar, said = self.bottom_bar, self._programs_said
         self._programs_said = ''
         if missing or broken:
-            words, names = (setup_texts.BAR_MISSING, missing) if missing else (setup_texts.BAR_BROKEN, broken)
-            self._programs_said = words.format(count=len(names), names=', '.join(names))
+            self._programs_said = setup_texts.BAR_MISSING if missing else setup_texts.BAR_BROKEN
             bar.show_message(self._programs_said, error=True)
         elif bar.message() in ('', said):           # never in the place of something else that was just said
             bar.show_message(texts.READY, announce=False)

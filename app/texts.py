@@ -51,7 +51,7 @@ BUTTON_REFRESH = 'Refresh'
 REFRESH_NAME = 'Refresh the list of created files'
 
 # ----- Programs -----
-PROGRAMS = 'ffmpeg and ffprobe'
+PROGRAMS = 'Video engine (ffmpeg)'
 BUTTON_CHECK_AGAIN = 'Check again'
 CHECK_AGAIN_NAME = 'Check the programs again'
 PATH_NAME = '{name} program path'
@@ -70,8 +70,8 @@ CHECKING = 'Checking…'
 CHECKING_NAME = '{name}: checking'
 FOUND_NAME = '{name}: found, {text}'
 PROBLEM_NAME = '{name}: problem: {text}'
-PROGRAMS_MISSING = 'Missing or not working: {names}'
-PROGRAMS_ALL_FOUND = 'Both found'
+PROGRAMS_MISSING = 'Missing, or it does not start'
+PROGRAMS_ALL_FOUND = 'Installed'
 
 # ----- App -----
 LANGUAGE = 'Language'

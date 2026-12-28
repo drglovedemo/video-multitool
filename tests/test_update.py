@@ -274,8 +274,8 @@ def test_a_dropped_connection_is_tried_again_and_logged(tmp_path):
         github.listing()
     assert github.web.tries == 3 and 'gave up after 3 tries' in lines[-1]
     message = str(caught.value)
-    assert message == ('Could not reach github.com (the connection timed out). '
-                       'Check the internet connection and try again.')
+    assert message == ('The download site could not be reached: it did not answer in time. '
+                       'Check the internet connection, then try again.')
 
 
 def test_a_missing_file_is_not_tried_again():

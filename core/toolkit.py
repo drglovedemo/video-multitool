@@ -24,6 +24,32 @@ class ToolSpec:
     output: str = ''            # the page's folder inside the output folder; '' when it writes no files
     accepts: tuple[str, ...] = ()       # kinds of files its ``accept_files`` takes: puts it in "Send to"
     icon: str = ''              # its picture in the bar of a look that shows icons (core/icons.py; regular and fill)
+    extra: str = ''             # 'package.module:NAME' of its ``Extra``, imported when the setup window opens
+
+
+class Extra:
+    """Something a page can download for itself, offered in the setup window too as an optional row. The texts are asked for
+    each time, so they are in the language in use. Without the page's folder there is no row."""
+    id = ''
+
+    def texts(self) -> tuple[str, str, str, str]:
+        """Its name; what it does; who makes it; where to get it later."""
+        raise NotImplementedError
+
+    def offered(self) -> bool:
+        """Is there one for this computer at all?"""
+        return True
+
+    def here(self) -> bool:
+        raise NotImplementedError
+
+    def size(self) -> int:
+        """Bytes still to be downloaded."""
+        raise NotImplementedError
+
+    def fetch(self, *, progress, cancel, log) -> None:
+        """In a background job. ``progress(percent)``. All or nothing; raises MultitoolError with a plain sentence."""
+        raise NotImplementedError
 
 
 @dataclass

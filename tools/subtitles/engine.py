@@ -16,6 +16,7 @@ import os
 import shutil
 import ssl
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -39,6 +40,7 @@ WAIT = 30                               # seconds without an answer: the connect
 SPARE = 50 * 1024 * 1024                # free space beyond the files themselves
 MAC_PROGRAMS = Path(__file__).with_name('mac')
 # What the programs need from Microsoft's C++ runtime. Not every computer has it; Qt brings a copy.
+_fetching = threading.Lock()            # one at a time: the setup window and "Write from speech" may both ask for it
 _RUNTIME = ('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')
 
 
@@ -74,7 +76,11 @@ class Programs:
 
 
 class EngineProblem(MultitoolError):
-    """Whisper could not be fetched or started. The sentence says why; nothing was left behind."""
+    """Whisper could not be fetched or started. The sentence says why; nothing was left behind. ``detail`` is for the log."""
+
+    def __init__(self, message: str, detail: str = ''):
+        super().__init__(message)
+        self.detail = detail
 
 
 def folder() -> Path:
@@ -136,6 +142,8 @@ def size() -> int:
 
 def remove(model: str | None = None) -> None:
     """One model, or everything (also when no other model is left)."""
+    if _fetching.locked():
+        raise EngineProblem(texts.FETCHING_NOW)
     others = [name for name in models() if name != model]
     try:
         if model is not None and others:
@@ -178,7 +186,22 @@ def _open(url: str):
 
 
 def fetch(model: str, *, progress=None, cancel=None, log=None) -> None:
-    """Fetch what ``model`` still needs. ``progress(percent)``. All or nothing."""
+    """Fetch what ``model`` still needs. ``progress(percent)``. All or nothing. While another one runs this one waits: it may
+    bring the same files."""
+    while not _fetching.acquire(timeout=0.2):
+        if cancel:
+            cancel.check()
+    try:
+        _fetch(model, progress, cancel, log)
+    except EngineProblem as error:
+        if log and error.detail:
+            log(error.detail)
+        raise
+    finally:
+        _fetching.release()
+
+
+def _fetch(model: str, progress, cancel, log) -> None:
     files = missing(model)
     if not files:
         return
@@ -234,18 +257,18 @@ def _save(file: File, path: Path, tell, cancel) -> None:
                     cancel.check()
                 done += len(piece)
                 if done > file.size:
-                    raise EngineProblem(texts.WRONG_FILE.format(host=host))
+                    raise EngineProblem(texts.WRONG_FILE, f'{host}: {file.name} is larger than {file.size} bytes')
                 out.write(piece)
                 digest.update(piece)
                 tell(done)
     except urllib.error.HTTPError as error:
-        raise EngineProblem(texts.REFUSED.format(host=host, code=error.code)) from error
+        raise EngineProblem(texts.REFUSED, f'{host}: {file.name}: answer {error.code}') from error
     except (urllib.error.URLError, ssl.SSLError, ConnectionError, TimeoutError, http.client.HTTPException) as error:
-        raise EngineProblem(texts.NOT_REACHED.format(host=host)) from error
+        raise EngineProblem(texts.NOT_REACHED, f'{host}: {file.name}: {error!r}') from error
     if done < file.size:
-        raise EngineProblem(texts.NOT_REACHED.format(host=host))
+        raise EngineProblem(texts.NOT_REACHED, f'{host}: {file.name} ended after {done} of {file.size} bytes')
     if digest.hexdigest() != file.sha256:
-        raise EngineProblem(texts.WRONG_FILE.format(host=host))
+        raise EngineProblem(texts.WRONG_FILE, f'{host}: {file.name} has another SHA-256: {digest.hexdigest()}')
 
 
 def _wanted(name: str) -> bool:
@@ -269,7 +292,7 @@ def _unpack(work: Path, file: File) -> None:
     for name in (WHISPER, DETECTOR):
         result = proc.run([place / f'{name}.exe', '--help'], timeout=120, check=False)
         if result.returncode or 'usage' not in result.stdout + result.stderr:
-            raise EngineProblem(texts.DOES_NOT_START)
+            raise EngineProblem(texts.DOES_NOT_START, f'{name}: exit code {result.returncode}: {result.stderr.strip()[-400:]}')
 
 
 def _runtime(name: str) -> Path | None:

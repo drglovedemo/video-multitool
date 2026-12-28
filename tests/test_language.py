@@ -36,7 +36,7 @@ TEXT_MODULES = [name.removesuffix(SPANISH_END) for name in modules(f'*texts{SPAN
 # may read the same in Spanish; any other word means that the text is still in English.
 SAME_WORDS = set("""video videos normal extras error fps s
     finder discord nitro tv webm""".split())
-NAMES = ('Nitro Basic',)
+NAMES = ('Nitro Basic', 'Martin Riedl')
 
 
 def fields(text: str) -> set:
@@ -242,7 +242,7 @@ def test_first_start_without_a_language_shows_the_language_step_first(qtbot, iso
     win = window()
     win.show()
     setup = win.offer_setup()
-    assert setup is not None and setup.isVisible() and setup.windowTitle() == 'Language'
+    assert setup is not None and setup.isVisible() and setup.windowTitle() == 'Welcome to Video Multitool'
     assert setup.language_step.isVisible() and not setup.programs_step.isVisible()
     choices = [button.text() for button in setup.language_choice.buttons.values()]
     assert choices == ['English', 'Español (México)']             # each in its own language
@@ -255,7 +255,7 @@ def test_first_start_without_a_language_shows_the_language_step_first(qtbot, iso
     assert language.current() == language.SPANISH
     assert setup.language_step is None and setup.programs_step.isVisible() and setup.done_button.isDefault()
     assert setup.windowTitle() == setup_es.WINDOW_TITLE != setup_en['WINDOW_TITLE']
-    assert setup.rows['ffmpeg'].name.text() == 'ffmpeg y ffprobe'
+    assert setup.rows['ffmpeg'].name.text() == 'Motor de video (ffmpeg)'
     # the main window was built in English: a restart shows Spanish everywhere, and both places offer it
     assert setup.restart_button.isVisible() and 'Español (México)' in setup.restart_note.text()
     page = win.settings_page
@@ -268,7 +268,7 @@ def test_the_language_step_starts_with_the_computers_language(qtbot, isolated_se
     language.use(language.SPANISH)                                # what app.main does on a Spanish computer
     win = window()
     setup = win.settings_page.open_setup()
-    assert setup.language_choice.value() == language.SPANISH and setup.windowTitle() == 'Idioma'
+    assert setup.language_choice.value() == language.SPANISH and setup.windowTitle() == 'Te damos la bienvenida a Video Multitool'
     setup.language_continue.click()                               # the same as the window: no restart needed
     assert isolated_settings.get(language.SETTING) == language.SPANISH
     assert setup.programs_step.isVisible() and not setup.restart_button.isVisible()
