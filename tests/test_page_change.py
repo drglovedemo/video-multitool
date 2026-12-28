@@ -66,16 +66,17 @@ def test_no_moment_is_emptier_than_the_page_before_and_the_page_after(window, qt
     theme.apply(mode, look=look)
     names = [*window.tool_widgets, 'settings']
     window.show_tool(names[0])
-    looks = {}
     for name in names:                                      # (a page that is opened first may still find its contents)
         window.show_tool(name)
         at_rest(qtbot)
-        looks[name] = seen(window)
     for old, new in zip([names[-1], *names], names):
+        before = seen(window)                               # (as it is now: who came with the keys sees a ring that was not there at first)
         window.show_tool(new)
-        for number, picture in enumerate(on_the_way(window)):
-            assert outside(picture, looks[old], looks[new]) <= len(picture) * 0.001, f'{old} to {new}, picture {number}'
+        moving = list(on_the_way(window))
         at_rest(qtbot)
+        after = seen(window)
+        for number, picture in enumerate(moving):
+            assert outside(picture, before, after) <= len(picture) * 0.001, f'{old} to {new}, picture {number}'
 
 
 def test_pages_changed_quickly_go_on_from_what_is_seen(window, qtbot):
