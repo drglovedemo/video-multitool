@@ -55,15 +55,15 @@ REFRESH_NAME = 'Refresh the list of created files'
 PROGRAMS = 'Video engine (ffmpeg)'
 BUTTON_CHECK_AGAIN = 'Check again'
 CHECK_AGAIN_NAME = 'Check the programs again'
-PATH_NAME = '{name} program path'
+PATH_NAME = 'Where {name} is'
 PATH_PLACEHOLDER = 'Found automatically'
 # A program that is not found, in its own row (where the row's buttons are right there)
 NOT_FOUND_INSTALL = 'Not found. Click {install}, or choose its file with {browse}'
 NOT_FOUND_BROWSE = 'Not found. Install it, then choose its file with {browse}'
-PATH_TIP = 'Leave empty to use the installed copy. Only set a path to use a different one.'
+PATH_TIP = 'Leave empty to use the installed copy. Only choose a file here to use a different one.'
 BUTTON_BROWSE = 'Browse…'
-BROWSE_NAME = 'Browse for {name}'
-LOCATE = 'Locate {name}'                             # the file window's title
+BROWSE_NAME = 'Choose the file of {name}'
+LOCATE = 'Choose the file of {name}'                             # the file window's title
 FILTER_PROGRAMS = 'Programs (*.exe)'
 FILTER_ALL = 'All files (*)'
 SETUP = 'Setup'
@@ -82,9 +82,9 @@ VIDEOS_AT_ONCE = 'Videos at once'
 VIDEOS_AT_ONCE_NOTE = 'How many videos are worked on at the same time. Two are rarely faster than one.'
 VIDEOS_AT_ONCE_TIP = 'One video already uses the whole processor. With two, the computer gets slower to use.'
 AUTOMATIC = 'Automatic ({count})'
-APPEARANCE = 'Appearance'
-APPEARANCE_NOTE = 'System follows your computer and changes with it.'
-APPEARANCE_CHOICES = {'system': 'System', 'light': 'Light', 'dark': 'Dark'}
+APPEARANCE = 'Light or dark'
+APPEARANCE_NOTE = 'The first choice changes along with your computer.'
+APPEARANCE_CHOICES = {'system': 'Same as this computer', 'light': 'Light', 'dark': 'Dark'}
 LOOK = 'Look'
 LOOK_NOTE = 'How the app looks. Both have a light and a dark version. Applies at once.'
 LOOK_CHOICES = {'monitors': 'Monitors', 'monochrome': 'Monochrome'}
@@ -93,7 +93,7 @@ LOOK_NOTES = {'monitors': 'Square corners. Whatever is running is marked in red.
 ANIMATIONS = 'Animations'
 ANIMATIONS_NAME = 'Use animations'
 ANIMATIONS_NOTE = 'Short, quiet movements when something appears or moves. Off: everything changes at once.'
-REDUCED_MOTION = 'Your computer asks for less motion, so nothing moves.'
+REDUCED_MOTION = 'Your computer is set to show fewer movements, so nothing moves.'
 BRING_FORWARD = 'Bring the window forward when I open files'
 BRING_FORWARD_NOTE = ('Double-click a video in Explorer or Finder and the app comes to the front, even when it is '
                       'minimized or in the tray. Off: the file opens, but the window stays where it is.')
@@ -103,7 +103,7 @@ KEEP_DATE_NOTE = ('A video from last June that you convert today stays in June w
 TELL_WHEN_DONE = 'Show a sign when long work is done'
 TELL_WHEN_DONE_NOTE = ('When work of more than 30 seconds ends and you are in another app, the button in the taskbar or the Dock '
                        'asks for your attention. It makes no sound.')
-PLAY_OPENED = 'Auto-Play in Player on Double-Click'
+PLAY_OPENED = 'Play at once when I double-click a video'
 PLAY_OPENED_NOTE = 'Double-click a video in Explorer or Finder and it starts playing. Off: it opens paused.'
 TRAY = 'Close button keeps the app running in the tray'
 TRAY_NOTE = ('The window hides instead of closing. Click the tray icon to show it; choose Quit in its menu to close '
@@ -111,12 +111,11 @@ TRAY_NOTE = ('The window hides instead of closing. Click the tray icon to show i
 NO_TRAY = 'This computer shows no tray area, so the app cannot hide there.'
 START_WITH_WINDOWS = 'Start with Windows'
 START_WITH_WINDOWS_NOTE = 'Starts hidden in the tray when you sign in, so the first video you open shows at once.'
-START_READ_FAILED = 'Could not read the Windows start-up list: {error}'
-START_MOVED = ('Start with Windows was set up for another copy of the app or Python. Turn it off and on again to use '
-               'this one.')
+START_READ_FAILED = 'The app could not see whether it starts with Windows: {error}'
+START_MOVED = 'This was switched on when the app was in another folder. Switch it off and on again.'
 START_SWITCHED_OFF = ('Switched off in Task Manager › Startup apps, so Windows does not start it. Switch it on there '
                       'to use this.')
-START_CHANGE_FAILED = 'Could not change the Windows start-up list: {error}'
+START_CHANGE_FAILED = 'This could not be changed: {error}'
 OPEN_WITH = 'Open video files with Video Multitool'
 BUTTON_REMOVE = 'Remove'
 REMOVE_TIP = 'Take Video Multitool off “Open with” again. Other apps are not changed.'
@@ -128,7 +127,7 @@ OPEN_WITH_WINDOWS_ABOUT = ('Adds Video Multitool to “Open with” for video fi
                            'nothing changes until you do.')
 OPEN_WITH_WINDOWS_DONE = ('Set up. To use it: right-click a video › Open with › Choose another app › Video Multitool › '
                           'Always. Set up again if you move this folder.')
-OPEN_WITH_MOVED = 'Set up for another folder or Python. Press Set up again.'
+OPEN_WITH_MOVED = 'This was set up when the app was in another folder. Press Set up again.'
 OPEN_WITH_MAC_ABOUT = 'Adds Video Multitool to “Open with” for video files. Nothing changes until you choose it.'
 OPEN_WITH_MAC_DONE = ('Set up. To use it: select a video in Finder, press ⌘I, choose Video Multitool under “Open '
                       'with”, then Change All…. Set up again if you move this folder.')
@@ -163,14 +162,14 @@ CHECKING = 'Checking the app…'
 CHECK_CANCELLED = 'The check was cancelled.'
 CHECK_ALL_GOOD = 'Everything works.'
 CHECK_PROBLEMS = Plural('{count} problem:', '{count} problems:')
-CHECK_DETAILS_TIP = 'What was checked, as text you can copy and send along. There are no names of your files or folders in it.'
+CHECK_DETAILS_TIP = 'What was checked, as text you can copy and send. There are no names of your files or folders in it.'
 CHECK_TITLES = {'pages': 'All pages load', 'playing': 'Videos can be played', 'making': 'Videos can be made',
                 'room': 'There is room for new files', 'saving': 'Settings can be saved'}
 CHECK_PAGES_BROKEN = 'A part of the app is damaged. Download the app again and replace this copy.'
 CHECK_PLAYING_BROKEN = 'The part that plays videos is damaged. Download the app again and replace this copy.'
-CHECK_MAKING_BROKEN = 'ffmpeg could not make a small video. Install it again in Settings › Programs.'
+CHECK_MAKING_BROKEN = 'The video engine could not make a small video. Install it again in Settings › Programs.'
 CHECK_SAVING_BROKEN = 'The settings cannot be saved right now. Close other programs that may use them, then check again.'
-CHECK_FAILED = 'This could not be checked. Open Details, copy everything and send it along.'
+CHECK_FAILED = 'This could not be checked. Open Details, copy everything and send it to whoever helps you with the app.'
 TESTS_NOT_INSTALLED = 'The test tools are not installed. Install them with:\npython -m pip install pytest pytest-qt'
 UNKNOWN_SUITE = 'Unknown test set: {suite}'
 TESTS_STARTING = 'Starting…'
@@ -178,7 +177,7 @@ TESTS_PASSED_COUNT = Plural('{count} passed', '{count} passed')
 TESTS_FAILED_COUNT = Plural('{count} failed', '{count} failed')
 TESTS_FINISHED_IN = 'finished in {seconds}s'
 TESTS_NONE = 'No tests were found.'
-TESTS_COULD_NOT_RUN = 'The tests could not run (exit code {code}). Details are under Activity › Log.'
+TESTS_COULD_NOT_RUN = 'The tests could not run (error {code}). Details are under Activity › Log.'
 LOG_TESTS_RUNNING = 'Running tests: {suite}'
 LOG_TESTS_FINISHED = 'Tests finished: {summary}'
 

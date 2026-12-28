@@ -4,18 +4,18 @@ One app for everyday work on video files, on Windows and Mac. The pages so far:
 
 - **Convert:** make videos smaller, change their format, fit them under a size, or get them ready for a phone, Discord or a TV.
   Many at once if you like.
-- **Trim:** watch a video, mark one or more parts, save each part. *Exact* cuts right at your marks; *Lossless* keeps the original quality and
+- **Trim:** watch a video, mark one or more parts, save each part, or all of them as one video. *Exact* cuts right at your marks; *Fast* keeps the original quality and
   shows where each part can really start.
 - **Song to video:** a song and a picture become a video for TikTok, Reels, Shorts, Stories or YouTube.
 - **GIFs & frames:** a GIF or animated WebP from a part of a video, exact still pictures, or a sheet with pictures from the whole video.
 - **Player:** watch videos and listen to music: a queue, full screen, a small window that stays on top, an equalizer, speed, sound tracks and
   subtitles.
-- **Library:** your folders of videos as a list with title, year, cover, length and codec. Change those details in a copy, and see why a file may
+- **Library:** your folders of videos as a list with title, year, cover, length and video type. Change those details in a copy, and see why a file may
   not play on a phone or TV.
-- **Adjust:** turn, crop, resize, make faster or slower, and change the sound, all in one go.
+- **Adjust:** turn, mirror, crop, resize, make faster or slower, change the sound and add music, all in one go.
 - **Join:** several clips one after the other in one video, copied without losing quality when they match.
 - **Subtitles:** put a subtitle file into a video, burn the words into the picture, or take subtitles out as a file.
-  It can also write them from what is said in the video, on your own computer, and you can correct every line.
+  It can also write them from what is said in the video, on your own computer. You can correct every line, or write them yourself.
 - **Extras:** QR codes, an image converter (also for HEIC photos), removing private info such as the place from photos and videos, the main
   colours of a picture, and a calculator for how long a video can be under a given size.
 
@@ -42,20 +42,21 @@ Both are checked before use. To see the window again: **Settings → Programs �
 ## Use it
 
 **Convert:** drop videos or folders on the page, pick what they are for, press **Convert**. "Fit under" accepts any size you type. *More options*
-has the picture size, frames per second, codec, sound, the graphics card, and *Save next to the originals*. *Custom* can also change only the kind of file without loss, or save only the sound. If a video cannot look acceptable under your size, the app says so and
+has the picture size, frames per second, video type, sound, the graphics card, and *Save next to the originals*. *Custom* can also change only the kind of file without loss, or save only the sound. If a video cannot look acceptable under your size, the app says so and
 names a size that works.
 
-**Trim:** drop a video, go to a place, press **Start part here** and **End part here**. Drag the edges on the strip to correct them. Press
-**Save**. Exact cuts make the picture anew, in high quality; lossless cuts copy it.
+**Trim:** drop a video, go to a place, press **Start part here** and **End part here**. Drag the edges on the strip to correct them, or
+click a time and type it. The menu at the right says what the parts become: separate files, one video, or everything but the marks. **Split…** marks
+equal pieces, and "Fit under" keeps each file under a size. Press **Save**. *Exact* converts the picture in high quality; *Fast* copies it.
 
 **Song to video:** drop songs, and pictures if you like; a song with a cover already has one. Pick the shape (9:16 for a phone), what fills the room
 around the picture, and press **Make video**. **Start here** and **End here** use only a part of the song.
 
-**GIFs & frames:** drop a video, mark a part as on Trim and press **Make GIF**. "Fit under" makes it as small as you type. *Stills* saves
+**GIFs & frames:** drop a video, mark a part as on Trim and press **Make GIF**. "Fit under" makes it as small as you type. *Pictures* saves
 the picture you see, or one every few seconds; *Sheet* puts pictures from the whole video on one page.
 
 **Player:** drop videos, music or folders; they join the queue. Double-click one to play it. Files opened with the app (a double-click, "Open with") go here too and play at once;
-**Settings → App → Auto-Play in Player on Double-Click** switches that off. Subtitle files beside a video are shown by themselves, and long films go on
+**Settings → App → Play at once when I double-click a video** switches that off. Subtitle files beside a video are shown by themselves, and long films go on
 where you left them.
 
 **Library:** add a folder; choose a video to see what is inside it. Change its title, year, show, season, episode or cover and save a copy. Choose
@@ -66,15 +67,16 @@ you change it. Press **Save**.
 
 **Join:** drop the clips and drag them into order. The page says whether they can be copied as they are or have to be converted, and why.
 
-**Subtitles:** drop a video and a subtitle file (SRT, VTT or ASS). *Put in* adds them so that they can be switched on and off; *Burn in* makes them
-part of the picture; *Take out* saves subtitles of the video as a file. *Write from speech* makes them from what is said; the first time it fetches
-**Whisper** (200 MB or more) and asks before. Double-click a line to correct it.
+**Subtitles:** drop a video and a subtitle file (SRT, VTT or ASS). *Optional* adds them so that they can be switched on and off; *Always visible* makes them
+part of the picture; *As a file* saves subtitles of the video as a file. *Write from speech* makes them from what is said; the first time it downloads
+**Whisper** (200 MB or more) and asks before. Double-click a line to correct it,
+or press **Write yourself**. **Play this line** lets you hear whether it fits.
 
 The pages under **Extras**:
 
 - **QR codes:** type what the code should hold and press **Save code**. Try it with your phone before you print many.
 - **Image converter:** drop pictures or folders, choose the kind of file, and a side length or a largest file size if you like. Press **Convert**.
-- **Remove private info:** drop a picture, video or sound file. The page lists what it tells about you; **Save a clean copy** leaves that out.
+- **Remove private info:** drop pictures, videos or sound files. The page lists what they tell about you; **Save a clean copy** leaves that out.
 - **Colour palette:** drop a picture or a video. Click a colour to copy its code, or press **Save palette**.
 - **Size calculator:** type a size to see how long a video can be, or a length to see how big it gets.
 
@@ -85,6 +87,7 @@ The pages under **Extras**:
 | Up, Down | previous or next mark |
 | I, O | start or end the part here |
 | Delete | remove the part you are in |
+| Ctrl+Z, Ctrl+Y | undo, redo |
 
 F1 lists all shortcuts.
 
@@ -99,9 +102,9 @@ F1 lists all shortcuts.
   emoji. The page names letters it cannot draw. Subtitles that are put in have no such limit.
 - *Remove private info* finds what is stored beside the picture and sound. It does not look inside them: not for what can be seen or heard, such as
   a street sign, and not for data a camera hides in the picture stream itself. Some kinds of files (TS, WMV and a few others) cannot be looked at
-  fully; the page says so.
+  fully; the page says so. In HEIC photos the picture of the depth stays in the copy.
 - *Write from speech* makes mistakes, most of all with names: read the lines before you use them. Of several sound tracks
-  it hears only the first. No video and no sound leaves your computer.
+  you choose one. No video and no sound leaves your computer.
 - Something went wrong? **Activity**, at the bottom right, has every job with its messages. In the downloaded app, **Settings → Advanced → Check the
   app** tells you in a few seconds what does not work, as text you can copy.
 - If the power went off in the middle of an update and the app no longer opens: next to the place where the app was is a folder whose name begins

@@ -17,7 +17,7 @@ ADD_FOLDER = 'Add folder…'
 FOLDERS = 'Folders'
 FOLDERS_TIP = 'The folders in this list'
 SHOW_FOLDER = 'Show folder'
-FORGET_FOLDER = 'Take off the list'
+FORGET_FOLDER = 'Remove from the list'
 FORGET_TIP = 'The folder and its videos stay as they are'
 LOOK_AGAIN = 'Look again'
 LOOK_AGAIN_TIP = 'Look for new, changed and removed videos'
@@ -35,11 +35,11 @@ MISSING_MORE = '{count} folders were not found: {names}. Connect their drives an
 MISSING_TIP = 'Their videos stay in the list as they were last seen.'
 GONE_ONE = '“{name}” is no longer there.'
 GONE_MORE = '{count} videos are no longer there: {names}.'
-GONE_TIP = 'Deleted, moved or renamed. Under Folders you can take it off the list.'
+GONE_TIP = 'Deleted, moved or renamed. Under Folders you can remove it from the list.'
 
 # ----- the list -----
 COLUMNS = {'cover': 'Cover', 'title': 'Title', 'year': 'Year', 'show': 'Show', 'season': 'Season', 'episode': 'Episode',
-           'length': 'Length', 'picture': 'Picture', 'codec': 'Codec', 'size': 'Size', 'added': 'Added',
+           'length': 'Length', 'picture': 'Picture size', 'codec': 'Video type', 'size': 'File size', 'added': 'Added',
            'file': 'File name', 'folder': 'Folder'}
 LIST_NAME = 'Videos'
 NOT_READ = 'Unreadable'
@@ -87,7 +87,7 @@ WHY_COLOURS = 'Its colours are stored more finely than most devices can read.'
 WHY_4K = 'Its picture is larger than Full HD, which needs a 4K TV.'
 WHY_HUGE = 'Its picture is larger than 4K.'
 WHY_FAST = 'It has more than 60 frames per second.'
-WHY_HDR = 'It is HDR: on a screen without HDR the colours look pale.'
+WHY_HDR = 'It has HDR colours: on a screen without HDR they look pale.'
 WHY_SOUND_PHONE = 'There may be no sound: phones rarely play {codec}.'
 WHY_SOUND_TV = 'There may be no sound: many TVs do not play {codec}.'
 VIDEO = 'Video'
@@ -117,15 +117,15 @@ CANNOT_HOLD = '{kind} files have no place for this'
 CHOOSE_PICTURE = 'Choose picture…'
 CHOOSE_PICTURE_TITLE = 'Choose a cover'
 PICTURES = 'Pictures'
-TAKE_OUT = 'Take out'
+TAKE_OUT = 'Remove'
 NO_COVER_YET = 'No cover'
 COVERS_REPLACED = 'The file has {count} cover pictures. The new one replaces all of them.'
-COVERS_OUT = 'The file has {count} cover pictures. All of them are taken out.'
+COVERS_OUT = 'The file has {count} cover pictures. All of them are removed.'
 CANCEL = 'Cancel'
 SAVE_COPY = 'Save a copy'
 SAVE_COPY_TIP = 'A new file in the folder Library of your output folder. The original stays as it is.'
 SAVE_ORIGINAL = 'Save to original…'
-SAVE_ORIGINAL_TIP = 'Changes the file itself, after proving that picture and sound stay the same. The old version is kept.'
+SAVE_ORIGINAL_TIP = 'Changes the file itself, after checking that picture and sound stay the same. The old version is kept.'
 CHANGE_FIRST = 'Change something first'
 BUSY = 'Another video is being saved. Wait until it is done.'
 DIFFERENT = 'Varies'
@@ -137,7 +137,8 @@ ONE_AT_A_TIME = 'Only for one video at a time'
 SAVE_COPIES = Plural('Save {count} copy', 'Save {count} copies')
 SAVE_COPIES_TIP = 'New files in the folder Library of your output folder. The originals stay as they are.'
 SAVE_ORIGINALS = 'Save to originals…'
-SAVE_ORIGINALS_TIP = 'Changes the files themselves, after proving that picture and sound stay the same. The old versions are kept.'
+SAVE_ORIGINALS_TIP = ('Changes the files themselves, after checking that picture and sound stay the same. The old versions '
+                      'are kept.')
 
 # ----- saving -----
 CONFIRM_TITLE = 'Save to original'
@@ -155,7 +156,7 @@ CONFIRM_SEVERAL = Plural(
 CONFIRM_SEVERAL_YES = 'Change the files'
 BINS = {'windows': 'Recycle Bin', 'mac': 'Trash'}
 CONFIRM_YES = 'Change the file'
-OTHER_NAME = 'This file also has another name on the drive (a hard link). Under that name the old version stays.'
+OTHER_NAME = 'The same file also has a second name on this drive. Under that name the old version stays.'
 STOP = 'Stop'
 STOPPING = 'Stopping…'
 JOB_COPY = 'Save a copy with details'
@@ -166,18 +167,19 @@ JOB_BACK = 'Put the old version back'
 JOB_LOOK = 'Look through the library'
 WORKING = {'copy': 'Saving a copy', 'original': 'Saving to the original', 'back': 'Putting the old version back'}
 WORKING_NOTE = {'copy': 'The copy is compared with the original before it is kept.',
-                'original': 'The file stays as it is until the new version is proven to have the same picture and sound.',
+                'original': 'The file stays as it is until the new version is checked to have the same picture and sound.',
                 'back': 'The file stays as it is until the old version is ready.'}
 LINE = {'copy': 'Saving a copy of {name}: {percent}%', 'original': 'Saving to {name}: {percent}%',
         'back': 'Putting back {name}: {percent}%'}
 SEVERAL_WORKING = {'copy': 'Saving copies', 'original': 'Saving to the originals'}
 SEVERAL_WORKING_NOTE = {'copy': 'Each copy is compared with its original before it is kept.',
-                        'original': 'Each file stays as it is until its new version is proven to have the same picture and sound.'}
+                        'original': 'Each file stays as it is until its new version is checked to have the same picture and '
+                                    'sound.'}
 SEVERAL_AT = '{number} of {count}: {name}'
 SEVERAL_LINE = {'copy': 'Saving copies, {number} of {count}: {percent}%', 'original': 'Saving to the originals, {number} of {count}: {percent}%'}
 LINE_READING = 'Reading {done} of {count} videos'
 DONE = {'copy': 'Copy saved in the folder Library', 'original': 'Saved to the original', 'back': 'The old version is back'}
-DONE_NOTE = {'copy': '{name}', 'rebuilt': '{name}. The file was put together anew; picture and sound are the same.',
+DONE_NOTE = {'copy': '{name}', 'rebuilt': '{name}. The file was put together again; picture and sound are the same.',
              'bin': 'The old version is in the {bin}.', 'kept': 'The old version is in “{folder}” in your output folder.',
              'back': 'The version with your changes is in the {bin}.'}
 FAILED = {'copy': 'No copy was saved', 'original': 'The original was not changed', 'back': 'The old version was not put back'}
@@ -190,8 +192,8 @@ SEVERAL_NOT = 'Not saved:'
 SEVERAL_FAILED = '{name}: {reason}'
 SEVERAL_BIN = 'The old versions are in the {bin}.'
 SEVERAL_KEPT = 'Old versions are in “{folder}” in your output folder.'
-SEVERAL_OTHER_NAMES = Plural('{count} file also has another name on the drive (a hard link). Under that name the old version stays.',
-                             '{count} files also have another name on the drive (a hard link). Under that name the old version stays.')
+SEVERAL_OTHER_NAMES = Plural('{count} file also has a second name on its drive. Under that name the old version stays.',
+                             '{count} files also have a second name on their drive. Under that name the old version stays.')
 STOPPED = {'copy': 'Stopped. No copy was saved.', 'original': 'Stopped. The original was not changed.',
            'back': 'Stopped. Nothing was changed.'}
 CHANGED_HERE = 'You changed this file here on {date}.'

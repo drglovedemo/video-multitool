@@ -4,12 +4,13 @@ import struct
 
 import pytest
 
-from conftest import ffmpeg, make_clip, snapshot
+from conftest import ffmpeg, snapshot
 from core import encode, frames, hidden, media, proc
 from core.errors import Cancelled, MediaError
 from core.proc import CancelToken
-from tools.subtitles import cues, drawn, fonts, maker, texts
-from tools.subtitles.cues import Cue, Words
+from core.subtitles import cues
+from tools.subtitles import drawn, fonts, maker, texts
+from core.subtitles.cues import Cue, Words
 from tools.subtitles.drawn import Style
 from tools.subtitles.maker import Taken
 

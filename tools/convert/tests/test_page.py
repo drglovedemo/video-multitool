@@ -9,7 +9,7 @@ from PySide6.QtGui import QShortcut
 from PySide6.QtWidgets import QDialog
 
 from conftest import make_clip, snapshot
-from core import encode, media, safety
+from core import encode, intake, media, page_texts, safety
 from core import texts as core_texts
 from core.errors import ConversionError, FileProblem
 from tools.convert import logic, rows, texts
@@ -430,6 +430,43 @@ def test_a_finished_row_says_the_first_note_in_words(page, qtbot, folder):
     window.close()
 
 
+def two_sounds(folder):
+    """A film with an English and a Spanish sound track."""
+    from conftest import ffmpeg
+    ffmpeg('-i', make_clip(folder / 'clip.mp4', seconds=1), '-map', '0:v', '-map', '0:a', '-map', '0:a', '-c', 'copy',
+           '-metadata:s:a:0', 'language=eng', '-metadata:s:a:1', 'language=spa', folder / 'film.mkv')
+    return folder / 'film.mkv'
+
+
+@pytest.mark.parametrize('sound', ['', 'm4a'])
+def test_a_row_says_first_that_a_sound_track_was_left_out(known, qtbot, folder, sound):
+    """Copied with no loss is only half of it, before the work and after."""
+    page = known
+    row, = add(page, qtbot, two_sounds(folder))
+    if sound:
+        page.command._set('preset', logic.CUSTOM)
+        page.command._set('sound_format', sound)
+    settled(page, qtbot)
+    assert row.figures.isVisibleTo(page) and row.figures.text() != texts.COPIED
+    page.press()
+    over(page, qtbot)
+    assert len(media.read(row.made.path).audio) == 1
+    assert row.note.isVisibleTo(page) and row.note.text() == encode.texts.SOUND_TRACKS_LEFT.format(count=1)
+    assert any('copied' in note for note in row.made.notes[1:])
+
+
+@pytest.mark.parametrize('others, said', [
+    (('photo.jpg', 'notes.txt'), lambda: page_texts.LEFT_OUT.format(count=2, wanted='videos')),
+    (('photo.jpg',), lambda: page_texts.LEFT_OUT_ONE['image'].format(name='photo.jpg', wanted='videos')), ((), lambda: None)])
+def test_what_is_left_out_is_said(page, qtbot, folder, ctx, others, said):
+    heard = []
+    ctx.bus.message.connect(heard.append)
+    for name in others:
+        (folder / name).write_bytes(b'something')
+    listed = add(page, qtbot, make_clip(folder / 'clip.mp4', seconds=1), *(folder / name for name in others))
+    assert [row.path.name for row in listed] == ['clip.mp4'] and heard == list(filter(None, [said()]))
+
+
 def test_a_long_note_leaves_the_name_readable(page, qtbot, folder):
     row, = add(page, qtbot, make_clip(folder / 'Holidays by the sea with everyone.mp4', seconds=1))
     page.resize(960, 600)
@@ -550,7 +587,7 @@ def test_three_hundred_videos_never_stop_the_window(known, qtbot, folder, monkey
     source = make_clip(folder / 'one.mp4', seconds=1)
     clip = media.read(source)
     paths = [folder / f'{number:03}.mp4' for number in range(300)]
-    monkeypatch.setattr(media, 'collect', lambda _paths: (paths, []))
+    monkeypatch.setattr(intake, 'take', lambda _paths: intake.Taken(('video',), paths))
     monkeypatch.setattr(media, 'read', lambda path, cancel=None: replace(clip, path=path))
     gaps, last = [], [time.perf_counter()]
 

@@ -50,7 +50,7 @@ def test_ctrl_numbers_open_the_pages_in_the_bar_and_ctrl_comma_settings(qtbot, w
     keys = {f'Ctrl+{place}': number for place, number in
             enumerate([number for number, page in enumerate(pages) if page.section == VIDEO][:9], 1)}
     keys['Ctrl+,'] = len(pages) - 1
-    for combo, number in [*keys.items(), ('Ctrl+1', 0)]:
+    for combo, number in [*keys.items(), ('Ctrl+1', keys['Ctrl+1'])]:
         press(qtbot, window, combo)
         assert window.tabs.current() == number, combo
         assert shortcut_text(combo) in pages[number].button.toolTip()

@@ -36,6 +36,12 @@ class Tracks:
     subtitles: tuple[SubtitleTrack, ...]
     attachments: tuple[int, ...]            # fonts for the subtitles (Matroska only)
     notes: tuple[str, ...]
+    lost: int = 0                           # so many of the first notes are about sound or subtitles that are missing in the result
+
+    def told(self, *others: str) -> tuple[str, ...]:
+        """All there is to say, with ``others`` about the rest of the result. What is missing comes first: some lists show only
+        the first sentence, and "copied with no loss" there would be only half the truth."""
+        return (*self.notes[:self.lost], *others, *self.notes[self.lost:])
 
 
 def holds(container: str, codec: str) -> bool:
@@ -66,13 +72,14 @@ def choose(clip: Clip, container: str, *, sound: bool = True, one_sound: bool = 
                       if track.text or container == 'mkv' and track.codec in _IN_MKV and not small)
     if left := len(clip.subtitles) - len(subtitles):
         notes.append((texts.SUBTITLES_NOT_KEPT if container == 'mkv' else texts.SUBTITLES_LEFT).format(count=left))
+    lost = len(notes)
     if clip.covers:
         notes.append(texts.COVER_LEFT)
     if has_place(clip):
         notes.append(texts.PLACE_LEFT)
     attachments = tuple(stream['index'] for stream in clip.info.get('streams', ())
                         if stream.get('codec_type') == 'attachment') if container == 'mkv' else ()
-    return Tracks(audio, subtitles, attachments, tuple(notes))
+    return Tracks(audio, subtitles, attachments, tuple(notes), lost)
 
 
 def channels(track: AudioTrack, settings: Settings) -> int:
@@ -152,13 +159,12 @@ def has_place(clip: Clip) -> bool:
                (clip.tags, *(stream.get('tags') or {} for stream in clip.info.get('streams', ()))) for name, value in tags.items())
 
 
-def other_args(tracks: Tracks, container: str, *, places: bool = False, source: int = 0,
-               begin: float | None = None, seconds: float | None = None) -> list[str]:
+def other_args(tracks: Tracks, container: str, *, source: int = 0, begin: float | None = None,
+               seconds: float | None = None) -> list[str]:
     """Subtitles, fonts, chapters and texts such as the title, but not where it was taken. ``source``: the number of
     the file they come from (it can be opened a second time for them, see ``plan``). ``begin``: where the wanted part begins, as ffmpeg counts
     for this file; a subtitle that is up already then starts with it (a moment before the start would move the whole video).
-    ``seconds``: how long the part is; a subtitle that is still up at its end ends there (it would make the file longer).
-    ``places`` does nothing any more: no new file says where it was taken (Subtitles still passes it)."""
+    ``seconds``: how long the part is; a subtitle that is still up at its end ends there (it would make the file longer)."""
     args = []
     for number, track in enumerate(tracks.subtitles):
         if container == 'mkv':

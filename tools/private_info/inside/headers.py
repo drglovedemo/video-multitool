@@ -32,8 +32,8 @@ def private(codec: str, raw: bytes, notes: Notes) -> list[tuple[int, int]]:
         return _webvtt(raw, notes)
     if codec == 'S_VOBSUB':
         return _idx(raw, notes)
-    if codec == 'A_VORBIS':
-        return _vorbis(raw, notes)
+    if codec in ('A_VORBIS', 'V_THEORA'):
+        return _vorbis(raw, notes, b'\x03vorbis' if codec == 'A_VORBIS' else b'\x81theora')
     if codec == 'A_FLAC':
         return _flac(raw, notes)
     if codec.startswith(('S_', 'D_')) and not codec.startswith(WITHOUT_WORDS) and raw.strip(b'\0 \r\n'):
@@ -107,7 +107,7 @@ def _idx(raw: bytes, notes: Notes) -> list:
     return found
 
 
-def _vorbis(raw: bytes, notes: Notes) -> list:
+def _vorbis(raw: bytes, notes: Notes, head: bytes) -> list:
     """Three packets one after the other, the sizes of the first two before them; the second holds the comments."""
     sizes, place = [], 1
     for _ in range(2):
@@ -117,7 +117,7 @@ def _vorbis(raw: bytes, notes: Notes) -> list:
         sizes.append(size + raw[place])
         place += 1
     start = place + sizes[0]
-    if raw[0] != 2 or raw[start:start + 7] != b'\x03vorbis':
+    if raw[0] != 2 or raw[start:start + 7] != head:
         notes.full = False
         return []
     spans: list = []

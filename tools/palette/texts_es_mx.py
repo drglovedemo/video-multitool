@@ -4,7 +4,7 @@ TITLE = 'Paleta de colores'
 DESCRIPTION = 'Los colores principales de una imagen o de un cuadro de video'
 
 # ----- the command line -----
-CHOOSE = 'Elegir un archivo…'
+CHOOSE = 'Elegir archivo…'
 COUNT_NAME = 'Cuántos colores'
 FORMATS = {'png': 'PNG', 'txt': 'Texto'}
 FORMAT_TIPS = {'png': 'La imagen con sus colores y sus códigos', 'txt': 'Solo los códigos, para pegarlos en otro lado'}
@@ -14,7 +14,7 @@ NOTHING_YET = 'Primero elige una imagen o un video'
 
 # ----- the picture -----
 DROP = 'Arrastra aquí una imagen o un video'
-CHOOSE_TITLE = 'Elige una imagen o un video'
+CHOOSE_TITLE = 'Elegir una imagen o un video'
 PICTURES_AND_VIDEOS = 'Imágenes y videos'
 ALL_FILES = 'Todos los archivos'
 MOMENT = 'Momento del video'

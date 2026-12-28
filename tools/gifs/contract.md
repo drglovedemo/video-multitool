@@ -6,13 +6,13 @@
 the first 5 s for an animation):
 
 - A GIF or an animated WebP: size, frames per second, forever or once, "fit under X MB" (at most 2 minutes).
-- Stills as PNG or JPG: the frame shown now, or one every N seconds (at most 500).
-- A contact sheet as PNG or JPG: up to 8 × 10 frames with their times, in the app's fonts.
+- Pictures (stills) as PNG or JPG: the frame shown now, or one every N seconds (at most 500).
+- A picture sheet as PNG or JPG: up to 8 × 10 frames with their times, in the app's fonts.
 
 **Needs** `core.media`, `core.frames`, `core.encode` (`run`, `picture`, `engine`, `progress`, `damage`, `problems`, `checks`),
-`core.playback`, `core.strip`, `core.parallel`.
+`core.playback`, `core.strip`, `core.parallel`, `core.history` (undo of the marks), `core.timefield` (times that are typed).
 
-**Announces** its line in the bottom bar (`ctx.bus.status`) while it works.
+**Announces** its line in the bottom bar (`ctx.bus.status`) while it works, or for what it waits: an animation is a heavy job, a few pictures are not.
 
 **Owns** its settings section `gifs` and the folder `GIFs and frames` in the output folder. Several stills go into a new folder
 of their own inside it. Originals are only read.
@@ -25,4 +25,5 @@ of their own inside it. Originals are only read.
   under 10 pictures a second), the page says what would work.
 - GIF rates are only those that are a whole number of hundredths of a second per picture.
 - A file that is cut off gives an error, never its last frame as a later moment.
+- In half a download the video is as long as there is something to see (`logic.ends_at`).
 - A stopped or failed job leaves nothing behind.

@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QWidget
 from app.window import MainWindow
 from conftest import make_clip
 from core import motion, moves, strip
+from tests.pages import each
 
 pytestmark = pytest.mark.gui
 WITH_FILES = {'convert': 'many', 'join': 'many', 'player': 'many', 'trim': 'one', 'gifs': 'one', 'adjust': 'one'}
@@ -48,7 +49,7 @@ def alike(one, other) -> bool:
     return far <= one.width() * one.height() / 9 * 0.0005
 
 
-@pytest.mark.parametrize('key', WITH_FILES)
+@pytest.mark.parametrize('key', each(*WITH_FILES))
 def test_files_come_and_go_while_it_moves(window, qtbot, tmp_path, key):
     window.show_tool(key)
     page = window.tool_widgets[key]
@@ -66,7 +67,7 @@ def test_files_come_and_go_while_it_moves(window, qtbot, tmp_path, key):
     still(qtbot, window)
 
 
-@pytest.mark.parametrize('key', ['convert', 'images', 'player', 'trim', 'settings'])
+@pytest.mark.parametrize('key', [*each('convert', 'images', 'player', 'trim'), 'settings'])
 def test_activitys_first_picture_is_the_page_before_and_its_last_one_the_page_after(window, qtbot, tmp_path, key):
     window.show_tool(key)
     if key in ('player', 'trim'):

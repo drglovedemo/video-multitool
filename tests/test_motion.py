@@ -13,6 +13,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QGraphicsOpacityEffect, QLabel, QLineEdit, QWidget
 
 from core import looks, motion, moves, settings, theme
+from tests.pages import using
 
 pytestmark = pytest.mark.gui
 
@@ -182,6 +183,7 @@ def test_the_height_that_was_dragged_is_kept_however_it_was_closed(qtbot, window
     assert window.split.sizes()[1] == activity + 60
 
 
+@using('trim')
 def test_with_animations_off_in_settings_nothing_moves(qtbot, window, monkeypatch, isolated_settings):
     monkeypatch.delenv(motion.ENV)
     window.settings_page.animations.setChecked(False)
@@ -192,6 +194,7 @@ def test_with_animations_off_in_settings_nothing_moves(qtbot, window, monkeypatc
     assert window.drawer.isVisible()
 
 
+@using('convert', 'library')
 @pytest.mark.parametrize('app_look', looks.KEYS, indirect=True)
 def test_the_open_pages_mark_slides_to_the_next_name(qtbot, app_look, window):
     QTest.qWait(100)                                            # the bar of another look has other measures
@@ -219,6 +222,7 @@ def test_the_open_pages_mark_slides_to_the_next_name(qtbot, app_look, window):
     assert names.mark() == QRectF(names.lit().geometry())
 
 
+@using('convert', 'trim')
 def test_a_new_page_takes_the_place_of_the_last_one_and_is_there_at_once(qtbot, window):
     window.show_tool('trim')
     page = window.tool_widgets['trim']
@@ -305,6 +309,7 @@ def test_without_motion_buttons_menus_and_pages_jump(qtbot, monkeypatch):
     assert motion.popup_in(page) is None and not page.children()
 
 
+@using('trim')
 @pytest.mark.parametrize('what', ['page', 'activity', 'full screen', 'button'])
 @pytest.mark.parametrize('app_look', looks.KEYS, indirect=True)
 def test_another_look_while_something_moves(qtbot, app_look, window, what):

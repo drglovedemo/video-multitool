@@ -139,5 +139,19 @@ def long_name(window, temp):
     _filled(window, temp, LONG, *NAMES)
 
 
+def left(window, temp):
+    """The app starts again after a crash."""
+    from core import moves, unfinished
+    from tools.song_video import leftover, texts
+    page = _page(window)
+    page.before = leftover.Before({}, dict(page.choice), 12, unfinished.Left(temp / 'none.json', [], {}, 12))
+    page.offer_words.setText(texts.LEFT_SOME.format(count=7, total=12))
+    page.put_back.setText(texts.PUT_BACK.format(count=7))
+    page._refresh()
+    moves.finish(page)
+    page.before = None                  # (for the next picture)
+
+
 SCENES = {'song-empty': empty, 'song-loading': loading, 'song-one': one, 'song-part': part, 'song-wide': wide,
-          'song-no-picture': no_picture, 'song-working': working, 'song-done': done, 'song-failed': failed, 'song-long-name': long_name}
+          'song-no-picture': no_picture, 'song-working': working, 'song-done': done, 'song-failed': failed, 'song-long-name': long_name,
+          'song-left': left}

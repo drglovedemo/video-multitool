@@ -11,7 +11,7 @@ SOURCE_COPY = ('This copy runs from the project folder and is updated with git (
                'from here.')
 NO_DOWNLOADS_HERE = 'There is no ready-made Video Multitool for this computer, so it cannot update itself here.'
 BUTTON_CHECK = 'Check for updates'
-CHECK_TIP = 'Ask GitHub whether a newer Video Multitool has been published. Nothing is downloaded yet.'
+CHECK_TIP = 'Look on GitHub, where the app is published, for a newer Video Multitool. Nothing is downloaded yet.'
 BUTTON_UPDATE = 'Update'
 UPDATE_TIP = ('Download the new version, check it and test that it starts. Your settings, programs, videos and output '
               'folder are not touched.')
@@ -57,34 +57,33 @@ NOTE_AVAILABLE = 'New version {version}'              # short: the bottom bar sh
 NOTE_READY = 'Version {version} is ready'
 NOTE_UPDATED = 'Updated to {version}'
 NOTE_NOT_FINISHED = 'Update to {version} not finished'
-NOTE_TIP = 'Open Settings › Updates.'
+NOTE_TIP = 'Open Settings › Version and updates.'
 
 # ----- why an update cannot start or stopped (nothing is changed in any of these cases) -----
 NOT_WRITABLE = ('Video Multitool cannot replace itself in {folder} ({reason}). Download the new version from the '
                 'releases page instead.')
 NOT_ALONE = ('There are other files in the app\'s folder {folder} ({names}), and an update replaces that whole folder. Move them '
              'somewhere else, then update.')
-TRANSLOCATED = ('macOS runs this copy from a temporary read-only place because it was opened where it was downloaded. '
-                'Move Video Multitool to Applications, open it from there, then update.')
-NOT_A_LIST = 'GitHub\'s answer was not a list of releases'
+TRANSLOCATED = ('macOS runs this copy from a temporary place, because it was opened where it was downloaded. Move Video '
+                'Multitool to Applications, open it from there, then update.')
+NOT_A_LIST = 'GitHub’s answer could not be understood'
 NOT_GITHUB = 'The download address is not on the app\'s GitHub page ({url}), so nothing was downloaded.'
-NO_CHECKSUM = 'GitHub lists no checksum for {file}, so it was not downloaded.'
-BAD_CHECKSUM = ('The download does not match the checksum GitHub lists for {file} (it may have been damaged on the '
-                'way). Try again.')
-BAD_ARCHIVE = 'The download is not the expected zip ({problem}).'
+NO_CHECKSUM = 'The app cannot make sure that {file} is the real download, so it was not downloaded. Try again later.'
+BAD_CHECKSUM = '{file} arrived damaged or changed, so it was not used. Try again.'
+BAD_ARCHIVE = 'The download is not what the app expected ({problem}). Try again later.'
 ARCHIVE_DAMAGED = 'it is damaged'
 ARCHIVE_UNSAFE = 'it holds a file outside its folder: {name}'
-ARCHIVE_TOO_BIG = 'it unpacks to far more than expected'
+ARCHIVE_TOO_BIG = 'it is much bigger than expected'
 ARCHIVE_NO_APP = '{name} is not in it'
 UNPACK_FAILED = 'The download could not be unpacked: {reason}'
-NOT_SIGNED = 'The new version\'s signature is not valid, so it was not used. Try again later.'
-CHECK_FAILED = 'The new version did not pass its start-up test: {problem}'
-CHECK_NO_REPORT = 'it closed without reporting (exit code {code}). {output}'
+NOT_SIGNED = 'The app could not make sure who made the new version, so it was not used. Try again later.'
+CHECK_FAILED = 'The new version did not start when it was tried out: {problem}'
+CHECK_NO_REPORT = 'it closed too early (error {code}). {output}'
 CHECK_TOO_SLOW = 'it did not open within {seconds} seconds'
 CHECK_WRONG_VERSION = 'it says it is version {found}, not {expected}'
 CHECK_PARTS_MISSING = 'parts of it could not be loaded ({names})'
-HELPER_FAILED = 'The finishing step could not be started ({reason}). Nothing was changed.'
-HELPER_ENDED = 'it ended at once, code {code}'
+HELPER_FAILED = 'The last step of the update could not be started ({reason}). Nothing was changed.'
+HELPER_ENDED = 'it ended at once, error {code}'
 
 # ----- what the finishing step reports (it runs after Video Multitool closes; read at the next start) -----
 RESULTS = {
@@ -98,10 +97,10 @@ RESULTS = {
     'did-not-start': 'The new version did not start, so version {old} was put back.',
     'rollback-failed': ('The new version did not start and the old one could not be put back automatically. Version '
                         '{old} is in {kept}: move it back to {folder} by hand.'),
-    'error': ('The finishing step ran into an unexpected problem, so version {old} was kept. Details are in '
+    'error': ('The last step of the update ran into an unexpected problem, so version {old} was kept. Details are in '
               'Activity › Log.'),
 }
-RESULT_UNKNOWN = 'The finishing step ended in an unexpected way ({code}).'
+RESULT_UNKNOWN = 'The last step of the update ended in an unexpected way ({code}).'
 
 # ----- Activity → Log -----
 LOG_CHECKED = 'Updates: newest published version {newest}; this is {current}.'

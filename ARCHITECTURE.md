@@ -52,7 +52,9 @@ the sound, with its own plan and check. HDR follows BT.2100 with white at 203 ni
 never say where a video was taken (`tracks.py`).
 
 `encode/cut.py` makes lossless cuts: starts at a key frame, copies the stored pictures, and compares every one with the source before
-the file gets its name. Size and length limits of other services are in one place: `encode/limits.py`.
+the file gets its name. `encode/parts.py` (`make_parts`) makes one video of several parts: the picture of each part is encoded once and the pieces are
+copied together; the sound is encoded once over the whole, so the two cannot drift apart. Size and length limits of other services are in one
+place: `encode/limits.py`, with `read_size` for a size somebody types.
 
 ## 5. Frames and playback
 
@@ -78,11 +80,11 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | `settings.py` | settings as JSON; `section(name, defaults)` per page. No file yet = a new installation, which starts in Monochrome; a file without a look means Monitors |
 | `safety.py` | `OutputGuard`: workspaces, final names, free space, clean-up after a crash |
 | `media.py` | finding videos, reading them (`Clip`), key frames and packets |
-| `encode/` | making videos (section 4): `engine` what this ffmpeg can do, `presets`, `settings`, `limits`, `plan`, `fit`, `picture`, `codecs`, `tracks`, `make`, `cut`, `sound_only`, `checks`, `damage`, `run`, `progress`, `problems` |
+| `encode/` | making videos (section 4): `engine` what this ffmpeg can do, `presets`, `settings`, `limits`, `plan`, `fit`, `picture`, `codecs`, `tracks`, `make`, `cut`, `parts`, `sound_only`, `checks`, `damage`, `run`, `progress`, `problems` |
 | `tags/`, `proof/` | the details inside video files: reading, writing, saving into a copy; proving that picture and sound stayed the same |
 | `frames.py`, `strip.py` | pictures out of a video; the strip of frames |
 | `playback/` | `Player`, `Picture`; `equalizer`, `sound`, `stretch` the Player's sound; `surface` its large pictures; `shrink` makes large pictures small before they become colours; `errands` small background jobs of which only the newest counts; `card` keeps Windows' graphics driver loaded; `ahead` makes a playing video's pictures on its own thread while it moves |
-| `jobs.py`, `parallel.py` | background jobs with progress and Cancel (`heavy=True`: one video is made at a time, the next job waits in line; Convert, Join and Song to video use it); one step for many files |
+| `jobs.py`, `parallel.py` | background jobs with progress and Cancel (`heavy=True`: one video is made at a time, the next job waits in line; every page that makes a video uses it); one step for many files |
 | `latest.py`, `ingroups.py`, `history.py` | slow work of which only the newest answer counts; many rows put in a few at a time; undo |
 | `awake.py`, `running.py`, `unfinished.py` | keeps the computer (and its screen) awake while someone needs it; which copies of the app run and the temporary folders of each (`running/` beside the settings); work a crash cut off (`unfinished/`, holds file names, gone after the answer) |
 | `subtitles/` | subtitle files without Qt: finding them beside a video, reading and writing them, their letters |
@@ -91,7 +93,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | `motion.py` | animation: the times, the curves and the one clock, at the screen's own rate; `comes_first`, `let_pass`: background work that can wait lets a large movement pass |
 | `moves.py`, `middle.py`, `fullscreen.py`, `live.py`, `wheel.py` | changes on a page (`change`, `around`, `show`, `turn`) and from page to page (`open_page`): the change is done at once, what moves is a picture of it; words in the middle of a box that gets lower; growing to the full screen and back; videos that play on the way; the mouse wheel |
 | `looks.py`, `monochrome.py` | what a look consists of and the list of looks; all values of the second look. `theme.apply(mode, look=...)` puts one on |
-| `widgets.py`, `shortlabel.py`, `stepper.py`, `flow.py`, `columns.py`, `details.py` | shared controls |
+| `widgets.py`, `shortlabel.py`, `stepper.py`, `flow.py`, `columns.py`, `details.py`, `timefield.py` | shared controls; `timefield`: the time of a mark, a field when it is clicked |
 | `result.py`, `emptypage.py`, `onevideo.py`, `clipboard.py`, `page_texts.py` | what pages share (`docs/contracts/page-parts.md`): the line after saving, the empty page, the frame of Trim, GIFs and Adjust, files copied and pasted, and their words |
 | `toolkit.py`, `bus.py`, `sendto.py`, `intake.py` | what a page declares and gets; news and files between pages, with the words for adding them; what was handed to a page, and one sentence about what it cannot use |
 | `words.py` | sizes, times and time left, written the same everywhere |
@@ -122,9 +124,11 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 - `convert/`: `options.py` the command line (presets, "Fit under", More options), `rows.py` a video's row, `logic.py` the presets' settings, the
   expected size, folders and `Queue`, which converts one after the other and accepts more while it works; `leftover.py` notes what a queue still has
   to make, for the offer after a crash. The page adds rows in turns of a few ms.
-- `trim/`: `cutstrip.py` the strip with the parts, `logic.py` `Parts` (never overlapping), the real start of a lossless cut, saving.
+- `trim/`: `cutstrip.py` the strip with the parts, `logic.py` `Parts` (never overlapping), what is saved of them (`wanted`: files, one video, or all but the
+  marks), the real start of a lossless cut, saving; `split_window.py` equal pieces.
 - `song_video/`: `sound.py` listens through a song (length, loudness, cover), `pictures.py` puts a picture into the video's shape (page and video
-  use the same one), `logic.py` the ffmpeg command, `maker.py` the jobs, `drawer.py`, `preview.py`, `songstrip.py`, `rows.py` what is seen.
+  use the same one), `logic.py` the ffmpeg command, `maker.py` the jobs, `drawer.py`, `preview.py`, `songstrip.py`, `rows.py` what is seen;
+  `leftover.py` the offer after a crash.
 - `gifs/`: `animate.py` GIF and WebP under a wanted size, `readback.py` checks them, `stills.py` and `paint.py` still pictures and the sheet,
   `partstrip.py` the strip with the part, `options.py` the choices.
 - `qr/`: `content.py` what a code holds, `draw.py` makes it (segno, Pillow), `readback.py` reads it back (zxing-cpp), `logic.py` preview and saving,
@@ -136,12 +140,14 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 - `player/`: `session.py` is what plays, `ui.py` and `windows.py` (full screen, small window) only show it; `parts.py`, `keys.py`, `queue_list.py`,
   `loader.py` reads the rows in sight, `equalizer_panel.py`, `incoming.py` what files are, `places.py` where long films were left,
   `mediakeys.py`, `sleep.py`, `names.py`.
-- `join/`: `plan.py` decides whether clips can be copied and says why, `work.py` makes the video and proves a copy, `rows.py` the list and dragging.
-- `subtitles/`: `cues.py` reads and writes SRT, VTT and ASS, `drawn.py` the words on the picture, `fonts.py` and `fonts/` which font has which letters,
-  `maker.py` the work, `edit.py` corrections; `engine.py` fetches Whisper after a yes, `extra.py` offers it in the setup window, `speech.py` and `heard.py` turn speech into lines; the rest is
+- `join/`: `plan.py` decides whether clips can be copied and says why, `work.py` makes the video and proves a copy, `rows.py` the list and dragging,
+  `about.py` its date, title and chapters, `leftover.py` the offer after a crash. ffmpeg gets the list of chapters as one input more, after the others.
+- `subtitles/` (files are read and written by `core/subtitles`): `drawn.py` the words on the picture, `fonts.py` and `fonts/` which font has which letters,
+  `maker.py` the work, `edit.py` corrections; `engine.py` fetches Whisper after a yes, `extra.py` offers it in the setup window, `speech.py` and `heard.py` turn speech into lines; `table.py`
+  the list of lines, `stage.py`, `transport.py`, `linebar.py` playing, `recovery.py` and `offer.py` lines that were not saved before a crash; the rest is
   the page.
-- `images/`: `convert.py` one picture (Pillow, pillow-heif). `private_info/`: `pictures.py`, `films.py`, `findings.py`, and `logic.py` with the proof
-  that nothing private stayed. `palette/`: `colours.py`, `source.py`, `save.py`. `size_calc/`: `logic.py`, with the figures Convert uses.
+- `images/`: `convert.py` one picture (Pillow, pillow-heif), `colours.py` a colour profile for HEIC and AVIF files that say their colours by number only, `crowd.py` how many at once, by processor and pixels. `private_info/`: `pictures.py`, `films.py`,
+  `findings.py`, `plain.py` (dates and places in words), and `logic.py` with the proof that nothing private stayed. `palette/`: `colours.py`, `source.py`, `save.py`. `size_calc/`: `logic.py`, with the figures Convert uses.
 
 **`design/`:** `smooth.py`, `smooth_scenes.py` how even the movements are; `shots_qt.py` hidden pictures of every screen, `scenes.py` the window's scenes, `clips.py` sample videos, `contact_sheet.py`.
 **`packager/`:** the packaged app and its release; `whisper_mac.py` builds whisper.cpp for the Mac app. **`tests/`:** tests of `core/` and `app/`, and what all pages have in common (`tests/pages.py`: pages that may be deleted). **`.github/run_tests.py`:** how GitHub runs them: a few failed ones once more, named as a warning. **`assets/`:** fonts, icons (`regular`; `fill` for the open page in Monochrome), the app icon.

@@ -1,11 +1,16 @@
 """The page with a real small video: open, mark, make. The sound stays off: nothing is played aloud."""
+import threading
+
 import pytest
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtWidgets import QApplication
 
 from conftest import ffmpeg, make_clip, snapshot
-from core import media, page_texts
+from core import page_texts
 from core.jobs import Job
 from tools.gifs import logic, texts
 from tools.gifs import ui as page_module
+from tools.gifs.partstrip import TALL, TOP
 
 from .helpers import files_in
 
@@ -44,7 +49,7 @@ def over(page, qtbot):
 
 def test_a_video_opens_with_its_facts(opened):
     assert opened.stack.currentIndex() == 1
-    assert (opened.name.text(), opened.facts.text(), opened.rate.text()) == ('beach.mp4', '160×90  0:06', '10 fps')
+    assert (opened.name.text(), opened.facts.text(), opened.rate.text()) == ('beach.mp4', '160×90  0:06', '10 frames/s')
     assert opened.make.text() == texts.MAKE_GIF and opened.make.isEnabled()
     assert opened.note.text() == texts.NOTE_ANIMATION.format(count=50, width=160, height=90)
     assert not opened.clear_mark.isVisibleTo(opened) and not opened.result.show_button.isVisibleTo(opened)
@@ -68,6 +73,30 @@ def test_marking_a_part_and_making_it(opened, qtbot, video, ctx):
     assert opened.make.text() == texts.MAKE_GIF and opened.options.isEnabled() and opened.strip.working is None
     opened.clear()
     assert opened.marked is None and opened.outcome is None and not opened.result.isVisibleTo(opened)
+
+
+def test_only_a_pull_moves_a_mark(opened, qtbot):
+    opened._mark(logic.Part(2.0, 4.0))
+    strip, middle = opened.strip, TOP + TALL // 2
+    went, moved = [], []
+    strip.went.connect(lambda seconds, dragging: went.append((seconds, dragging)))
+    strip.moved.connect(lambda *what: moved.append(what))
+    far = QApplication.startDragDistance()
+    for mark in (2.0, 4.0):
+        for beside in (-5, 0, 5):
+            went.clear()
+            x = round(strip.x_of(mark)) + beside
+            qtbot.mousePress(strip, Qt.MouseButton.LeftButton, pos=QPoint(x, middle))
+            qtbot.mouseMove(strip, QPoint(x + far - 1, middle))             # a hand that is not quite still
+            qtbot.mouseRelease(strip, Qt.MouseButton.LeftButton, pos=QPoint(x, middle))
+            assert went[-1] == (strip.seconds_at(x), False)
+    assert not moved and opened.marked == logic.Part(2.0, 4.0)
+    x = round(strip.x_of(4.0))
+    qtbot.mousePress(strip, Qt.MouseButton.LeftButton, pos=QPoint(x, middle))
+    qtbot.mouseMove(strip, QPoint(x + far, middle))
+    qtbot.mouseMove(strip, QPoint(x + 3, middle))                           # once pulled, it also goes a little way only
+    qtbot.mouseRelease(strip, Qt.MouseButton.LeftButton, pos=QPoint(x + 3, middle))
+    assert moved == [('end', strip.seconds_at(x + far), True)] + [('end', strip.seconds_at(x + 3), last) for last in (True, False)]
 
 
 def test_webp_is_offered_and_made(opened, qtbot):
@@ -107,7 +136,7 @@ def test_a_contact_sheet(opened, qtbot):
     assert opened.make.text() == texts.MAKE_SHEET and len(opened.strip.marks) == 6
     opened.press()
     over(opened, qtbot)
-    assert opened.outcome.paths[0].name == 'beach, contact sheet.png'
+    assert opened.outcome.paths[0].name == 'beach, picture sheet.png'
 
 
 def test_stop_leaves_nothing(opened, qtbot, ctx):
@@ -233,3 +262,96 @@ def test_every_note_is_shown(opened):
     opened.outcome = page_module.Outcome('Saved.', ('one', 'two', 'three'))
     opened._refresh()
     assert opened.result.text().split('\n') == ['Saved.', 'one', 'two', 'three']
+
+
+# ----- typed times, undo, tidy rows, waiting, half a download -----
+
+def test_a_click_on_make_takes_the_time_that_still_stands_in_its_field(opened, qtbot):
+    opened._mark(logic.Part(1.0, 5.0))
+    opened.strip.times['end'].edit()
+    opened.strip.times['end'].field.setText('0:02')
+    qtbot.mousePress(opened.make, Qt.MouseButton.LeftButton)
+    assert (opened.marked.start, opened.marked.end) == (1.0, 2.0)
+
+
+def test_a_time_can_be_typed(opened, qtbot):
+    opened._mark(logic.Part(1.0, 3.0))
+    for side, text, wanted in (('end', '0:04', (1.0, 4.0)), ('start', '0:04.5', (4.5, 6.0)), ('end', '1.0', (0.0, 1.0))):
+        mark = opened.strip.times[side]
+        mark.edit()
+        mark.field.setText(text)
+        mark.field.returnPressed.emit()
+        assert (opened.marked.start, opened.marked.end) == wanted, text
+    assert opened.strip.times['end'].text() == '0:01.00' and opened.strip.times['end'].isVisibleTo(opened)
+    qtbot.waitUntil(lambda: abs(opened.player.position - 1.0) < 0.11, timeout=10000)
+    said = []
+    opened.ctx.bus.message.connect(said.append)
+    opened._typed('end', 0.0)
+    assert said == [texts.NO_ROOM] and opened.marked == logic.Part(0.0, 1.0)
+
+
+def test_undo_and_redo_of_the_marks(opened, qtbot):
+    from PySide6.QtCore import Qt
+    assert not opened.back.isEnabled()
+    opened._mark(logic.Part(1.0, 3.0))
+    for seconds in (3.5, 4.0, 5.0):                         # one pull with the mouse is one step
+        opened._edge_moved('end', seconds, True)
+    opened._edge_moved('end', 5.0, False)
+    opened.clear()
+    qtbot.keyClick(opened, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+    assert opened.marked == logic.Part(1.0, 5.0)
+    opened.back.click()
+    assert opened.marked == logic.Part(1.0, 3.0)
+    opened.back.click()
+    assert opened.marked is None and not opened.back.isEnabled()
+    opened.again.click()
+    assert opened.marked == logic.Part(1.0, 3.0)
+
+
+@pytest.mark.parametrize(('height', 'row', 'gap'), [(524, 30, 6), (720, 38, 8)])      # (524: the smallest window, without its two bars)
+def test_the_boxes_stand_in_one_column(in_language, app_look, opened, height, row, gap):
+    options = opened.options
+    opened.resize(960, height)
+    for mode in logic.ANIMATION, logic.STILLS, logic.SHEET:
+        options.mode.buttons[mode].click()
+        options.which.buttons[logic.EVERY].click()
+        opened._refresh()
+        for _ in range(3):                                  # the page lays itself out from the outside in, one round for each
+            QApplication.processEvents()
+        boxes = [control.geometry() for _words, control in options.rows.values() if control.isVisibleTo(options)]
+        assert len({(box.x(), box.width(), box.height()) for box in boxes}) == 1 and boxes[0].height() == row, (mode, boxes)
+        assert boxes[0].x() + boxes[0].width() == options.width()
+        assert all(b.y() - a.bottom() - 1 >= gap for a, b in zip(boxes, boxes[1:]))
+    hint = opened.minimumSizeHint()
+    assert hint.width() <= 960 and hint.height() <= 524
+
+
+def test_it_waits_while_another_video_is_made(opened, qtbot, ctx):
+    held = threading.Event()
+    ctx.jobs.submit('Other work', 'Convert', lambda job: held.wait(20), heavy=True)
+    try:
+        opened.press()
+        qtbot.waitUntil(lambda: 'Other work' in opened.note.text(), timeout=5000)
+        assert opened.note.isVisibleTo(opened) and opened.make.text() == texts.STOP
+    finally:
+        held.set()
+    over(opened, qtbot)
+    assert opened.outcome.paths
+
+
+def test_half_a_download_ends_where_it_ends(page, qtbot, tmp_path):
+    whole = tmp_path / 'whole.mp4'
+    ffmpeg('-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=10:d=40', '-c:v', 'libx264', '-preset', 'ultrafast', '-g', 10, '-movflags', '+faststart', whole)
+    half = tmp_path / 'half.mp4'
+    half.write_bytes(whole.read_bytes()[:whole.stat().st_size // 2])
+    page.accept_files([half])
+    qtbot.waitUntil(lambda: page.rate.text().startswith('Ends at'), timeout=30000)
+    stop = logic.length(page.clip)
+    assert 5 < stop < 35 and page.strip.length > 39
+    page._go(stop - 2)
+    qtbot.waitUntil(lambda: abs(page.player.position - stop + 2) < 0.2, timeout=10000)
+    page.start_here()
+    assert page.marked.end == stop
+    page.press()
+    over(page, qtbot)
+    assert page.outcome.paths, page.outcome.said

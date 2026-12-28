@@ -204,6 +204,13 @@ def stop(owner: QObject, key: str) -> bool:
     return True
 
 
+def arrive(around: QWidget, *keys: str):
+    """What is on its way under one of these ``keys`` inside ``around`` is there at once."""
+    for (_, key), move in list(_running.items()):
+        if key in keys and shiboken6.isValid(move.owner) and around.isAncestorOf(move.owner):
+            move.setCurrentTime(move.duration())
+
+
 def running(owner: QObject, key: str) -> Move | None:
     return _running.get((id(owner), key))
 

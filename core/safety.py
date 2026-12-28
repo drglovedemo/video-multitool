@@ -1381,6 +1381,11 @@ def swap_running() -> bool:
     return any(guard._swap_lock.locked() for guard in list(_guards.values()))
 
 
+def _not_a_folder_name(name: str) -> bool:
+    """Windows makes no folder of this name. (It drops a point or a space at the end by itself.)"""
+    return bool(_INVALID.search(name)) or name.split('.')[0].strip().upper() in _RESERVED or len(name) > 255
+
+
 def check_output_folder(text: str) -> tuple[Path | None, str]:
     """A folder typed or chosen for Settings → Output folder: (the normalised folder, '') when it can be used, or
     (None, a plain reason) when not. It does not have to exist yet (it is made when first used), but it must be a
@@ -1392,6 +1397,9 @@ def check_output_folder(text: str) -> tuple[Path | None, str]:
     if not path.is_absolute():
         return None, texts.FOLDER_NOT_WHOLE_WINDOWS if os.name == 'nt' else texts.FOLDER_NOT_WHOLE_MAC
     path = Path(os.path.normpath(str(path)))
+    refused = next((part for part in path.parts[1:] if _not_a_folder_name(part)), None) if os.name == 'nt' else None
+    if refused is not None:
+        return None, texts.FOLDER_BAD_NAME.format(name=refused)
     if system.in_the_apps_folder(path):
         return None, texts.FOLDER_IN_THE_APP
     if path.exists() and not path.is_dir():

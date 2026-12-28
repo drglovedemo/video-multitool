@@ -1,4 +1,4 @@
-"""The subtitles one can choose from: the tracks in the video and the files that were added. One line each."""
+"""The subtitles one can choose from: the tracks in the video, files, and what was written here. One line each."""
 from __future__ import annotations
 
 from dataclasses import replace
@@ -25,23 +25,27 @@ class Entry(QWidget):
     opened = Signal(object)
     off = Signal(object)
 
-    def __init__(self, number: int, track=None, path: Path | None = None, heard: str | None = None, parent=None):
-        """A track, a file, or what the computer wrote down (``heard``: the language)."""
+    def __init__(self, number: int, track=None, path: Path | None = None, heard: str | None = None, back=None, parent=None):
+        """A track, a file, what the computer wrote down (``heard``: the language), what a crash had cut off (``back``: a
+        ``recovery.Draft``), or none of these: written by hand."""
         super().__init__(parent)
-        self.track, self.path, self.heard = track, path, heard is not None
-        self.language = languages.short(track.language) if track else languages.of_name(path.stem) if path else languages.short(heard)
+        self.track, self.path, self.heard, self.back = track, path, heard is not None, back
+        self.language = (languages.short(track.language) if track else languages.of_name(path.stem) if path else
+                         back.language if back else languages.short(heard or ''))
         self.state, self.taken, self.problem, self.open = READING, None, '', False
         self.before: list = []                      # what was there before each correction, for "Undo"
         self.unsaved = False                        # corrected, or written by the computer, and in no file yet
         self.encoding: str | None = None            # the one the user chose
         self.setFixedHeight(HEIGHT)
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self.where = label(texts.IN_VIDEO if track else texts.FROM_FILE if path else texts.FROM_SPEECH, 'dim')
+        self.where = label(texts.IN_VIDEO if track else texts.FROM_FILE if path else texts.FROM_SPEECH if self.heard else
+                           texts.BROUGHT_BACK if back else texts.BY_HAND, 'dim')
         self.where.setFixedWidth(96)
         self.sign = QLabel()
         self.name = ShortLabel()
         self.name.setProperty('kind', 'strong')
-        self.name.set_words(self._name(number))
+        self.title = self._name(number)
+        self.name.set_words(self.title)
         self.facts = label('', 'data')
         for item in (self.where, self.facts):
             item.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
@@ -49,7 +53,6 @@ class Entry(QWidget):
         self.cross.setAccessibleName(texts.TAKE_OFF)
         self.cross.setProperty('low', True)
         set_icon(self.cross, 'close', 13)
-        self.cross.setVisible(track is None)
         line = QHBoxLayout(self)
         line.setContentsMargins(8, 0, 2 if track is None else 8, 0)
         line.setSpacing(0)
@@ -60,6 +63,7 @@ class Entry(QWidget):
         line.addWidget(self.facts)
         line.addSpacing(4)
         line.addWidget(self.cross)
+        self.cross.setVisible(track is None)        # (only now: before it has a parent it would be a window of its own)
         if track is not None and not track.text:
             self.state, self.problem = FAILED, texts.MADE_OF_PICTURES
         theme.bind(self, self.show_state)
@@ -69,8 +73,14 @@ class Entry(QWidget):
             return self.path.name
         if self.heard:
             return texts.BY_COMPUTER
+        if self.track is None:
+            return self.back.name if self.back else texts.MY_LINES
         said = [texts.LANGUAGES.get(self.language, self.track.language), self.track.title]
         return ', '.join(part for part in said if part) or texts.TRACK.format(number=number)
+
+    @property
+    def by_hand(self) -> bool:
+        return self.track is None and self.path is None and not self.heard and self.back is None
 
     @property
     def usable(self) -> bool:
@@ -115,7 +125,7 @@ class Entry(QWidget):
         kind = (KINDS.get(self.track.codec, self.track.codec.upper()) if self.track else self.path.suffix[1:].upper() if self.path else
                 texts.LANGUAGES.get(self.language, self.language.upper()))
         if self.taken is not None:
-            kind = f'{kind}  {texts.LINES.format(count=len(self.taken.words.cues))}'
+            kind = f'{kind}  {texts.LINES.format(count=len(self.taken.words.cues))}'.strip()
         elif self.lasting:
             kind = texts.PICTURES_ONLY
         self.facts.setText(kind)

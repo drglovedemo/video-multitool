@@ -12,12 +12,12 @@ from core.encode.limits import DISCORD, MB
 from core.encode.plan import _BITS            # the one place these guesses stand; a test holds this page to Convert's
 from core.encode.settings import QUALITIES
 
-PICTURES = {'1080': (1920, 1080), '720': (1280, 720), '480': (854, 480)}
+PICTURES = {'2160': (3840, 2160), '1440': (2560, 1440), '1080': (1920, 1080), '720': (1280, 720), '480': (854, 480)}
 RATES = ('30', '60')
 CODECS = {'h264': 'H.264', 'hevc': 'H.265', 'av1': 'AV1'}
 CUSTOM = 'custom'
 TARGETS = (*DISCORD, CUSTOM)
-SOUND_KBPS = 160                # Convert's usual, for stereo
+SOUND_KBPS = 128                # Convert's usual, for stereo; a test holds it to that
 BOOKKEEPING = 20_000            # bytes of the file itself, as Convert counts them
 CUSTOM_MOST = 100_000           # MB
 LONGEST_SEARCHED = 10 ** 9      # s

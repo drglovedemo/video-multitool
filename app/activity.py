@@ -45,6 +45,7 @@ class ActivityPanel(QWidget):
         self.manager = manager
         self.open_settings = open_settings          # offered as the fix when a program is missing
         self.items: dict[jobs_module.Job, QTreeWidgetItem] = {}
+        self._states: dict[jobs_module.Job, str] = {}        # as the rows show them
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         self.tree = QTreeWidget()
@@ -70,7 +71,17 @@ class ActivityPanel(QWidget):
         manager.removed.connect(self.remove)
         self.retheme = lambda: [self.update_job(job) for job in list(self.items)]    # row colours and signs
 
+    def _moving(self):
+        """A job that comes, goes or is over: the rows glide."""
+        def who(row: int):
+            return id(self.job_at(self.tree.topLevelItem(row)))
+        return moves.change(self.tree, lambda: moves.rows_in_sight(self.tree, who), duration=motion.QUICK)
+
     def add(self, job: jobs_module.Job):
+        with self._moving():
+            self._add(job)
+
+    def _add(self, job: jobs_module.Job):
         item = QTreeWidgetItem([job.title, _state(job.state), '', ''])
         item.setToolTip(0, window_texts.JOB_TOOLTIP.format(tool=job.tool, title=job.title))
         self.tree.insertTopLevelItem(0, item)
@@ -100,8 +111,17 @@ class ActivityPanel(QWidget):
         box.addStretch()
         self.tree.setItemWidget(item, 3, holder)
         self.items[job] = item
-        job.changed.connect(lambda job=job: self.update_job(job))
+        self._states[job] = job.state
+        job.changed.connect(lambda job=job: self._job_changed(job))
         self.update_job(job)
+
+    def _job_changed(self, job: jobs_module.Job):
+        if job not in self.items or self._states.get(job) == job.state:      # it only goes on: its figures are there at once
+            self.update_job(job)
+            return
+        self._states[job] = job.state
+        with self._moving():
+            self.update_job(job)
 
     def update_job(self, job: jobs_module.Job):
         item = self.items.get(job)
@@ -198,9 +218,11 @@ class ActivityPanel(QWidget):
         return menu
 
     def remove(self, job: jobs_module.Job):
-        item = self.items.pop(job, None)
-        if item is not None:
-            self.tree.takeTopLevelItem(self.tree.indexOfTopLevelItem(item))
+        with self._moving():
+            item = self.items.pop(job, None)
+            self._states.pop(job, None)
+            if item is not None:
+                self.tree.takeTopLevelItem(self.tree.indexOfTopLevelItem(item))
 
     def clear_finished(self):
         for job in list(self.items):
@@ -442,19 +464,27 @@ class BottomBar(QFrame):
 
     def show_elsewhere(self, words: str):
         """Where the open page saves when it is not the output folder (``bus.saves``); '' shows the output folder again."""
-        self._elsewhere = words
+        said, self._elsewhere = self._output, words
         self._output = words or window_texts.SAVE_TO.format(folder='/'.join(Path(self._folder).parts[-2:]).replace('\\', ''))
         self.output.setToolTip('' if words else self._folder)
-        self.change.setVisible(not words)               # it changes the output folder, which this page does not use now
-        self._make_room()
+        with self._moving(self._output != said):
+            self.change.setVisible(not words)           # it changes the output folder, which this page does not use now
+            self._make_room()
 
     def show_note(self, text: str, tip: str = ''):
         """The note button ('' hides it); pressing it emits ``note_clicked``."""
-        self._note = text
+        said, self._note = self._note, text
         self.note.setToolTip(tip)
         self.note.setAccessibleName(text)
-        self.note.setVisible(bool(text))
-        self._make_room()
+        with self._moving(text != said):
+            self.note.setVisible(bool(text))
+            self._make_room()
+
+    def _moving(self, really: bool):
+        """Other words go over into one another, and what stands beside them glides. Not for the figures of a job that goes on."""
+        if not really:
+            return nullcontext()
+        return moves.change(self, (self.note, self.output, self.change, self.button), duration=motion.MENU, pressed=True, ground='raised')
 
     def _make_room(self):
         """In a narrow window the folder's words go first (its button's tooltip has them), then the note keeps only its icon."""
@@ -553,11 +583,11 @@ class BottomBar(QFrame):
         if self._held:
             text, role, key, about, percent = self._held, 'error' if self._held_error else None, None, ('held', self._held), None
         seen = about or key, percent is not None
-        soft = seen != self._seen and self.text.text() != text
+        other = seen != self._seen and self.text.text() != text
         self._seen = seen
-        with moves.change(self.said, duration=motion.MENU, pressed=True) if soft else nullcontext():
+        with self._moving(other or self.button.text() != self._button_text()):
             self._say(text, role, percent)
-        self.set_open(self._opened)
+            self.set_open(self._opened)
         if key is not None:
             self._announce(key)
 

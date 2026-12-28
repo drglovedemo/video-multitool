@@ -10,7 +10,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel
 
 from app.setup import window as setup_window
-from app.setup import install, runner, sources, texts, texts_es_mx
+from app.setup import install, sources, texts, texts_es_mx
 from core import language, programs
 from core.errors import MultitoolError
 from core.toolkit import Extra

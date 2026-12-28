@@ -17,10 +17,10 @@ LOOK_LATER = 'Puedes cambiarlo después en Configuración › Aplicación.'
 BUTTON_BACK = 'Atrás'
 
 # ----- the setup window -----
-WINDOW_TITLE = 'Prepara la app'
+WINDOW_TITLE = 'Preparar la app'
 INTRO = ('Para trabajar con videos, la app necesita un programa de ayuda gratuito. Haz clic en Instalar y se descarga a la carpeta '
          'de la app. Nada más cambia en esta computadora.')
-INTRO_READY = 'Estos programas de ayuda gratuitos hacen parte del trabajo de la app.'
+INTRO_READY = 'Estos programas de ayuda gratuitos hacen una parte del trabajo de la app.'
 UNIT_NAMES = {'ffmpeg': 'Motor de video (ffmpeg)'}
 PURPOSE = {'ffmpeg': 'La app lo usa para abrir, cambiar y guardar videos.'}
 NEEDED = 'Necesario'
@@ -28,7 +28,6 @@ OPTIONAL = 'Opcional'
 ABOUT_SIZE = '{kind}, unos {size}'
 FROM = 'Gratis, de {publisher}'
 PUBLISHERS = {"Gyan's GitHub releases": 'Gyan, en GitHub', 'ffmpeg.martin-riedl.de': 'Martin Riedl'}
-STATUS_FOUND = 'Instalado'
 STATUS_INSTALLED = 'Instalado'
 STATUS_MISSING = 'Todavía no está instalado'
 STATUS_BROKEN = 'Instalado, pero no arranca. Haz clic en Reinstalar para tener una copia nueva.'

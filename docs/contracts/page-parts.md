@@ -74,6 +74,20 @@ page's long work is `self.job`; `working()` says whether it runs. Trim, GIFs and
   counts, the one before is stopped (`work(what, cancel)`). It is no job and does not show in Activity.
 - `core.widgets.Pick(names, name, value)`: one of several from a menu; `picked`, `value`, `set_value`.
 
+## The time of a mark (`core/timefield.py`)
+
+```python
+self.begins = TimeMark(texts.BEGINS, parent)                # shows 0:07.25; a click (or Tab, Space) makes it a field that takes 12:30
+self.begins.typed.connect(self._begins_typed)               # seconds; Enter or a click elsewhere takes it, Esc leaves it as it was
+self.begins.set_seconds(part.start, most=clip.seconds)      # after every change of the mark; a later time than `most` is refused with the reason
+```
+
+A button without a frame, `timefield.LINE` px high and as wide as its figures: put it in a layout or `move` it on a strip that paints itself. The
+field lies over it in the same parent, so that needs about 100 px of width. While it is open the page's plain keys (Space, I, arrows, Esc) wait.
+The page decides what the typed time does (stops at a neighbour, goes to the nearest picture) and shows it again with `set_seconds`.
+`set_name`, `setEnabled(False)` while something is made, `close_field()` when something else is opened (hiding it does that too).
+`timefield.read('1:02:03.5')` gives seconds or None.
+
 ## Undo (`core/history.py`, no Qt)
 
 `History(state)`; `change(state)` after each change; `change(state, joins='crop')` while something is dragged and `settle()` when it is let go, so

@@ -5,17 +5,18 @@ TITLE = 'Canción a video'
 DESCRIPTION = 'Convierte una canción y fotos en un video para Instagram, TikTok o YouTube'
 
 # ----- nothing here yet -----
-DROP_HERE = 'Suelta aquí canciones e imágenes'
+DROP_HERE = 'Arrastra aquí canciones e imágenes'
 DROP_NOTE = 'Cada canción se vuelve un video. Varias imágenes se reparten la canción por igual. Si no hay imagen, se usa la portada que trae la canción.'
 CHOOSE_FILES = 'Elegir archivos…'
-CHOOSE_TITLE = 'Elige canciones e imágenes'
-CHOOSE_PICTURES_TITLE = 'Elige imágenes'
+CHOOSE_TITLE = 'Elegir canciones e imágenes'
+CHOOSE_PICTURES_TITLE = 'Elegir imágenes'
 SONGS_AND_PICTURES = 'Canciones e imágenes'
 SONGS = 'Canciones'
 PICTURES = 'Imágenes'
 ALL_FILES = 'Todos los archivos'
 
 # ----- the command line -----
+SHAPES = {'9:16': 'Vertical 9:16', '4:5': '4:5', '1:1': 'Cuadrado 1:1', '16:9': 'Ancho 16:9'}
 SHAPE_TIPS = {
     '9:16': 'Vertical, para Reels, TikTok, Shorts e Historias (1080 × 1920)',
     '4:5': 'Un poco más alto que ancho, para el feed de Instagram (1080 × 1350)',
@@ -43,9 +44,9 @@ STILL_READING = 'Todavía se están leyendo las canciones'
 COUNT = Plural('{count} canción', '{count} canciones')
 ADD_SONGS = 'Agregar canciones…'
 CLEAR = 'Vaciar lista'
-CLEAR_TIP = 'Quita las canciones de esta lista. Los archivos se quedan donde están.'
+CLEAR_TIP = 'Vacía la lista. Los archivos se quedan donde están.'
 READING = 'Leyendo'
-READY = 'Lista'
+READY = 'Preparada'
 WAITING = 'En espera'
 DONE = 'Terminado'
 FAILED = 'Falló'
@@ -53,7 +54,7 @@ STOPPED = 'Detenido'
 NO_PICTURE = 'Sin imagen'
 PERCENT = '{percent}%'
 PART_OF = '{part} de {whole}'
-SHOW_ORIGINAL = 'Ver la canción'
+SHOW_ORIGINAL = 'Mostrar la canción'
 TAKE_OFF = 'Quitar de la lista'
 ROW_NAME = '{name}, {state}'
 
@@ -66,7 +67,7 @@ ADD_PICTURES = 'Agregar imágenes…'
 EARLIER = 'Mostrar esta imagen antes'
 LATER = 'Mostrar esta imagen después'
 REMOVE_PICTURE = 'Quitar esta imagen'
-ASK_PICTURE = 'Esta canción no trae portada. Suelta aquí una imagen.'
+ASK_PICTURE = 'Esta canción no trae portada. Arrastra aquí una imagen.'
 PREVIEW = 'La imagen del video'
 
 # ----- the part and the fades -----
@@ -84,7 +85,9 @@ START_HERE = 'Empezar aquí'
 END_HERE = 'Terminar aquí'
 WHOLE_SONG = 'Canción completa'
 WHOLE_LENGTH = 'Canción completa, {length}'
-PART_LENGTH = '{start} a {end}, {length}'
+PART_BETWEEN = 'a'
+BEGINS = 'El video empieza en'
+ENDS = 'El video termina en'
 SECOND_BACK = 'Un segundo atrás'
 SECOND_ON = 'Un segundo adelante'
 SONG_BEFORE = 'La canción de arriba'
@@ -102,15 +105,22 @@ HINT_LONG_WIDE = 'Más de 3 minutos: Instagram muestra el Reel solo a tus seguid
 HINT_TIP = ('Consultado el {date}; los sitios pueden cambiarlo en cualquier momento. YouTube bloquea un Short de más de 1 minuto si otra '
             'persona reclama su música.')
 
+# ----- after a crash -----
+LEFT_ALL = Plural('La última vez quedó {count} video sin terminar.', 'La última vez quedaron {count} videos sin terminar.')
+LEFT_SOME = Plural('La última vez quedó {count} de {total} videos sin terminar.', 'La última vez quedaron {count} de {total} videos sin terminar.')
+PUT_BACK = Plural('Recuperar la canción', 'Recuperar las canciones')
+PUT_BACK_TIP = 'De vuelta en la lista, con sus imágenes, partes y opciones. Nada empieza hasta que presiones Crear'
+FORGET = 'No, gracias'
+
 # ----- problems -----
-IS_VIDEO = 'Esto es un video. Esta página recibe canciones e imágenes.'
+IS_VIDEO = 'Esto es un video. Esta página acepta canciones e imágenes.'
 NOT_A_SONG = 'Este archivo no se puede leer como canción. Está dañado, incompleto o es otra cosa.'
 NO_SOUND = 'Este archivo no tiene sonido.'
 NOTHING_TO_HEAR = 'El sonido de este archivo no se puede reproducir. Puede estar dañado.'
 ENDS_EARLY = 'La canción termina antes de lo que dice su archivo. Puede estar dañada.'
 PICTURE_BROKEN = 'La imagen “{name}” no se puede abrir. Puede estar dañada.'
 COVER_BROKEN = 'La portada que trae esta canción no se puede abrir. Mejor agrega una imagen.'
-PICTURE_KIND = '“{name}” no se agregó: las imágenes pueden ser PNG, JPG o WebP.'
+PICTURE_KIND = '“{name}” no se agregó: las imágenes pueden ser JPG, PNG, WebP, HEIC o AVIF.'
 ALREADY = Plural('Esa canción ya está en la lista.', 'Esas canciones ya están en la lista.')
 SONG_FIRST = 'Primero agrega una canción y después sus imágenes.'
 NO_PICTURE_NOTE = 'Esta canción todavía no tiene imagen. Agrega una para crear su video.'

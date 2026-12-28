@@ -1,15 +1,13 @@
 """The Convert page: a command line, the list of videos, and what joins the two."""
 from __future__ import annotations
 
-import os
 import threading
 import time
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QMenu, QScrollArea, QVBoxLayout, QWidget
 
-from core import encode, media, motion, moves, parallel, safety, sendto, theme, words
-from core.bus import intake_note, missing_note
+from core import encode, intake, media, motion, moves, parallel, safety, sendto, theme, words
 from core.details import add_details_action, add_details_key
 from core.emptypage import EmptyPage
 from core.errors import Cancelled, MediaError, MultitoolError, any_file_problem
@@ -181,13 +179,13 @@ class ConvertPage(QWidget):
             self.accept_files(before.files, before.folders)
 
     def accept_files(self, paths, folders: dict | None = None) -> None:
-        """Files and folders for the list; also while it works. They are looked at in the background. ``folders``: the ones that
-        the files of an earlier start came in; that some of those are gone is then said, also when others are there."""
+        """Files and folders for the list; also while it works. They are looked at in the background; what could not be used is
+        said. ``folders``: the ones that the files of an earlier start came in."""
         listed, mine = {row.path for row in self.rows.values()}, []
 
         def read(job):
-            found, _skipped = media.collect(paths)
-            fresh = [path for path in found if path not in listed]
+            taken = intake.take(paths)
+            fresh = [path for path in taken.files if path not in listed]
             mine.extend(fresh)
             places = logic.folders_of(paths, fresh)
             if folders is not None:
@@ -208,8 +206,7 @@ class ConvertPage(QWidget):
                 except OSError as error:
                     self.told.read.emit(path, any_file_problem(error))
             parallel.run_all(one, fresh, workers=AT_ONCE, cancel=job.token)
-            gone = missing_note([path for path in paths if not os.path.exists(path)]) if folders is not None else ''
-            return len(fresh), len(found) - len(fresh), len(_skipped), gone
+            return taken.note() if fresh else taken.said(0, len(taken.files))
         self._reading += 1
         self.ctx.jobs.submit(texts.JOB_ADD, texts.TITLE, read, on_done=lambda result: self._all_read(result, mine),
                              ask_before_close=False)
@@ -281,10 +278,8 @@ class ConvertPage(QWidget):
         for row in list(self.rows.values()):            # stopped before their turn: off the list, so they can be added again
             if result is None and row.state == rows.READING and row.path in paths:
                 self.take_off(row)
-        if result is not None:
-            added, already, skipped, gone = result
-            if gone or not added:
-                self.ctx.bus.message.emit(gone or intake_note(added, already, skipped))
+        if result:                                      # all is well when there is nothing to say: the list shows what came
+            self.ctx.bus.message.emit(result)
         self._refresh()
 
     # ----- the list -----
@@ -499,8 +494,9 @@ class ConvertPage(QWidget):
             turn = self.job.message if self.job.waiting else ''
             self.ctx.bus.status.emit('convert', turn or self.queue.line())
         if turn != self.turn.text():
-            self.turn.set_words(turn)
-            self.turn.setVisible(bool(turn))
+            with moves.change(self.tools, lambda: moves.parts(self.tools), duration=motion.QUICK):
+                self.turn.set_words(turn)
+                self.turn.setVisible(bool(turn))
 
     # ----- the page as a whole -----
     def _remember(self):

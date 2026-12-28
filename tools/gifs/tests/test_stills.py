@@ -53,11 +53,11 @@ def test_one_every_so_many_seconds(videos, guard, app_look, kind):
     saved = stills.save_stills(Job(), clip, times, kind, guard, moved=lambda done, total: moved.append((done, total)))
     assert [colour(read(path)) for path in saved] == ['red', 'blue', 'magenta']
     assert [path.name for path in saved] == [f'beach, 0m0{time}0s.{kind}' for time in ('0.5', '2.5', '4.5')]
-    assert {path.parent for path in saved} == {guard.root / FOLDER / 'beach, stills'}
+    assert {path.parent for path in saved} == {guard.root / FOLDER / 'beach, pictures'}
     assert moved == [(1, 3), (2, 3), (3, 3)] and snapshot(videos) == before
     assert read(saved[0]).size().toTuple() == (160, 90)
     again = stills.save_stills(Job(), clip, times, kind, guard)
-    assert again[0].parent.name == 'beach, stills (1)' and all(path.is_file() for path in saved)
+    assert again[0].parent.name == 'beach, pictures (1)' and all(path.is_file() for path in saved)
     one = [stills.save_stills(Job(), clip, [2.5], kind, guard)[0] for _ in range(2)]
     assert one[0] != one[1] and all(path.is_file() for path in one)
 
@@ -87,7 +87,7 @@ def test_the_sheet_in_order_with_its_times(videos, guard, app_look, sheet_cells)
     assert [cell.words for cell in cells] == ['0:00.50', '0:01.50', '0:02.50', '0:03.50', '0:04.50', '0:05.50']
     assert title == 'beach.mp4' and '160×90' in facts and '0:06' in facts
     image = read(saved)
-    assert saved.name == 'beach, contact sheet.png' and image.size().toTuple() == (layout.width, layout.height)
+    assert saved.name == 'beach, picture sheet.png' and image.size().toTuple() == (layout.width, layout.height)
     found = []
     for place in range(6):
         across, down = place % 3, place // 3
@@ -96,7 +96,7 @@ def test_the_sheet_in_order_with_its_times(videos, guard, app_look, sheet_cells)
         found.append(colour(image, x + layout.cell[0] // 2, y + layout.cell[1] // 2))
     assert found == ['red', 'lime', 'blue', 'yellow', 'magenta', 'cyan']
     assert snapshot(videos) == before
-    assert stills.save_sheet(Job(), clip, logic.Part(0.0, 6.0), 3, 2, logic.PNG, guard).name == 'beach, contact sheet (1).png'
+    assert stills.save_sheet(Job(), clip, logic.Part(0.0, 6.0), 3, 2, logic.PNG, guard).name == 'beach, picture sheet (1).png'
 
 
 def test_a_sheet_of_a_marked_part_says_so(videos, guard, app_look, sheet_cells):

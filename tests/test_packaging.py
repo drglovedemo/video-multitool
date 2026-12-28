@@ -18,6 +18,7 @@ from app.settings_page import SettingsPage
 from app.window import MainWindow
 from core import __version__, fonts, icons, identity, settings, system, theme
 from packager import check, recipe, release
+from tests.pages import using
 
 ROOT = recipe.ROOT
 PIN = (ROOT / '.python-version').read_text(encoding='utf-8').strip()
@@ -303,7 +304,7 @@ def test_the_start_check_notices_a_look_that_cannot_be_drawn(qtbot, app_look, mo
     window = MainWindow()
     qtbot.addWidget(window)
     theme.apply('dark', look=looks.MONOCHROME)
-    assert startcheck.drawn(window) == len(window.tool_widgets) > 10
+    assert startcheck.drawn(window) == len(window.tool_widgets) == len(registry.discover()) > 0
     with monkeypatch.context() as broken:
         broken.setattr(bars.Tabs, 'paints', property(lambda _bar: 1 / 0))
         with pytest.raises(RuntimeError, match='ZeroDivisionError'):
@@ -332,9 +333,14 @@ def test_the_licence_files_exist_and_go_into_the_packaged_app():
     shipped = {(Path(folder) / Path(source).name).as_posix() for source, folder in datas}
     assert {'LICENSE', 'THIRD-PARTY-NOTICES.md', 'licenses/LGPL-2.1.txt', 'licenses/LGPL-3.0.txt',
             'licenses/MESA-LLVM.txt'} == set(recipe.LICENCE_FILES) <= shipped
-    assert {f'tools/subtitles/fonts/{name}' for name in ('NotoSans-Medium.ttf', 'NotoSans-OFL.txt')} <= shipped     # a page's own fonts
     assert 'GPL-3.0' in (recipe.ROOT / 'THIRD-PARTY-NOTICES.md').read_text(encoding='utf-8')
     assert 'datas=recipe.licence_datas()' in (recipe.ROOT / 'packager' / 'video_multitool.spec').read_text('utf-8')
+
+
+@using('subtitles')
+def test_a_pages_own_fonts_go_into_the_packaged_app_with_their_licence():
+    shipped = {(Path(folder) / Path(source).name).as_posix() for source, folder in recipe.licence_datas()}
+    assert {f'tools/subtitles/fonts/{name}' for name in ('NotoSans-Medium.ttf', 'NotoSans-OFL.txt')} <= shipped
 
 
 def test_the_notices_name_the_source_of_what_is_shipped():

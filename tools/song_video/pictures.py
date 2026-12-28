@@ -4,6 +4,7 @@ Uses only Qt's picture classes, which need no window and work on any thread.
 """
 from __future__ import annotations
 
+import io
 import threading
 from collections import OrderedDict
 
@@ -16,7 +17,7 @@ from . import texts
 from .logic import BLUR, FILL, Look, Source
 from .sound import cover_bytes
 
-KINDS = frozenset(('.png', '.jpg', '.jpeg', '.webp'))
+KINDS = frozenset(('.png', '.jpg', '.jpeg', '.webp', '.heic', '.heif', '.avif'))
 _ENOUGH = 1920                  # the shorter side of a picture never needs more
 _MOST_MEMORY = 1024             # MB one picture may take while it is read
 _KEPT = 4                       # pictures remembered as they were read
@@ -62,7 +63,7 @@ def load(picture: Source, cancel=None) -> QImage:
         data = picture.path.read_bytes()
     except OSError as error:
         raise any_file_problem(error) from error
-    image = None if _cut_off(data) else _decode(data)
+    image = _photo(data) if data[4:8] == b'ftyp' else None if _cut_off(data) else _decode(data)
     if image is None:
         raise MediaError(texts.PICTURE_BROKEN.format(name=picture.path.name))
     return image
@@ -85,8 +86,36 @@ def _decode(data: bytes) -> QImage | None:
     if size.isValid() and min(size.width(), size.height()) > _ENOUGH:
         reader.setScaledSize(size.scaled(_ENOUGH, _ENOUGH, Qt.AspectRatioMode.KeepAspectRatioByExpanding))
     image = reader.read()
-    if image.isNull():
+    return None if image.isNull() else _usual(image)
+
+
+def _photo(data: bytes) -> QImage | None:
+    """An HEIC or AVIF, as phones take them: Qt reads neither."""
+    from PIL import Image, ImageOps
+    try:
+        import pillow_heif
+        pillow_heif.register_heif_opener()
+    except ImportError:             # HEIC photos are then refused in words like any unreadable file
+        pass
+    try:
+        with Image.open(io.BytesIO(data)) as opened:
+            picture = ImageOps.exif_transpose(opened)
+            picture.load()
+        profile = picture.info.get('icc_profile')
+        shorter = min(picture.size)
+        if shorter > _ENOUGH:
+            picture = picture.resize([max(1, round(side * _ENOUGH / shorter)) for side in picture.size], Image.Resampling.LANCZOS)
+        picture = picture.convert('RGBA')
+    except (OSError, ValueError, SyntaxError, RuntimeError, EOFError, MemoryError, Image.DecompressionBombError):
         return None
+    image = QImage(picture.tobytes(), *picture.size, 4 * picture.width, QImage.Format.Format_RGBA8888).copy()
+    if profile:
+        image.setColorSpace(QColorSpace.fromIccProfile(profile))
+    return _usual(image)
+
+
+def _usual(image: QImage) -> QImage:
+    """In the usual colours and the form everything here works with."""
     space = image.colorSpace()
     usual = QColorSpace(QColorSpace.NamedColorSpace.SRgb)
     if space.isValid() and space != usual:

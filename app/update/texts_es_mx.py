@@ -7,7 +7,7 @@ SOURCE_COPY = ('Esta copia se ejecuta desde la carpeta del proyecto y se actuali
                'no desde aquí.')
 NO_DOWNLOADS_HERE = 'No hay un Video Multitool listo para esta computadora, así que aquí no puede actualizarse solo.'
 BUTTON_CHECK = 'Buscar actualizaciones'
-CHECK_TIP = 'Pregunta a GitHub si se publicó un Video Multitool más nuevo. Todavía no se descarga nada.'
+CHECK_TIP = 'Busca en GitHub, donde se publica la app, un Video Multitool más nuevo. Todavía no se descarga nada.'
 BUTTON_UPDATE = 'Actualizar'
 UPDATE_TIP = ('Descarga la versión nueva, la revisa y prueba que arranque. Tu configuración, tus programas, tus '
               'videos y tu carpeta de salida no se tocan.')
@@ -54,34 +54,33 @@ NOTE_AVAILABLE = 'Nueva versión {version}'
 NOTE_READY = 'La versión {version} está lista'
 NOTE_UPDATED = 'Actualizado a {version}'
 NOTE_NOT_FINISHED = 'Actualización a {version} sin terminar'
-NOTE_TIP = 'Abre Configuración › Actualizaciones.'
+NOTE_TIP = 'Abre Configuración › Versión y actualizaciones.'
 
 # ----- why an update cannot start or stopped -----
 NOT_WRITABLE = ('Video Multitool no puede reemplazarse a sí mismo en {folder} ({reason}). Mejor descarga la versión '
                 'nueva desde la página de versiones.')
 NOT_ALONE = ('En la carpeta de la app, {folder}, hay otros archivos ({names}), y una actualización reemplaza toda la carpeta. '
              'Muévelos a otro lugar y luego actualiza.')
-TRANSLOCATED = ('macOS ejecuta esta copia desde un lugar temporal de solo lectura porque se abrió donde se descargó. '
-                'Mueve Video Multitool a Aplicaciones, ábrelo desde ahí y luego actualiza.')
-NOT_A_LIST = 'La respuesta de GitHub no era una lista de versiones'
+TRANSLOCATED = ('macOS ejecuta esta copia desde un lugar temporal, porque se abrió donde se descargó. Mueve Video Multitool '
+                'a Aplicaciones, ábrelo desde ahí y luego actualiza.')
+NOT_A_LIST = 'No se entendió la respuesta de GitHub'
 NOT_GITHUB = 'La dirección de descarga no está en la página de GitHub de la app ({url}), así que no se descargó nada.'
-NO_CHECKSUM = 'GitHub no muestra una suma de verificación para {file}, así que no se descargó.'
-BAD_CHECKSUM = ('La descarga no coincide con la suma de verificación que GitHub muestra para {file} (quizá se dañó en '
-                'el camino). Inténtalo de nuevo.')
-BAD_ARCHIVE = 'La descarga no es el zip esperado ({problem}).'
+NO_CHECKSUM = 'La app no puede asegurarse de que {file} sea la descarga verdadera, así que no se descargó. Inténtalo más tarde.'
+BAD_CHECKSUM = '{file} llegó dañado o cambiado, así que no se usó. Inténtalo de nuevo.'
+BAD_ARCHIVE = 'La descarga no es lo que la app esperaba ({problem}). Inténtalo más tarde.'
 ARCHIVE_DAMAGED = 'está dañado'
 ARCHIVE_UNSAFE = 'tiene un archivo fuera de su carpeta: {name}'
-ARCHIVE_TOO_BIG = 'al descomprimirse ocupa mucho más de lo esperado'
+ARCHIVE_TOO_BIG = 'es mucho más grande de lo esperado'
 ARCHIVE_NO_APP = '{name} no está dentro'
 UNPACK_FAILED = 'No se pudo descomprimir la descarga: {reason}'
-NOT_SIGNED = 'La firma de la versión nueva no es válida, así que no se usó. Inténtalo más tarde.'
-CHECK_FAILED = 'La versión nueva no pasó su prueba de arranque: {problem}'
-CHECK_NO_REPORT = 'se cerró sin avisar (código de salida {code}). {output}'
+NOT_SIGNED = 'La app no pudo asegurarse de quién hizo la versión nueva, así que no se usó. Inténtalo más tarde.'
+CHECK_FAILED = 'La versión nueva no arrancó al probarla: {problem}'
+CHECK_NO_REPORT = 'se cerró antes de tiempo (error {code}). {output}'
 CHECK_TOO_SLOW = 'no se abrió en {seconds} segundos'
 CHECK_WRONG_VERSION = 'dice que es la versión {found}, no la {expected}'
 CHECK_PARTS_MISSING = 'no se pudieron cargar partes de ella ({names})'
-HELPER_FAILED = 'No se pudo iniciar el paso final ({reason}). No se cambió nada.'
-HELPER_ENDED = 'terminó de inmediato, código {code}'
+HELPER_FAILED = 'No se pudo iniciar el último paso de la actualización ({reason}). No se cambió nada.'
+HELPER_ENDED = 'terminó de inmediato, error {code}'
 
 # ----- what the finishing step reports -----
 RESULTS = {
@@ -95,10 +94,10 @@ RESULTS = {
     'did-not-start': 'La versión nueva no arrancó, así que se regresó la versión {old}.',
     'rollback-failed': ('La versión nueva no arrancó y la anterior no se pudo regresar sola. La versión {old} está en '
                         '{kept}: muévela a mano de vuelta a {folder}.'),
-    'error': ('El paso final tuvo un problema inesperado, así que se conservó la versión {old}. Los detalles están en '
-              'Actividad › Registro.'),
+    'error': ('El último paso de la actualización tuvo un problema inesperado, así que se conservó la versión {old}. Los '
+              'detalles están en Actividad › Registro.'),
 }
-RESULT_UNKNOWN = 'El paso final terminó de forma inesperada ({code}).'
+RESULT_UNKNOWN = 'El último paso de la actualización terminó de forma inesperada ({code}).'
 
 # ----- Activity → Log -----
 LOG_CHECKED = 'Actualizaciones: la versión publicada más nueva es {newest}; esta es {current}.'

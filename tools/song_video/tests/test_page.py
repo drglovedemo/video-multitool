@@ -9,8 +9,9 @@ from conftest import snapshot
 from core import media
 from core import texts as core_texts
 from core.bus import busy_note
+from core import unfinished
 from core.errors import MultitoolError
-from tools.song_video import logic, rows, sound, texts
+from tools.song_video import leftover, logic, rows, sound, texts
 from tools.song_video import ui as page_module
 from tools.song_video.logic import Source
 from tools.song_video.songstrip import TOP
@@ -149,6 +150,31 @@ def test_the_pictures_can_be_put_in_order(page, qtbot, folder):
     assert names() == ['red']
 
 
+def test_the_times_of_the_part_can_be_typed(page, qtbot, folder):
+    add(page, qtbot, folder / 'a.mp3', folder / 'b.mp3')
+    song = page.row.song
+    for mark, text in ((page.begins, '0:01,5'), (page.ends, '3')):
+        qtbot.mouseClick(mark, Qt.MouseButton.LeftButton)
+        qtbot.keyClicks(mark.field, text)
+        qtbot.keyClick(mark.field, Qt.Key.Key_Return)
+        assert not mark.editing
+    assert (song.start, song.end) == (1.5, 3.0) and page.length.text() == '1.5 s'
+    qtbot.mouseClick(page.ends, Qt.MouseButton.LeftButton)
+    qtbot.keyClicks(page.ends.field, '9:00')
+    qtbot.keyClick(page.ends.field, Qt.Key.Key_Return)
+    assert page.ends.editing and song.end == 3.0            # later than the song: refused, with the reason
+    page.open_row(listed(page)[1])
+    assert not page.ends.editing and page.ends.text() == '0:02.0' and page.length.text() == 'Whole song, 2.0 s'
+
+
+def test_a_click_on_make_takes_the_time_that_still_stands_in_its_field(page, qtbot, folder):
+    add(page, qtbot, folder / 'a.mp3')
+    qtbot.mouseClick(page.ends, Qt.MouseButton.LeftButton)
+    qtbot.keyClicks(page.ends.field, '0:01')
+    qtbot.mousePress(page.main, Qt.MouseButton.LeftButton)
+    assert page.row.song.end == 1.0 and not page.ends.editing
+
+
 def test_marking_a_part_with_the_buttons_and_the_strip(page, qtbot, folder):
     add(page, qtbot, folder / 'a.mp3')
     page._go(1.0)
@@ -157,7 +183,7 @@ def test_marking_a_part_with_the_buttons_and_the_strip(page, qtbot, folder):
     page.end.click()
     song = page.row.song
     assert (song.start, song.end) == (1.0, 3.0) and page.row.facts.text() == '0:02 of 0:04'
-    assert page.length.text() == '0:01.0 to 0:03.0, 2.0 s' and page.whole.isVisibleTo(page)
+    assert (page.begins.text(), page.ends.text(), page.length.text()) == ('0:01.0', '0:03.0', '2.0 s') and page.whole.isVisibleTo(page)
     strip, y = page.strip, TOP + 20
     qtbot.mousePress(strip, Qt.MouseButton.LeftButton, pos=QPoint(round(strip.x_of(3.0)), y))
     qtbot.mouseMove(strip, QPoint(round(strip.x_of(2.5)), y))
@@ -321,3 +347,57 @@ def test_many_songs_are_put_in_little_by_little_and_none_is_forgotten(page, qtbo
     assert page.row.song.path.name == 'song 7.mp3'                  # the one below it
     page.clear_list()
     assert not page.rows and page.row is None and page.stack.currentIndex() == 0
+
+
+# ----- after a crash -----
+
+def another_start(ctx, qtbot):
+    unfinished._at_work.clear()                 # nothing of the app that crashed runs any more
+    page = page_module.SongVideoPage(ctx)
+    qtbot.addWidget(page)
+    page.resize(1000, 640)
+    page.show()
+    return page
+
+
+def test_after_a_crash_the_songs_come_back_as_they_were(page, ctx, qtbot, folder, monkeypatch):
+    add(page, qtbot, folder / 'a.mp3', folder / 'b.mp3', folder / 'bare.wav')
+    first, second, third = page.rows.values()
+    first.song.pictures = [Source(folder / 'red.png'), Source(folder / 'lime.png')]
+    first.song.start, first.song.end, first.song.fade_out = 1.0, 3.0, 2
+    third.song.pictures = [Source(folder / 'lime.png')]
+    page._choose('shape', '1:1')
+    monkeypatch.setattr(page_module.maker, 'make_all', lambda job, orders, guard, name, tell: tell.ended(second.key, MultitoolError('x')))
+    monkeypatch.setattr(unfinished.Work, 'end', lambda self: None)              # the crash: nobody tidies up
+    page.press()
+    qtbot.waitUntil(lambda: not page.working(), timeout=10000)
+    page._choose('shape', '16:9')
+    (folder / 'red.png').rename(folder / 'moved.png')
+    again = another_start(ctx, qtbot)
+    try:
+        assert again.offer.isVisible() and again.offer_words.text() == texts.LEFT_SOME.format(count=2, total=3)
+        qtbot.mouseClick(again.put_back, Qt.MouseButton.LeftButton)
+        qtbot.waitUntil(lambda: len(again.rows) == 2, timeout=30000)
+        settle(again, qtbot)
+        assert [row.song.path.name for row in again.rows.values()] == ['a.mp3', 'bare.wav']
+        song = next(iter(again.rows.values())).song
+        assert (song.start, song.end, song.fade_out) == (1.0, 3.0, 2) and again.shape.value() == '1:1' == again.look.shape
+        assert [one.path.name for one in song.pictures] == ['lime.png']         # the other one is gone
+        assert again.job is None and not again.offer.isVisible() and leftover.found() is None
+    finally:
+        again.shutdown()
+
+
+def test_an_odd_note_does_no_harm_and_no_thanks_is_final(ctx, qtbot):
+    unfinished.begin(leftover.PAGE, ['a.mp3', 'b.mp3'], {'look': 7, 'songs': {'a.mp3': {'pictures': [1], 'start': 'x', 'fade_in': 99}}})
+    again = another_start(ctx, qtbot)
+    try:
+        song = logic.Song('a.mp3')
+        assert len(again.before.songs) == 2 and again.before.choice == logic.DEFAULTS
+        for one in again.before.songs.values():
+            one.onto(song)
+            assert (one.pictures, one.fade_in, song.start, song.end) == ((), 0, 0.0, 0.0)
+        again.forget.click()
+        assert not again.rows and leftover.found() is None
+    finally:
+        again.shutdown()

@@ -121,6 +121,15 @@ def pitch(sound: array.array, begin: float, end: float) -> float:
     return crossings / 2 / (len(part) / RATE)
 
 
+def tone_level(path: Path, pitch: float, begin: float, end: float, track: int = 0) -> float:
+    """How strong one tone is between two moments (its height, 0 to 1), whatever else is heard."""
+    part = samples(path, track)[int(begin * RATE):int(end * RATE)]
+    turn = 2 * math.pi * pitch / RATE
+    real = sum(value * math.cos(turn * number) for number, value in enumerate(part))
+    other = sum(value * math.sin(turn * number) for number, value in enumerate(part))
+    return 2 * math.hypot(real, other) / len(part) / 32768
+
+
 def heard(sound: array.array, at_least=0.05) -> tuple[float, float]:
     """When the first and the last loud moments are."""
     loud = [number for number, value in enumerate(sound) if abs(value) > at_least * 32768]

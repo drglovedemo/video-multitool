@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QComboB
 from app.window import MainWindow
 from core import theme, widgets
 from core.widgets import EmptyHint, keeps_key
+from tests.pages import using
 
 pytestmark = pytest.mark.gui
 
@@ -147,6 +148,7 @@ def test_check_boxes_text_boxes_and_lists_show_where_the_focus_is(qtbot, styled)
     assert close(ring_colour(tree, 0), P['text']) and not close(before, P['text'])
 
 
+@using('convert')
 def test_buttons_take_focus_from_the_tab_key_only(qtbot, window):
     assert widgets.button('x').focusPolicy() == Qt.FocusPolicy.TabFocus
     switch = widgets.Segmented([('a', 'A'), ('b', 'B')])
@@ -188,6 +190,7 @@ def test_keeps_key_decides_which_control_owns_space_and_the_arrows(qtbot, window
     assert not keeps_key(button, Qt.Key.Key_Left)               # but not for a button the mouse clicked
 
 
+@using('convert')
 def test_a_mouse_click_ends_keyboard_mode_so_space_is_free_again(qtbot, window):
     box = window.tool_widgets['convert'].command.fit
     set_keyboard_mode(window, True)
@@ -197,6 +200,7 @@ def test_a_mouse_click_ends_keyboard_mode_so_space_is_free_again(qtbot, window):
     assert not keeps_key(window.bottom_bar.button, Qt.Key.Key_Space)
 
 
+@using('convert')
 def test_a_text_box_keeps_its_own_keys_and_a_window_shortcut_never_takes_ctrl_keys(qtbot, window):
     assert not keeps_key(window.tool_widgets['convert'].command.fit, Qt.Key.Key_Space)   # Qt's own rule handles text boxes
     # the guard only watches plain keys: Ctrl+number shortcuts still switch pages from any focused control
@@ -210,6 +214,7 @@ def test_a_text_box_keeps_its_own_keys_and_a_window_shortcut_never_takes_ctrl_ke
 
 # ---------- the Activity drawer and the keyboard ----------
 
+@using('convert')
 def test_opening_activity_with_the_keyboard_moves_the_focus_in_and_closing_gives_it_back(qtbot, window):
     box = window.tool_widgets['convert'].command.fit
     box.setFocus()
@@ -230,6 +235,7 @@ def test_escape_closes_activity_from_inside_it_and_the_focus_goes_back_to_the_bu
     assert not window.drawer.isVisible() and QApplication.focusWidget() is button
 
 
+@using('convert')
 def test_activity_does_not_grab_the_focus_when_the_mouse_opens_it(qtbot, window):
     box = window.tool_widgets['convert'].command.fit
     box.setFocus()
@@ -246,9 +252,9 @@ def test_settings_controls_have_names_and_their_labels_point_at_them(qtbot, wind
     page = window.settings_page
     assert page.output.accessibleName() == 'Output folder'
     for name in ('ffmpeg', 'ffprobe'):
-        assert page.paths[name].accessibleName() == f'{name} program path'
+        assert page.paths[name].accessibleName() == f'Where {name} is'
     browse = {button.accessibleName() for button in page.findChildren(QAbstractButton)}
-    assert {'Browse for ffmpeg', 'Browse for ffprobe', 'Choose the output folder',
+    assert {'Choose the file of ffmpeg', 'Choose the file of ffprobe', 'Choose the output folder',
             'Open the output folder', 'Check the programs again', 'Refresh the list of created files'} <= browse
     assert page.parallel_files.accessibleName() == 'Videos at once'
     assert page.test_suite.accessibleName() == 'Which tests to run'
@@ -279,7 +285,7 @@ def test_each_activity_job_has_its_own_cancel_and_progress_names(qtbot, window):
     assert names['Convert 12 videos'] == ('Cancel job: Convert 12 videos',
                                                   'Progress of Convert 12 videos')
     assert names['Save 3 parts'][0] == 'Cancel job: Save 3 parts'
-    assert panel.tree.accessibleName() == 'Jobs' and window.log_view.accessibleName() == 'Technical log'
+    assert panel.tree.accessibleName() == 'Jobs' and window.log_view.accessibleName() == 'Log'
     assert window.drawer.tabs.accessibleName() == 'Activity'
     assert all(tab_widget.accessibleName() for tab_widget in window.drawer.findChildren(QAbstractButton))
 

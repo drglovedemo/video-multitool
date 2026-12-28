@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox, QPlainTextEdit
 from app import bars, parts, texts, titlebar
 from app.window import MainWindow, ToolError
 from core import jobs, programs, theme
+from tests.pages import using
 
 pytestmark = pytest.mark.gui
 
@@ -69,6 +70,7 @@ def test_the_bottom_bar_shows_problems_with_a_sign_and_progress_with_its_number(
     job.changed.emit()
 
 
+@using('convert', 'trim')
 def test_the_bottom_bar_says_where_the_open_page_saves(window):
     bar = window.bottom_bar
     window.resize(1280, 800)

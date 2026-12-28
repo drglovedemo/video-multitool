@@ -115,9 +115,9 @@ class Look:
 
 @dataclass(frozen=True)
 class Window:
-    """The part to keep, in the time of what ffmpeg reads: from ``begin`` s, ``pictures`` pictures (None: all)."""
+    """The part to keep, in the time of what ffmpeg reads: from ``begin`` s, ``pictures`` pictures (None: all). It begins with the
+    picture on the screen at that moment: the last one that is read before it."""
     begin: float = 0.0
-    slack: float = 0.0          # pictures this much earlier still belong to it (rounded times)
     pictures: int | None = None
 
 
@@ -126,10 +126,10 @@ def filters(video: VideoTrack, look: Look, window: Window, extra: tuple[str, ...
     """ffmpeg has turned the picture upright before this chain."""
     chain = []
     if window.begin:
-        chain += [f'trim=start={max(0.0, window.begin - window.slack):.6f}', f'setpts=PTS-{window.begin:.6f}/TB']
+        chain.append(f'setpts=PTS-{window.begin:.6f}/TB')       # what came up before the mark gets a time below 0 ...
     if video.interlaced:
         chain.append('bwdif=mode=send_frame:parity=auto:deint=interlaced')
-    chain.append(f'fps={look.fps}:start_time=0')
+    chain.append(f'fps={look.fps}:start_time=0')                # ... of which this keeps the last one
     if window.pictures is not None:
         chain.append(f'trim=end_frame={window.pictures}')
     if extra:

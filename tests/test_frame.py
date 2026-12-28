@@ -10,6 +10,7 @@ from app import window_texts
 from app.window import MainWindow
 from core import motion, moves, theme
 from core.jobs import RUNNING, Job
+from tests.pages import using
 
 pytestmark = pytest.mark.gui
 RUNS: list = []             # the jobs of the window that is tested
@@ -103,7 +104,7 @@ def test_jobs_and_log_go_over_into_each_other(window, qtbot, moving):
 
 def test_the_words_at_the_bottom_go_over_and_news_of_the_same_job_are_there_at_once(window, qtbot, moving, monkeypatch):
     bar = window.bottom_bar
-    goes_softly(qtbot, bar.said, lambda: bar.show_message('Something else to read'), moving)
+    goes_softly(qtbot, bar, lambda: bar.show_message('Something else to read'), moving)
     job = Job('Trim x', 'tests', lambda job: None)
     job.state = RUNNING
     active = [job]
@@ -115,7 +116,7 @@ def test_the_words_at_the_bottom_go_over_and_news_of_the_same_job_are_there_at_o
     assert bar.progress.isVisible() and bar.progress.value() == 20
     job.progress = 40
     bar.refresh()
-    assert id(bar.said) not in moves._sheets and bar.progress.value() == 40 and '40' in bar.text.text()
+    assert id(bar) not in moves._sheets and bar.progress.value() == 40 and '40' in bar.text.text()
     job.ask_before_close = False                    # a short look at a file fills no line
     bar.refresh()
     calm(qtbot)
@@ -186,6 +187,7 @@ def video(tmp_path):
     return file
 
 
+@using('trim')
 @pytest.mark.parametrize('app_look', ['monitors', 'monochrome'], indirect=True)
 def test_files_held_over_the_window_show_where_they_go(window, qtbot, video, app_look):
     said = window.bottom_bar.text.text()
@@ -245,6 +247,7 @@ def test_light_and_dark_go_over_into_each_other(window, qtbot, moving):
     calm(qtbot)
 
 
+@using('trim')
 @pytest.mark.parametrize('opens', [True, False], ids=['opens', 'closes'])
 def test_a_page_opened_while_activity_slides_comes_along(window, qtbot, moving, opens):
     if not opens:

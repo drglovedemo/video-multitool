@@ -111,11 +111,16 @@ _NOT_MEDIA = ('Invalid data found when processing input', 'moov atom not found',
 _ADDRESS = re.compile(r'\[[^\]\n]* @ [0-9a-fA-Fx]+\]\s*')
 
 
+def gone(path) -> MediaError | None:
+    """What to say about a file that was moved, renamed or deleted since it was added; None while it is there."""
+    return None if Path(path).is_file() else MediaError(texts.MEDIA_NOT_A_FILE.format(path=Path(path)))
+
+
 def _probe(path, chapters: bool, cancel, level: str) -> tuple[dict, str]:
     """ffprobe's streams and format as JSON, and what it wrote to stderr at ``level``."""
     path = Path(path)
-    if not path.is_file():
-        raise MediaError(texts.MEDIA_NOT_A_FILE.format(path=path))
+    if missing := gone(path):
+        raise missing
     args = [proc.exe('ffprobe'), '-v', level, '-protocol_whitelist', 'file,pipe',
             '-show_format', '-show_streams']
     if chapters:

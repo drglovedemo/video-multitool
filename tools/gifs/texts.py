@@ -4,7 +4,7 @@ from core import language
 from core.language import Plural
 
 TITLE = 'GIFs & frames'
-DESCRIPTION = 'Make a GIF, save still pictures or a contact sheet from a video'
+DESCRIPTION = 'Make a GIF, or save pictures or a picture sheet from a video'
 
 # ----- nothing open -----
 DROP_HERE = 'Drop a video here'
@@ -19,8 +19,10 @@ ONE_AT_A_TIME = 'GIFs & frames works on one video at a time. The first one was o
 
 # ----- left -----
 FACTS = '{width}×{height}  {length}'
-RATE = '{rate} fps'
+RATE = '{rate} frames/s'
 OPEN_ANOTHER = 'Open another…'
+STOPS = 'Ends at {time}'
+STOPS_TIP = 'This file is not complete, as when a download stopped: there is nothing to see after {time}.'
 NOW = 'Where the video is'
 MARK_BEFORE = 'Start of the part'
 FRAME_BACK = 'One frame back'
@@ -35,22 +37,22 @@ END_HERE = 'End part here'
 CLEAR_MARK = 'Clear the marks'
 
 # ----- right -----
-MODES = {'animation': 'Animation', 'stills': 'Stills', 'sheet': 'Sheet'}
+MODES = {'animation': 'Animation', 'stills': 'Pictures', 'sheet': 'Sheet'}
 MODE_NAME = 'What to make'
-MODE_TIPS = {'animation': 'A GIF or an animated WebP of the marked part', 'stills': 'Still pictures as PNG or JPG',
-             'sheet': 'One picture with a grid of frames and their times'}
+MODE_TIPS = {'animation': 'A GIF or an animated WebP of the marked part', 'stills': 'Single pictures as PNG or JPG',
+             'sheet': 'Many small pictures on one page, each with its time'}
 FORMAT = 'Format'
 FORMAT_TIPS = {'gif': 'Plays everywhere, 256 colours', 'webp': 'Smaller and with more colours; newer apps only'}
 SIZE = 'Size'
 SIZE_ORIGINAL = 'Full'
 SIZE_TIP = 'The longer side of the picture. It is never made bigger than the video.'
-FPS = 'Frames a second'
-FPS_TIP = 'Only rates that play at the right speed are offered.'
+FPS = 'Frames per second'
+FPS_TIP = 'More frames look smoother and make a bigger file.'
 LOOP = 'Repeat'
 LOOPS = {'forever': 'Forever', 'once': 'Once'}
-LIMIT = 'Fit under, MB'
+LIMIT = 'Fit under'
 LIMIT_HINT = 'no limit'
-LIMIT_TIP = 'For example 5 MB or 500 KB. The picture gets smaller until the file fits; empty means no limit.'
+LIMIT_TIP = 'For example 5 MB or 500 KB; a number alone is MB. The picture gets smaller until the file fits; empty means no limit.'
 LIMIT_WRONG = 'Type a size such as 5 MB or 500 KB, or leave it empty.'
 WHICH = 'Save'
 WHICHES = {'frame': 'This frame', 'every': 'Several'}
@@ -85,7 +87,10 @@ STOPPING = 'Stopping…'
 # ----- the strip -----
 STRIP = 'The video from start to end'
 STRIP_HELP = 'Click or drag to go somewhere. Drag an edge of the part to move it. Small lines show where pictures are taken.'
-RANGE = '{start} to {end}'
+TO = 'to'
+PART_START = 'Start of the part to use'
+PART_END = 'End of the part to use'
+NO_ROOM = 'There is no room for a part there.'
 SECONDS = '{seconds} s'
 PART_TIP = 'The part: {start} to {end}, {length}'
 
@@ -93,34 +98,35 @@ PART_TIP = 'The part: {start} to {end}, {length}'
 JOB_GIF = 'Make a GIF'
 JOB_WEBP = 'Make a WebP'
 JOB_STILLS = Plural('Save {count} picture', 'Save {count} pictures')
-JOB_SHEET = 'Make a contact sheet'
+JOB_SHEET = 'Make a picture sheet'
 STATUS_ANIMATION = 'Making the {kind}.'
 STATUS_AGAIN = 'Too big, making it smaller (try {number}).'
 STATUS_STILLS = 'Saving picture {number} of {count}.'
 STATUS_SHEET = 'Reading frame {number} of {count} for the sheet.'
 DONE_ANIMATION = 'Saved: {size}, {width}×{height}, {length}.'
 DONE_STILLS = Plural('{count} picture saved.', '{count} pictures saved.')
-DONE_SHEET = 'Contact sheet saved: {size}.'
+DONE_SHEET = 'Picture sheet saved: {size}.'
 STOPPED = 'Stopped. Nothing was saved.'
-MADE_SMALLER = 'Shrunk to {width}×{height}, {rate} frames a second.'
+MADE_SMALLER = 'Shrunk to {width}×{height}, {rate} frames/s.'
 SMALL_DAMAGE = 'A small damaged spot may show.'
 NOTHING_MOVES = 'Nothing moves: a still picture.'
-CANNOT_FIT = ('Even at {width}×{height} and {rate} frames a second this is bigger than {limit}. Ask for {smallest} or more.')
+CANNOT_FIT = 'Even at {width}×{height} and {rate} frames per second this is bigger than {limit}. Ask for {smallest} or more.'
 CANNOT_FIT_PART = 'Or mark a part of about {seconds} s.'
 CHECK_TOO_BIG = 'The file came out at {made}, over the {limit} asked for, so it was not saved.'
-CHECK_UNREADABLE = 'The finished file cannot be read back, so it was not saved.'
+CHECK_UNREADABLE = 'The finished file cannot be read, so it was not saved.'
 CHECK_WRONG = 'The finished file is not as long or as big as it should be, so it was not saved. The video may be damaged.'
 CANNOT_MAKE = 'Nothing could be made from this part. The video may be damaged or incomplete.'
-NO_GIF = 'This copy of ffmpeg cannot make GIFs. Install it again in Settings › Programs.'
-NO_WEBP = 'This copy of ffmpeg cannot make WebP. Choose GIF, or install ffmpeg again in Settings › Programs.'
-NO_HDR = 'This video is HDR and this copy of ffmpeg cannot turn it into normal colours. Install it again in Settings › Programs.'
+NO_GIF = 'The video engine on this computer cannot make GIFs. Install it again in Settings › Programs.'
+NO_WEBP = 'The video engine on this computer cannot make WebP. Choose GIF, or install it again in Settings › Programs.'
+NO_HDR = ('This video has HDR colours, and the video engine on this computer cannot turn them into normal ones. Install it '
+          'again in Settings › Programs.')
 NOT_WRITTEN = 'The picture could not be written. Check the output folder in Settings.'
 SHEET_TOO_BIG = 'That sheet would be too big to draw. Choose fewer frames.'
 
 # ----- file names -----
 FILE_STILL = '{name}, {time}'
-FILE_SHEET = '{name}, contact sheet'
-FOLDER_STILLS = '{name}, stills'
+FILE_SHEET = '{name}, picture sheet'
+FOLDER_STILLS = '{name}, pictures'
 SHEET_PART = 'part {start} to {end}'
 
 language.register(__name__)

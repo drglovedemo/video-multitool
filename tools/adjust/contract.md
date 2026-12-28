@@ -4,27 +4,33 @@
 
 **Offers**
 
-- One video: turn (0, 90, 180, 270), crop (dragged on the picture, any shape or a fixed one), resize (short side, never
+- One video: turn (0, 90, 180, 270), mirror (left and right change places), crop (dragged on the picture, any shape or a fixed one), resize (short side, never
   bigger), speed (0.25× to 4×, the sound keeps its pitch), and the sound: as it is, louder or quieter, evened out to a usual
-  loudness, none, or another file's sound.
+  loudness, none, another file's sound, or music under its own sound.
 - A live picture of the result. While it stands still it is one frame made by ffmpeg with the filters of the saved file; while
   it plays it is the player's picture, turned and cropped the same way.
 - Several changes are made in one ffmpeg run from the original, never one after the other. When only the sound changes, the
   picture is copied as it is.
-- The result is MP4, MOV, MKV or WebM as the source was, else MP4; H.264 (VP9 in WebM). HDR is made normal when the picture is
-  encoded. Text subtitles, chapters and the title are kept, their times following the speed. The place where it was taken is
+- A turn alone, in MP4 and MOV, is a mark in the file (`logic.marked`): the picture is copied. "Make the picture anew" is there for
+  very old players. A file whose own mark also mirrors is always made anew.
+- Undo and redo (`core.history`): each change is one step, a drag and a volume being moved count once.
+- The result is MP4, MOV, MKV or WebM as the source was, else MP4; H.264, H.265 when the source is (VP9 in WebM). H.265 and VP9 with
+  more than 8 bits keep HDR; else it is made normal when the picture is encoded. The page says which before saving. Text subtitles, chapters and the title are kept, their times following the speed. The place where it was taken is
   left out.
 - Every result is read back and decoded before it gets its name. Nothing is replaced; sources are only read.
 
 **Rules**
 
-- The order is turn, then crop, then resize. A crop is kept in the pixels of the picture as it is seen, after turning (the way
+- The order is turn, mirror, crop, resize. A crop is kept in the pixels of the picture as it is seen, after turning (the way
   `Clip.video.width/height` count), so turning afterwards keeps the same things in the frame.
+- Music: `save.listen` finds how loud both sounds are; `logic.music_gain` turns that and the slider into one gain, used for what is heard
+  and for what is saved. The middle of the slider is 12 dB under the video's own sound (alone: -16 LUFS). It repeats, fades out at the end,
+  and a limiter keeps the sum below the top.
 - A replacing sound plays at its own speed; it is cut at the picture's end or followed by silence.
 
 **Needs** `core.media`, `core.frames`, `core.strip`, `core.playback` (with its `errands`), `core.safety`, `core.jobs`, and from
 `core.encode`: `check`, `run`, `Settings`, `picture`, `tracks`, `codecs`, `plan.counted_from_start`, `damage`, `progress`,
-`problems`.
+`problems`. A save is a heavy job: it waits for other videos being made and says for which.
 
 **Announces** its line in the bottom bar (`ctx.bus.status`, `adjust`) while it saves. **Owns** the folder `Adjusted` in the output
 folder. It keeps no settings: every video starts unchanged.

@@ -6,7 +6,7 @@ from fractions import Fraction
 from typing import Callable
 
 from ..errors import ConversionError
-from ..media import Clip, clip_zero
+from ..media import Clip, clip_zero, packets
 from . import codecs, fit, picture, texts, tracks
 from .engine import Engine
 from .problems import CannotFit, megabytes
@@ -18,8 +18,9 @@ SEEK_EARLY = 5.0                # s; in these containers a jump can land after t
 _LOOSE_SEEK = ('mpegts', 'mpeg', 'avi', 'asf', 'flv')
 _A_LITTLE_EARLY = 1.0       # s; elsewhere: pictures shown before a key frame can be stored after it, and a jump skips those
 _FROM_FIRST_USED = ('mpegts', 'mpeg', 'ogg')    # recordings: ffmpeg counts from the first track it uses, not from the first
+_TIMELESS = ('mpeg',)            # not every picture in these says when it is shown, and a copy needs it
 _SUBTITLE_UP = 10.0         # s; one that began up to so long before the part and is still up is found
-_VARIABLE_SLACK = 0.002         # s; for steady rates half a picture
+_ROUNDED = 0.002                # s; files round their times this much
 _FIRST_PASS = 0.4               # work of a first pass, the last one = 1
 _BITS = {'high': 0.12, 'good': 0.075, 'small': 0.04}            # per pixel for H.264: a guess, for the expected size only
 _COPY_TOLERANCE = 1.001
@@ -53,6 +54,7 @@ class Plan:
     notes: tuple[str, ...] = ()
     kbps: int | None = None     # the picture's rate, for a wanted size
     rebuild: Callable | None = field(default=None, repr=False, compare=False)
+    lost: int = 0               # as in ``tracks.Tracks``
 
     def again(self, made: int, limit: int) -> Plan:
         """The last pass once more at a lower rate, after ``made`` bytes were more than ``limit``."""
@@ -67,7 +69,6 @@ class _Part:
     seconds: float | None
     pictures: int | None
     read_from: float            # where ffmpeg starts reading
-    slack: float
 
     @property
     def whole(self) -> bool:
@@ -76,27 +77,46 @@ class _Part:
 
 def _part(clip: Clip, settings: Settings, fps: Fraction) -> _Part:
     if settings.start is None and settings.end is None:
-        return _Part(0.0, clip.seconds, None, 0.0, 0.0)
+        return _Part(0.0, clip.seconds, None, 0.0)
     video, end = clip.video, settings.end
     if clip.seconds is not None:
         end = clip.seconds if end is None else min(end, clip.seconds)
     first = 0
     begin = max(0.0, settings.start or 0.0)
-    slack = _VARIABLE_SLACK if video.variable else float(1 / fps / 2)
     if begin and not video.variable:
         first = max(0, round((begin - video.start) * float(fps)))
         begin = max(0.0, video.start) + float(first / fps) if first else 0.0
     if end is None:
-        return _Part(begin, None, None, _read_from(clip, begin), slack)
+        return _Part(begin, None, None, _read_from(clip, begin))
     pictures = round((end - begin) * float(fps))
     if pictures < 1:
         raise ConversionError(texts.NOTHING_BETWEEN)
-    return _Part(begin, float(pictures / fps), pictures, _read_from(clip, begin), slack)
+    return _Part(begin, float(pictures / fps), pictures, _read_from(clip, begin))
 
 
 def _read_from(clip: Clip, begin: float) -> float:
     early = SEEK_EARLY if any(name in clip.container.split(',') for name in _LOOSE_SEEK) else _A_LITTLE_EARLY
     return max(0.0, begin - early) if clip.jumps else 0.0
+
+
+def begins_reading(clip: Clip, settings: Settings, cancel=None) -> float:
+    """Where reading has to begin for ``plan``, so that the picture on the screen at the start mark is there. A little before the mark, as a
+    rule; in a recording of a still screen that picture can have come up long before. A few quick looks."""
+    begin = settings.start or 0.0
+    read_from = _read_from(clip, begin)
+    if not read_from or clip.video is None or clip.video.start >= begin:
+        return read_from
+    zero, until, back = clip_zero(clip.info), begin + _ROUNDED, _A_LITTLE_EARLY
+    while read_from > 0:
+        found = [packet.time for packet in packets(clip.path, clip.video.index, around=(read_from + zero, until + zero), cancel=cancel)
+                 if packet.time is not None and packet.time <= until]
+        if found and max(found) >= read_from:
+            break
+        if found:                       # it came up before that; what is read must begin there
+            read_from = max(found) - _ROUNDED
+        else:                           # the jump went to a key frame after the mark: pictures are not stored in the order they are shown
+            read_from, back = read_from - back, back * 2
+    return max(0.0, read_from)
 
 
 def counted_from_start(clip: Clip, used, read_from: float) -> list:
@@ -120,9 +140,10 @@ def _read_args(clip: Clip, part: _Part, used, read_from: float) -> list:
     return args + source(clip.path)
 
 
-def plan(clip: Clip, settings: Settings, engine: Engine, *, may_copy: bool = True) -> Plan:
+def plan(clip: Clip, settings: Settings, engine: Engine, *, may_copy: bool = True, read_from: float | None = None) -> Plan:
     """How ``clip`` becomes what ``settings`` ask for. CannotFit when the wanted size is too small for its length.
-    ``may_copy``: False when copying the picture was tried and did not go well."""
+    ``may_copy``: False when copying the picture was tried and did not go well. ``read_from``: from ``begins_reading``, needed when the
+    video is really made."""
     video = clip.video
     if video is None:
         raise ConversionError(texts.NO_PICTURE)
@@ -135,7 +156,7 @@ def plan(clip: Clip, settings: Settings, engine: Engine, *, may_copy: bool = Tru
                            begin=settings.start or 0.0, small=bool(settings.fit_bytes))
     if settings.stay == 'only' or may_copy and _can_stay(clip, settings, stream):
         return _copied(clip, settings, chosen)
-    return _encoded(clip, stream, settings, engine, chosen)
+    return _encoded(clip, stream, settings, engine, chosen, read_from)
 
 
 # ----- a clip that is fine as it is -----
@@ -189,7 +210,8 @@ def _copied(clip: Clip, settings: Settings, chosen: tracks.Tracks) -> Plan:
     part = _part(clip, settings, picture.steady_rate(clip.video))
     lasts = None if part.pictures is None else part.seconds
     kept = frozenset(track.index for track in chosen.audio if _sound_stays(track, settings))
-    args = [*counted_from_start(clip, _used(clip, chosen), 0.0), *source(clip.path), '-map', f'0:{clip.video.index}',
+    timeless = ['-fflags', '+genpts'] if clip.container in _TIMELESS else []
+    args = [*counted_from_start(clip, _used(clip, chosen), 0.0), *timeless, *source(clip.path), '-map', f'0:{clip.video.index}',
             '-c:v:0', 'copy', *codecs.tag(clip.video.codec, settings.format),
             *tracks.sound_args(chosen, settings, settings.sound_kbps, 0.0, lasts, kept),
             *tracks.other_args(chosen, settings.format, seconds=lasts),
@@ -200,7 +222,8 @@ def _copied(clip: Clip, settings: Settings, chosen: tracks.Tracks) -> Plan:
             texts.ALREADY_FITS.format(limit=megabytes(settings.fit_bytes)) if settings.fit_bytes else texts.ALREADY_PLAYS)
     ends = _ends(clip, chosen, part)
     return Plan((Run(tuple(args)),), result, settings.format, (clip.video.width, clip.video.height), clip.video.fps, *ends,
-                0.0, len(chosen.audio), round(clip.size * _share(clip, settings)), '', False, (note, *chosen.notes))
+                0.0, len(chosen.audio), round(clip.size * _share(clip, settings)), '', False, chosen.told(note),
+                lost=chosen.lost)
 
 
 def _used(clip: Clip, chosen: tracks.Tracks) -> set[int]:
@@ -209,10 +232,12 @@ def _used(clip: Clip, chosen: tracks.Tracks) -> set[int]:
 
 # ----- a new picture -----
 
-def _encoded(clip: Clip, stream: dict, settings: Settings, engine: Engine, chosen: tracks.Tracks) -> Plan:
+def _encoded(clip: Clip, stream: dict, settings: Settings, engine: Engine, chosen: tracks.Tracks, read_from: float | None) -> Plan:
     video, notes = clip.video, []
     whole_rate = picture.steady_rate(video)
     part = _part(clip, settings, whole_rate)
+    if read_from is not None:
+        part = replace(part, read_from=min(part.read_from, read_from))
     ends = _ends(clip, chosen, part)
     shown = settings.filtered_size or (video.width, video.height)
     size, fps = picture.fitted(shown, settings.box), picture.limited_rate(whole_rate, settings.fps)
@@ -239,7 +264,7 @@ def _encoded(clip: Clip, stream: dict, settings: Settings, engine: Engine, chose
     begin = part.start - part.read_from
     pictures = None if part.pictures is None else max(1, round(part.seconds * float(fps)))
     chain = picture.filters(video, picture.Look(size, fps, pixels, colours),
-                            picture.Window(begin, part.slack, pictures), settings.filters, settings.filtered_size)
+                            picture.Window(begin, pictures), settings.filters, settings.filtered_size)
     result = RESULT + settings.format
     # Subtitles and chapters cannot be cut like the picture: where reading starts early, they come from the file opened once more.
     apart = part.read_from < part.start and bool(chosen.subtitles or clip.info.get('chapters'))
@@ -273,7 +298,8 @@ def _encoded(clip: Clip, stream: dict, settings: Settings, engine: Engine, chose
         runs = (Run((*reading, *head, *how, *tail)),)
         expected = _guess(clip, settings, chosen, size, fps, part.seconds or 0.0)
     return Plan(runs, result, settings.format, size, fps, *ends, part.start, len(chosen.audio), expected,
-                encoder or codecs.SOFTWARE[settings.codec], bool(encoder), (*notes, *chosen.notes), kbps, sized)
+                encoder or codecs.SOFTWARE[settings.codec], bool(encoder), chosen.told(*notes), kbps, sized,
+                chosen.lost)
 
 
 def _plain(fps: Fraction) -> str:

@@ -69,6 +69,37 @@ def test_what_is_stored_after_the_picture_goes_too(tmp_path, guard):
         assert samples.PLACE.encode() not in logic.save(guard, source).read_bytes()
 
 
+def test_a_phone_photo_with_a_second_picture_inside(tmp_path, guard):
+    source = samples.phone_photo(tmp_path / 'phone.jpg')
+    with Image.open(source) as opened:
+        assert opened.format == 'MPO' and opened.n_frames == 2
+    assert samples.SECOND.encode() in source.read_bytes()
+    report = logic.read(source)
+    assert {'place', 'device', 'date', 'name', 'picture'} <= kinds(report)
+    assert texts.PREVIEW_PICTURE not in [one.says for one in report.findings]          # (the second picture is not taken for one)
+    made = logic.save(guard, source)
+    data = made.read_bytes()
+    assert not words_in(data) and samples.SECOND.encode() not in data and not logic.read(made).findings
+    assert data.count(b'\xff\xd8\xff') == 1 and data.endswith(b'\xff\xd9')           # one picture, and nothing behind it
+    with Image.open(made) as opened, Image.open(source) as was:
+        assert opened.format == 'JPEG' and getattr(opened, 'n_frames', 1) == 1 and opened.getexif()[274] == 6
+        assert opened.convert('RGB').tobytes() == was.convert('RGB').tobytes()
+
+
+def test_an_heic_with_two_pictures_keeps_no_details_of_the_second(tmp_path, guard):
+    import pillow_heif
+    made = pillow_heif.from_pillow(samples.plain())
+    made.add_from_pillow(samples.plain((60, 40)))
+    for picture in made:
+        picture.info['exif'] = samples.exif()
+    made.save(tmp_path / 'two.heic')
+    with Image.open(tmp_path / 'two.heic') as opened:
+        opened.seek(1)
+        assert opened.getexif()[315] == samples.PERSON
+    data = logic.save(guard, tmp_path / 'two.heic').read_bytes()
+    assert not words_in(data) and len(pictures.pixels(data)) == 2
+
+
 def test_a_box_stored_after_an_heic_goes_too(tmp_path, guard):
     source = samples.picture(tmp_path, 'motion.heic')
     extra = b'a video with the place ' + samples.PLACE.encode()

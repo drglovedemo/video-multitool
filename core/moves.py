@@ -134,13 +134,14 @@ def _above(widget: QWidget, area: QWidget):
 
 @contextmanager
 def change(area: QWidget, items=(), *, duration: float = motion.NORMAL, held: QWidget | None = None, front: QWidget | None = None,
-           films: bool = False, pressed: bool = False):
+           films: bool = False, pressed: bool = False, ground: str = 'ground'):
     """What is done inside is seen as a movement. ``items``: the parts that keep who they are, as widgets or as ``{name: QRect}`` (or a
     function that gives them): they glide to their new places, new ones fade in, others fade out. The rest goes over from the one
     picture into the other. A change on top of a change goes on from what is seen at that moment. ``held``: the part that the hand is
     moving; it is where it belongs from the first picture on. ``front``: a part as wide as ``area`` that slides over all others from its
     lower edge; ``items`` has it as ``(widget, QRect)``, also while it is hidden below. ``films``: videos grow and shrink with their
-    places, and one that plays goes on. ``pressed``: it comes with the press of a mouse button already, not with its release."""
+    places, and one that plays goes on. ``pressed``: it comes with the press of a mouse button already, not with its release.
+    ``ground``: the colour (of the palette) that ``items`` lie on."""
     dragged = held is None and not pressed and QApplication.mouseButtons()
     if not _can_move(area) or dragged:              # while the hand moves something, the page follows it at once
         finish(area)
@@ -154,6 +155,8 @@ def change(area: QWidget, items=(), *, duration: float = motion.NORMAL, held: QW
     if sheet is None:
         playing = live.Playing(area) if films else None         # first: what the graphics card draws is in no picture of the window
         sheet = _Sheet(area, as_it_was(area), items, front, playing)
+        sheet.ground = ground
+        motion.arrive(area, 'fade', 'ghost')                    # what still came or went there is in that picture: it is part of this now
     for other in list(_sheets.values()):                    # what moves inside is part of this now
         if other is not sheet and area.isAncestorOf(other.area):
             other.end()
@@ -164,6 +167,8 @@ def change(area: QWidget, items=(), *, duration: float = motion.NORMAL, held: QW
         sheet.waits = False
         sheet.end()
         raise
+    if not sheet.over:
+        sheet.raise_()                      # a stack puts the page it turns to on top
     QTimer.singleShot(0, sheet, sheet.go)   # once everything has found its place, which is before the next picture
 
 
@@ -280,7 +285,7 @@ class _Sheet(QWidget):
     def __init__(self, area: QWidget, before: QImage, items, front: QWidget | None = None, playing: live.Playing | None = None):
         super().__init__(area)
         self.area, self.items, self.duration, self.held = area, (), motion.NORMAL, None
-        self.front, self.playing = id(front), playing
+        self.front, self.playing, self.ground = id(front), playing, 'ground'
         self.old_windows, self.windows = {}, {}         # part -> what it is seen through, before and after
         self.before, self.old = before, _places(area, items, self.old_windows)
         self.films: dict = {}               # videos: part -> the widget
@@ -300,6 +305,7 @@ class _Sheet(QWidget):
         self._sized: set = set()            # those that get wider or narrower with it: a square, a picture
         self._others: set = set()           # those of them that look different now
         self._last = False
+        self._colours = dict(theme.PALETTE)
         self.ensurePolished()               # first: the app's style sheet makes every widget see-through, and all under it is painted too
         for attribute in (Qt.WidgetAttribute.WA_TransparentForMouseEvents, Qt.WidgetAttribute.WA_OpaquePaintEvent,
                           Qt.WidgetAttribute.WA_NoSystemBackground):
@@ -319,7 +325,10 @@ class _Sheet(QWidget):
         if self.over or not self.waits:
             return
         QCoreApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
-        if self.over:                       # the layout gave the area another size
+        if self.over:
+            return
+        if self.area.rect().size() != self.size():     # the layout gave it another size, not only for a moment on the way
+            self.end()
             return
         self.waits = False
         windows: dict = {}
@@ -518,7 +527,7 @@ class _Sheet(QWidget):
         painter = QPainter(ground)
         for name in self._parts:
             if name in places:
-                painter.fillRect(self._seen(name, places), QColor(theme.PALETTE['ground']))
+                painter.fillRect(self._seen(name, places), QColor(theme.PALETTE[self.ground]))
         painter.end()
         return ground
 
@@ -564,6 +573,10 @@ class _Sheet(QWidget):
             self.deleteLater()
 
     def eventFilter(self, _area, event):        # noqa: N802 (Qt's name)
+        if event.type() == QEvent.Type.Resize and self.waits:       # a page that gets filled may be laid out twice: ``go`` looks how it ends
+            return False
+        if event.type() == QEvent.Type.PaletteChange and self._colours == theme.PALETTE:    # Qt has only given it the ones it has already
+            return False
         if event.type() in (QEvent.Type.Resize, QEvent.Type.Hide, QEvent.Type.PaletteChange, QEvent.Type.StyleChange):
             self.end()
         return False
@@ -713,7 +726,7 @@ def close_softly(window: QWidget):
 ghosts: list[_Ghost] = []           # nothing else holds a window without a parent
 
 
-def _picture_alone(widget: QWidget) -> QImage:
+def picture_alone(widget: QWidget) -> QImage:
     """The widget without what lies under it."""
     ratio = widget.devicePixelRatioF()
     image = QImage(widget.size() * ratio, QImage.Format.Format_ARGB32_Premultiplied)
@@ -723,9 +736,10 @@ def _picture_alone(widget: QWidget) -> QImage:
     return image
 
 
-def show(widget: QWidget, on: bool, *, duration: float = motion.QUICK):
+def show(widget: QWidget, on: bool, *, duration: float = motion.QUICK, seen: QImage | None = None):
     """``setVisible`` for a message, a result, a button: it fades in; when it goes, its picture fades where it was. Nothing happens when it
-    is as wanted already, so this may be called with every update of a page."""
+    is as wanted already, so this may be called with every update of a page. ``seen``: its ``picture_alone`` from
+    before, when it looks different by now."""
     on = bool(on)
     if on is not widget.isHidden():
         return
@@ -740,7 +754,7 @@ def show(widget: QWidget, on: bool, *, duration: float = motion.QUICK):
         return
     if motion.stop(widget, 'fade'):
         widget.setGraphicsEffect(None)
-    ghost = _Ghost(parent, _picture_alone(widget), widget.geometry())
+    ghost = _Ghost(parent, picture_alone(widget) if seen is None else seen, widget.geometry())
     widget.setVisible(False)
     motion.tween(ghost, 'ghost', 1.0, 0.0, ghost.fade, duration=duration * _LEAVES, done=ghost.deleteLater)
 

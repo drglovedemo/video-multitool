@@ -6,6 +6,7 @@ second-hand). ``target`` is what a file is made to fit: a little less, in plain 
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 LOOKED_UP = '2026-12-22'
@@ -44,3 +45,25 @@ SHORTS_SECONDS = 180
 SHORTS_CLAIMED_MUSIC_SECONDS = 60
 REELS_SHOWN_TO_ALL_SECONDS = 180
 TIKTOK_EVERY_ACCOUNT_SECONDS = 180
+
+
+# ----- a size somebody types -----
+_UNITS = (('kb', 1000), ('mb', MB), ('gb', 1000 * MB), ('k', 1000), ('m', MB), ('g', 1000 * MB))
+
+
+def read_size(text: str, least: int, most: int) -> int | None | bool:
+    """What is typed beside "Fit under": bytes for "20", "20 MB", "1,5 GB" or "500 kb"; None when nothing is typed (no limit); False when it
+    is no size, or not one from ``least`` to ``most``."""
+    typed = text.strip().lower().replace(',', '.')
+    if not typed:
+        return None
+    unit = MB
+    for name, value in _UNITS:
+        if typed.endswith(name):
+            typed, unit = typed[:-len(name)].strip(), value
+            break
+    try:
+        size = float(typed) * unit
+    except ValueError:
+        return False
+    return round(size) if math.isfinite(size) and least <= size <= most else False

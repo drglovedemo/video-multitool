@@ -1,24 +1,27 @@
 """Saving: every change in one ffmpeg run from the original, in a workspace, checked, then published. No Qt.
 
-When only the sound changes, the picture is copied as it is, so it loses nothing. Sources are only ever read.
+When only the sound changes, or only the turn where a mark in the file can say it, the picture is copied
+and loses nothing. Sources are only ever read.
 """
 from __future__ import annotations
 
 import json
+import re
+from dataclasses import replace
 from pathlib import Path
 
 from core import media, proc
 from core.encode import picture, texts as encode_texts
 from core.encode.checks import check
 from core.encode.codecs import software, tag
-from core.encode.damage import first_damage, is_serious, lost_seconds
+from core.encode.damage import first_damage, is_serious, lost_seconds, stops_at
 from core.encode.engine import engine
 from core.encode.make import Made, with_ending
 from core.encode.plan import counted_from_start
 from core.encode.problems import Damaged, TooShort, clock, in_words
 from core.encode.progress import Meter
 from core.encode.run import explain, run, source
-from core.encode.settings import FORMATS, Settings
+from core.encode.settings import Settings
 from core.encode import tracks
 from core.errors import ConversionError, FileProblem, ProcessFailed
 
@@ -30,25 +33,59 @@ CHECK_WEIGHT, MEASURE_WEIGHT, COPY_WEIGHT = 0.12, 0.15, 0.1
 _BITS = 0.15                    # per pixel: only to see whether the drive has room
 _SAMPLE_RATE = 48000
 _CHAPTERS = 'chapters.txt'
+_LISTENED = 600                 # s of each sound that are listened to for the balance of the music
+_LOUD = re.compile(r'^\s*I:\s*(-?[\d.]+|-?inf|nan) LUFS', re.M)
 _TOLERANCE = 0.5                # s: a new sound this much longer or shorter than the video is said
 
 
+def listen(clip: media.Clip, song: media.Clip, cancel=None) -> logic.Balance:
+    """How loud the video's own sound and the music are."""
+    own = tracks.choose(clip, logic.file_format(clip.path)).audio
+    main = next((track for track in own if track.default), own[0]) if own else None
+    return logic.Balance(None if main is None else _loudness(clip, main, cancel), _loudness(song, song.sound, cancel))
+
+
+def _loudness(clip: media.Clip, track, cancel) -> float | None:
+    said: list[str] = []
+
+    def on_stderr(line):
+        said.append(line)
+        del said[:-40]                      # the figures come last
+    code = proc.stream([proc.exe('ffmpeg'), '-hide_banner', '-nostdin', '-nostats', '-v', 'info', '-t', _LISTENED, *source(clip.path),
+                        '-map', f'0:{track.index}', '-vn', '-sn', '-dn', '-af',
+                        ','.join([*logic.both_sides(track.channels), 'ebur128=framelog=quiet']), '-f', 'null', '-'],
+                       on_stderr=on_stderr, cancel=cancel, gentle=True)
+    text = '\n'.join(said)
+    if code:
+        raise explain(ProcessFailed(text[-600:]), clip.path, clip.path.name)
+    found = _LOUD.findall(text)
+    loud = float(found[-1]) if found else -70.0
+    return loud if loud > -70 else None
+
+
 @in_words
-def save(clip: media.Clip, choices: logic.Choices, guard, name: str, *, progress=None, cancel=None, log=None) -> Made:
-    """Make the adjusted video and put it in the output folder as ``name`` (without the file type)."""
+def save(clip: media.Clip, choices: logic.Choices, guard, name: str, *, balance: logic.Balance | None = None, progress=None,
+         cancel=None, log=None) -> Made:
+    """Make the adjusted video and put it in the output folder as ``name`` (without the file type). ``balance``: from ``listen``, when
+    the page has it already."""
     if not clip.current():
         clip = media.read(clip.path, cancel=cancel)
     video = clip.video
     if video is None:
         raise ConversionError(encode_texts.NO_PICTURE)
     new = None
-    if choices.sound == 'replace':
+    if choices.sound in logic.WITH_FILE:
         new = media.read(choices.new_sound, cancel=cancel)
         if new.sound is None:
             raise ConversionError(texts.NO_SOUND_IN.format(name=Path(choices.new_sound).name))
+    if choices.sound == 'music' and balance is None:
+        balance = listen(clip, new, cancel)
+    stop = stops_at(clip, cancel)
+    if stop is not None:
+        raise Damaged(stop)
     container = logic.file_format(clip.path)
     with guard.workspace(logic.FOLDER) as workspace:
-        job = _Job(clip, choices, new, container, workspace, guard, name, progress, cancel, log)
+        job = _Job(clip, choices, new, balance, container, workspace, guard, name, progress, cancel, log)
         # Copying keeps the picture untouched; a file that cannot be copied faultlessly is encoded instead.
         same_kind = clip.path.suffix.lower().lstrip('.') in (container, 'm4v')
         if not logic.picture_changed(clip, choices) and same_kind:
@@ -70,20 +107,22 @@ def save(clip: media.Clip, choices: logic.Choices, guard, name: str, *, progress
 
 
 class _Job:
-    def __init__(self, clip, choices, new, container, workspace, guard, name, progress, cancel, log):
-        self.clip, self.choices, self.new, self.container = clip, choices, new, container
+    def __init__(self, clip, choices, new, balance, container, workspace, guard, name, progress, cancel, log):
+        self.clip, self.choices, self.new, self.balance, self.container = clip, choices, new, balance, container
         self.workspace, self.guard, self.name = workspace, guard, name
         self.progress, self.cancel, self.log = progress, cancel, log
         video = clip.video
         self.end = (video.start + video.seconds) if video.seconds is not None else clip.seconds
 
     def build(self, *, copy: bool) -> tuple[media.Clip, Path, list[str]]:
+        if not copy:
+            self.choices = replace(self.choices, anew=True)     # also after a copy that did not go well
         clip, choices = self.clip, self.choices
         video = clip.video
         chosen = tracks.choose(clip, self.container, sound=choices.sound not in ('mute', 'replace'))
         notes = list(chosen.notes)
         length = logic.result_seconds(self.end, choices)        # of the picture in the result
-        size = (video.width, video.height) if copy else logic.result_size(clip, choices)
+        size = logic.turned_size(clip, choices.turn) if copy else logic.result_size(clip, choices)
         self.guard.check_room(self._room(copy, size, length))
         level = choices.sound == 'level' and bool(chosen.audio)
         weights = [*([MEASURE_WEIGHT] * len(chosen.audio) if level else []), COPY_WEIGHT if copy else 1.0,
@@ -92,11 +131,13 @@ class _Job:
         measured = [self._measure(track, meter.step(number)) for number, track in enumerate(chosen.audio)] if level else []
         if level and None in measured:
             notes.append(texts.TOO_QUIET)
-        codec = video.codec if copy else FORMATS[self.container][0]
+        codec = video.codec if copy else logic.codec(clip)
         args = self._arguments(chosen, codec, copy, measured, notes)
         result = self.workspace / f'result.{self.container}'
         report = self._run([*args, result.name], length, meter.step(len(weights) - 2))
         made = self._check(result, size, length, chosen, meter.step(len(weights) - 1))
+        if copy and made.video.rotation != (video.rotation + choices.turn) % 360:       # half a turn does not show in the size
+            raise ConversionError(encode_texts.CHECK_SHAPE)
         if not copy:
             self._judge_damage(report, notes)
         return made, result, notes
@@ -106,9 +147,12 @@ class _Job:
         clip, choices, container = self.clip, self.choices, self.container
         video = clip.video
         used = {video.index, *(track.index for track in (*chosen.audio, *chosen.subtitles)), *chosen.attachments}
-        args = [*counted_from_start(clip, used, 0.0), *source(clip.path)]
+        turned = [f'-display_rotation:{video.index}', logic.mark(clip, choices)] if copy and choices.turn % 360 else []
+        args = [*counted_from_start(clip, used, 0.0), *turned, *source(clip.path)]
         inputs = 1
         if self.new is not None:
+            if choices.sound == 'music':
+                args += ['-stream_loop', -1]            # again and again until the video ends
             args += source(self.new.path)
             inputs += 1
         chapters = choices.speed != 1 and clip.chapters
@@ -118,10 +162,11 @@ class _Job:
             args += ['-f', 'ffmetadata', '-protocol_whitelist', 'file,pipe', '-i', _CHAPTERS]
         args += ['-map', f'0:{video.index}']
         if copy:
-            args += ['-c:v:0', 'copy', *tag(codec, container)]
+            args += ['-c:v:0', 'copy', *tag(codec, container),
+                     *(['-strict', 'unofficial'] if video.dolby_vision else [])]        # for its description
         else:
             args += self._picture(codec, notes)
-        args += self._sound(chosen, codec if codec in FORMATS[container] else FORMATS[container][0], measured, notes)
+        args += self._sound(chosen, logic.codec(clip), measured, notes)
         args += tracks.other_args(chosen, container)
         if choices.speed != 1:
             for number in range(len(chosen.subtitles)):
@@ -140,18 +185,22 @@ class _Job:
         stream = next(one for one in clip.info['streams'] if one['index'] == video.index)
         if picture.only_dolby_vision(stream):
             raise ConversionError(encode_texts.DOLBY_VISION_ONLY)
-        colours = picture.colours(video, stream, keep_wide=False)
+        colours = picture.colours(video, stream, keep_wide=logic.deep(clip))
         if colours.convert and 'zscale' not in engine().filters:
             raise ConversionError(encode_texts.NO_HDR_FILTER)
         if video.hdr and colours.convert:
             notes.append(encode_texts.HDR_TO_NORMAL)
         elif video.dolby_vision:
             notes.append(encode_texts.DOLBY_VISION_LEFT)
+        # Dolby Vision's extra layer no longer matches a new picture.
+        plain = ['-dolbyvision', 0] if video.dolby_vision and logic.deep(clip) and codec == 'hevc' else []
         return ['-filter:v:0', logic.video_chain(clip, self.choices, colours), *software(codec, QUALITY, False),
-                *tag(codec, self.container)]
+                *plain, *tag(codec, self.container)]
 
     def _sound(self, chosen: tracks.Tracks, codec: str, measured: list, notes: list[str]) -> list:
         choices, container = self.choices, self.container
+        if choices.sound == 'music':
+            return self._music(chosen)
         if self.new is not None:
             return self._new_sound(notes)
         filters = logic.sound_filters(choices)
@@ -162,6 +211,29 @@ class _Job:
             if found is not None:
                 place = args.index(f'-filter:a:{number}') + 1
                 args[place] += ',' + logic.loudness_apply(found)
+        return args
+
+    def _music(self, chosen: tracks.Tracks) -> list:
+        """The song under every sound track of the video, or alone where there is none."""
+        choices, clip = self.choices, self.clip
+        kind = 'opus' if self.container == 'webm' else 'aac'
+        count = max((min(8, track.channels or 2) for track in chosen.audio), default=2)
+        count = count if count in (6, 8) else 2
+        gain = logic.music_gain(self.balance, choices.music)
+        args = ['-filter_complex', logic.mix([(track.index, track.channels) for track in chosen.audio],
+                                             (self.new.sound.index, self.new.sound.channels), count, choices, gain,
+                                             logic.result_seconds(clip.seconds, choices))]
+        for number in range(max(1, len(chosen.audio))):
+            args += ['-map', f'[mixed{number}]', *tracks.encoder(kind, count, tracks.kbps(count, SOUND_KBPS), number),
+                     f'-ar:a:{number}', _SAMPLE_RATE, f'-ac:a:{number}', count]
+            if kind == 'opus' and count > 2:
+                args += [f'-mapping_family:a:{number}', 1]
+        for number, track in enumerate(chosen.audio):       # what ffmpeg does not take along through a mix
+            stream = next(one for one in clip.info['streams'] if one['index'] == track.index)
+            for key in ('language', 'title'):
+                if value := (stream.get('tags') or {}).get(key):
+                    args += [f'-metadata:s:a:{number}', f'{key}={value}']
+            args += [f'-disposition:a:{number}', 'default' if track.default else 0]
         return args
 
     def _new_sound(self, notes: list[str]) -> list:
@@ -227,7 +299,10 @@ class _Job:
 
         def lasts(track):
             return None if track is None or track.seconds is None else (track.start + track.seconds) / choices.speed
-        if self.new is not None:
+        if choices.sound == 'music':
+            whole = sound_seconds = logic.result_seconds(clip.seconds, choices)
+            sound = True
+        elif self.new is not None:
             whole, sound_seconds, sound = length, length, True
         else:
             whole = logic.result_seconds(clip.seconds, choices)

@@ -3,12 +3,12 @@ filled in by the code."""
 from core import language
 
 TITLE = 'Size calculator'
-DESCRIPTION = 'How long a video can be under a given size, or how big it gets'
+DESCRIPTION = 'How long a video can be to fit under a size, or how big it gets'
 
 MODES = {'fits': 'How long fits', 'size': 'How big it gets'}
 
 # ----- what is asked -----
-LARGEST = 'Largest file'
+LARGEST = 'Fit under'
 TARGETS = {'free': 'Discord, free account: {size}', 'basic': 'Discord, Nitro Basic: {size}', 'nitro': 'Discord, Nitro: {size}',
            'boosted_50': 'Discord, boosted server (level 2): {size}', 'boosted_100': 'Discord, boosted server (level 3): {size}',
            'custom': 'Another size'}
@@ -18,9 +18,10 @@ LENGTH = 'Length of the video'
 HOURS = 'Hours'
 MINUTES = 'Minutes'
 SECONDS = 'Seconds'
-PICTURE = 'Picture'
+PICTURE = 'Picture size'
+FOUR_K = '4K'
 RATE = 'Frames per second'
-CODEC = 'Codec'
+CODEC = 'Video type'
 CODEC_TIPS = {'h264': 'Plays everywhere', 'hevc': 'Smaller at the same quality; newer devices only',
               'av1': 'Smallest, but slow to make; new devices only'}
 SOUND = 'With sound'

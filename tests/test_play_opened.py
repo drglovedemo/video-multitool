@@ -8,6 +8,7 @@ from app import single
 from app.window import MainWindow
 from conftest import make_clip
 from core import settings
+from tests.pages import using
 
 pytestmark = pytest.mark.gui
 
@@ -47,6 +48,7 @@ def player(window, qtbot, name, playing):
     return session
 
 
+@using('player')
 def test_an_opened_file_plays_when_the_app_was_closed_and_when_it_is_open(start, qtbot, clips):
     window = start(clips[0])
     session = player(window, qtbot, 'a.mp4', True)
@@ -57,6 +59,7 @@ def test_an_opened_file_plays_when_the_app_was_closed_and_when_it_is_open(start,
     player(window, qtbot, 'b.mp4', True)
 
 
+@using('player')
 def test_switched_off_an_opened_file_stands_ready(start, qtbot, clips):
     window = start()
     window.settings_page.play_opened.setChecked(False)
@@ -66,6 +69,7 @@ def test_switched_off_an_opened_file_stands_ready(start, qtbot, clips):
     assert player(start(clips[1]), qtbot, 'b.mp4', False).position == 0         # the next start
 
 
+@using('player')
 def test_a_dropped_file_does_not_play(start, qtbot, clips):
     window = start()
     window.show_tool('player')
@@ -73,6 +77,7 @@ def test_a_dropped_file_does_not_play(start, qtbot, clips):
     player(window, qtbot, 'a.mp4', False)
 
 
+@using('player')
 def test_it_plays_once_the_setup_has_brought_the_programs(start, qtbot, clips, monkeypatch):
     window = start()
     taken = []
@@ -86,6 +91,7 @@ def test_it_plays_once_the_setup_has_brought_the_programs(start, qtbot, clips, m
     assert taken == [(clips[:1], True)] * 2
 
 
+@using('player')
 def test_it_is_on_for_settings_saved_before_it_was_there(tmp_path):
     saved = tmp_path / 'old.json'
     saved.write_text(json.dumps({'look': 'monochrome'}), 'utf-8')

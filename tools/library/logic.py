@@ -143,11 +143,6 @@ def usable_places(saved) -> list[str]:
     return [place for place in saved if isinstance(place, str) and place.strip()] if isinstance(saved, list) else []
 
 
-def is_inside(path, folder) -> bool:
-    path, folder = key_of(path), key_of(folder)
-    return path == folder or path.startswith(folder.rstrip('\\/') + os.sep)
-
-
 def _above(path) -> list[str]:
     """This place and every folder above it, written so that they can be compared."""
     key, found = key_of(path), []

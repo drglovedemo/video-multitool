@@ -36,7 +36,7 @@ TEXT_MODULES = [name.removesuffix(SPANISH_END) for name in modules(f'*texts{SPAN
 # may read the same in Spanish; any other word means that the text is still in English.
 SAME_WORDS = set("""video videos normal extras error fps s
     finder discord nitro tv webm""".split())
-NAMES = ('Nitro Basic', 'Martin Riedl')
+NAMES = ('Nitro Basic', 'Martin Riedl', 'WebP')
 
 
 def fields(text: str) -> set:
