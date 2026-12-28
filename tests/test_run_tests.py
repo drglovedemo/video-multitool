@@ -1,6 +1,7 @@
 """How GitHub runs the tests (.github/run_tests.py): a failure by chance is repeated once and always named."""
 import importlib.util
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -40,6 +41,21 @@ def test_what_passes_the_second_time_is_green_and_named(script, capsys, tmp_path
 def test_a_real_failure_stays_red(script, tmp_path):
     script.failed(1)
     assert script.main(answers(1, 1)) == 1 and not (tmp_path / 'summary.md').exists()
+
+
+def test_pytest_really_repeats_only_what_failed(script, monkeypatch, tmp_path):
+    """With the real pytest and this project's pytest.ini, which switches off what it needs to remember a failure."""
+    shutil.copy(PLACE.parents[1] / 'pytest.ini', tmp_path)
+    (tmp_path / 'tests').mkdir()
+    (tmp_path / 'tests' / 'test_chance.py').write_text(
+        "from pathlib import Path\nDONE = Path(__file__).with_name('done.txt')\n\n\ndef test_fine():\n"
+        "    DONE.write_text((DONE.read_text() if DONE.exists() else '') + 'x')\n\n\ndef test_by_chance():\n"
+        "    tried = DONE.with_name('tried')\n    first = not tried.exists()\n    tried.touch()\n    assert not first\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(script, 'LAST', Path('.pytest_cache/v/cache/lastfailed'))
+    assert script.main() == 0
+    assert (tmp_path / 'tests' / 'done.txt').read_text() == 'x'         # the one that passed ran once
+    assert 'test_by_chance' in (tmp_path / 'summary.md').read_text('utf-8')
 
 
 @pytest.mark.parametrize('code, count', [(0, 0), (3, 1), (0xC0000005, 1), (1, 6), (1, 0)])

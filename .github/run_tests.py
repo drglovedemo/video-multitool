@@ -6,6 +6,7 @@ never repeated.
 """
 from __future__ import annotations
 
+import configparser
 import json
 import os
 import sys
@@ -20,7 +21,11 @@ LAST = Path('.pytest_cache/v/cache/lastfailed')
 
 
 def pytest(*args: str) -> int:
-    return hidden.run([sys.executable, '-m', 'pytest', '-q', *args]).returncode
+    # pytest.ini switches off its memory (no folder of its own in the project): without that nobody knows what failed
+    ini = configparser.ConfigParser()
+    ini.read('pytest.ini', 'utf-8')
+    options = ini['pytest']['addopts'].replace('-p no:cacheprovider', '')
+    return hidden.run([sys.executable, '-m', 'pytest', '-q', '-o', f'addopts={options}', *args]).returncode
 
 
 def failed_tests() -> list[str]:

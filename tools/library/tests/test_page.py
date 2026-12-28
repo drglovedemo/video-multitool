@@ -54,6 +54,7 @@ def page(qtbot, ctx, monkeypatch, tmp_path):
 def settled(qtbot, page):
     qtbot.waitUntil(lambda: page.looking is None and page.saving is None and not page._gather.isActive()
                     and not page.disk.busy() and not any(key[0] == 'open' for key in page.background._wanted), timeout=20000)
+    QCoreApplication.processEvents()    # Qt shows what was just made with the next events
 
 
 def filled(qtbot, page, *paths):
