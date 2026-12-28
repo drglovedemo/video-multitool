@@ -12,6 +12,7 @@ def add(window) -> QMenuBar:
     (``MainWindow._add_shortcuts``): said here too, neither would work."""
     bar = QMenuBar()
     bar.items = {}                  # the actions by their words; kept, because Python would let go of them
+    window.destroyed.connect(bar.deleteLater)       # nobody else would: it belongs to no window
 
     def item(menu, text: str, slot, keys: str = '', role=QAction.MenuRole.NoRole):
         action = bar.items[text] = menu.addAction(text)

@@ -1,5 +1,6 @@
 """The Mac's menu (app/macmenu.py): it does what it says and takes no key from the window or a page. Tried without a real Mac."""
 import pytest
+import shiboken6
 from PySide6.QtGui import QAction, QShortcut
 from PySide6.QtWidgets import QApplication
 
@@ -36,6 +37,16 @@ def test_what_is_in_it(menu, monkeypatch):
     items[window_texts.MENU_CLOSE].trigger()
     items[window_texts.MINIMIZE].trigger()
     assert done == ['close', 'minimize']
+
+
+def test_it_goes_with_its_window(qtbot):
+    """It belongs to no window: every closed one left four behind, and each change of the look became slower."""
+    window = MainWindow()
+    bar = macmenu.add(window)
+    window.close()
+    window.deleteLater()
+    del window
+    qtbot.waitUntil(lambda: not shiboken6.isValid(bar), timeout=5000)
 
 
 def test_its_keys_are_free_everywhere(menu):

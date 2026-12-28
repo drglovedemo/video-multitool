@@ -16,6 +16,7 @@ from core.emptypage import EmptyPage
 from core.history import History
 from core.result import ResultRow
 from core.toolkit import ToolSpec
+from core.widgets import shortcut_text
 
 
 @pytest.fixture
@@ -106,7 +107,7 @@ def test_a_file_is_copied_as_a_file(row, made, bus, qtbot, monkeypatch):
     row.copy_button.click()
     data = QGuiApplication.clipboard().mimeData()
     assert [url.toLocalFile() for url in data.urls()] == [made[0].as_posix()] and clipboard.files() == [made[0].as_posix()]
-    assert row.copy_button.text() == texts.COPIED and bus.said[-1] == texts.COPIED_SAID.format(count=1, keys='Ctrl+V')
+    assert row.copy_button.text() == texts.COPIED and bus.said[-1] == texts.COPIED_SAID.format(count=1, keys=shortcut_text('Ctrl+V'))
     row._again.timeout.emit()
     assert row.copy_button.text() == texts.COPY
     made[0].unlink()

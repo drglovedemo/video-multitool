@@ -1,10 +1,13 @@
 """Which look the app starts in: a new installation in Monochrome; whoever used it before keeps theirs, whatever happened to
 settings.json."""
 import json
+from pathlib import Path
 
 import pytest
 
 from core import looks, settings
+
+OUT = Path('/Out').absolute().as_posix()        # a whole path on Windows and on a Mac
 
 
 def look_of(path) -> str:
@@ -26,7 +29,7 @@ def test_a_new_installation_starts_in_monochrome_and_stays_in_it(path):
     assert json.loads(path.read_text('utf-8'))[looks.SETTING] == looks.MONOCHROME == look_of(path)
 
 
-@pytest.mark.parametrize('saved', [{}, {'language': 'en'}, {'output_root': 'D:/Out', 'appearance': 'dark'}])
+@pytest.mark.parametrize('saved', [{}, {'language': 'en'}, {'output_root': OUT, 'appearance': 'dark'}])
 def test_settings_that_name_no_look_keep_monitors(path, saved):
     """Saved by a version that had no choice of looks: an update must not change how the app looks."""
     path.write_text(json.dumps(saved), 'utf-8')

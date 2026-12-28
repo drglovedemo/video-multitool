@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from conftest import make_clip
+from core.widgets import shortcut_text
 from tools.player import logic, places, session as session_module, texts
 
 from .helpers import add, new_page, page, playing, ready, stay, videos  # noqa: F401
@@ -103,7 +104,7 @@ def test_clearing_is_taken_back(page, qtbot, videos):            # noqa: F811
     ready(page, qtbot)
     page.session.seek(3.0)
     page.session.clear()
-    assert page.stack.currentIndex() == 0 and not page.bring_back.isHidden() and 'Ctrl+Z' in said[-1]
+    assert page.stack.currentIndex() == 0 and not page.bring_back.isHidden() and shortcut_text('Ctrl+Z') in said[-1]
     page.bring_back.click()
     ready(page, qtbot)
     session = page.session
