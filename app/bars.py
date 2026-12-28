@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPainterPath, QPen, QPixmap
 
 from core import icons, theme
 
@@ -72,6 +72,21 @@ def picture(painter, key: str, colour: str, place: QRectF, filled: bool = False)
     if found is not None:
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         painter.drawPixmap(place, found, QRectF(found.rect()))
+
+
+def menu_icon(key: str, filled: bool = False) -> QIcon:
+    """The same picture for a line of a menu, in the colour of the line's words: also for the chosen line and one switched off."""
+    made = QIcon()
+    for mode, colour in ((QIcon.Mode.Normal, 'text'), (QIcon.Mode.Active, 'on_inverse'), (QIcon.Mode.Selected, 'on_inverse'),
+                         (QIcon.Mode.Disabled, 'muted')):
+        shown = QPixmap(2 * Tabs.picture, 2 * Tabs.picture)
+        shown.setDevicePixelRatio(2)
+        shown.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(shown)
+        picture(painter, key, theme.PALETTE[colour], QRectF(0, 0, Tabs.picture, Tabs.picture), filled)
+        painter.end()
+        made.addPixmap(shown, mode)
+    return made
 
 
 class Tabs(Bar):

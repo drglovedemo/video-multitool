@@ -52,7 +52,7 @@ LIGHT = {
     'hover': '#cfcfcf', 'pressed': '#bebebe', 'selection': '#c8c8c8',
     'live': '#d42314', 'warning': '#754a00', 'veil': '#e9e9e9', 'stage': '#7c7c7c',
 }
-# The three made-up videos in the small windows of Settings, Look: sky, hills, ground. Pictures, not colours of the app.
+# The three made-up videos in the small windows that show a look (app/look_cards.py): sky, hills, ground. Pictures, not colours of the app.
 SAMPLES = (('#8fb8cf', '#4d7186', '#c9a878'), ('#e8a35c', '#8a4a4e', '#3b2c3a'), ('#a9c3a0', '#55794f', '#2f4a35'))
 VEIL = 0.5                      # how strongly the veil covers a frame that is not done
 

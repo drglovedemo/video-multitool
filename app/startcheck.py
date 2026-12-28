@@ -97,7 +97,7 @@ def icons() -> int:
 
 
 def bar_icons() -> list[str]:
-    """The pictures in the bar at the top, each needed twice: also filled, for the open page. Where one is missing the app
+    """The pictures in the bar at the top and its menus, each needed twice: also filled, for the open page. Where one is missing the app
     shows another in its place, or none, and says nothing."""
     from core.icons import NAMES
 

@@ -1,6 +1,7 @@
-"""Settings, Look: a card per look with a small drawing of the app in it, its name and a few words. The drawing is a window of
-700 x 440 px at a smaller scale: every colour, corner and height comes from the look itself (``core.looks.Look``), so it follows
-when one of them changes. It is light or dark like the app; the card around it is drawn in the look that is on.
+"""A choice of looks (``LookCards``; Settings shows it, and any other window can): a card per look with a small drawing of the
+app in it, its name and a few words. The drawing is a window of 700 x 440 px at a smaller scale: every colour, corner and height
+comes from the look itself (``core.looks.Look``), so it follows when one of them changes. It is light or dark like the app; the
+card around it is drawn in the look that is on.
 """
 from __future__ import annotations
 
@@ -190,13 +191,19 @@ class LookCard(QRadioButton):
     """One look: the small window, its name and note. The chosen one has a thick edge and a check mark (never colour alone)."""
 
     def __init__(self, key: str, parent: QWidget | None = None):
-        super().__init__(texts.LOOK_CHOICES[key], parent)
-        self.key, self.note = key, texts.LOOK_NOTES[key]
+        super().__init__(parent)
+        self.key = key
         self._hover = 0.0                               # 0 = resting colours, 1 = hover colours; between while fading
-        self.setAccessibleName(self.text())
-        self.setAccessibleDescription(self.note)
+        self.retranslate()
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         tab_focus(self)
+
+    def retranslate(self):
+        """The words in the language in use."""
+        self.note = texts.LOOK_NOTES[self.key]
+        self.setText(texts.LOOK_CHOICES[self.key])
+        self.setAccessibleName(self.text())
+        self.setAccessibleDescription(self.note)
 
     # ----- size -----
     @staticmethod
@@ -279,21 +286,23 @@ class LookCard(QRadioButton):
 
 
 class LookCards(QWidget):
-    """The cards beside each other, or under each other where there is no room. Tab reaches the chosen one; the arrow keys
-    choose the next."""
-    picked = Signal(str)            # another look was chosen
+    """The cards beside each other (from 468 px), or under each other where there is no room. Tab reaches the chosen one; the
+    arrow keys choose the next. ``value`` and ``set_value`` as in ``Segmented``. It saves nothing and puts no look on: whoever
+    shows it does that on ``picked``. While it is open it follows a look that is put on elsewhere, light and dark; after another
+    language call ``retranslate``."""
+    picked = Signal(str)            # the person chose another look (not sent by ``set_value``)
 
     def __init__(self, chosen: str, parent: QWidget | None = None):
         super().__init__(parent)
         self.setAccessibleName(texts.LOOK)
-        self.value = chosen
         self.group = QButtonGroup(self)
         self.cards = {key: LookCard(key, self) for key in looks.KEYS}
         for card in self.cards.values():
             self.group.addButton(card)
             card.toggled.connect(self._show_tab_stop)
-        self.cards[chosen].setChecked(True)
-        self.group.buttonClicked.connect(lambda card: self._pick(card.key))
+        self.set_value(chosen)
+        self._look_on = theme.look().key
+        self.group.buttonClicked.connect(self._clicked)
         policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         policy.setHeightForWidth(True)
         self.setSizePolicy(policy)
@@ -303,10 +312,31 @@ class LookCards(QWidget):
         for card in self.cards.values():
             card.setFocusPolicy(Qt.FocusPolicy.TabFocus if card.isChecked() else Qt.FocusPolicy.NoFocus)
 
-    def _pick(self, key: str):
-        if key != self.value:
-            self.value = key
-            self.picked.emit(key)
+    def value(self) -> str:
+        return self._value
+
+    def set_value(self, key: str):
+        self._value = looks.usable(key)
+        self.cards[self._value].setChecked(True)
+
+    def _clicked(self, card: LookCard):
+        if card.key != self._value:
+            self._value = card.key
+            self.picked.emit(card.key)
+
+    def retheme(self):
+        """Another look was put on, here or elsewhere: its card is the chosen one. (Light and dark leave the choice alone.)"""
+        if theme.look().key != self._look_on:
+            self._look_on = theme.look().key
+            self.set_value(self._look_on)
+
+    def retranslate(self):
+        """The words in the language in use, and the height they need."""
+        self.setAccessibleName(texts.LOOK)
+        for card in self.cards.values():
+            card.retranslate()
+        self.updateGeometry()
+        self._arrange()
 
     def places(self, width: int) -> list[QRect]:
         """Where each card stands in this width. Cards in one line are equally high."""
@@ -328,6 +358,9 @@ class LookCards(QWidget):
 
     def resizeEvent(self, event):     # noqa: N802
         super().resizeEvent(event)
+        self._arrange()
+
+    def _arrange(self):
         for card, place in zip(self.cards.values(), self.places(self.width())):
             card.setGeometry(place)
 

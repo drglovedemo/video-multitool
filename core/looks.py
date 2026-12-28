@@ -30,7 +30,7 @@ class Look:
 
 
 MONITORS, MONOCHROME = 'monitors', 'monochrome'
-KEYS = (MONITORS, MONOCHROME)
+KEYS = (MONOCHROME, MONITORS)          # in the order they are offered
 DEFAULT = MONITORS
 SETTING = 'look'
 

@@ -3,7 +3,7 @@ import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import QAccessible, QEnterEvent, QImage, QPainter
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
 
 from app import look_cards, texts, texts_es_mx
 from app.window import MainWindow
@@ -159,6 +159,67 @@ def test_the_cards_wrap_and_their_words_fit(qtbot, app_look, monkeypatch, words,
     assert all(QRect(0, 0, width, cards.heightForWidth(width)).contains(place) for place in places)
     assert not places[0].intersects(places[1])
     assert all(place.height() >= card.heightForWidth(place.width()) for place, card in zip(places, cards.cards.values()))
+
+
+def test_both_cards_fit_beside_each_other_in_a_small_window(qtbot, app_look):
+    """In a window 560 px wide with the usual margins."""
+    host = QWidget()
+    column = QVBoxLayout(host)
+    column.setContentsMargins(theme.SIDE, theme.SIDE, theme.SIDE, theme.SIDE)
+    column.addWidget(cards := look_cards.LookCards('monochrome'))
+    column.addStretch()
+    qtbot.addWidget(host)
+    host.resize(560, 500)
+    host.show()
+    qtbot.waitExposed(host)
+    first, second = (card.geometry() for card in cards.cards.values())
+    assert host.width() == 560 and first.top() == second.top() and first.right() < second.left()
+    assert cards.rect().contains(first) and cards.rect().contains(second)
+
+
+def test_monochrome_comes_first(qtbot, app_look):
+    cards = look_cards.LookCards('monitors')
+    qtbot.addWidget(cards)
+    assert list(cards.cards) == ['monochrome', 'monitors'] and cards.value() == 'monitors'
+
+
+def test_the_choice_can_be_set_and_only_a_person_is_reported(qtbot, app_look):
+    cards, told = look_cards.LookCards('monitors'), []
+    qtbot.addWidget(cards)
+    cards.picked.connect(told.append)
+    cards.set_value('monochrome')
+    assert cards.value() == 'monochrome' and cards.cards['monochrome'].isChecked() and told == []
+    assert theme.look().key == 'monitors', 'the cards put nothing on by themselves'
+    theme.apply('light')                                    # light and dark leave the choice alone
+    assert cards.value() == 'monochrome'
+    cards.cards['monitors'].click()
+    assert told == ['monitors'] == [cards.value()]
+
+
+def test_the_cards_follow_a_look_that_is_put_on_elsewhere(qtbot, app_look):
+    cards, told = look_cards.LookCards('monitors'), []
+    qtbot.addWidget(cards)
+    cards.picked.connect(told.append)
+    theme.apply('dark', look='monochrome')
+    assert cards.value() == 'monochrome' and cards.cards['monochrome'].isChecked() and told == []
+
+
+def test_the_cards_change_their_language_while_they_are_open(qtbot, app_look):
+    from core import language
+    cards = look_cards.LookCards('monitors')
+    qtbot.addWidget(cards)
+    cards.resize(520, 400)
+    cards.show()
+    try:
+        language.use(language.SPANISH)
+        cards.retranslate()
+        card = cards.cards['monochrome']
+        assert cards.accessibleName() == texts_es_mx.LOOK
+        assert (card.text(), card.accessibleName(), card.note) == (*2 * (texts_es_mx.LOOK_CHOICES['monochrome'],), texts_es_mx.LOOK_NOTES['monochrome'])
+    finally:
+        language.use(language.ENGLISH)
+    cards.retranslate()
+    assert card.text() == 'Monochrome'
 
 
 @pytest.mark.parametrize('wide', [960, 1280])
