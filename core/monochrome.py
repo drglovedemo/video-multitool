@@ -107,6 +107,8 @@ QTabBar::tab {{ border-radius: {KEY}px; }}
 QTabBar::tab:selected {{ background: {p['pressed']}; }}
 QMenu {{ border: 1px solid {p['edge']}; border-radius: {MENU}px; padding: 4px; }}
 QMenu::item {{ border-radius: {ITEM}px; }}
+QMenu[pictures="true"]::item {{ padding-left: 8px; }}      /* the pages' menus: a picture, then the name */
+QMenu[pictures="true"]::icon {{ padding-left: 10px; }}
 QMenu::separator {{ margin: 4px 8px; }}
 QToolTip {{ border-radius: {ITEM}px; }}
 QSlider::groove:horizontal, QSlider::sub-page:horizontal {{ height: 4px; border-radius: 2px; }}
@@ -125,5 +127,5 @@ QLabel[role="brand"] {{ font-size: {theme.BODY}px; }}
 """
 
 
-LOOK = looks.Look(looks.MONOCHROME, LIGHT, DARK, corner=KEY, corner_check=5, corner_switch=9, ring=(4, 3, 6), playhead=True,
-                  arrow_gap=4, menu_gap=6, bar='tabs', sheet=sheet)
+LOOK = looks.Look(looks.MONOCHROME, LIGHT, DARK, corner=KEY, corner_big=BIG, corner_check=5, corner_switch=9, rims=True,
+                  ring=(4, 3, 6), playhead=True, arrow_gap=4, menu_gap=6, bar='tabs', sheet=sheet)

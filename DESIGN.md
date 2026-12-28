@@ -136,7 +136,8 @@ keeps their look, and settings that name none mean "Monitors". Changing it works
   its page; one line runs along the bar and over that tab. Pictures give way first when the room ends, then the last pages.
 - **Corners:** key 9, the page's one action and a tray 11, menu 11 with items 7, list 12, drop area 16, check box 5. Pictures and
   frames keep square corners: they are the video, not a control.
-- **Icons:** Phosphor regular, and the filled weight for the open page only (`assets/icons/fill/`).
+- **Icons:** Phosphor regular, and the filled weight for the open page only (`assets/icons/fill/`). The lines of the menus at the top
+  (Extras, More) have their page's picture too. Five were drawn for this app on Phosphor's grid (256, lines 16, round ends).
 - **Never:** shadows, gradients, glass, a second grey for the same job, round corners on pictures.
 
 ### How it is built
@@ -149,4 +150,7 @@ keeps their look, and settings that name none mean "Monitors". Changing it works
   of its own. A widget that paints itself or keeps a coloured picture needs `retheme()`.
 - **The bar at the top** stands in `app/bars.py`, one kind per look: its measures, and for the tabs also how they are painted.
   Two other bars were tried and left out: large names and tiles.
+- **The choice of looks** (`LookCards` in `app/look_cards.py`; Settings shows it): a card per look with a small window, drawn from that look's `Look` and palette, light or dark
+  like the app. The card itself is drawn in the look that is on; the chosen one has a 2 px edge and a check mark, the keyboard's
+  ring goes round it on the outside. A new look needs no picture, only its name and note in `app/texts.py`.
 - Pictures: `python design/shots_qt.py --look monochrome`.

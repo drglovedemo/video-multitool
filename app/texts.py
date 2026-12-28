@@ -85,8 +85,10 @@ APPEARANCE = 'Appearance'
 APPEARANCE_NOTE = 'System follows your computer and changes with it.'
 APPEARANCE_CHOICES = {'system': 'System', 'light': 'Light', 'dark': 'Dark'}
 LOOK = 'Look'
-LOOK_NOTE = 'Monitors has square corners and marks what is running in red. Monochrome has round keys and no red.'
+LOOK_NOTE = 'How the app looks. Both have a light and a dark version. Applies at once.'
 LOOK_CHOICES = {'monitors': 'Monitors', 'monochrome': 'Monochrome'}
+LOOK_NOTES = {'monitors': 'Square corners. Whatever is running is marked in red.',
+              'monochrome': 'Rounded buttons and icons on the tabs. Black, white and grey.'}
 ANIMATIONS = 'Animations'
 ANIMATIONS_NAME = 'Use animations'
 ANIMATIONS_NOTE = 'Short, quiet movements when something appears or moves. Off: everything changes at once.'

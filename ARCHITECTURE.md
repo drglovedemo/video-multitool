@@ -98,6 +98,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | `navigator.py`, `titlebar.py`, `activity.py` | the pages' names at the top; the window's own top bar; the bottom bar and Activity |
 | `bars.py` | how the bar at the top is measured and painted, one kind per look; the mark under the open page's name slides |
 | `registry.py` | finds the pages |
+| `look_cards.py` | the choice of looks (`LookCards`, for any window): a card per look with a small window drawn from that look's own values |
 | `settings_page.py`, `selftest.py`, `keys_window.py`, `parts.py` | Settings; Run tests; the list of shortcuts; small parts |
 | `single.py`, `handover.py`, `focus.py`, `launch.py` | one running copy; files handed to it; what starts it |
 | `taborder.py` | where Tab goes in the main window: as the window is read |

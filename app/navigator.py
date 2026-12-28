@@ -58,6 +58,7 @@ class _Page:
     title: str
     section: str
     tip: str = ''
+    icon: str = ''
     button: QPushButton | None = None       # pages in the Extras menu have none
 
 
@@ -147,7 +148,7 @@ class Navigator(QWidget):
     # ----- pages -----
     def add_page(self, widget: QWidget, title: str, section: str = VIDEO, tip: str = '', icon: str = '') -> int:
         index = self.stack.addWidget(widget)
-        page = _Page(title, section, tip)
+        page = _Page(title, section, tip, icon)
         if section != EXTRAS:
             page.button = self._button(title, tip, icon)
             page.button.clicked.connect(lambda: self.open(index))
@@ -244,18 +245,24 @@ class Navigator(QWidget):
         self._mark()                        # the click switched the button's look: put it right
         menu = QMenu(button)
         menu.setToolTipsVisible(True)
+        menu.setProperty('pictures', bars.now().icons)
         menu.aboutToHide.connect(menu.deleteLater)
         for number in self.menu_pages(button):
             page = self.pages[number]
             action = menu.addAction(page.title.replace('&', '&&'))
             action.setToolTip(page.tip)
+            if bars.now().icons and page.icon:
+                action.setIcon(bars.menu_icon(page.icon, filled=number == self.current()))
+                action.setIconVisibleInMenu(True)           # (a Mac leaves them out otherwise)
             action.triggered.connect(lambda _checked=False, number=number: self.open(number))
         menu.popup(button.mapToGlobal(button.rect().bottomLeft()) + QPoint(0, theme.look().menu_gap))
         return menu
 
     # ----- where everything stands -----
-    def _say(self, button: QPushButton, usual: str, inside: list[int]):
+    def _say(self, button: PageButton, usual: str, inside: list[int], picture: str):
+        """A menu's own name and picture, or those of the open page when it stands in this menu."""
         here = self.current()
+        button.icon_key = (self.pages[here].icon if here in inside else '') or picture
         text = self.pages[here].title if here in inside else usual
         button.setText(text.replace('&', '&&'))
         button.setAccessibleName(text)
@@ -277,7 +284,7 @@ class Navigator(QWidget):
         bar = bars.now()
         videos = [page for page in self.pages if page.section == VIDEO]
         settings = [page.button for page in self.pages if page.section == SETTINGS]
-        self._say(self.extras, texts.EXTRAS, self.menu_pages(self.extras))
+        self._say(self.extras, texts.EXTRAS, self.menu_pages(self.extras), 'toolbox')
         has_extras = bool(self.menu_pages(self.extras))
         ends = ([self.extras] if has_extras else []) + settings
         for button in settings:
@@ -308,9 +315,7 @@ class Navigator(QWidget):
         for number, button in enumerate(names):
             button.setVisible(number < fits)
         inside = self.menu_pages(self.more)
-        self._say(self.more, texts.MORE, inside)
-        here = self.current()               # with the open page's name comes its picture
-        self.more.icon_key = self.pages[here].button.icon_key if here in inside else 'dots-three'
+        self._say(self.more, texts.MORE, inside, 'dots-three')
         self.more.setVisible(fits < len(videos))
         self.extras.setVisible(has_extras)
         top = bar.top(self.height())

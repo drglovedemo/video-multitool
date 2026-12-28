@@ -5,16 +5,15 @@ import re
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QPoint, QRect, Qt
-from PySide6.QtGui import QColor, QImage, QRegion
+from PySide6.QtCore import QPoint, QRect, QSize, Qt
+from PySide6.QtGui import QColor, QIcon, QImage, QRegion
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit, QPushButton, QSlider, QSpinBox, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit, QMenu, QPushButton, QSlider, QSpinBox, QVBoxLayout, QWidget
 
-from app import bars, registry, texts, texts_es_mx
+from app import bars, look_cards, registry, texts, texts_es_mx
 from app.window import MainWindow
 from core import icons, looks, motion, settings, theme, widgets
 from core.stepper import Stepper
-from core.toolkit import VIDEO
 
 pytestmark = pytest.mark.gui
 ROOT = Path(__file__).resolve().parent.parent
@@ -41,19 +40,18 @@ def window(qtbot, app_look):
 
 
 def choose(window, key: str):
-    """As a person does: the list in Settings."""
-    box = window.settings_page.look
-    box.setCurrentIndex(box.findData(key))
+    """As a person does: its card in Settings."""
+    window.settings_page.look.cards[key].click()
     QApplication.processEvents()
 
 
 # ---------- the choice ----------
 
 def test_the_look_is_monitors_until_another_is_chosen(window):
-    box = window.settings_page.look
-    assert settings.DEFAULTS[looks.SETTING] == looks.DEFAULT == 'monitors' and box.currentData() == 'monitors'
-    assert [box.itemData(at) for at in range(box.count())] == list(looks.KEYS)
-    assert set(texts.LOOK_CHOICES) == set(texts_es_mx.LOOK_CHOICES) == set(looks.KEYS) == set(theme.LOOKS)
+    cards = window.settings_page.look.cards
+    assert settings.DEFAULTS[looks.SETTING] == looks.DEFAULT == 'monitors' and cards['monitors'].isChecked()
+    assert list(cards) == list(looks.KEYS) and sum(card.isChecked() for card in cards.values()) == 1
+    assert set(texts.LOOK_CHOICES) == set(texts_es_mx.LOOK_CHOICES) == set(texts.LOOK_NOTES) == set(looks.KEYS) == set(theme.LOOKS)
 
 
 def test_choosing_a_look_saves_it_and_puts_it_on_at_once(window):
@@ -110,11 +108,13 @@ def colours(image: QImage) -> dict[int, int]:
 
 
 @pytest.mark.parametrize('mode', MODES)
-def test_no_page_keeps_anything_of_the_look_before(window, mode):
+def test_no_page_keeps_anything_of_the_look_before(window, mode, monkeypatch):
     """Switched while every page is open: no area in a colour of the other look, on any page (a few points of
-    that shade are the soft edges of letters); and back again every page is exactly as before."""
+    that shade are the soft edges of letters); and back again every page is exactly as before. Without the small windows on
+    the cards in Settings: one of them shows the other look on purpose."""
+    monkeypatch.setattr(look_cards, 'paint_window', lambda *_: None)
     window.settings_page.set_appearance(mode)
-    window.settings_page.look.setCurrentIndex(0)
+    choose(window, 'monitors')
     pictures(window)                                                # every page has been open once: nothing is still loading
     before = pictures(window)
     old, new = theme.LOOKS['monitors'].palette(mode), theme.LOOKS['monochrome'].palette(mode)
@@ -146,9 +146,11 @@ def test_what_is_measured_or_drawn_once_is_done_again_for_another_look(window):
 
 
 def test_the_looks_values_stand_in_its_own_file():
-    """No page and no part of the app asks which look is on: they take what they need from theme.PALETTE and theme.look()."""
+    """No page and no part of the app asks which look is on: they take what they need from theme.PALETTE and theme.look(). (The choice of
+    looks, app/look_cards.py, has to know.)"""
     asks = re.compile(r"""MONOCHROME|['"]monochrome['"]|look\(\)\.key""")
-    own = {'core/looks.py', 'core/monochrome.py', 'core/theme.py', 'app/texts.py', 'app/texts_es_mx.py', 'app/bars.py'}
+    own = {'core/looks.py', 'core/monochrome.py', 'core/theme.py', 'app/texts.py', 'app/texts_es_mx.py', 'app/bars.py',
+           'app/look_cards.py'}
     found = [path.relative_to(ROOT).as_posix() for folder in ('core', 'app', 'tools') for path in (ROOT / folder).rglob('*.py')
              if 'tests' not in path.parts and asks.search(path.read_text('utf-8'))]
     assert set(found) <= own
@@ -290,12 +292,49 @@ def test_the_tabs_hold_every_page(qtbot, window, wide):
         assert (pages[0].with_icon, places[0], places[-1]) == first, 'the bar must not jump'
 
 
-def test_every_page_in_the_bar_has_its_own_picture():
-    """A wrong name would show a stand-in without a word."""
-    names = [page.spec.icon for page in registry.discover() if page.spec is not None and page.spec.section == VIDEO]
+def test_every_page_has_its_own_picture():
+    """In the bar or in the Extras menu. A wrong name would show a stand-in without a word."""
+    names = [page.spec.icon for page in registry.discover() if page.spec is not None]
     assert len(set(names)) == len(names) and all(names)
     for name in [*names, 'gear', 'toolbox', 'warning-circle']:
         assert icons.line_icon(name, '#000000') is not None and icons.line_icon(name, '#000000', filled=True) is not None, name
+
+
+def drawn_in(icon, mode=QIcon.Mode.Normal) -> tuple[set, int]:
+    """The colours of a menu's picture where it is solid, and how many points are drawn."""
+    image = icon.pixmap(QSize(16, 16), 2.0, mode).toImage()
+    points = [image.pixelColor(x, y) for x in range(image.width()) for y in range(image.height())]
+    return {point.name() for point in points if point.alpha() == 255}, sum(point.alpha() > 0 for point in points)
+
+
+@pytest.mark.parametrize('mode', MODES)
+def test_the_menus_at_the_top_show_each_pages_picture(window, monkeypatch, mode):
+    """Extras, and More in a narrow window; in the colour of the line's words, filled for the open page. Monitors has none."""
+    monkeypatch.setattr(QMenu, 'popup', lambda *_: None)
+    window.settings_page.set_appearance(mode)
+    window.resize(960, 700)
+    choose(window, 'monochrome')
+    QApplication.processEvents()
+    tabs, seen = window.tabs, 0
+    for button in (tabs.extras, tabs.more):
+        tabs.open(0)
+        numbers = tabs.menu_pages(button)
+        rest = [action.icon() for action in tabs.open_menu(button).actions()]
+        assert len(rest) == len(numbers) and not any(icon.isNull() for icon in rest)
+        assert len({icon.pixmap(16, 16).toImage().bits().tobytes() for icon in rest}) == len(rest), 'each its own'
+        for icon in rest:
+            assert drawn_in(icon)[0] == {theme.PALETTE['text']}
+            assert drawn_in(icon, QIcon.Mode.Active)[0] == {theme.PALETTE['on_inverse']}
+        if button is tabs.extras:
+            assert button.icon_key == 'toolbox'
+            tabs.open(numbers[-1])
+            assert button.icon_key == tabs.pages[numbers[-1]].icon == 'calculator', 'its name in the bar comes with its picture'
+            again = [action.icon() for action in tabs.open_menu(button).actions()]
+            assert drawn_in(again[-1])[1] != drawn_in(rest[-1])[1] and drawn_in(again[0]) == drawn_in(rest[0])
+        seen += len(rest)
+    assert seen >= 5
+    choose(window, 'monitors')
+    assert all(action.icon().isNull() for action in tabs.open_menu(tabs.extras).actions())
 
 
 def test_a_page_that_is_only_a_picture_says_its_name(window):
