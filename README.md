@@ -75,7 +75,8 @@ or press **Write yourself**. **Play this line** lets you hear whether it fits.
 The pages under **Extras**:
 
 - **QR codes:** type what the code should hold and press **Save code**. Try it with your phone before you print many.
-- **Image converter:** drop pictures or folders, choose the kind of file, and a side length or a largest file size if you like. Press **Convert**.
+- **Image converter:** drop pictures or folders, choose the kind of file, and a side length or a largest file size if you like. **Shape** cuts them to
+  1:1 (song covers), 16:9 and others: drag the frame to choose what stays. Press **Convert**.
 - **Remove private info:** drop pictures, videos or sound files. The page lists what they tell about you; **Save a clean copy** leaves that out.
 - **Colour palette:** drop a picture or a video. Click a colour to copy its code, or press **Save palette**.
 - **Size calculator:** type a size to see how long a video can be, or a length to see how big it gets.

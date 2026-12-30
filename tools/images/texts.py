@@ -3,7 +3,7 @@ filled in by the code."""
 from core import language
 
 TITLE = 'Image converter'
-DESCRIPTION = 'HEIC, WebP, AVIF, JPG and PNG into each other, one or many at a time'
+DESCRIPTION = 'HEIC, WebP, AVIF, JPG and PNG into each other, or into another shape such as a square'
 
 # ----- the command line -----
 ADD = 'Add pictures…'
@@ -40,6 +40,15 @@ LIST_NAME = 'Pictures to convert'
 QUALITY = 'Quality'
 LEVELS = {'small': 'Small file', 'good': 'Good', 'high': 'High'}
 EXACT = 'PNG keeps every pixel exactly.'
+SHAPE = 'Shape'
+OWN_SHAPE = 'As they are'
+SHAPES = {'1:1': '1:1, square, song covers', '4:3': '4:3, wide, classic photo', '3:2': '3:2, wide, camera photo',
+          '16:9': '16:9, wide, screens and videos', '21:9': '21:9, very wide, films', '4:5': '4:5, tall, posts',
+          '3:4': '3:4, tall, classic photo', '2:3': '2:3, tall, posters', '9:16': '9:16, tall, phone screens'}
+FRAME = 'Frame of what stays'
+FRAME_HELP = 'Drag the frame, or move it with the arrow keys. What lies outside is cut off.'
+FRAME_DRAG = 'Drag the frame to choose what stays'
+FRAME_FITS = 'Has this shape already'
 RESIZE = 'Picture size'
 AS_IS = 'As they are'
 LONGEST = 'Longest side {side} px'
@@ -53,7 +62,8 @@ KEPT = 'Camera details, such as the date and the place, stay in the new files.'
 FLATTEN = 'See-through parts become white in JPG.'
 
 # ----- notes on a converted picture -----
-NOTES = {'flattened': 'see-through parts made white', 'first_frame': 'first frame only', 'no_hdr': 'without the extra brightness for HDR screens',
+NOTES = {'cut': 'cut to {width} × {height}', 'flattened': 'see-through parts made white', 'first_frame': 'first frame only',
+         'no_hdr': 'without the extra brightness for HDR screens',
          'hdr_colours': 'made for HDR screens, so its colours look dull', 'shrunk': 'made {width} × {height}',
          'lower_quality': 'quality lowered to fit', 'no_details': 'camera details left out'}
 

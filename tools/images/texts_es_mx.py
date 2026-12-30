@@ -1,7 +1,7 @@
 """Image converter, Spanish (Mexico)."""
 
 TITLE = 'Convertidor de imágenes'
-DESCRIPTION = 'HEIC, WebP, AVIF, JPG y PNG entre sí, una o muchas a la vez'
+DESCRIPTION = 'HEIC, WebP, AVIF, JPG y PNG entre sí, o con otra forma, como un cuadrado'
 
 # ----- the command line -----
 ADD = 'Agregar imágenes…'
@@ -38,6 +38,15 @@ LIST_NAME = 'Imágenes por convertir'
 QUALITY = 'Calidad'
 LEVELS = {'small': 'Archivo ligero', 'good': 'Buena', 'high': 'Alta'}
 EXACT = 'PNG conserva cada píxel tal cual.'
+SHAPE = 'Forma'
+OWN_SHAPE = 'Como están'
+SHAPES = {'1:1': '1:1, cuadrada, portadas', '4:3': '4:3, ancha, foto clásica', '3:2': '3:2, ancha, foto de cámara',
+          '16:9': '16:9, ancha, pantallas y videos', '21:9': '21:9, muy ancha, cine', '4:5': '4:5, alta, publicaciones',
+          '3:4': '3:4, alta, foto clásica', '2:3': '2:3, alta, pósters', '9:16': '9:16, alta, celulares'}
+FRAME = 'Marco de lo que se queda'
+FRAME_HELP = 'Arrastra el marco o muévelo con las flechas. Lo que queda fuera se recorta.'
+FRAME_DRAG = 'Arrastra el marco para elegir qué se queda'
+FRAME_FITS = 'Ya tiene esta forma'
 RESIZE = 'Tamaño de imagen'
 AS_IS = 'Como están'
 LONGEST = 'Lado largo de {side} px'
@@ -51,7 +60,7 @@ KEPT = 'Los datos de la cámara, como la fecha y el lugar, se quedan en los arch
 FLATTEN = 'Las partes transparentes quedan blancas en JPG.'
 
 # ----- notes on a converted picture -----
-NOTES = {'flattened': 'transparencia en blanco', 'first_frame': 'solo el primer cuadro',
+NOTES = {'cut': 'recortada a {width} × {height}', 'flattened': 'transparencia en blanco', 'first_frame': 'solo el primer cuadro',
          'no_hdr': 'sin el brillo extra para pantallas HDR', 'shrunk': 'quedó de {width} × {height}',
          'hdr_colours': 'hecha para pantallas HDR, por eso sus colores se ven apagados',
          'lower_quality': 'con menos calidad para caber', 'no_details': 'sin los datos de la cámara'}

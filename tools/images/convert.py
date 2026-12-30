@@ -17,7 +17,7 @@ from PIL import Image, ImageCms, ImageOps
 from core import media
 from core.errors import MultitoolError, any_file_problem
 
-from . import colours, texts
+from . import colours, shapes, texts
 
 FOLDER = 'Images'               # the page's folder in the output folder (tool.py says the same)
 FORMATS = {'jpg': ('.jpg', 'JPEG'), 'png': ('.png', 'PNG'), 'webp': ('.webp', 'WEBP'), 'avif': ('.avif', 'AVIF'),
@@ -46,6 +46,8 @@ class Options:
     level: str = 'good'
     side: int = 0               # px: the longest side at most; 0 keeps it
     limit: int = 0              # bytes the file may have; 0 for no limit
+    shape: str = ''             # a key of shapes.SHAPES the picture is cut to; '' keeps its own
+    place: float = shapes.MIDDLE     # which part stays (shapes.part)
 
 
 @dataclass(frozen=True)
@@ -209,6 +211,27 @@ def prepare(picture: Image.Image, format_: str) -> tuple[Image.Image, bytes | No
     return picture, profile, notes
 
 
+def preview(path: Path, side: int) -> Image.Image:
+    """A small copy for the screen, upright and in the usual colours."""
+    picture = load(path)[0]
+    try:
+        if picture.mode in ('RGB', 'RGBA', 'L'):            # the others are made plain first
+            picture = _shrink(picture, side)
+        picture, still, _notes = prepare(picture, 'png')
+        picture = _shrink(picture, side)
+        if not still:
+            return picture
+        see = picture.getchannel('A') if 'A' in picture.getbands() else None
+        shown = _to_srgb(picture.convert('L' if picture.mode in ('L', 'LA') else 'RGB'), still, 'RGB')
+    except MemoryError:
+        raise ImageError(texts.TOO_BIG.format(name=path.name)) from None
+    except (OSError, ValueError, RuntimeError):
+        raise ImageError(texts.NOT_READABLE.format(name=path.name)) from None
+    if see is not None:
+        shown.putalpha(see)
+    return shown
+
+
 def _shrink(picture: Image.Image, side: int) -> Image.Image:
     longest = max(picture.size)
     if not side or longest <= side:
@@ -282,6 +305,13 @@ def convert(guard, source: Path, options: Options, check=lambda: None, turn=null
     picture, frames, details, lost = load(source)
     check()
     try:
+        kept = shapes.part(picture.size, options.shape, options.place)
+        if kept is not None:
+            picture = picture.crop(kept)
+            try:
+                details = shapes.without_preview(details)
+            except Exception:               # Pillow raises many kinds for odd camera data
+                details, lost = None, True
         picture, profile, notes = prepare(picture, options.format)
         picture = _shrink(picture, options.side)
         if frames > 1:
@@ -305,6 +335,8 @@ def convert(guard, source: Path, options: Options, check=lambda: None, turn=null
         raise ImageError(texts.NOT_WRITTEN.format(name=source.name)) from None
     if lost:
         notes.append('no_details')
+    if kept is not None and 'shrunk' not in notes:      # (that one says the size already)
+        notes.insert(0, 'cut')
     check()
     try:
         guard.check_room(len(data))

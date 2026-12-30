@@ -3,6 +3,15 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.9.0 — 2026-12-29
+
+**Image converter (under Extras): pictures in another shape**
+- New choice **Shape**: 1:1 (a square, for song covers), 4:3, 3:2, 16:9, 21:9, 4:5, 3:4, 2:3 and 9:16. The picture is cut, never stretched.
+- The picture is shown with a frame of that shape. Drag the frame, or move it with the arrow keys, to choose what stays. With many pictures each
+  one keeps its own frame; those you leave alone are cut around the middle.
+- It goes together with the kind of file, the side length and the largest file size, and the original stays as it is.
+- The small preview some cameras hide in a photo is left out of a cut picture, because it would still show what was cut off.
+
 ## v.0.8.1 — 2026-12-28
 
 One round of polish. Nothing new to learn.

@@ -146,7 +146,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
   `maker.py` the work, `edit.py` corrections; `engine.py` fetches Whisper after a yes, `extra.py` offers it in the setup window, `speech.py` and `heard.py` turn speech into lines; `table.py`
   the list of lines, `stage.py`, `transport.py`, `linebar.py` playing, `recovery.py` and `offer.py` lines that were not saved before a crash; the rest is
   the page.
-- `images/`: `convert.py` one picture (Pillow, pillow-heif), `colours.py` a colour profile for HEIC and AVIF files that say their colours by number only, `crowd.py` how many at once, by processor and pixels. `private_info/`: `pictures.py`, `films.py`,
+- `images/`: `convert.py` one picture (Pillow, pillow-heif), `shapes.py` the shapes and which part of a picture stays, `framer.py` the picture with the frame to drag, `colours.py` a colour profile for HEIC and AVIF files that say their colours by number only, `crowd.py` how many at once, by processor and pixels. `private_info/`: `pictures.py`, `films.py`,
   `findings.py`, `plain.py` (dates and places in words), and `logic.py` with the proof that nothing private stayed. `palette/`: `colours.py`, `source.py`, `save.py`. `size_calc/`: `logic.py`, with the figures Convert uses.
 
 **`design/`:** `smooth.py`, `smooth_scenes.py` how even the movements are; `shots_qt.py` hidden pictures of every screen, `scenes.py` the window's scenes, `clips.py` sample videos, `contact_sheet.py`.

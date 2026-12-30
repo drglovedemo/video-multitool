@@ -4,7 +4,7 @@ Reading the list and converting are jobs; the originals are only read.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, Signal
@@ -15,13 +15,16 @@ from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QHBoxLayout, QHea
 from core import intake, media, moves, parallel, safety, theme, words
 from core.errors import Cancelled, MultitoolError
 from core.jobs import FAILED
+from core.latest import Latest
 from core.result import ResultRow
+from core.shortlabel import ShortLabel
 from core.stepper import Stepper
 from core.widgets import EmptyHint, MenuButton, Segmented, add_shortcut, button, label, page, set_action
 
-from . import convert, crowd, texts
+from . import convert, crowd, shapes, texts
+from .framer import Framer
 
-DEFAULTS = {'format': 'jpg', 'level': 'good', 'side': 0, 'other_side': 1600, 'limit': 0, 'other_limit': 800}
+DEFAULTS = {'format': 'jpg', 'level': 'good', 'shape': '', 'side': 0, 'other_side': 1600, 'limit': 0, 'other_limit': 800}
 SIDES = (0, 3840, 2560, 1920, 1280, 800)
 LIMITS = (0, 10_000, 5_000, 2_000, 1_000, 500, 200)         # KB
 OTHER = -1                                                  # "another …" in the two menus
@@ -34,11 +37,13 @@ LEFT = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignAbsolute
 WIDEST = {PIXELS: '00000 × 00000', SIZE: '000.0 MB'}       # what the narrow columns must hold
 CELL = 24                                                   # px around the words in a cell
 ROW_HIGH = 26
+PREVIEW = 1200                                              # px: the longest side of the picture in the frame
+PREVIEWS = 8                                                # kept, so going back to a picture shows it at once
 
 
 def usable(saved: dict) -> dict:
     values = dict(DEFAULTS, **saved)
-    allowed = {'format': tuple(convert.FORMATS), 'level': convert.LEVELS, 'side': (*SIDES, OTHER),
+    allowed = {'format': tuple(convert.FORMATS), 'level': convert.LEVELS, 'shape': ('', *shapes.SHAPES), 'side': (*SIDES, OTHER),
                'limit': (*LIMITS, OTHER)}
     for key, choices in allowed.items():
         if values[key] not in choices:
@@ -53,6 +58,10 @@ def limit_words(kilobytes: int) -> str:
     if kilobytes == OTHER:
         return texts.OTHER_LIMIT
     return words.size(kilobytes * 1000) if kilobytes else texts.NO_LIMIT
+
+
+def shape_words(key: str) -> str:
+    return texts.SHAPES[key] if key else texts.OWN_SHAPE
 
 
 def side_words(side: int) -> str:
@@ -70,6 +79,7 @@ class Row:
     made_with: convert.Options | None = None        # the choices of the result
     made: dict = field(default_factory=dict)        # Options -> the result with these choices
     problem: str = ''
+    place: float = shapes.MIDDLE                     # which part of it stays when it is cut to a shape
     working: bool = False
 
 
@@ -127,6 +137,9 @@ class ImagesPage(QWidget):
         self.note_bad = False
         self.files: list[Path] = []     # made by the last converting
         self.failed = 0
+        self._framed_now = None                     # what of them the frame shows
+        self.previews: dict[Path, object] = {}      # path -> the small picture, or the words of a problem
+        self.looker = Latest(lambda path, _cancel: convert.preview(path, PREVIEW), self._looked, self)
         self.told = Told(self)
         self.told.found.connect(self._found)
         self.told.read.connect(self._read)
@@ -142,7 +155,8 @@ class ImagesPage(QWidget):
         body.setSpacing(28)
         left = QVBoxLayout()
         left.setSpacing(10)
-        left.addWidget(self._list(), 1)
+        left.addWidget(self._list(), 2)
+        left.addWidget(self._framing(), 3)
         self.state = ResultRow(ctx.bus, 'images', room=theme.KEY)
         left.addWidget(self.state)
         body.addLayout(left, 1)
@@ -200,6 +214,25 @@ class ImagesPage(QWidget):
         add_shortcut(tree, 'Delete', self.remove_selected, what=texts.REMOVE)
         return tree
 
+    def _framing(self) -> QWidget:
+        """Under the list while a shape is chosen: one picture with the frame of what stays."""
+        self.framing = QWidget()
+        box = QVBoxLayout(self.framing)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(6)
+        line = QHBoxLayout()
+        line.setSpacing(16)
+        self.framed_name = ShortLabel()
+        self.framed_hint = label('', 'dim')
+        line.addWidget(self.framed_name, 1)
+        line.addWidget(self.framed_hint)
+        box.addLayout(line)
+        self.framer = Framer()
+        self.framer.placed.connect(self._placed)
+        box.addWidget(self.framer, 1)
+        self.framing.hide()
+        return self.framing
+
     def _side(self, values: dict) -> QWidget:
         side = QWidget()
         side.setFixedWidth(PANEL)
@@ -212,6 +245,10 @@ class ImagesPage(QWidget):
         box.addWidget(self.quality_name)
         box.addWidget(self.level, 0, Qt.AlignmentFlag.AlignLeft)
         box.addWidget(self.exact)
+        box.addSpacing(10)
+        box.addWidget(label(texts.SHAPE, 'dim'))
+        self.shape = Menu(('', *shapes.SHAPES), values['shape'], shape_words, texts.SHAPE, lambda value: self._chose('shape', value))
+        box.addWidget(self.shape, 0, LEFT)
         box.addSpacing(10)
         box.addWidget(label(texts.RESIZE, 'dim'))
         self.side = Menu((*SIDES, OTHER), values['side'], side_words, texts.RESIZE, lambda value: self._chose('side', value))
@@ -316,6 +353,7 @@ class ImagesPage(QWidget):
         with self._rows_moving():
             self.tree.clear()
             self.rows.clear()
+        self.previews.clear()
         self.note, self.files = '', []
         self._refresh()
 
@@ -354,19 +392,75 @@ class ImagesPage(QWidget):
     # ----- choices -----
     def _chose(self, name: str, value):
         self.ctx.settings.update_section('images', **{name: value})
-        options = self.options()
+        self._show_made()
+        self._refresh()
+
+    def _show_made(self):
         for row in self.rows.values() if not self.converting else ():
+            options = self.options_of(row)
             if options in row.made and row.made_with != options:        # made with these choices before: that one is shown again
                 row.result, row.problem, row.made_with = row.made[options], '', options
                 self._show_row(row)
-        self._refresh()
 
     def options(self) -> convert.Options:
         side = self.side.value()
         limit = self.limit.value()
         return convert.Options(format=self.formats.value(), level=self.level.value(),
+                               shape=self.shape.value(),
                                side=self.other_side.value() if side == OTHER else side,
                                limit=1000 * (self.other_limit.value() if limit == OTHER else limit))
+
+    def options_of(self, row: Row) -> convert.Options:
+        """The choices for one picture: with its own frame, and without a shape when it has that one already."""
+        options = self.options()
+        if row.info is None or shapes.part((row.info.width, row.info.height), options.shape) is None:
+            return replace(options, shape='')
+        return replace(options, place=row.place)
+
+    # ----- the frame of what stays -----
+    def framed(self) -> Row | None:
+        """The picture under the list: the chosen one, or the first."""
+        chosen = [self.rows.get(Path(item.data(NAME, Qt.ItemDataRole.UserRole))) for item in self.tree.selectedItems()]
+        return next((row for row in (*chosen, *self.rows.values()) if row is not None and row.info is not None), None)
+
+    def _show_framed(self):
+        row = self.framed() if self.shape.value() else None
+        if self.framing.isHidden() is (row is not None):
+            with moves.change(self, lambda: moves.parts(self)):
+                self.framing.setVisible(row is not None)
+        if row is None:
+            self.looker.forget()
+            return
+        self.framed_name.set_words(row.path.name)
+        self.framer.show_frame((row.info.width, row.info.height), self.shape.value(), row.place)
+        self.framer.setEnabled(not self.converting)
+        seen = self.previews.get(row.path)
+        if isinstance(seen, str):
+            self.framed_hint.setText(seen)
+        else:
+            self.framed_hint.setText(texts.READING if seen is None else
+                                     texts.FRAME_DRAG if self.framer.movable() else texts.FRAME_FITS)
+        if self._framed_now is not seen or seen is None:
+            self._framed_now = seen
+            self.framer.show_picture(None if isinstance(seen, str) else seen)
+        if seen is None and self.looker.wanted != (row.path,):
+            self.looker.ask(row.path)
+
+    def _looked(self, path, answer):
+        if isinstance(answer, Exception) and not isinstance(answer, MultitoolError):
+            self.ctx.log(f'Showing a picture failed: {type(answer).__name__}')
+            answer = texts.NOT_READABLE.format(name=path.name)
+        while len(self.previews) >= PREVIEWS:
+            self.previews.pop(next(iter(self.previews)))
+        self.previews[path] = str(answer) if isinstance(answer, Exception) else answer
+        self._show_framed()
+
+    def _placed(self, place: float):
+        row = self.framed()
+        if row is not None:
+            row.place = place
+            self._show_made()
+            self._refresh()
 
     # ----- converting -----
     def saving(self) -> bool:
@@ -377,9 +471,9 @@ class ImagesPage(QWidget):
 
     def pending(self) -> list[Row]:
         """What a press of the button makes: all but the pictures that are made with these very choices and still there."""
-        options, ready = self.options(), self.ready()
-        todo = [row for row in ready if options not in row.made]
-        return todo or [row for row in ready if not row.made[options].path.exists()]
+        ready = [(row, self.options_of(row)) for row in self.ready()]
+        todo = [row for row, options in ready if options not in row.made]
+        return todo or [row for row, options in ready if not row.made[options].path.exists()]
 
     def press(self):
         if self.converting:
@@ -391,18 +485,18 @@ class ImagesPage(QWidget):
         rows = self.pending()
         if self.converting or self.reading or not rows:
             return
-        options, root = self.options(), safety.output_folder()
+        options, root = [self.options_of(row) for row in rows], safety.output_folder()
         paths, pixels = [row.path for row in rows], [row.info.width * row.info.height for row in rows]
-        for row in rows:
-            row.result, row.problem, row.made_with = None, '', options
-            row.made.pop(options, None)
+        for row, chosen in zip(rows, options):
+            row.result, row.problem, row.made_with = None, '', chosen
+            row.made.pop(chosen, None)
             self._show_row(row, waiting=True)
         self.failed = 0
         self.files, self.note = [], ''
 
         def work(job):
             guard, many = self.ctx.guard(root), crowd.Crowd()
-            order = parallel.NameOrder([convert.name_of(path, options) for path in paths])
+            order = parallel.NameOrder([convert.name_of(path, chosen) for path, chosen in zip(paths, options)])
             over = parallel.Progress(len(paths), job.report)
 
             def one(index: int, path: Path):
@@ -410,7 +504,8 @@ class ImagesPage(QWidget):
                     with many.place(index, pixels[index]):
                         job.token.check()
                         self.told.started.emit(path, index + 1, len(paths))
-                        self.told.made.emit(path, convert.convert(guard, path, options, job.token.check, order.turn(index)))
+                        self.told.made.emit(path, convert.convert(guard, path, options[index], job.token.check,
+                                                                  order.turn(index)))
                 except Cancelled:
                     raise
                 except MultitoolError as error:
@@ -489,6 +584,7 @@ class ImagesPage(QWidget):
         self.exact.setVisible(not lossy)
         self.other_side.setVisible(self.side.value() == OTHER)
         self.other_limit.setVisible(self.limit.value() == OTHER)
+        self._show_framed()
         ready = self.ready()
         self.flatten.setVisible(format_ not in convert.ALPHA_FORMATS and any(row.info.see_through for row in ready))
         count = 0 if self.converting else len(self.pending())
@@ -513,3 +609,7 @@ class ImagesPage(QWidget):
             self.state.say(self.note, self.files, sign='warning' if self.note_bad else 'check')
         else:
             self.state.say('')
+
+    # ----- the page as a whole -----
+    def shutdown(self):
+        self.looker.stop()

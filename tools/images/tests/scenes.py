@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 from PySide6.QtWidgets import QApplication
 
 
@@ -28,7 +28,7 @@ def samples(temp: Path) -> Path:
 
 def _settle(page):
     from design import clips
-    clips.wait_for(lambda: not page.reading and not page.converting)
+    clips.wait_for(lambda: not page.reading and not page.converting and not page.looker.busy)
     QApplication.processEvents()
 
 
@@ -39,6 +39,7 @@ def _page(window, format_: str = 'jpg'):
     page.clear_list()
     page.formats.set_value(format_)
     page.level.set_value('good')
+    page.shape.choose('')
     page.side.choose(0)
     page.limit.choose(0)
     page._chose('format', format_)
@@ -65,6 +66,54 @@ def other(window, temp):
     page = _listed(window, temp, 'png')
     page.side.choose(-1)
     page.limit.choose(-1)
+
+
+def wide_scene(temp: Path) -> Path:
+    """A made-up wide picture with something in it to frame: hills, a sun, a small house."""
+    path = temp / 'evening over the hills.jpg'
+    if not path.exists():
+        made = Image.new('RGB', (1920, 1080), (238, 190, 140))
+        draw = ImageDraw.Draw(made)
+        draw.ellipse((1240, 260, 1500, 520), fill=(250, 236, 200))
+        draw.polygon([(0, 760), (500, 480), (1100, 800), (1920, 520), (1920, 1080), (0, 1080)], fill=(96, 110, 120))
+        draw.polygon([(0, 900), (800, 700), (1920, 940), (1920, 1080), (0, 1080)], fill=(52, 66, 74))
+        draw.rectangle((620, 640, 760, 750), fill=(190, 84, 60))
+        draw.polygon([(600, 640), (690, 570), (780, 640)], fill=(80, 40, 36))
+        made.save(path, quality=90)
+    return path
+
+
+def shaped(window, temp):
+    """A wide picture cut to a square, its frame moved to the side."""
+    page = _page(window)
+    page.accept_files([wide_scene(temp), samples(temp)])
+    _settle(page)
+    page.shape.choose('1:1')
+    _settle(page)
+    page._placed(0.8)
+
+
+def shaped_other(window, temp):
+    """The side at its fullest: a tall shape and both boxes."""
+    shaped(window, temp)
+    page = window.tool_widgets['images']
+    page.shape.choose('9:16')
+    page.side.choose(-1)
+    page.limit.choose(-1)
+
+
+def shaped_done(window, temp):
+    shaped(window, temp)
+    page = window.tool_widgets['images']
+    page.start()
+    _settle(page)
+
+
+def shaped_fits(window, temp):
+    """The chosen picture has the shape already."""
+    page = _listed(window, temp)
+    page.shape.choose('4:3')
+    _settle(page)
 
 
 def done(window, temp):
@@ -102,4 +151,5 @@ def working(window, temp):
 
 
 SCENES = {'images-empty': empty, 'images-listed': listed, 'images-other': other, 'images-done': done,
-          'images-one-done': one_done, 'images-problem': problem, 'images-working': working}
+          'images-one-done': one_done, 'images-problem': problem, 'images-working': working,
+          'images-shaped': shaped, 'images-shaped-other': shaped_other, 'images-shaped-done': shaped_done, 'images-shaped-fits': shaped_fits}
