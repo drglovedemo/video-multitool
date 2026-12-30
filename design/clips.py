@@ -18,8 +18,8 @@ def samples(temp: Path) -> list[Path]:
     folder.mkdir(exist_ok=True)
     made = []
     for key, name in NAMES.items():
-        target, source = folder / name, FOOTAGE / f'{key}.webm'
-        if not target.exists() and source.exists():
+        target, source = folder / name, next(FOOTAGE.glob(f'{key}.*'), None)
+        if not target.exists() and source is not None:
             try:
                 os.link(source, target)
             except OSError:

@@ -22,6 +22,20 @@ One app for everyday work on video files, on Windows and Mac. The pages so far:
 Everything happens on your computer. **Your original files are never changed**: results are new files, in a folder of their own unless you
 choose otherwise, and nothing that exists is overwritten. The app is in English and Spanish (Mexico), light and dark, with two looks (**Settings → App → Look**). It works on files you already have; it does not download videos.
 
+## What it looks like
+
+![The Convert page: five videos in a list, each shown as a row of its own pictures; two are done, one is at 62%, two are waiting](docs/screenshots/convert.png)
+
+**Convert** with five videos: the part that is finished is in colour, the rest is still grey.
+
+| | |
+|---|---|
+| ![The Trim page: a video with two marked parts on the strip below it](docs/screenshots/trim.png) **Trim:** two parts marked, ready to save | ![The Player: a video with a subtitle, and the queue at the right](docs/screenshots/player.png) **Player:** with subtitles and a queue |
+| ![Song to video: an upright picture, two songs and the marked part of the song](docs/screenshots/song-to-video.png) **Song to video:** three pictures for a part of a song | ![The Library in light: a list of videos with covers, and the details of one of them](docs/screenshots/library-light.png) **Library:** in light |
+| ![GIFs and frames in the second look: white, with rounded buttons and icons in the menu](docs/screenshots/gifs-monochrome.png) **GIFs & frames:** in the other look, Monochrome | |
+
+The videos in these pictures are drawn and their names are made up.
+
 ## Get it
 
 On the [Releases page](https://github.com/drglovedemo/video-multitool/releases/latest), download the zip for your computer and unpack it.

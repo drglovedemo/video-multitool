@@ -150,6 +150,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
   `findings.py`, `plain.py` (dates and places in words), and `logic.py` with the proof that nothing private stayed. `palette/`: `colours.py`, `source.py`, `save.py`. `size_calc/`: `logic.py`, with the figures Convert uses.
 
 **`design/`:** `smooth.py`, `smooth_scenes.py` how even the movements are; `shots_qt.py` hidden pictures of every screen, `scenes.py` the window's scenes, `clips.py` sample videos, `contact_sheet.py`.
+`preview.py` makes the pictures of the app in README.md (`docs/screenshots/`), with footage it draws itself (`drawn.py`).
 **`packager/`:** the packaged app and its release; `whisper_mac.py` builds whisper.cpp for the Mac app. **`tests/`:** tests of `core/` and `app/`, and what all pages have in common (`tests/pages.py`: pages that may be deleted). **`.github/run_tests.py`:** how GitHub runs them: a few failed ones once more, named as a warning. **`assets/`:** fonts, icons (`regular`; `fill` for the open page in Monochrome), the app icon.
 
 ## 7. Where data is kept
@@ -170,7 +171,12 @@ python -m venv .venv
 .venv\Scripts\python run.pyw
 .venv\Scripts\python -m pytest -q
 .venv\Scripts\python design\shots_qt.py --out pictures --lang es --mode light --size 960x600
+.venv\Scripts\python design\preview.py
 ```
+
+The last line makes README's pictures again (`docs/screenshots/`, about a minute; `--only trim,player` for some). **A change that alters how a
+pictured page looks makes them again, looks at each one and commits them with it.** `PICTURES` in that file says what is shown;
+`tests/test_preview.py` checks that README and the folder agree. Only drawn footage and made-up names go into them.
 
 Tests open no window and no sound device, use small videos made with ffmpeg on the spot, never touch the real settings, and use the
 internet only with `--online`. What they start ends with them. `TESTS_WITHOUT_GRAPHICS_CARD=1` leaves the graphics card alone.

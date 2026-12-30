@@ -76,6 +76,8 @@ format) and the zips.
 ## 5. Publishing a release
 
 1. Raise `core.__version__`, write the CHANGELOG entry (`## v.0.1.0 — date`, with that long dash), merge into `main` with green tests.
+   If a page pictured in README.md looks different since the last release and its picture was not made again: `python design/preview.py`,
+   look at every picture in `docs/screenshots/`, commit them.
 2. Actions -> Build apps -> Run workflow on `main`; note the run's number.
 3. `python packager/release.py <run number>` (needs `gh`, signed in). It checks that the build was made from the same
    files, zips, publishes `v.<version>` with the CHANGELOG entry as its text, and checks that the updater finds it.
