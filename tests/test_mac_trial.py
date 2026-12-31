@@ -5,6 +5,11 @@ import pytest
 from core import hidden, media, objc
 pytestmark = pytest.mark.skipif(sys.platform != 'darwin' or not os.environ.get('GITHUB_ACTIONS'), reason='the rented Mac only')
 
+NOTES = Path('/tmp/mac-trial.txt')
+
+def print(*words):
+    with open(NOTES, 'a') as out: out.write(' '.join(map(str, words))[:700] + '\n')
+
 def sh(*a):
   try:
     d = hidden.run([str(x) for x in a], capture_output=True, text=True, timeout=6); return f'{d.returncode} {(d.stdout + d.stderr).strip()}'
@@ -32,7 +37,6 @@ def original(path):
         return objc.path_of(f(objc.file_url(path), None))
 
 def test_translocation(tmp_path):
-    print(sh('sw_vers')); print(sh('id')); print(sh('ls', '-ldO', '/Applications')); print(sh('spctl', '--status'))
     log = tmp_path / 'log.txt'; home = Path.home() / 'Downloads' / 'trial'; home.mkdir(parents=True, exist_ok=True)
     for n, flags in enumerate(('00c3', '01c3', None, '0083')):
         d = home / f'f{n}'; d.mkdir(exist_ok=True); app = little_app(d, log)
@@ -51,7 +55,6 @@ def test_translocation(tmp_path):
             print('ditto', sh('ditto', src, to), 'attr', sh('xattr', '-p', 'com.apple.quarantine', to)); print('verify', sh('codesign', '--verify', '--deep', '--strict', to))
             print('open copy', sh('open', '-g', to)); print('COPY RAN', flags, seen(log)); 
             print('exec copy'); subprocess.Popen([str(to / 'Contents/MacOS/main')]); print('EXEC RAN', flags, seen(log)); time.sleep(3)
-    assert 0
 
 def test_standard(tmp_path):
     import ctypes, shutil
@@ -74,12 +77,19 @@ def test_standard(tmp_path):
     def look(name):
         shot = tmp_path / f'{name}.png'; print('shot', sh('screencapture', '-x', shot))
         if shot.exists():
-            small = tmp_path / f'{name}.jpg'; sh('sips', '-Z', '1100', '-s', 'format', 'jpeg', '-s', 'formatOptions', '35', shot, '--out', small)
+            small = tmp_path / f'{name}.jpg'; sh('sips', '-Z', '640', '-s', 'format', 'jpeg', '-s', 'formatOptions', '20', shot, '--out', small)
             import base64; data = base64.b64encode(small.read_bytes()).decode()
-            for i in range(0, len(data), 300): print(f'PIC-{name}', data[i:i + 300])
-    look('three')
+            Path('/tmp/mac-pic.txt').write_text(data)
+    time.sleep(2)
     import ctypes as c
     cg = c.CDLL('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics'); cg.CGWindowListCopyWindowInfo.restype = c.c_void_p
     with objc.pool():
-        print('WINDOWS', objc.text(objc.send(cg.CGWindowListCopyWindowInfo(1, 0), 'description'))[:6000])
-    assert 0
+        listing = cg.CGWindowListCopyWindowInfo(1, 0)
+        for i in range(objc.send(listing, 'count', gives=c.c_long)):
+            one = objc.send(listing, 'objectAtIndex:', i)
+            print('WINDOW', *(objc.text(objc.send(objc.send(one, 'objectForKey:', objc.string(k)), 'description')).replace(chr(10), ' ') for k in ('kCGWindowOwnerName', 'kCGWindowName', 'kCGWindowLayer', 'kCGWindowBounds')))
+
+def test_zz_say():
+    import builtins
+    time.sleep(1); raise AssertionError('\n' + NOTES.read_text()[:6800])
+
