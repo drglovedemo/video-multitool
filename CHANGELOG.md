@@ -3,6 +3,21 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.13.0 — 2026-12-31
+
+- **Videos open faster.** A video you double-click while the app is closed shows its first picture sooner, and one opened while the app runs is handed over
+  almost at once.
+- **Updates get themselves ready.** The app downloads and tests a new version in the background; a quiet line at the bottom then offers **Restart to
+  update**, or **Later**. How often it looks, and whether it only tells you, is in Settings → General. A download that was cut off goes on where it stopped.
+- **Setup has a new step, Options:** Start menu, tray, start with Windows, opening videos, Explorer and the last list, in one place. The same switches are in
+  Settings.
+- **New for Windows:** the app can be in the Start menu, and "Add to Video Multitool's queue" in Explorer's right-click menu. Both are in Settings → Windows.
+- The tray icon's menu opens the Player's **small window**.
+- **Clicks and menus:** buttons and page names react as the mouse button goes down, up to the edge of the window. Menus and lists open beside their button and
+  never cover it. The mouse wheel only scrolls: it no longer changes a choice it happens to pass over.
+- Questions and other windows of the app have its own title bar (Windows). A click, a key or the wheel ends the way to the full screen (F11).
+- A plain sentence says so when a drive cannot hold a file over 4 GB.
+
 ## v.0.12.0 — 2026-12-31
 
 **Player**

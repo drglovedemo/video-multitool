@@ -22,7 +22,7 @@ import sys
 import shiboken6
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter, QRegion
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QWidget
 
 from . import live, motion, theme
 from .live import between
@@ -83,17 +83,21 @@ class _InUse(QObject):
         super().__init__(window)
         self.window, self.used = window, used
         self.settled = QTimer(self, singleShot=True, interval=0, timeout=settled)
-        QApplication.instance().installEventFilter(self)
+        self._watched = [window, *filter(None, [window.windowHandle()])]       # the system's window hears clicks and keys before any widget does
+        for one in self._watched:
+            one.installEventFilter(self)
 
     def eventFilter(self, obj, event):          # noqa: N802 (Qt's name)
-        if motion.is_use(event) and isinstance(obj, QWidget) and (obj is self.window or self.window.isAncestorOf(obj)):
+        if motion.is_use(event):
             self.used()
         elif obj is self.window and event.type() in (QEvent.Type.Resize, QEvent.Type.Move):
             self.settled.start()
         return False
 
     def end(self):
-        QApplication.instance().removeEventFilter(self)
+        for one in self._watched:
+            if shiboken6.isValid(one):
+                one.removeEventFilter(self)
         self.settled.stop()
         self.deleteLater()
 

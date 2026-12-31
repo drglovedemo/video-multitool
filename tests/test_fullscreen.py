@@ -139,18 +139,18 @@ def test_between_two_places():
 
 @pytest.mark.parametrize('how', ['click', 'key', 'wheel'])
 def test_whoever_uses_the_window_has_it_at_once(window, qtbot, moving, how):
-    flight, page = fullscreen.Flight(), window.centralWidget()
+    flight = fullscreen.Flight()
     flight.window(window, window.showFullScreen)
-    sheet = flight._sheet
-    QTest.keyClick(page, Qt.Key.Key_Control)                    # maybe the beginning of a shortcut
+    sheet, real = flight._sheet, window.windowHandle()          # where Windows sends them, before any widget has them
+    QTest.keyClick(real, Qt.Key.Key_Control)                    # maybe the beginning of a shortcut
     assert motion.running(sheet, 'flies') is not None and window.seen[-1] < 0.01
     if how == 'click':
-        QTest.mousePress(page, Qt.MouseButton.LeftButton)
-        QTest.mouseRelease(page, Qt.MouseButton.LeftButton)
+        QTest.mousePress(real, Qt.MouseButton.LeftButton)
+        QTest.mouseRelease(real, Qt.MouseButton.LeftButton)
     elif how == 'key':
-        QTest.keyClick(page, Qt.Key.Key_A)
+        QTest.keyClick(real, Qt.Key.Key_A)
     else:
-        QApplication.sendEvent(page, QWheelEvent(QPointF(9, 9), QPointF(9, 9), QPoint(), QPoint(0, -120), Qt.MouseButton.NoButton,
+        QApplication.sendEvent(real, QWheelEvent(QPointF(9, 9), QPointF(9, 9), QPoint(), QPoint(0, -120), Qt.MouseButton.NoButton,
                                                  Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False))
     assert motion.running(sheet, 'flies') is None and window.seen[-1] == 1.0 and window.updatesEnabled() and window.isFullScreen()
     over(qtbot, flight)

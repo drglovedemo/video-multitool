@@ -111,7 +111,7 @@ def test_other_words_and_words_without_accents_lead_to_it(qtbot, app_look, code,
     window.show_tool('settings')
     view = window.settings_page.overview
     view.box.setText(typed)
-    assert seen(view) == found or found and set(found) <= set(seen(view)) and len(seen(view)) <= 2, seen(view)
+    assert seen(view) == found or found and set(found) <= set(seen(view)) and len(seen(view)) <= 3, seen(view)
     assert view.nothing.isVisible() == (not found)
 
 

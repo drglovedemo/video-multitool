@@ -10,9 +10,10 @@ from core import applog, identity, media, system
 
 from . import launch
 from .fileassoc import CLASSES, Value, WindowsRegistry, notify_shell, windows_paths
+from .handover import QUEUE
 
 VERB = f'{identity.APP_ID}.Queue'
-FLAG = '--queue'                    # run.pyw's argument for "only add this to the Player's queue"
+FLAG = QUEUE                    # run.pyw's argument for "only add this to the Player's queue"
 
 
 def default_registry():
