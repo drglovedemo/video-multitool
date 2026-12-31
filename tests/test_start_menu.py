@@ -4,8 +4,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import QFileInfo
 
-from app import launch, shortcut, startmenu
+from app import fileassoc, launch, shortcut, startmenu
 from app.settings.computer import texts
 from app.window import MainWindow
 from core import system
@@ -32,6 +33,23 @@ def test_the_shortcut_is_made_read_and_taken_out(packaged, fake_start_menu, monk
     assert startmenu.state() == 'on'
     startmenu.turn_off()
     assert startmenu.state() == 'off' and not list(fake_start_menu.iterdir())
+
+
+@pytest.mark.parametrize('name', ['Caf\u00e9 & 50% [1]', '\u65e5\u672c \u03a9\u03bc\u03ad\u03b3\u03b1', 'film \U0001f3ac'])
+def test_it_leads_to_folders_in_any_letters(fake_start_menu, monkeypatch, tmp_path, name):
+    program = tmp_path / name / 'Video Multitool.exe'
+    program.parent.mkdir()
+    program.write_bytes(b'MZ')
+    monkeypatch.setattr(launch, 'program', lambda: (program, None))
+    monkeypatch.setattr(fileassoc, 'windows_paths', lambda: (program, None, program))
+    startmenu.turn_on()
+    link = fake_start_menu / startmenu.NAME
+    assert startmenu.state() == 'on' and Path(QFileInfo(str(link)).symLinkTarget()).samefile(program)
+
+
+def test_one_that_cannot_be_read_belongs_to_somebody_else(fake_start_menu):
+    (fake_start_menu / startmenu.NAME).mkdir(parents=True)
+    assert startmenu.foreign()
 
 
 def test_from_source_the_shortcut_starts_run_pyw(fake_start_menu, monkeypatch):

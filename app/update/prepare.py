@@ -21,6 +21,7 @@ only after Video Multitool closes (``app.update.swap``).
 from __future__ import annotations
 
 import dataclasses
+import errno
 import hashlib
 import json
 import os
@@ -479,6 +480,8 @@ def prepare(release: releases.Release, copy: Copy, *, web, cancel, report=lambda
     except BaseException as error:
         if not (keep(error) and (work / ARCHIVE).is_file()):
             remove_tree(work)
+        if isinstance(error, OSError) and (getattr(error, 'winerror', None) in (112, 39) or error.errno == errno.ENOSPC):
+            raise NoRoom(texts.DRIVE_FULL) from error       # something else filled it meanwhile: no reason to give this version up
         raise
 
 

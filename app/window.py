@@ -810,8 +810,9 @@ class MainWindow(QMainWindow):
             updates.abort_finish(helper)
             try:
                 updates.finish()
-            except MultitoolError as error:
+            except MultitoolError as error:                     # everything is closed already: then the app as it was comes back
                 self.sink.write(str(error))
+                self._start_again()
         self._quit_application()
         return True
 
@@ -872,6 +873,11 @@ class MainWindow(QMainWindow):
         after all, nothing happens."""
         if not self.quit_app(again=self.restart_app):
             return False
+        self._start_again()
+        self._quit_application()
+        return True
+
+    def _start_again(self):
         if self.listener is not None:
             self.listener.stop_listening()          # else the new copy would hand its start back to this one
         self.settings.flush()                       # it reads them: the new language, say
@@ -879,8 +885,6 @@ class MainWindow(QMainWindow):
             launch.start_new_copy()
         except OSError as problem:
             error_box(None, 'Video Multitool', app_texts.RESTART_FAILED.format(reason=problem))
-        self._quit_application()
-        return True
 
     def sweep_temp_folders(self):
         """Delete temp folders a crash or force-quit left in the output folder and in the system's, then look for a file it left without its

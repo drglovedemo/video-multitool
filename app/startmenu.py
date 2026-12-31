@@ -40,7 +40,10 @@ def _ours(link: Path) -> bytes | None:
 def foreign() -> bool:
     """A shortcut of this name is there that this app did not make."""
     link = folder() / NAME
-    return link.exists() and _ours(link) is None
+    try:
+        return os.path.lexists(link) and _ours(link) is None
+    except OSError:                             # it cannot even be read: left as it is
+        return True
 
 
 def state() -> str:

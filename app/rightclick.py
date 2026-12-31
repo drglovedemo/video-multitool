@@ -4,7 +4,9 @@ Explorer starts the app once for every chosen file, with ``--queue``. Windows on
 fake one, ``default_registry`` is replaced in conftest.py)."""
 from __future__ import annotations
 
-from core import identity, media
+import threading
+
+from core import applog, identity, media, system
 
 from . import launch
 from .fileassoc import CLASSES, Value, WindowsRegistry, notify_shell, windows_paths
@@ -47,6 +49,29 @@ def turn_on(label: str, registry=None, icon=None) -> None:
             registry.set(value)
     if registry.__class__ is WindowsRegistry:
         notify_shell()
+
+
+def keep_up(label: str, registry=None) -> bool:
+    """The app speaks another language since: the menu's line follows. Returns whether it was written again."""
+    registry = registry or default_registry()
+    if state(registry) != 'on' or {registry.get(key, '') for key in keys()} == {label}:
+        return False
+    turn_on(label, registry)
+    return True
+
+
+def keep_up_in_background():
+    """A moment after the start (``app.main``): the window does not wait for it."""
+    if not system.IS_WINDOWS:
+        return
+    from .settings.computer import texts
+
+    def work():
+        try:
+            keep_up(texts.RIGHT_CLICK_LABEL)
+        except OSError as error:
+            applog.write(f'The line in Explorer could not follow the language: {error}')
+    threading.Thread(target=work, name='right-click-words', daemon=True).start()
 
 
 def turn_off(registry=None) -> None:

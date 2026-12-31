@@ -7,7 +7,7 @@ from app.settings.advanced import texts as advanced_texts
 from app.setup import texts as setup_texts
 from core import language, theme
 from tests.test_setup import empty_path, windows_recipes  # noqa: F401
-from tests.test_setup_steps import new_here, start  # noqa: F401
+from tests.test_setup_steps import new_here, options_done, start  # noqa: F401
 
 pytestmark = pytest.mark.gui
 
@@ -44,7 +44,7 @@ def test_the_window_stays_in_its_language_until_the_restart(qtbot, empty_path, w
     setup.language_choice.set_value(language.SPANISH)
     setup.language_continue.click()
     setup.look_step.appearance.buttons['dark'].click()
-    setup.look_step.go_on.click()
+    options_done(qtbot, setup)
     assert setup.windowTitle() == setup_texts.WINDOW_TITLE != language.english('app.setup.texts')['WINDOW_TITLE']
     window.check_programs()                     # as after an install that ended meanwhile
     window.settings_page.advanced.check_programs()
@@ -66,7 +66,7 @@ def test_setup_opened_again_speaks_the_window_s_language_and_still_offers_the_re
     window, setup = start(qtbot)
     setup.language_choice.set_value(language.SPANISH)
     setup.language_continue.click()
-    setup.look_step.go_on.click()
+    options_done(qtbot, setup)
     setup.close()
     assert window.offer_setup() is setup and setup.windowTitle() == language.english('app.setup.texts')['WINDOW_TITLE']
     assert setup.restart_button.isVisible() and 'Español (México)' in setup.restart_note.text()
@@ -81,7 +81,7 @@ def test_a_page_opened_behind_the_setup_is_built_in_the_window_s_language(qtbot,
     setup.language_choice.set_value(language.SPANISH)
     setup.language_continue.click()
     window.build_all()
-    setup.look_step.go_on.click()
+    options_done(qtbot, setup)
     assert setup.programs_step.isVisible() and setup.windowTitle() == language.translation('app.setup.texts').WINDOW_TITLE
     assert setup.restart_button.text() == language.translation('app.texts').BUTTON_RESTART
     assert 'Reinicia' in setup.restart_note.text()

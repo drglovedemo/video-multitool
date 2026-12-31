@@ -16,6 +16,7 @@ from app.window import MainWindow
 from core import language, motion, moves, settings, system, widgets
 from core.settings import COMPACT, MEDIA_KEYS, PLAYER, REOPEN_LIST, ROOMY
 from tests.pages import using
+from tests.test_update import installed  # noqa: F401 (a fixture)
 
 pytestmark = pytest.mark.gui
 
@@ -64,8 +65,9 @@ def test_it_opens_with_the_six_sections_and_how_things_stand(window, view):
 
 
 @pytest.mark.parametrize('code', list(language.LANGUAGES))
-def test_every_setting_is_in_the_overview_and_found_by_the_search(qtbot, isolated_settings, app_look, code):
-    """By its section, by its own title, and by every other word it has. Nothing is changed by looking."""
+def test_every_setting_is_in_the_overview_and_found_by_the_search(qtbot, isolated_settings, app_look, installed, code):        # noqa: F811
+    """In the downloaded app, which has all of them. By its section, by its own title, and by every other word it has. Nothing is changed by
+    looking."""
     language.use(code)
     window = MainWindow()
     qtbot.addWidget(window)
@@ -76,7 +78,7 @@ def test_every_setting_is_in_the_overview_and_found_by_the_search(qtbot, isolate
     view = page.overview
     before = json.dumps(settings.current()._data, sort_keys=True)
     rows = every_row(view)
-    assert len(rows) == 23 - (0 if system.IS_WINDOWS else 4) and len({id(row) for _, row in rows}) == len(rows)
+    assert len(rows) == 25 - (0 if system.IS_WINDOWS else 4) and len({id(row) for _, row in rows}) == len(rows)
     for key, row in rows:
         view.home()
         view.rows[key].go.click()

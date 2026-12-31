@@ -150,7 +150,8 @@ def open_window(app, incoming, files: list[str], *, hidden: bool) -> int:
             # Settings → Advanced offers the same, and the language is asked once the window is first shown.
             QTimer.singleShot(SETUP_MS, window.offer_setup_when_checked)
         QTimer.singleShot(TRY_PROGRAMS_MS, window.try_programs)
-        from . import shortcut
+        from . import rightclick, shortcut
+        QTimer.singleShot(TRY_PROGRAMS_MS, rightclick.keep_up_in_background)        # Explorer's line, in the app's language
         QTimer.singleShot(TRY_PROGRAMS_MS, shortcut.refresh_icon_in_background)     # a new logo after git pull
         # Self-update: confirm a just-finished update, then a quiet check at most once a day, a few seconds
         # later, in the background (packaged app only; never in the start-up check or the tests, which skip main()).

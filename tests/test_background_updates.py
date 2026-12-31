@@ -226,6 +226,21 @@ def test_a_failure_stands_in_activity_only_and_the_next_look_tries_again(qtbot, 
     until(qtbot, lambda: updates.said == [NEWER])
 
 
+@pytest.mark.parametrize('step', ['download', 'unpack'])
+def test_a_drive_that_fills_up_meanwhile_never_makes_it_give_a_version_up(qtbot, net, start, installed, no_start_check, monkeypatch, step):
+    full = lambda *_a, **_k: (_ for _ in ()).throw(OSError(28, 'No space left on device', 'x'))       # noqa: E731
+    with monkeypatch.context() as patch:
+        if step == 'download':
+            patch.setattr(prepare, '_download', full)
+        else:
+            patch.setattr(prepare, 'unpack_zip', full)
+        updates = start()
+        until(qtbot, lambda: updates.job is not None and updates.job.state == FAILED)
+        rest(qtbot, updates)
+    assert isinstance(updates.job.problem, prepare.NoRoom) and updates.job.error == texts.DRIVE_FULL
+    assert not updates.ctx.settings.get(runner.TRIES_KEY) and leftovers(installed.folder.parent) == []
+
+
 @pytest.mark.parametrize('trouble, said', [('silent', 'did not answer'), ('cut off', 'stopped before the end')])
 def test_without_internet_it_waits_with_what_it_has(qtbot, net, start, installed, monkeypatch, trouble, said):
     from app.setup import install

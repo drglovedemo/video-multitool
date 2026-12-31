@@ -196,7 +196,7 @@ class Web:
             with open(path, 'ab' if done else 'xb') as out:
                 while True:
                     cancel.check()
-                    piece = read(CHUNK)
+                    piece = _arrived(read)
                     if not piece:
                         break
                     done += len(piece)
@@ -209,6 +209,16 @@ class Web:
             raise SetupFailed(texts.CUT_OFF, unreachable=True, reason=texts.REASON_CUT_OFF,
                               detail=f'{_host(url)}: {done} of {total} bytes')
         return digest.hexdigest()
+
+
+def _arrived(read) -> bytes:
+    """The next piece. Whatever goes wrong here is the connection's fault, never the drive's, also what Python has no name of its own for."""
+    try:
+        return read(CHUNK)
+    except (ssl.SSLError, ConnectionError, TimeoutError):
+        raise
+    except OSError as error:
+        raise ConnectionError(error.errno, error.strerror) from error
 
 
 def _goes_on_at(response, start: int) -> bool:

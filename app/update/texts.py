@@ -78,6 +78,7 @@ TRANSLOCATED = ('macOS runs this copy from a temporary place, because it was ope
 NOT_A_LIST = 'GitHub’s answer could not be understood'
 NOT_GITHUB = 'The download address is not on the app\'s GitHub page ({url}), so nothing was downloaded.'
 NO_ROOM = 'The update needs {needed} of free space on the drive of the app, and {free} is free.'
+DRIVE_FULL = 'The drive of the app is full. Make some room on it, then try again.'
 NO_CHECKSUM = 'The app cannot make sure that {file} is the real download, so it was not downloaded. Try again later.'
 BAD_CHECKSUM = '{file} arrived damaged or changed, so it was not used. Try again.'
 BAD_ARCHIVE = 'The download is not what the app expected ({problem}). Try again later.'

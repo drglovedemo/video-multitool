@@ -63,6 +63,16 @@ def test_the_state_says_off_on_or_moved(packaged, monkeypatch):
 
 @pytest.mark.gui
 @pytest.mark.skipif(not system.IS_WINDOWS, reason='Windows only')
+def test_its_line_follows_the_apps_language_and_nothing_else_is_written(packaged, monkeypatch):
+    registry = FakeRegistry()
+    assert not rightclick.keep_up('Agregar', registry) and registry.values == {}            # off stays off
+    rightclick.turn_on('Add it', registry, icon=PROGRAM)
+    assert not rightclick.keep_up('Add it', registry)
+    assert rightclick.keep_up('Agregar', registry) and {registry.get(key, '') for key in rightclick.keys()} == {'Agregar'}
+    monkeypatch.setattr(launch, 'program', lambda: (PROGRAM.with_name('elsewhere.exe'), None))
+    assert not rightclick.keep_up('Add it', registry)                   # it belongs to the app in another folder
+
+
 def test_the_settings_row_is_off_at_first_switches_it_and_says_when_it_moved(qtbot, app_look, packaged, fake_run_registry, monkeypatch):
     window = MainWindow()
     qtbot.addWidget(window)
