@@ -82,7 +82,7 @@ def test_a_page_that_did_not_load_is_not_offered(window):
 
 def right_click(page, row) -> dict:
     """The right-click menu of a row of Convert, as {entry of "Send to": its action}."""
-    menu = page._menu(row, row.rect().center())
+    menu = page._menu([row], page.rect().center())
     submenu = next((action.menu() for action in menu.actions() if action.text() == texts.SEND_TO), None)
     menu.close()
     return {action.text().replace('&&', '&'): action for action in (submenu.actions() if submenu else [])}

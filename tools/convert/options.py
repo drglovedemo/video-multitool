@@ -104,12 +104,15 @@ class CommandLine(QWidget):
                              for key, limit in limits.DISCORD.items()}, texts.FIT_UNDER)
         self.discord.setToolTip(texts.DISCORD_TIP.format(date=limits.LOOKED_UP))
         self.quality = Pick(texts.QUALITIES, texts.QUALITY, tips=texts.QUALITY_TIPS, short=texts.QUALITY_SHORT)
-        self.format = Pick(texts.FORMATS, texts.FORMAT, tips=texts.FORMAT_TIPS, short=texts.SOUND_SHORT, data=True)
+        self.sound_quality = Pick(texts.SOUND_QUALITIES, texts.QUALITY, short=texts.SOUND_QUALITY_SHORT)
+        self.format = Pick(texts.FORMATS, texts.FORMAT, tips=texts.FORMAT_TIPS, data=True,
+                           short={kind: said.partition(',')[0] for kind, said in texts.SOUND_FORMATS.items()})
         self.fixed = label('', 'dim')
         self.words_fit, self.words_quality, self.words_as = (label(text, 'dim') for text in (
             texts.FIT_UNDER, texts.QUALITY, texts.AS))
         self.more = button(texts.MORE_OPTIONS, self.toggle_more)
         self.main = button(texts.CONVERT, self.pressed.emit, 'main')
+        self._says, self._shorter = texts.CONVERT, ()      # its words, and what it says where the room ends
         line = QHBoxLayout()
         line.setContentsMargins(0, 0, 0, 0)
         line.setSpacing(0)
@@ -117,7 +120,7 @@ class CommandLine(QWidget):
         line.addSpacing(18)
         self._gaps = {}
         for widget, space in ((self.words_fit, 8), (self.fit, 8), (self.discord, 8), (self.words_quality, 8),
-                              (self.quality, 14), (self.words_as, 8), (self.format, 8), (self.fixed, 8)):
+                              (self.quality, 14), (self.words_as, 8), (self.format, 8), (self.sound_quality, 8), (self.fixed, 8)):
             line.addWidget(widget)
             self._gaps[widget] = space, QSpacerItem(space, 1)
             line.addItem(self._gaps[widget][1])
@@ -159,7 +162,7 @@ class CommandLine(QWidget):
         layout.addLayout(line)
         layout.addWidget(self.under)
 
-        for key in ('discord', 'quality', 'size', 'rate', 'codec', 'sound'):
+        for key in ('discord', 'quality', 'sound_quality', 'size', 'rate', 'codec', 'sound'):
             getattr(self, key).picked.connect(lambda value, key=key: self._set(key, value))
         self.format.picked.connect(self._pick_format)
         self._engine_known.connect(self._learn)
@@ -242,28 +245,32 @@ class CommandLine(QWidget):
         choice, preset = self.choice, self.choice['preset']
         self.fit.setText(logic.megabytes_words(choice['megabytes']))
         self._fit_wrong(False)
-        for key in ('discord', 'quality', 'size', 'rate', 'codec'):
+        for key in ('discord', 'quality', 'sound_quality', 'size', 'rate', 'codec'):
             getattr(self, key).set_value(choice[key])
         fixed_kind = preset in (logic.PHONE, logic.TV)
+        only_sound, custom, good = logic.only_sound(choice), preset == logic.CUSTOM, logic.sound_has_quality(choice)
         names = texts.SOUND_ON_OFF if logic.as_it_is(choice) else texts.SOUND_NAMES[preset]
         if self.sound.names is not names:
             self.sound.set_names(names, texts.SOUND_SMALLER_TIPS if preset == logic.SMALLER else {})
         self.sound.set_value(choice['sound'])
-        kinds = {**texts.FORMATS, **texts.SOUND_FORMATS} if preset == logic.CUSTOM else texts.FORMATS
+        kinds = {**texts.FORMATS, **texts.SOUND_FORMATS} if custom else texts.FORMATS
         if self.format.names != kinds:
             self.format.set_names(kinds, {**texts.FORMAT_TIPS, **texts.SOUND_FORMAT_TIPS})
-        only_sound = logic.only_sound(choice)
+        if good:
+            for key, kbps in encode.sound_only.KBPS[choice['sound_format']].items():
+                self.sound_quality.actions_[key].setToolTip(texts.KBPS.format(count=kbps))
         self.format.set_value(choice['sound_format'] if only_sound else choice['format'])
         self.words_as.setText(texts.SOUND_AS if only_sound else texts.AS)
         own = preset in (logic.SMALLER, logic.CUSTOM)
         for widget, shown in ((self.words_fit, preset in (logic.SMALLER, logic.DISCORD_)), (self.fit, preset == logic.SMALLER),
-                              (self.discord, preset == logic.DISCORD_), (self.words_quality, preset == logic.CUSTOM and not only_sound),
-                              (self.quality, preset == logic.CUSTOM and not only_sound), (self.words_as, own), (self.format, own),
+                              (self.discord, preset == logic.DISCORD_), (self.words_quality, custom and not only_sound),
+                              (self.quality, custom and not only_sound), (self.sound_quality, good), (self.words_as, own), (self.format, own),
                               (self.fixed, fixed_kind)):
             widget.setVisible(shown)
             space, gap = self._gaps[widget]
             gap.changeSize(space if shown else 0, 1)
         self.line.invalidate()
+        self._name_main()
         self.fixed.setText(texts.PHONE_WORDS if preset == logic.PHONE else texts.TV_WORDS)
         for key, pair in self.options.items():
             pair.setVisible(key in logic.options_of(choice))
@@ -331,12 +338,29 @@ class CommandLine(QWidget):
         if opened:
             self.ask_engine()
 
-    def show_working(self, working: bool, stopping: bool = False, able: bool = True):
-        """"Convert" (switched off when there is nothing to do), "Stop" in its place while it works."""
+    def show_working(self, working: bool, stopping: bool = False, count: int = 0):
+        """"Convert 3 videos" (switched off when there is nothing to do), "Stop" in its place while it works."""
         says = texts.STOPPING if stopping else texts.STOP if working else texts.CONVERT
-        with moves.change(self, lambda: [self.main], duration=motion.QUICK) if says != self.main.text() else nullcontext():
+        whole = texts.JOB_CONVERT.format(count=count) if count and not working else says
+        with moves.change(self, lambda: [self.main], duration=motion.QUICK) if whole != self._says else nullcontext():
             set_action(self.main, working)
+            self._says, self._shorter = whole, (texts.CONVERT_SHORT.format(count=count), says) if whole != says else ()
+            self._name_main()
+        self.main.setAccessibleName(whole)
+        self.main.setEnabled(not stopping if working else count > 0)
+        self.main.setToolTip('' if working or count else texts.NOTHING_TO_DO)
+
+    def _name_main(self):
+        """As much of its words as there is room for beside the choices: "Convert 3 videos", "Convert 3", "Convert"."""
+        around, font = self.layout().contentsMargins(), self.main.fontMetrics()
+        edge = self.main.sizeHint().width() - font.horizontalAdvance(self.main.text())
+        room = self.width() - around.left() - around.right() - (self.line.sizeHint().width() - self.main.sizeHint().width()) - edge
+        names = self._says, *self._shorter
+        says = next((name for name in names if font.horizontalAdvance(name) <= room), names[-1])
+        self.main.setMinimumWidth(edge + font.horizontalAdvance(names[-1]))         # it never keeps the window from getting smaller
+        if says != self.main.text():
             self.main.setText(says)
-        self.main.setAccessibleName(self.main.text())
-        self.main.setEnabled(not stopping if working else able)
-        self.main.setToolTip('' if working or able else texts.NOTHING_TO_DO)
+
+    def resizeEvent(self, event):       # noqa: N802 (Qt's name)
+        super().resizeEvent(event)
+        self._name_main()

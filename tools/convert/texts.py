@@ -8,38 +8,45 @@ DESCRIPTION = 'Make videos smaller or change their format'
 # ----- the command line -----
 PRESETS = {'smaller': 'Smaller', 'phone': 'Phone', 'discord': 'Discord', 'tv': 'TV', 'custom': 'Custom'}
 PRESET_TIPS = {
-    'smaller': 'As good as it can look in the size you give',
-    'phone': 'Plays on practically any phone, also old ones',
-    'discord': 'Fits the upload limit of your Discord account',
-    'tv': 'For a USB stick in a TV: very good quality, up to Full HD',
-    'custom': 'Choose the quality and everything else yourself, or save only the sound'}
+    'smaller': 'The best picture in the size you give',
+    'phone': 'Plays on any phone, also old ones',
+    'discord': 'Fits your Discord limit',
+    'tv': 'For a USB stick in a TV',
+    'custom': 'Choose everything yourself, or save only the sound'}
 FIT_UNDER = 'Fit under'
-FIT_NAME = 'Largest size of each video, such as 100 MB or 1.5 GB'
+FIT_NAME = 'Largest size of each video'
 FIT_WRONG = 'Give a size such as 100 MB or 1.5 GB.'
 AS = 'as'
-SOUND_AS = 'Only the sound, as'
+SOUND_AS = 'Only sound, as'
 FIT_USUAL = 'Usual sizes'
 FIT_SIZES = {'email': '{size}, for an e-mail', 'usual': '{size}'}
 FIT_TIPS = {'email': 'Fits with Gmail and with Outlook'}
-SOUND_SHORT = {'mp3': 'MP3', 'm4a': 'M4A'}
-SOUND_FORMATS = {'mp3': 'MP3, only the sound', 'm4a': 'M4A, only the sound'}
-SOUND_FORMAT_TIPS = {'mp3': 'Plays everywhere', 'm4a': 'Copied in the same quality from most videos'}
+# (up to the comma: on the button)
+SOUND_FORMATS = {'mp3': 'MP3, only the sound', 'm4a': 'M4A, only the sound', 'opus': 'Opus, only the sound', 'flac': 'FLAC, only the sound',
+                 'wav': 'WAV, only the sound'}
+SOUND_FORMAT_TIPS = {'mp3': 'Plays everywhere', 'm4a': 'Copied from most videos, same quality',
+                     'opus': 'Smallest; newer devices only', 'flac': 'Nothing lost, half the size of WAV',
+                     'wav': 'Nothing lost; for editing'}
+SOUND_QUALITIES = {'high': 'High', 'good': 'Good', 'small': 'Small file'}
+SOUND_QUALITY_SHORT = {'small': 'Small'}
+KBPS = 'about {count} kbit/s'
 PHONE_WORDS = 'Full HD, 30 frames per second, MP4'
 TV_WORDS = 'Full HD, 60 frames per second, MP4'
 DISCORD_NAMES = {'free': '{size}, free account', 'basic': '{size}, Nitro Basic', 'nitro': '{size}, Nitro',
                  'boosted_50': '{size}, boosted server (level 2)', 'boosted_100': '{size}, boosted server (level 3)'}
-DISCORD_TIP = 'Discord’s limits as of {date}. They can change.'
+DISCORD_TIP = 'Discord’s limits as of {date}'
 QUALITY = 'Quality'
 QUALITIES = {'same': 'As it is (same quality)', 'high': 'High', 'good': 'Good', 'small': 'Small file'}
 QUALITY_SHORT = {'same': 'As it is'}           # on the button, where room is short
-QUALITY_TIPS = {'same': 'Quick: only the kind of file changes, the picture is copied'}
+QUALITY_TIPS = {'same': 'Quick: the picture is copied'}
 FORMATS = {'mp4': 'MP4', 'mkv': 'MKV', 'webm': 'WebM', 'mov': 'MOV'}
-FORMAT_TIPS = {'mp4': 'Plays almost everywhere', 'mkv': 'Holds everything; not every phone or TV opens it',
+FORMAT_TIPS = {'mp4': 'Plays almost everywhere', 'mkv': 'Holds everything; not for every phone or TV',
                'webm': 'For web pages', 'mov': 'For Apple programs'}
 FORMAT = 'Format'
 MORE_OPTIONS = 'More options'
 FEWER_OPTIONS = 'Fewer options'
 CONVERT = 'Convert'
+CONVERT_SHORT = 'Convert {count}'               # where there is no room for "Convert 3 videos"
 STOP = 'Stop'
 STOPPING = 'Stopping…'
 NOTHING_TO_DO = 'Add videos first'
@@ -52,36 +59,39 @@ RATE = 'Frames per second'
 RATES = {'same': 'Same', '60': '60 at most', '30': '30 at most', '24': '24 at most'}
 CODEC = 'Video type'
 CODECS = {'h264': 'H.264', 'hevc': 'H.265', 'av1': 'AV1', 'vp9': 'VP9'}
-CODEC_TIPS = {'h264': 'Plays everywhere', 'hevc': 'Smaller at the same quality; newer devices only',
-              'av1': 'Smallest, but slow to make; new devices only', 'vp9': 'For web pages; slow to make'}
-CODEC_MISSING = 'The video engine on this computer cannot make this'
+CODEC_TIPS = {'h264': 'Plays everywhere', 'hevc': 'Smaller; newer devices only',
+              'av1': 'Smallest; slow, new devices only', 'vp9': 'For web pages; slow'}
+CODEC_MISSING = 'Not possible on this computer'
 SOUND = 'Sound'
 SOUNDS = {'small': 'Normal', 'high': 'High quality', 'copy': 'As it is', 'none': 'No sound'}
 SOUND_SMALLER = {'small': 'Normal', 'high': 'High quality', 'none': 'No sound'}
 SOUND_ON_OFF = {'small': 'With sound', 'none': 'No sound'}
 SOUND_NAMES = {'smaller': SOUND_SMALLER, 'phone': SOUND_ON_OFF, 'discord': SOUND_ON_OFF, 'tv': SOUND_ON_OFF, 'custom': SOUNDS}
-SOUND_SMALLER_TIPS = {'high': 'Used when the size leaves room for it'}
+SOUND_SMALLER_TIPS = {'high': 'Used when it fits'}
 GRAPHICS_CARD = 'Use the graphics card'
-GRAPHICS_CARD_TIP = 'Several times faster. At the same size the picture is a little less good.'
-GRAPHICS_CARD_NONE = 'No graphics card that can make this kind of video was found.'
-GRAPHICS_CARD_LOOKING = 'Looking whether the graphics card can do this…'
+GRAPHICS_CARD_TIP = 'Much faster, slightly less good picture'
+GRAPHICS_CARD_NONE = 'No graphics card here can make this kind of video'
+GRAPHICS_CARD_LOOKING = 'Checking the graphics card…'
 BESIDE = 'Save next to the originals'
-BESIDE_TIP = ('Each new video goes into the folder of its original, not into the output folder. The original stays, and nothing is '
-              'replaced: a name that is taken gets “ (1)”.')
-BESIDE_ON = 'New videos go next to the originals'
+BESIDE_TIP = 'Nothing is replaced: a name that is taken gets “ (1)”'
+BESIDE_ON = 'Saved next to the originals'
 FOLDERS = 'Keep folders'
-FOLDERS_TIP = 'When you add a folder, the new videos go into folders of the same names inside the output folder.'
+FOLDERS_TIP = 'The same folders inside the output folder'
 BESIDE_CANNOT = 'Its folder takes no new files. Switch off “Save next to the originals”.'
 BESIDE_NO_ROOM = 'Too little free space on the drive of the original.'
 BESIDE_NOT = 'The new video is in the output folder, because it could not be saved next to the original.'
 
 # ----- the list -----
 COUNT = Plural('{count} video, {size}', '{count} videos, {size}')
+COUNT_CHOSEN = '{count} of {total} selected, {size}'
+LIST_NAME = 'Videos'
 ADD_FILES = 'Add files…'
 ADD_FOLDER = 'Add folder…'
 CLEAR = 'Clear list'
-REMOVE_KEY = 'Remove the selected video from the list'
-CLEAR_TIP = 'Empty the list. The files stay where they are.'
+REMOVE_KEY = 'Remove the selected videos from the list'
+CHOOSE_ALL = 'Select all videos'
+CLEAR_TIP = 'The files stay. {keys} brings the list back.'
+TAKEN_OFF = Plural('{count} video removed from the list. {keys} brings it back.', '{count} videos removed from the list. {keys} brings them back.')
 CHOOSE_TITLE = 'Choose videos'
 CHOOSE_FOLDER_TITLE = 'Choose a folder with videos'
 VIDEO_FILES = 'Videos'
@@ -99,11 +109,14 @@ STOPPED = 'Stopped'
 SOUND_ONLY = 'There is no picture in this file, only sound.'
 TO = 'to'
 SHOW_FILE = 'Show file'
+PLAY = 'Play'
+CONVERT_AGAIN = 'Convert again'
+RESULTS = Plural('{count} done: {before} to {after}, {change}', '{count} done: {before} to {after}, {change}')
 TRY_AGAIN = 'Try again'
 CHOOSE_FILE = 'Choose file…'
 TAKE_OFF = 'Remove from the list'
-TAKE_OFF_WORKING = 'Stop this one and remove it from the list'
-NOTES = 'What is different from the original'
+TAKE_OFF_WORKING = 'Stop and remove from the list'
+NOTES = 'Different from the original'
 AFTER = 'about {size} after'
 COPIED = 'copied, same quality'
 SAVE_UP_TO = 'Save up to {time}'
@@ -122,7 +135,7 @@ ROW_PERCENT = '{percent}%'
 LEFT_ALL = Plural('Last time {count} video was not finished.', 'Last time {count} videos were not finished.')
 LEFT_SOME = Plural('Last time {count} of {total} videos was not finished.', 'Last time {count} of {total} videos were not finished.')
 PUT_BACK = Plural('Bring it back', 'Bring them back')
-PUT_BACK_TIP = 'Back on the list, with the choices of that time. Nothing starts until you press Convert'
+PUT_BACK_TIP = 'With the same choices. Nothing starts by itself.'
 FORGET = 'No, thanks'
 
 # ----- jobs and the bottom bar -----

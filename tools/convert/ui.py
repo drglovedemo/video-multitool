@@ -1,29 +1,33 @@
-"""The Convert page: a command line, the list of videos, and what joins the two."""
+"""The Convert page: a command line, the list of videos, what was made of them, and what joins the three."""
 from __future__ import annotations
 
 import threading
-import time
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QMenu, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QFileDialog, QHBoxLayout, QMenu, QVBoxLayout, QWidget
 
 from core import encode, intake, media, motion, moves, parallel, safety, sendto, theme, words
-from core.details import add_details_action, add_details_key
+from core.details import add_details_action, add_details_key, show_details
 from core.emptypage import EmptyPage
 from core.errors import Cancelled, MediaError, MultitoolError, any_file_problem
+from core.history import History
 from core.jobs import FAILED
-from core.result import add_result_actions
+from core.result import ResultRow, add_result_actions
 from core.shortlabel import ShortLabel
-from core.widgets import add_shortcut, button, label, page, show_file
+from core.widgets import add_shortcut, add_undo_keys, button, label, page, shortcut_text, show_file
 
-from . import leftover, logic, rows, texts
+from . import leftover, logic, texts, videos
+from .listing import List
 from .options import CommandLine
+from .videos import Video
 
-SHORT = 20              # rows; a list up to here is brought up to date at once
+SHORT = 20              # videos; the words around a list up to here are brought up to date at once
 AT_ONCE = 4             # files read at the same time when they are added
-TURN = 0.006            # s the window's thread works on a long list before the mouse and the keys have their turn (drawing comes on top)
+SOON = 100              # ms until the words around a longer list are brought up to date: many changes are one
 NOTED_AFTER = 300       # ms after a change to the queue until it is written down for the case of a crash
 TOLD_EVERY = 500        # ms between two updates of the bottom bar's line
+MOST_KEPT = 5000        # videos that were taken out and can come back; with more the way back begins anew
+READ_KEPT = 200         # of so many at once what was read is kept, too; more are read again when they come back, which saves memory
 
 
 class _Told(QObject):
@@ -51,17 +55,18 @@ class ConvertPage(QWidget):
         super().__init__(parent)
         page(self)
         self.ctx = ctx
-        self.rows: dict[int, rows.Row] = {}
+        self.rows: dict[int, Video] = {}        # all videos in the list, in its order
         self._next_key = 1
+        self._made = 0                      # videos made so far, to know the newest
         self.queue: logic.Queue | None = None
         self.job = None
         self.notes: leftover.Notes | None = None        # of the queue at work
         self.before = leftover.found()
+        self.history = History(())          # what was taken out: one ((place, video), ...) for each time
         self._reading = 0                   # jobs that read added files
-        self._coming: list = []             # (path, folders) that will get a row, a few at a time (``_put_more``)
-        self._early: dict = {}              # path -> what was read of it before its row was there
-        self._unseen: list[rows.Row] = []   # rows that are to say what will become of them (``_foresee_more``)
+        self._awaited: dict = {}            # path -> the video that is being read
         self._by_path: dict = {}
+        self._settings = None               # the choices as the engine takes them, for ``_foresee``
         self.told = _Told(self)
         self.told.found.connect(self._found)
         self.told.read.connect(self._read)
@@ -71,7 +76,7 @@ class ConvertPage(QWidget):
         self.command = CommandLine(logic.usable(ctx.settings.section('convert', logic.DEFAULTS)))
         self.command.changed.connect(self._remember)
         self.command.pressed.connect(self.press)
-        self.command.knows.connect(self._foresee)
+        self.command.knows.connect(self._foresee_all)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
@@ -80,20 +85,21 @@ class ConvertPage(QWidget):
         layout.addWidget(self._tools())
         layout.addWidget(self._drop_area(), 1)
         layout.addWidget(self._list(), 1)
-        self.line_timer = QTimer(self)
-        self.line_timer.setInterval(TOLD_EVERY)
+        layout.addWidget(self._results())
+        self.line_timer = QTimer(self, interval=TOLD_EVERY)
         self.line_timer.timeout.connect(self._tell_line)
-        self.put_timer, self.foresee_timer, self.count_timer = QTimer(self), QTimer(self), QTimer(self, singleShot=True, interval=100)
-        self.put_timer.timeout.connect(self._put_more)
-        self.foresee_timer.timeout.connect(self._foresee_more)
+        self.count_timer = QTimer(self, singleShot=True, interval=SOON)
         self.count_timer.timeout.connect(self._refresh)
         self.note_timer = QTimer(self, singleShot=True, interval=NOTED_AFTER)
         self.note_timer.timeout.connect(self._note)
         add_shortcut(self, 'Ctrl+O', self.choose_files, shown_on=self.add_files)
         add_shortcut(self, 'Ctrl+S', self._start_key, what=texts.CONVERT)
-        remove = add_shortcut(self.scroll, 'Delete', self._take_off_focused, what=texts.REMOVE_KEY)
+        add_shortcut(self, 'Ctrl+A', self._choose_all, what=texts.CHOOSE_ALL)
+        add_undo_keys(self, self.undo, self.redo)
+        remove = add_shortcut(self.list, 'Delete', self._take_out_chosen, what=texts.REMOVE_KEY)
         remove.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
-        add_details_key(self.scroll, self._details_of_focused)
+        add_details_key(self.list, self._details_of_focused)
+        self._foresee_all()
         self._refresh()
 
     # ----- the parts -----
@@ -121,7 +127,7 @@ class ConvertPage(QWidget):
         line.setSpacing(0)
         self.count = label('', 'dim')
         self.beside = label(texts.BESIDE_ON, 'dim')         # also seen while the options are folded in
-        self.clear = button(texts.CLEAR, self.clear_list, tip=texts.CLEAR_TIP)
+        self.clear = button(texts.CLEAR, self.clear_list, tip=texts.CLEAR_TIP.format(keys=shortcut_text('Ctrl+Z')))
         line.addWidget(self.count)
         line.addSpacing(18)
         line.addWidget(self.beside)
@@ -143,17 +149,24 @@ class ConvertPage(QWidget):
         return self.empty
 
     def _list(self) -> QWidget:
-        self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        inside = QWidget()
-        self.column = QVBoxLayout(inside)
-        self.column.setContentsMargins(0, 0, 0, 0)
-        self.column.setSpacing(0)
-        self.column.addStretch(1)
-        self.scroll.setWidget(inside)
-        return self.scroll
+        self.list = List(self._foresee)
+        self.list.action.connect(self._act)
+        self.list.off.connect(self.take_off)
+        self.list.details.connect(self.show_details)
+        self.list.opened.connect(self._play_chosen)
+        self.list.choice.connect(self._refresh)
+        self.list.customContextMenuRequested.connect(self._open_menu)
+        return self.list
+
+    def _results(self) -> QWidget:
+        """All that was made of the videos in the list, or of the selected ones."""
+        self.done = QWidget()
+        line = QHBoxLayout(self.done)
+        line.setContentsMargins(theme.SIDE, 8, theme.SIDE, 8)
+        self.result = ResultRow(self.ctx.bus, 'convert')
+        line.addWidget(self.result)
+        self.done.setVisible(False)
+        return self.done
 
     # ----- adding videos -----
     def choose_files(self):
@@ -181,16 +194,25 @@ class ConvertPage(QWidget):
     def accept_files(self, paths, folders: dict | None = None) -> None:
         """Files and folders for the list; also while it works. They are looked at in the background; what could not be used is
         said. ``folders``: the ones that the files of an earlier start came in."""
-        listed, mine = {row.path for row in self.rows.values()}, []
+        listed = set(self._by_path)
 
-        def read(job):
+        def look():
             taken = intake.take(paths)
             fresh = [path for path in taken.files if path not in listed]
-            mine.extend(fresh)
             places = logic.folders_of(paths, fresh)
             if folders is not None:
                 places |= {path: folders[str(path)] for path in fresh if str(path) in folders}
             self.told.found.emit([(path, places[path]) for path in fresh])
+            return fresh, taken.note() if fresh else taken.said(0, len(taken.files))
+        self._read_all(look)
+
+    def _read_all(self, look):
+        """In the background: ``look()`` gives (the files to read, what is to be said at the end)."""
+        mine = []
+
+        def read(job):
+            fresh, said = look()
+            mine.extend(fresh)
 
             def one(_number, path):
                 job.token.check()
@@ -206,229 +228,276 @@ class ConvertPage(QWidget):
                 except OSError as error:
                     self.told.read.emit(path, any_file_problem(error))
             parallel.run_all(one, fresh, workers=AT_ONCE, cancel=job.token)
-            return taken.note() if fresh else taken.said(0, len(taken.files))
+            return said or ''
         self._reading += 1
         self.ctx.jobs.submit(texts.JOB_ADD, texts.TITLE, read, on_done=lambda result: self._all_read(result, mine),
                              ask_before_close=False)
 
     def _moving(self, whole: bool):
         """The rows glide to their places; when the list begins or ends, the page goes over from the one picture to the other."""
-        return moves.change(self if whole else self.scroll, () if whole else self.rows.values)
+        return moves.change(self if whole else self.list, () if whole else self.list.places)
 
     def _found(self, found: list):
-        """The first ones come in as one movement; of a long list the others follow a few at a time, so the window never stands still."""
-        first, known = not self._coming, {path for path, _ in self._coming} | self._by_path.keys()
-        self._coming += [(path, into) for path, into in found if path not in known]     # added twice while they come in
-        if first and self._coming:
-            with self._moving(whole=not self.rows):
-                self._put_more()
-            if self._coming or self._early:
-                self.put_timer.start()
-
-    def _put_more(self):
-        until = time.monotonic() + TURN
-        while self._coming and time.monotonic() < until:
-            self._put_in(*self._coming.pop(0))
-        while self._early and not self._coming and time.monotonic() < until:
-            path = next(iter(self._early))
-            self._read(path, self._early.pop(path))
-        if not self._coming and not self._early:
-            self.put_timer.stop()
-        self._refresh() if len(self.rows) < SHORT else self._soon()
-
-    def _put_in(self, path, into: tuple):
-        row = rows.Row(self._next_key, path)
-        row.into = into
-        row.action.connect(self._act)
-        row.off.connect(self.take_off)
-        row.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        row.customContextMenuRequested.connect(lambda spot, row=row: self._menu(row, spot))
-        self.rows[self._next_key] = self._by_path[path] = row
-        self._next_key += 1
-        self.column.insertWidget(self.column.count() - 1, row)
+        fresh = []
+        for path, into in found:
+            if path not in self._by_path:           # (added twice while they were looked at)
+                video = self._by_path[path] = self._awaited[path] = self.rows[self._next_key] = Video(self._next_key, path, into)
+                fresh.append(video)
+                self._next_key += 1
+        if fresh:
+            first, at_start = len(self.rows) == len(fresh), self.empty.isAncestorOf(QApplication.focusWidget() or self)
+            with self._moving(whole=first):
+                self.list.add(fresh)
+                self._refresh()
+            if at_start:
+                self.list.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _read(self, path, outcome):
-        if self._coming:                    # first all rows: their pictures would only hold that up
-            self._early[path] = outcome
-            return
-        row = self._by_path.get(path)
-        if row is None or row.state != rows.READING:
+        video = self._awaited.pop(path, None)
+        if video is None:
             return
         if isinstance(outcome, Exception):
-            row.fail(outcome)
+            video.fail(outcome)
         else:
-            row.set_clip(outcome)
-            if self.working() and self._join(row):
-                row.made_with = self.queue.way
-                row.set_state(rows.WAITING)
-            self._foresee([row])
+            video.set_clip(outcome)
+            if self.working() and self.rows.get(video.key) is video:
+                self._enqueue([video])
         self._soon()
 
     def _soon(self):
-        """The words above the list after one row has changed; many changes in a moment are one."""
-        self.command.show_working(self.working(), self.working() and self.job.token.cancelled, able=True)
-        if not self.count_timer.isActive():
+        """The words around the list after a video has changed."""
+        if len(self.rows) < SHORT:
+            self._refresh()
+        elif not self.count_timer.isActive():
             self.count_timer.start()
 
     def _all_read(self, result, paths):
-        if self._coming or self._early:                 # their rows come first
-            QTimer.singleShot(10, self, lambda: self._all_read(result, paths))
-            return
         self._reading -= 1
-        for row in list(self.rows.values()):            # stopped before their turn: off the list, so they can be added again
-            if result is None and row.state == rows.READING and row.path in paths:
-                self.take_off(row)
+        if result is None:                              # stopped before their turn: off the list, so they can be added again
+            waited = {video for path in paths if (video := self._awaited.pop(path, None)) is not None}
+            if waited:
+                self._leave(waited)
         if result:                                      # all is well when there is nothing to say: the list shows what came
             self.ctx.bus.message.emit(result)
         self._refresh()
 
     # ----- the list -----
-    def take_off(self, row):
-        with self._moving(whole=len(self.rows) < 2):
-            self._take_out(row)
+    def take_off(self, video: Video):
+        self._leave([video], back=True)
 
-    def _take_out(self, row):
+    def clear_list(self):
+        self._leave(self.rows.values(), back=True)
+
+    def _leave(self, gone, *, back: bool = False):
+        """Off the list, all in one go. ``back``: Undo brings them back."""
+        gone = {video for video in gone if self.rows.get(video.key) is video}
+        if not gone:
+            return
+        places, had_focus = tuple((number, video) for number, video in enumerate(self.rows.values()) if video in gone), self._at_list()
         if self.queue is not None:
-            self.queue.take_out(row.key)
-            self.notes.drop(row.key)
+            self.queue.take_out(*(video.key for video in gone))
+            for video in gone:
+                self.notes.drop(video.key)
             self.note_timer.start()
             if self.queue.total == 0 and self.job is not None and self.job.waiting:     # nothing is left to wait for
                 self.job.cancel()
-        self.rows.pop(row.key, None)
-        self._by_path.pop(row.path, None)
-        row.release()
-        self.column.removeWidget(row)
-        row.hide()
-        row.deleteLater()
-        self._refresh()
+        with self._moving(whole=len(gone) == len(self.rows)):
+            for video in gone:
+                del self.rows[video.key], self._by_path[video.path]
+            self.list.remove(gone)
+            self._refresh()
+        if had_focus and not self.rows:
+            self.first.setFocus(Qt.FocusReason.TabFocusReason)
+        if back:
+            if len(places) > READ_KEPT:
+                for video in gone:
+                    video.forget()
+            if sum(map(len, self.history.now)) + len(places) > MOST_KEPT:
+                self.history.start(())
+            self.history.change((*self.history.now, places))
+            self.ctx.bus.message.emit(texts.TAKEN_OFF.format(count=len(places), keys=shortcut_text('Ctrl+Z')))
 
-    def clear_list(self):
-        self._coming.clear()
-        self._early.clear()
-        if not self.rows:
+    def undo(self):
+        """What was taken out last is back in its place."""
+        gone = self.history.now
+        if self.history.undo() is not None:
+            self._bring_back([(number, video) for number, video in gone[-1] if video.path not in self._by_path])
+
+    def redo(self):
+        gone = self.history.redo()
+        if gone is not None:
+            self._leave([video for _, video in gone[-1]])
+
+    def _bring_back(self, places: list):
+        if not places:                                  # added again meanwhile
             return
-        with self._moving(whole=True):
-            for row in list(self.rows.values()):
-                self._take_out(row)
+        waited, unread = [], []
+        for _, video in places:
+            video.key = self._next_key                  # (the queue may still be ending it under its old one)
+            self._next_key += 1
+            self._by_path[video.path] = video
+            if video.state in videos.QUEUED:
+                video.set_state(videos.READY)
+                waited.append(video)
+            elif video.state == videos.READING and self._awaited.get(video.path) is not video:
+                self._awaited[video.path] = video
+                unread.append(video.path)
+        with self._moving(whole=not self.rows):
+            self.list.put_back(places)
+            self.rows = {video.key: video for video in self.list.videos.shown}
+            self._refresh()
+        if waited and self.working():
+            self._enqueue(waited)
+            self._refresh()
+        if unread:
+            self._read_all(lambda: (unread, ''))
 
-    def _act(self, row):
+    def _act(self, video: Video):
         """The button in a row's line."""
-        if row.state == rows.DONE:
-            show_file(row.made.path, self)
-        elif row.rescued_at():
-            self.start([row], until=row.rescued_at())
-        elif row.needs_file():
-            self._other_file(row)
+        if video.state == videos.DONE:
+            show_file(video.made.path, self)
+        elif video.rescued_at():
+            self.start([video], until=video.rescued_at())
+        elif video.needs_file():
+            self._other_file(video)
         else:
-            self.start([row])
+            self.start([video])
 
-    def _other_file(self, row):
+    def _other_file(self, video: Video):
         kinds = ' '.join(f'*{suffix}' for suffix in sorted(media.suffixes_of(('video',))))
-        chosen, _ = QFileDialog.getOpenFileName(self, texts.CHOOSE_TITLE, str(row.path.parent),
+        chosen, _ = QFileDialog.getOpenFileName(self, texts.CHOOSE_TITLE, str(video.path.parent),
                                                 f'{texts.VIDEO_FILES} ({kinds});;{texts.ALL_FILES} (*)')
         if chosen:
-            self.take_off(row)
+            self.take_off(video)
             self.accept_files([chosen])
 
-    # ----- the row that has the focus -----
-    def _focused(self) -> rows.Row | None:
-        """The one whose button the Tab key has reached."""
-        found = self.focusWidget()
-        return next((row for row in self.rows.values() if found is not None and row.isAncestorOf(found)), None)
+    # ----- the selection and the keys -----
+    def _at_list(self) -> bool:
+        found = QApplication.focusWidget()
+        return found is not None and (found is self.list or self.list.isAncestorOf(found))
 
-    def _take_off_focused(self):
-        row = self._focused()
-        if row is None:
-            return
-        listed = list(self.rows.values())
-        at = listed.index(row)
-        after = next(iter(listed[at + 1:] or listed[at - 1:at]), None)
-        self.take_off(row)
-        (after.cross if after is not None else self.first).setFocus(Qt.FocusReason.TabFocusReason)     # so that the next one can go too
+    def _choose_all(self):
+        if self.rows:
+            self.list.setFocus(Qt.FocusReason.ShortcutFocusReason)
+            self.list.selectAll()
+
+    def _meant(self) -> list[Video]:
+        """What a key means: the selected videos, or the one the keyboard is at when it is none of them."""
+        chosen, at = self.list.chosen(), self.list.focused()
+        return chosen if at is None or at in chosen else [at]
+
+    def _take_out_chosen(self):
+        if meant := self._meant():
+            self.list.setFocus(Qt.FocusReason.ShortcutFocusReason)
+            self._leave(meant, back=True)
+            self.list.by_key()                          # the next one has the ring, and can go too
 
     def _details_of_focused(self):
-        if (row := self._focused()) is not None:
-            row.show_details()
+        if meant := self._meant():
+            self.show_details(meant[0])
+
+    def show_details(self, video: Video):
+        self._foresee(video)
+        return show_details(self.window(), texts.DETAILS_TITLE, texts.DETAILS_LINE.format(name=video.path.name, state=video.how()),
+                            video.details())
+
+    def _play_chosen(self):
+        paths = [video.result() for video in self._meant()]
+        if sendto.can_play(self.ctx.bus, 'convert', paths):
+            self._say(sendto.play_files(self.ctx.bus, paths))
 
     def _start_key(self):
         """Ctrl+S starts; it never stops what is at work."""
         if not self.working() and self.command.main.isEnabled():
             self.press()
 
+    def _say(self, said: str):
+        if said:
+            self.ctx.bus.message.emit(said)
+
     # ----- what will become of them -----
-    def _foresee(self, chosen=None):
-        """Say in these rows (None: in all) how big the result will be; a few at a time."""
-        if chosen is None:
-            self._unseen = list(self.rows.values())
-        else:
-            self._unseen += chosen
-        if self._unseen and self.command.engine is not None:
-            self.foresee_timer.start()
+    def _foresee(self, video: Video):
+        """How big the result will be, with the choices made now. Asked only for videos in sight."""
+        if video.clip is not None and self.command.engine is not None and video.foreseen_with is not self._settings:
+            video.foreseen, video.foreseen_with = logic.foresee(video.clip, self._settings, self.command.engine), self._settings
 
-    def _foresee_more(self):
-        until, choice = time.monotonic() + TURN, self.command.choice
-        settings = logic.settings_of(choice)
-        while self._unseen and time.monotonic() < until:
-            row = self._unseen.pop(0)
-            if row.clip is not None and row.key in self.rows:
-                row.foresee(logic.foresee(row.clip, settings, self.command.engine))
-        if not self._unseen:
-            self.foresee_timer.stop()
+    def _foresee_all(self):
+        self._settings = logic.settings_of(self.command.choice)
+        self.list.look_again()
 
-    def _menu(self, row, spot):
-        menu = QMenu(self)
+    # ----- the right-click menu -----
+    def _open_menu(self, spot) -> QMenu | None:
+        chosen = self.list.chosen()
+        return self._menu(chosen, self.list.viewport().mapToGlobal(spot)) if chosen else None
+
+    def _menu(self, chosen: list[Video], place) -> QMenu:
+        menu, bus = QMenu(self), self.ctx.bus
         menu.aboutToHide.connect(menu.deleteLater)
-        if row.state == rows.DONE:
-            add_result_actions(menu, self.ctx.bus, 'convert', [row.made.path], self)
-        elif row.rescued_at():
-            menu.addAction(texts.OTHER_FILE, lambda: self._other_file(row))
-        add_details_action(menu, row.show_details)
-        menu.addAction(texts.SHOW_ORIGINAL, lambda: show_file(row.path, self))
-        if row.state != rows.DONE:
-            sendto.add_send_menu(menu, self.ctx.bus, 'convert', lambda target: self._send(target, row.path))
+        one, paths = chosen[0] if len(chosen) == 1 else None, [video.result() for video in chosen]
+        done = all(video.state == videos.DONE for video in chosen)
+        if done:
+            add_result_actions(menu, bus, 'convert', paths, self, newest=max(chosen, key=lambda video: video.turn).result())
+        if ready := [video for video in chosen if video.clip is not None and video.state not in videos.QUEUED]:
+            menu.addAction(texts.CONVERT_AGAIN if done else texts.CONVERT if one else texts.JOB_CONVERT.format(count=len(ready)),
+                           lambda: self._convert(ready))
+        if one and one.rescued_at():
+            menu.addAction(texts.OTHER_FILE, lambda: self._other_file(one))
+        if one:
+            add_details_action(menu, lambda: self.show_details(one))
+            menu.addAction(texts.SHOW_ORIGINAL, lambda: show_file(one.path, self))
+        if not done:
+            if sendto.can_play(bus, 'convert', paths):
+                menu.addAction(texts.PLAY, lambda: self._say(sendto.play_files(bus, paths)))
+            sendto.add_send_menu(menu, bus, 'convert', lambda target: self._say(sendto.send_files(bus, target, paths)))
         menu.addSeparator()
-        menu.addAction(texts.TAKE_OFF_WORKING if row.state == rows.WORKING else texts.TAKE_OFF, lambda: self.take_off(row))
-        menu.popup(row.mapToGlobal(spot))
+        menu.addAction(texts.TAKE_OFF_WORKING if one and one.state == videos.WORKING else texts.TAKE_OFF,
+                       lambda: self._leave(chosen, back=True))
+        menu.popup(place)
         return menu
-
-    def _send(self, target, path):
-        self.ctx.bus.message.emit(sendto.send_files(self.ctx.bus, target, [path]))
 
     # ----- converting -----
     def working(self) -> bool:
         return self.job is not None and self.job.active
 
+    def _todo(self) -> list[Video]:
+        """What the main button converts: the selected videos, done or not. With none selected all of them, but for those that were made
+        exactly like this already, unless nothing else is left."""
+        chosen = self.list.chosen()
+        readable = [video for video in chosen or self.rows.values() if video.clip is not None]
+        if chosen:
+            return readable
+        made_so = logic.way_of(self.command.choice)
+        return [video for video in readable if not (video.state == videos.DONE and video.made_with == made_so)] or readable
+
     def press(self):
         if self.working():
             self.job.cancel()
             self._refresh()
-        elif self.command.ready():
-            made_so = logic.way_of(self.command.choice)
-            readable = [row for row in self.rows.values() if row.clip is not None]
-            # what is done exactly like this stays; everything else, and all of it when nothing else is left, is made
-            todo = [row for row in readable if not (row.state == rows.DONE and row.made_with == made_so)]
-            self.start(todo or readable)
+        else:
+            self._convert()
+
+    def _convert(self, chosen: list[Video] | None = None):
+        if self.working() or self.command.ready():
+            self.start(self._todo() if chosen is None else chosen)
 
     def start(self, chosen: list, *, until: int | None = None):
-        """Convert these rows with the choices made now, or add them to the queue that is running. ``until``: only up to this second."""
-        chosen = [row for row in chosen if row.clip is not None and row.key in self.rows]
-        if not chosen:
-            return
+        """Convert these with the choices made now, or add them to the queue that is running. ``until``: only up to this second."""
         if self.queue is not None and not self.working():       # the last one has ended this moment and is still being cleared
             QTimer.singleShot(20, self, lambda: self.start(chosen, until=until))
+            return
+        chosen = [video for video in chosen
+                  if video.clip is not None and self.rows.get(video.key) is video and video.state not in videos.QUEUED]
+        if not chosen:
             return
         if not self.working():
             settings, beside, folders = logic.way_of(self.command.choice)
             self.notes = leftover.Notes(self.command.choice)
             self.queue = logic.Queue(settings, 'Converted', _Teller(self.told, self.notes), beside, folders)
-        waiting = [row for row in chosen if self._join(row, until)]
-        with moves.change(self.scroll, self.rows.values, duration=motion.QUICK):
-            for row in waiting:
-                row.made_with = self.queue.way
-                row.set_state(rows.WAITING)
+        with moves.change(self.list, self.list.places, duration=motion.QUICK):
+            count = self._enqueue(chosen, until)
         if not self.working():
             queue, root = self.queue, safety.output_folder()
-            self.job = self.ctx.jobs.submit(texts.JOB_CONVERT.format(count=len(waiting)), texts.TITLE,
+            self.job = self.ctx.jobs.submit(texts.JOB_CONVERT.format(count=count), texts.TITLE,
                                             lambda job: queue.run(job, self.ctx.guard(root)), on_done=lambda _result: self._over(),
                                             heavy=True)
             self.job.changed.connect(self._tell_line)
@@ -436,55 +505,64 @@ class ConvertPage(QWidget):
             self._tell_line()
         self._refresh()
 
-    def _join(self, row, until: int | None = None) -> bool:
-        """Into the queue, and noted for the case of a crash. False: the queue has just ended."""
-        self.notes.put(row.key, row.path, row.into)
-        joined = self.queue.add(row.key, row.clip, into=row.into, until=until)
-        if joined:
+    def _enqueue(self, chosen: list[Video], until: int | None = None) -> int:
+        """Into the queue, and noted for the case of a crash. How many are in: none when it has just ended."""
+        count = 0
+        for video in chosen:
+            self.notes.put(video.key, video.path, video.into)
+            if self.queue.add(video.key, video.clip, into=video.into, until=until):
+                video.made_with = self.queue.way
+                video.set_state(videos.WAITING)
+                count += 1
+            else:
+                self.notes.drop(video.key)
+        if count:
             self.note_timer.start()
-        else:
-            self.notes.drop(row.key)
-        return joined
+        return count
 
     def _note(self):
         if self.notes is not None:
             threading.Thread(target=self.notes.write, name='convert-notes', daemon=True).start()
 
     def _began(self, key):
-        if (row := self.rows.get(key)) is not None:
-            row.set_state(rows.WORKING)
+        if (video := self.rows.get(key)) is not None:
+            video.set_state(videos.WORKING)
 
     def _moved(self, key, percent, left):
-        row = self.rows.get(key)
-        if row is not None and row.state == rows.WORKING:
-            row.moved(percent, left)
+        video = self.rows.get(key)
+        if video is not None and video.state == videos.WORKING:
+            video.moved(percent, left)
 
     def _ended(self, key, outcome):
-        if (row := self.rows.get(key)) is None:
+        if (video := self.rows.get(key)) is None:
             return
         if isinstance(outcome, encode.Made):
-            row.set_state(rows.DONE, percent=100.0, made=outcome)
+            self._made += 1
+            video.turn = self._made
+            video.set_state(videos.DONE, percent=100.0, made=outcome)
         elif isinstance(outcome, Cancelled):
-            row.set_state(rows.STOPPED)
+            video.set_state(videos.STOPPED)
         else:
-            row.fail(outcome)
-        self._refresh()
+            video.fail(outcome)
+        self._soon()
 
     def _over(self):
         """The job ended: done, stopped, or failed as a whole."""
         self.line_timer.stop()
         self.ctx.bus.status.emit('convert', '')
-        left = [row for row in self.rows.values() if row.state in (rows.WAITING, rows.WORKING)]
+        left = [video for video in self.rows.values() if video.state in videos.QUEUED]
         stopped, failed = self.job.token.cancelled, self.job.state == FAILED
         self.queue = None
         self.notes.end()
         self._tell_line()
-        for row in left:
+        for video in left:
             if stopped:
-                row.set_state(rows.STOPPED)
+                video.set_state(videos.STOPPED)
             elif failed:
-                row.fail(self.job.problem or MultitoolError(self.job.error, details=self.job.details))
-        if left and not stopped and not failed:             # they came in the very moment the queue ended
+                video.fail(self.job.problem or MultitoolError(self.job.error, details=self.job.details))
+            else:                                       # they came in the very moment the queue ended
+                video.set_state(videos.READY)
+        if left and not stopped and not failed:
             self.start(left)
         self._refresh()
 
@@ -501,23 +579,38 @@ class ConvertPage(QWidget):
     # ----- the page as a whole -----
     def _remember(self):
         self.ctx.settings.update_section('convert', **self.command.choice)
-        self._foresee()
+        self._foresee_all()
         self._refresh()
 
     def _refresh(self):
+        self.count_timer.stop()
         filled = bool(self.rows)
         self.tools.setVisible(filled)
-        self.scroll.setVisible(filled)
+        self.list.setVisible(filled)
         self.empty.setVisible(not filled)
         self.offer.setVisible(self.before is not None and not self.working())      # (put back while it works, they would start)
-        clips = [row.clip for row in self.rows.values() if row.clip is not None]
-        self.count.setText(texts.COUNT.format(count=len(self.rows), size=words.size(sum(clip.size for clip in clips))))
+        chosen = self.list.chosen()
+        size = words.size(sum(video.clip.size for video in chosen or self.rows.values() if video.clip is not None))
+        self.count.setText((texts.COUNT_CHOSEN if chosen else texts.COUNT).format(count=len(chosen or self.rows), total=len(self.rows), size=size))
         working = self.working()
         # while it works: where these go, not what was chosen since for the next ones
         beside = self.queue.beside if working and self.queue is not None else self.command.choice['beside']
         moves.show(self.beside, beside)
         self.ctx.bus.saves.emit('convert', texts.BESIDE if beside else '')
-        self.command.show_working(working, working and self.job.token.cancelled, able=bool(clips))
+        self.command.show_working(working, working and self.job.token.cancelled, count=0 if working else len(self._todo()))
+        self._show_results(chosen)
+
+    def _show_results(self, chosen: list[Video]):
+        done = [video for video in chosen if video.state == videos.DONE]
+        some = bool(done)
+        done = done or [video for video in self.rows.values() if video.state == videos.DONE]
+        if done:
+            before, after = sum(video.clip.size for video in done), sum(video.made.size for video in done)
+            self.result.say(texts.RESULTS.format(count=len(done), before=words.size(before), after=words.size(after),
+                                                 change=words.shorter(before, after)),
+                            [video.made.path for video in done], newest=max(done, key=lambda video: video.turn).made.path,
+                            means='chosen' if some else 'all')
+        self.done.setVisible(bool(done))
 
     def shown(self):
         self.command.ask_engine()
@@ -525,9 +618,8 @@ class ConvertPage(QWidget):
             self.first.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def shutdown(self):
-        for timer in (self.put_timer, self.foresee_timer, self.count_timer, self.line_timer, self.note_timer):
+        for timer in (self.count_timer, self.line_timer, self.note_timer):
             timer.stop()
         if self.notes is not None:
             self.notes.end()                # closed by hand: nothing to offer
-        for row in self.rows.values():
-            row.release()
+        self.list.release()

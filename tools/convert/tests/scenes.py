@@ -4,6 +4,8 @@ from __future__ import annotations
 import time
 from types import SimpleNamespace
 
+from PySide6.QtCore import QItemSelectionModel
+
 
 def _page(window):
     window.show_tool('convert')
@@ -26,11 +28,14 @@ def empty(window, _temp):
 def _filled(window, temp):
     from design import clips
 
-    from tools.convert import rows
+    from tools.convert import videos
     page = _page(window)
-    if not page.rows:
+    page.list.clearSelection()
+    page.list._by_key = False
+    if len(page.rows) != 5:
+        page.clear_list()
         page.accept_files(clips.samples(temp))
-        clips.wait_for(lambda: len(page.rows) == 5 and all(row.state != rows.READING for row in page.rows.values()))
+        clips.wait_for(lambda: len(page.rows) == 5 and all(row.state != videos.READING for row in page.rows.values()))
         clips.wait_for_frames()
     _foreseen(page)
     page.turn.setVisible(False)
@@ -40,8 +45,8 @@ def _filled(window, temp):
 def _foreseen(page):
     """The rows say what will become of them with the choices made now."""
     from design import clips
-    page._foresee()
-    clips.wait_for(lambda: page.command.engine is not None and not page._unseen)
+    clips.wait_for(lambda: page.command.engine is not None)
+    page._foresee_all()
 
 
 def ready(window, temp):
@@ -55,6 +60,45 @@ def ready(window, temp):
     page._refresh()
 
 
+def three(window, temp):
+    """Not enough to fill the page."""
+    ready(window, temp)
+    page = window.tool_widgets['convert']
+    page._leave(list(page.rows.values())[3:])
+
+
+def selected(window, temp):
+    """Two of them are selected, one of these is done: what the buttons do is about these two."""
+    ready(window, temp)
+    page = window.tool_widgets['convert']
+    listed = list(page.rows.values())
+    for row in listed[1:3]:
+        row.set_state('done', percent=100, made=SimpleNamespace(path=row.path, size=round(row.clip.size * 0.12), notes=()))
+    page.list.setCurrentIndex(page.list.videos.index(0, 0))
+    for number in (0, 1):
+        page.list.selectionModel().select(page.list.videos.index(number, 0), QItemSelectionModel.SelectionFlag.Select)
+    page.list.setFocus()
+    page.list.by_key()
+
+
+def many(window, temp):
+    """Two thousand, some of them done, looked at from the middle."""
+    page, listed = _filled(window, temp)
+    clips_ = [row.clip for row in listed]
+    page.clear_list()
+    page.command.preset.set_value('smaller')
+    page.command._set('preset', 'smaller')
+    page._found([(temp / f'Holiday {number:04}.mp4', ()) for number in range(1, 2001)])
+    for number, row in enumerate(page.rows.values()):
+        row.set_clip(clips_[number % 5])
+        if number < 1001:
+            row.set_state('done', percent=100, made=SimpleNamespace(path=row.path, size=round(row.clip.size * 0.12), notes=()))
+    page.list.verticalScrollBar().setValue(page.list.verticalScrollBar().maximum() // 2)
+    page._refresh()
+    from design import clips
+    clips.wait_for_frames()
+
+
 def working(window, temp):
     """One done, one being converted, one failed, two waiting: nothing is really converted."""
     from core.encode import Damaged
@@ -66,6 +110,7 @@ def working(window, temp):
     third.fail(Damaged(third.clip.seconds * 0.4))
     for row in others:
         row.set_state('waiting')
+    page._refresh()
     page.command.show_working(True)
     window.jobs.submit('Convert', 'Convert', _busy, ask_before_close=False)
     window.bus.status.emit('convert', 'Converting 2 of 5. About 4 minutes left.')
@@ -117,6 +162,7 @@ def finished(window, temp):
     third.fail(Damaged(third.clip.seconds * 0.6))
     done(fourth, 0.5, texts.SAVED_UP_TO.format(time='0:08'))
     done(fifth, 0.03, name=fifth.path.with_suffix('.mp3'))
+    page._refresh()
 
 
 def its_turn(window, temp):
@@ -128,6 +174,7 @@ def its_turn(window, temp):
     page.command.under.setVisible(False)
     page.turn.set_words(core_texts.JOB_WAITING.format(title='Kayak weekend on the river'))
     page.turn.setVisible(True)
+    page._refresh()
     page.command.show_working(True)
 
 
@@ -167,10 +214,11 @@ def beside_working(window, temp):
     third.moved(62, 19)
     for row in others:
         row.set_state('waiting')
+    page._refresh()
     page.command.show_working(True)
 
 
-SCENES = {'convert-empty': empty, 'convert-ready': ready, 'convert-working': working, 'convert-options': options,
+SCENES = {'convert-empty': empty, 'convert-ready': ready, 'convert-three': three, 'convert-selected': selected, 'convert-working': working, 'convert-options': options,
           'convert-as-it-is': as_it_is, 'convert-sound': only_sound, 'convert-finished': finished,
           'convert-after-a-crash': after_a_crash, 'convert-its-turn': its_turn, 'convert-beside': beside,
-          'convert-beside-working': beside_working}
+          'convert-beside-working': beside_working, 'convert-many': many}
