@@ -23,12 +23,15 @@ How every part of Video Multitool works. To install it, see the [front page](../
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Output folders](#output-folders)
 - [First start and updates](#first-start-and-updates)
+- [Removing the app](#removing-the-app)
 - [Good to know](#good-to-know)
 - [If something goes wrong](#if-something-goes-wrong)
 
 ## Before you start
 
 **Your original files stay as they are.** Whatever you make is a new file, and a name that is already taken gets " (1)". Nothing that exists is overwritten.
+
+**Which files it opens:** videos such as MP4, MOV (iPhone), MKV, AVI, WebM and WMV; music such as MP3, M4A, FLAC and WAV; pictures such as JPG, PNG, WebP and HEIC.
 
 **Finding your way**
 
@@ -55,7 +58,7 @@ Make videos smaller, change their format, or get them ready for a phone, Discord
 
 | Choice | What it does |
 |---|---|
-| **Smaller** | The best picture in the size you give under **Fit under** |
+| **Smaller** | The best picture in the size you give under **Fit under**. A video that is already small enough and of the right kind is copied as it is ("copied, same quality") |
 | **Phone** | A video that plays on any phone, old ones too (MP4, Full HD, 30 frames per second) |
 | **Discord** | Fits the limit of your Discord account or server |
 | **TV** | For a USB stick in a TV (MP4, Full HD, 60 frames per second) |
@@ -69,8 +72,8 @@ Make videos smaller, change their format, or get them ready for a phone, Discord
 **The list**
 
 - Each video is a row. The part that is finished shows in colour.
-- Click to select, with Ctrl or Shift for more, or Ctrl+A for all. **Convert**, **Send to**, Play and Delete are then about the selected videos; with nothing selected, about all of them.
-- With nothing selected, **Convert** leaves out videos already made exactly that way.
+- Click to select, with Ctrl or Shift for more, or Ctrl+A for all. **Convert**, **Send to**, Play and Delete then act on the selected videos; with nothing selected, on all of them.
+- With nothing selected, **Convert** skips videos already converted with these same choices.
 - Delete takes videos out of the list (the files stay), and Ctrl+Z brings them back.
 - A finished row has **Show file**, **Play** and **Convert again**. Under the list you can open the folder, play, copy or send all results, or those you selected.
 - If a video fails, its row says why and offers what helps. The others go on.
@@ -185,7 +188,7 @@ Change one video in one go: **Turn**, **Mirror**, **Crop** (drag the frame), **S
 | **No sound** | Removes the sound |
 | **Other sound file** | Replaces the sound with another file's |
 
-When only the sound changes, the picture is copied without losing quality. A turn alone, in MP4 and MOV, is only a mark in the file; **Old player? Convert it instead** is there for players that ignore the mark.
+When only the sound changes, the picture is copied without losing quality. A turn alone, in MP4 and MOV, only labels the file as turned; the picture itself stays. **Old player? Convert it instead** is there for players that ignore the label.
 
 ## Join
 
@@ -243,7 +246,7 @@ Change the format, shape and size of many pictures at once.
 
 ## Remove private info
 
-Make copies without what files tell about you.
+Make copies without the hidden details files hold about you.
 
 1. Drop pictures, videos or sound files.
 2. Read the list: place, device, dates, names, texts, extra tracks and pictures.
@@ -270,7 +273,7 @@ The gear opens six sections, each with a line saying how things stand. Type in *
 | **Player** | **Play at once when I double-click a video** · **Use the keyboard's media keys** (Windows) · **Reopen the last list when the app starts** · **Compact rows in the list** |
 | **Files** | **Output folder** · **Give new files the original's date** · **Files created in this output folder** |
 | **Windows** (on a Mac: **Mac**) | How the app fits into your computer, see below |
-| **Advanced** | **Videos at once** · **Video engine (ffmpeg)**: update it, or choose your own · **Run tests**, or **Check the app** in the downloaded app |
+| **Advanced** | **Videos at once** · **Video engine (ffmpeg)**: update it, or choose your own · **Check the app** (run from source: **Run tests**) |
 
 **Windows and Mac**
 
@@ -350,7 +353,7 @@ Results go to `Videos/Video Multitool` (on a Mac `Movies/Video Multitool`), one 
 
 ## First start and updates
 
-**Setup** has four steps the first time: language, light or dark, a few options (such as the Start menu and "Open with"), and the free helper programs. Nothing is downloaded without a click:
+**Setup** has four steps the first time: language, light or dark, a few options (such as the Start menu and "Open with"), and the free helper programs. Neither helper program is downloaded without a click:
 
 - **Video engine (ffmpeg)**, needed. It does the work on videos (about 265 MB on Windows, 57 MB on a Mac).
 - **Subtitles from speech (Whisper)**, optional (about 200 MB). You can also get it later on the Subtitles page.
@@ -365,9 +368,18 @@ Both are checked before use. **Settings → General → Run setup again** shows 
 - In **Settings → General** you choose **Look for updates** (at every start, every day, every 7 days, every month, never) and **When the app finds an update** (**Download it** or **Just tell me**). **Check for updates** looks now.
 - Your settings, videos and output folder are not touched. If the new version does not start, the old one is put back.
 - Keep nothing else in the app's own folder: an update replaces that whole folder, and stops if it finds other files there.
-- The app needs free space for about four times the size of the download.
+- The app needs free space for about four times the size of the download, which is under 100 MB.
 
 If you run the app [from source](from-source.md), you update it with `git pull` instead.
+
+## Removing the app
+
+1. Windows: in **Settings → Windows**, switch off what you had switched on (opening video files, the Explorer menu, the Start menu, Start with Windows).
+2. Quit the app. If it stays in the tray, choose **Quit** in the menu of the tray icon.
+3. Delete the app's folder (on a Mac: the app).
+4. To remove your settings, lists and the helper programs too, delete the folder `%APPDATA%\Video Multitool` (paste that into Explorer's address bar). On a Mac: `~/Library/Application Support/Video Multitool` (in Finder, **Go → Go to Folder**).
+
+Your videos, and everything in your output folder, stay.
 
 ## Good to know
 
@@ -389,6 +401,10 @@ If you run the app [from source](from-source.md), you update it with `git pull` 
 - **The app does not start:** it shows a message with the reason and where the log is.
 - **A page could not be loaded:** the other pages still work. Download the app again, or, from source, install the requirements again.
 - **"Windows protected your PC":** the app is not signed. Choose **More info → Run anyway**.
+- **A Mac refuses to open the app:** it is not signed by Apple. Click **Done**, then **System Settings → Privacy & Security → Open Anyway**.
 - **A file is over 4 GB and will not save:** drives formatted as FAT32 cannot hold it. Choose an output folder on another drive.
-- **The power went off in the middle of an update and the app no longer opens:** next to the place where the app was is a folder whose name begins with `.Video Multitool-update-` (hidden on a Mac: press ⌘⇧. in Finder). The folder `old` in it (on a Mac: the app `old`) is your old copy. Move it back to where the app was and name it `Video Multitool` again (Mac: `Video Multitool.app`).
+- **The power went off in the middle of an update and the app no longer opens:**
+  1. Next to the place where the app was, find the folder whose name begins with `.Video Multitool-update-` (hidden on a Mac: press ⌘⇧. in Finder).
+  2. The folder `old` in it (on a Mac: the app `old`) is your old copy. Move it back to where the app was.
+  3. Name it `Video Multitool` again (Mac: `Video Multitool.app`).
 - Still stuck? [Report a problem](https://github.com/drglovedemo/video-multitool/issues).

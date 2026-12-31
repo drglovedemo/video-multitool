@@ -13,15 +13,15 @@ One app for everyday video jobs, open source, without ads or accounts.
 ## What it does
 | Page | What you can do there |
 |---|---|
-| **Convert** | Shrink videos, change their format or fit them under a size, many at once. |
+| **Convert** | Shrink videos, change their format or keep them under a size limit, many at once. |
 | **Trim** | Mark parts and save each one, all as one video, or everything else. |
 | **Song to video** | A song and a picture become a video for TikTok, Reels, Shorts or YouTube. |
-| **GIFs & frames** | GIF or animated WebP, exact still pictures, or a picture sheet. |
+| **GIFs & frames** | GIF or animated WebP, exact still pictures, or one page of small pictures. |
 | **Player** | Videos and music, with a queue, playlists, equalizer and subtitles. |
 | **Library** | Your folders of videos with covers; edit titles, shows and years. |
 | **Adjust** | Turn, crop, mirror, resize, change speed or sound, add music. |
-| **Join** | Several clips into one video, without losing quality when they match. |
-| **Subtitles** | Add, burn in or save subtitles, or write them from speech. |
+| **Join** | Several clips into one video, with no loss of quality if they are alike. |
+| **Subtitles** | Add subtitles (switchable or always visible), save them, or write them from speech. |
 | **QR codes** (Extras) | For a link, text, Wi-Fi or a contact. |
 | **Image converter** (Extras) | Format, shape and size of pictures, HEIC photos too. |
 | **Remove private info** (Extras) | Copies without place, device, dates or names. |
@@ -40,18 +40,18 @@ One app for everyday video jobs, open source, without ads or accounts.
 | ![Song to video: an upright picture and two songs](docs/screenshots/song-to-video.png) **Song to video:** part of a song | ![GIFs and frames: a marked part and the GIF choices](docs/screenshots/gifs.png) **GIFs & frames:** a GIF of a part |
 
 ## Install
-Get the zip for your computer from the **[latest release](https://github.com/drglovedemo/video-multitool/releases/latest)** (under **Assets**): no account, no Python needed.
+From the **[latest release](https://github.com/drglovedemo/video-multitool/releases/latest)**, under **Assets**, take the file ending `-windows.zip` or `-mac.zip` (not "Source code"): no account, no Python needed.
 
 **Windows 10 or 11**
 1. Right-click the zip → **Properties** → tick **Unblock** → **OK**. This prevents the "Windows protected your PC" warning.
-2. Right-click it → **Extract All…** → type `%LOCALAPPDATA%\Programs` as the folder → **Extract**.
+2. Right-click it → **Extract All…** → replace the folder shown with `%LOCALAPPDATA%\Programs` → **Extract**.
 3. Double-click **Video Multitool.exe** in the new `Video Multitool` folder. If Windows still warns: **More info → Run anyway**.
 
-**Mac with Apple silicon, macOS 14 or newer:** double-click the zip and drag **Video Multitool.app** to **Applications**. The app is not
-signed by Apple, so the first time click **Done**, then **System Settings → Privacy & Security → Open Anyway**.
+**Mac with Apple silicon, macOS 14 or newer:** double-click the zip and drag **Video Multitool.app** to **Applications**. Open it: it is not
+signed by Apple, so at the warning click **Done**, then **System Settings → Privacy & Security → Open Anyway**.
 
-**The first start** asks for your language and a few choices, then installs the free video engine (ffmpeg) with one click.
-**Updates** download themselves inside the app; you finish one with **Restart to update**.
+**The first start** asks for your language and a few choices (on Windows, a Start menu entry too), then installs the free video engine (ffmpeg, up to 265 MB) with one click.
+**Updates** download by themselves; click **Restart to update** to install one.
 
 ## More
 | | |

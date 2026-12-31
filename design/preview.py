@@ -51,6 +51,9 @@ def convert(window, temp):
     """Two done, one being converted, two waiting: nothing is really converted."""
     from tools.convert.tests import scenes
     page, listed = scenes._filled(window, temp)
+    page.command.fit.setText('15 MB')        # a limit the larger videos are over, so that the figures make sense
+    page.command._fit_typed()
+    scenes._foreseen(page)
     for row, share in zip(listed, (0.31, 0.27)):
         row.set_state('done', percent=100, made=SimpleNamespace(path=row.path, size=round(row.clip.size * share), notes=()))
     listed[2].set_state('working')
