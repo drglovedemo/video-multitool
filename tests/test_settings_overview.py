@@ -115,6 +115,38 @@ def test_other_words_and_words_without_accents_lead_to_it(qtbot, app_look, code,
     assert view.nothing.isVisible() == (not found)
 
 
+@pytest.mark.parametrize('code, typed', [('en', 'check for updates'), ('en', 'buscar actualizaciones'), ('es-MX', 'Buscar actualizaciones'), ('es-MX', 'check for updates')])
+@pytest.mark.parametrize('downloaded', [True, False])
+def test_the_words_on_the_update_button_find_its_row(qtbot, app_look, request, downloaded, code, typed):
+    if downloaded:
+        request.getfixturevalue('installed')
+    language.use(code)
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show()
+    window.settings_page.advanced.check_programs = lambda **_: None
+    window.show_tool('settings')
+    window.settings_page.overview.box.setText(typed)
+    assert window.settings_page.general.updates_box.isVisible()
+
+
+@pytest.mark.parametrize('code', list(language.LANGUAGES))
+def test_every_button_in_a_row_finds_the_row_by_what_it_says(qtbot, app_look, installed, code):        # noqa: F811
+    language.use(code)
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show()
+    window.settings_page.advanced.check_programs = lambda **_: None
+    window.show_tool('settings')
+    view, tried = window.settings_page.overview, 0
+    for _key, row in every_row(view):
+        for said in {part.text() for part in row.findChildren(QAbstractButton) if part.isVisibleTo(row) and WORD.findall(plain(part.text()))}:
+            view.box.setText(said)
+            assert row.isVisible(), f'{row.title.text()!r} is not found by its button {said!r}'
+            tried += 1
+    assert tried >= 6
+
+
 def test_one_or_two_missing_programs_are_said_right():
     from app.settings.advanced import texts_es_mx
     assert texts_es_mx.NOW_MISSING.format(count=1, names='ffmpeg') == 'Falta ffmpeg, o no arranca'

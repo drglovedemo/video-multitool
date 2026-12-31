@@ -4,7 +4,7 @@ from core import language
 
 LANGUAGE = 'Language'
 LANGUAGE_WORDS = 'english spanish español idioma translation'
-UPDATES_WORDS = 'version new release upgrade download newest'
+UPDATES_WORDS = 'check for look version new release upgrade download newest'
 SHORTCUTS_NOTE = '{key} opens the list from anywhere.'
 SHORTCUTS_SHOW = 'Show'
 SHORTCUTS_WORDS = 'keys hotkeys keyboard help'

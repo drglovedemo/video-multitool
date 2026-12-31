@@ -6,7 +6,8 @@ from dataclasses import replace
 import pytest
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QShortcut
-from PySide6.QtWidgets import QDialog
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QDialog, QMenu, QToolButton
 
 from conftest import make_clip, snapshot
 from core import encode, intake, media, page_texts, safety
@@ -541,7 +542,10 @@ def test_folders_are_kept(page, qtbot, folder, ctx):
 
 
 def test_a_size_for_e_mail(page, qtbot):
-    menu = page.command._usual_sizes()
+    arrow = page.command.fit.findChild(QToolButton)
+    QTest.mousePress(arrow, Qt.MouseButton.LeftButton)              # as the button goes down, like every menu
+    menu = QApplication.activePopupWidget()
+    assert isinstance(menu, QMenu)
     menu.actions()[0].trigger()
     assert page.command.choice['megabytes'] == 14 and page.command.fit.text() == '14 MB'
     menu.close()
