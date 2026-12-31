@@ -3,6 +3,34 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.12.0 — 2026-12-31
+
+**Player**
+- The queue shows how many files it has, how long they are and how much is left. It follows the playing file; Ctrl+L goes back to it.
+- "Play next" and "Take out" on the row under the mouse, compact rows (in the "…" menu and in Settings), and a search that ignores accents and finds
+  titles and artists.
+- Save the queue as a playlist, open one of the last five folders again, and see everything about a file with **File info** (Ctrl+I).
+- Songs show their title and artist, and one cover goes softly over into the next.
+- **Choose where the sound goes** (Sound › Play on). When that output is unplugged, the computer's own is used until it is back.
+- An equalizer boost is really louder where the volume leaves room, and loud moments are no longer distorted. Own presets can be renamed.
+
+**Library**
+- **Edits wait until you save them**, also while you look at other videos. They can be undone, and they survive a crash.
+- Saving again updates the copy the Library made before, in place of making another one. Your own files are only read, as always.
+- Tidy names, number episodes, rename the files the app made, edit show, season and year of many videos at once, and save the list for a spreadsheet.
+- A cover can also be pasted or dropped, from almost any kind of picture.
+
+**Convert**
+- Two thousand videos are in the list at once and cleared at once. That took half a minute and two minutes before.
+- Select several videos to convert, send, play or take out only those. Undo brings back what was taken out.
+- "Only the sound" also makes Opus, FLAC and WAV, with a choice of quality.
+
+**Everywhere**
+- Undo and Redo work in every list: Convert, Join, Song to video, Image converter, Library and Player. Subtitles has Redo too.
+- Ctrl+A selects the whole list. After a batch, "Send all to…" hands on all results.
+- Join keeps its list until the next start.
+- Far fewer words on every page.
+
 ## v.0.11.0 — 2026-12-30
 
 **A new Settings**

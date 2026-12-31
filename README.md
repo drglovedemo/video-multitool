@@ -56,7 +56,7 @@ Both are checked before use. To see the window again: **Settings → General →
 ## Use it
 
 **Convert:** drop videos or folders on the page, pick what they are for, press **Convert**. "Fit under" accepts any size you type. *More options*
-has the picture size, frames per second, video type, sound, the graphics card, and *Save next to the originals*. *Custom* can also change only the kind of file without loss, or save only the sound. If a video cannot look acceptable under your size, the app says so and
+has the picture size, frames per second, video type, sound, the graphics card, and *Save next to the originals*. *Custom* can also change only the kind of file without loss, or save only the sound (MP3, M4A, Opus, FLAC or WAV). Select several videos to convert only those. If a video cannot look acceptable under your size, the app says so and
 names a size that works.
 
 **Trim:** drop a video, go to a place, press **Start part here** and **End part here**. Drag the edges on the strip to correct them, or
@@ -71,10 +71,11 @@ the picture you see, or one every few seconds; *Sheet* puts pictures from the wh
 
 **Player:** drop videos, music or folders; they join the queue. Double-click one to play it. Files opened with the app (a double-click, "Open with") go here too and play at once;
 **Settings → Player → Play at once when I double-click a video** switches that off. The last list is there again at the next start, unless you switch that off too. Subtitle files beside a video are shown by themselves, and long films go on
-where you left them.
+where you left them. **Sound → Play on** chooses the speakers or headphones. The "…" menu saves the queue as a playlist and makes the rows compact; **Ctrl+I** says what is in a file.
 
-**Library:** add a folder; choose a video to see what is inside it. Change its title, year, show, season, episode or cover and save a copy. Choose
-several to change show, season and year of all of them. A double-click plays them in the Player.
+**Library:** add a folder; choose a video to see what is inside it. Change its title, year, show, season, episode or cover and save a copy; later changes go into
+that same copy. What you typed waits until you save it, and can be undone. Choose several to change show, season and year of all of them, or to tidy their names and number
+episodes. A double-click plays them in the Player.
 
 **Adjust:** drop a video. Turn it, drag the frame on the picture to crop it, and choose size, speed and sound; the picture shows the result while
 you change it. Press **Save**.
@@ -105,7 +106,7 @@ The pages under **Extras**:
 | Ctrl+Z, Ctrl+Y | undo, redo |
 | Ctrl+O, Ctrl+S | open a video, save |
 
-F1 lists all shortcuts.
+F1 lists all shortcuts. In every list, Ctrl+A selects all of it and Ctrl+Z takes the last change back.
 
 **Settings** (the gear) shows six sections and how each of them stands. Type in **Find a setting** (Ctrl+F) to get to one at once, such as "dark mode" or
 "folder"; another click on the gear, or Esc, leads back.

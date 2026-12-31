@@ -232,7 +232,7 @@ class Look(QWidget):
     def _made(self, paths) -> QHBoxLayout:
         """What can be done with the new files, below the words about them."""
         self.made = ResultRow(self.bus, 'library')
-        self.made.say(paths=paths, sign='')
+        self.made.say(paths=paths, sign='', means='all')
         line = QHBoxLayout()
         line.setContentsMargins(26, 4, 0, 0)
         line.addWidget(self.made)

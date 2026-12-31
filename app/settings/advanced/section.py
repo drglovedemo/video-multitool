@@ -194,8 +194,8 @@ class Advanced(Section):
             text, icon, name_text, tip = {
                 'cancel': (setup_texts.BUTTON_CANCEL, 'close', setup_texts.CANCEL_NAME, ''),
                 setup_runner.INSTALL: (setup_texts.BUTTON_INSTALL, 'install', setup_texts.INSTALL_NAME, setup_texts.INSTALL_TIP),
-                setup_runner.REINSTALL: (setup_texts.BUTTON_REINSTALL, 'refresh', setup_texts.REINSTALL_NAME, setup_texts.INSTALL_TIP),
-                setup_runner.UPDATE: (setup_texts.BUTTON_UPDATE, 'install', setup_texts.UPDATE_NAME, setup_texts.INSTALL_TIP)}[offer]
+                setup_runner.REINSTALL: (setup_texts.BUTTON_REINSTALL, 'refresh', setup_texts.REINSTALL_NAME, setup_texts.REPLACE_TIP),
+                setup_runner.UPDATE: (setup_texts.BUTTON_UPDATE, 'install', setup_texts.UPDATE_NAME, setup_texts.REPLACE_TIP)}[offer]
             shown = setup_texts.UNIT_NAMES[unit]
             if offer == setup_runner.UPDATE:
                 updating.add(unit)
