@@ -52,8 +52,8 @@ LEFT = Plural('La última vez no se guardaron los cambios de {count} video.', 'L
 BRING_BACK = 'Recuperar'
 BRING_BACK_TIP = 'Vuelven como cambios sin guardar'
 DISCARD = 'Descartar'
-LEFT_BEHIND = Plural('{count} video cambió o ya no está, así que sus cambios quedaron fuera.',
-                     '{count} videos cambiaron o ya no están, así que sus cambios quedaron fuera.')
+LEFT_BEHIND = Plural('{count} video ya no está en la lista, así que sus cambios quedaron fuera.',
+                     '{count} videos ya no están en la lista, así que sus cambios quedaron fuera.')
 
 # ----- la lista -----
 COLUMNS = {'cover': 'Portada', 'title': 'Título', 'year': 'Año', 'show': 'Serie', 'season': 'Temp.', 'episode': 'Episodio',
@@ -236,6 +236,9 @@ SEVERAL_OTHER_NAMES = Plural(
     '{count} archivos tienen además otro nombre en su unidad. Con ese nombre queda la versión anterior.')
 STOPPED = {'copy': 'Se detuvo. No se guardó ninguna copia.', 'original': 'Se detuvo. El original no cambió.',
            'back': 'Se detuvo. No cambió nada.', 'rename': 'Se detuvo. No se renombró ningún archivo.'}
+OTHER_FILE = '“{name}” no es igual que cuando escribiste esto. Revísalo y vuelve a guardar.'
+HAS_COPY = '“{name}” ya tiene una copia editada. Revísala y vuelve a guardar.'
+TWO_LINES = 'Dos líneas de la lista son este archivo, con cambios distintos. Guarda otra vez para usar estos.'
 CHANGED_HERE = 'Cambiaste este archivo aquí el {date}.'
 PUT_BACK = 'Regresar la versión anterior…'
 PUT_BACK_TITLE = 'Regresar la versión anterior'

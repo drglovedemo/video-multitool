@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from core import media, safety, tags
-from core.errors import Cancelled, MultitoolError, any_file_problem
+from core.errors import Cancelled, FileProblem, MultitoolError, any_file_problem
 from core.proof import Unproven
 from core.tags import save
 
@@ -44,6 +44,10 @@ def open_video(video, guard, picture, cancel=None) -> Opened:
                   tags.cover_pictures(clip), os.stat(video.path).st_nlink, video.key)
 
 
+class OtherFile(FileProblem):
+    """The file is not the one the edits were typed for. Nothing was saved; after a look at it they can be."""
+
+
 @dataclass
 class Several:
     """What became of several videos."""
@@ -53,7 +57,8 @@ class Several:
     failed: list = field(default_factory=list)          # (file name, why)
     fresh: list = field(default_factory=list)           # the lines of the list whose file is another one now
     good: dict = field(default_factory=dict)            # the keys of what was saved -> the changes that are in the file now
-    bad: set = field(default_factory=set)               # the keys of what was not
+    bad: set = field(default_factory=set)               # the keys of what was not,
+    other: set = field(default_factory=set)             # and of those because the file is another one now
     moves: list = field(default_factory=list)           # renamed: (the file before, the file now)
     names: int = 0                                      # changed originals that have another name on their drive
     stopped: bool = False
@@ -72,12 +77,12 @@ class Outcome:
         return isinstance(self.problem, Cancelled)
 
 
-def run(kind: str, video, given, guard, *, into=(), cancel, moved, log=lambda text: None):
-    """``video``: the list's line. ``given``: the changes, or for BACK the change to take back. ``into``: the folders for a new copy. ``log`` gets
-    the technical reason of a refusal."""
+def run(kind: str, video, given, guard, *, known, into=(), about=None, cancel, moved, log=lambda text: None):
+    """``video``: the list's line. ``given``: the changes, or for BACK the change to take back. ``known``: ``copies.Copies``. ``into``: the folders for
+    a new copy. ``about``: size and date of the file the changes were typed for. ``log`` gets the technical reason of a refusal."""
     try:
         if kind == COPY:
-            return _copy(video, given, guard, into, cancel, moved)
+            return _copy(video, given, guard, known, into, about, cancel, moved)
         if kind == ORIGINAL:
             return save.to_original(video.now.path, given, guard, OUTPUT, cancel=cancel, moved=moved)
         return save.put_back(given, guard, cancel=cancel, moved=moved)
@@ -87,50 +92,90 @@ def run(kind: str, video, given, guard, *, into=(), cancel, moved, log=lambda te
         raise
 
 
-def _copy(video, given, guard, into, cancel, moved):
+def _stamp(path) -> tuple[int, int]:
+    stat = os.stat(path)
+    return stat.st_size, stat.st_mtime_ns
+
+
+def _copy(video, given, guard, known, into, about, cancel, moved):
     """The copy this app made before gets the new details; without one, or when somebody else changed it since, there is a new copy."""
     path = video.now.path
+    if video.now is not video and os.path.exists(video.path):
+        made = known.load().get(logic.key_of(path))
+        if made is not None and made.mark != copies.mark_of(video.path):    # another video has this name now, with the same size and date
+            known.forget(path)
+            raise OtherFile(texts.OTHER_FILE.format(name=video.path.name))
     if save.own_copy(guard, path) is not None:
         try:
-            return save.to_own(path, given, guard, OUTPUT, cancel=cancel, moved=moved)
+            saved = save.to_own(path, given, guard, OUTPUT, cancel=cancel, moved=moved)
+            known.updated(path, _sha(guard, path))
+            return saved
         except safety.ChangedMeanwhile:
             pass
-    return save.to_copy(path, given, guard, OUTPUT, into=into, made_from=video.path, cancel=cancel, moved=moved)
+    if video.now is video:
+        if about is not None and _stamp(path) != about:
+            raise OtherFile(texts.OTHER_FILE.format(name=path.name))
+        if not video.as_it_was and copies.there_is_one(video, known.load()):
+            raise OtherFile(texts.HAS_COPY.format(name=path.name))
+    try:
+        before = _stamp(video.path)
+    except OSError:                                     # (a copy of an original that is gone)
+        before = None
+    saved = save.to_copy(path, given, guard, OUTPUT, into=into, made_from=video.path, cancel=cancel, moved=moved)
+    if before is not None and os.path.exists(video.path) and _stamp(video.path) == before:
+        known.put(saved.path, video.path, *before, _sha(guard, saved.path))
+    return saved
 
 
-def line_after(video, kind: str, saved, cancel=None):
+def _sha(guard, path) -> str:
+    entry = save.own_copy(guard, path)
+    return str(entry.get('sha256') or '') if entry else ''
+
+
+def line_after(video, kind: str, saved, guard, cancel=None):
     """The list's line once its file was saved."""
     if kind != COPY:
         return logic.renewed(video, logic.read_video(video.now.path, cancel))
-    fresh = logic.read_video(saved.path, cancel)
+    fresh = logic.replace(logic.read_video(saved.path, cancel), sha=_sha(guard, saved.path))
     if logic.key_of(saved.path) == video.key:           # the line is such a copy itself
         return fresh
-    return logic.replace(video, copy=fresh, as_it_was=False)
+    return logic.replace(video, copy=fresh, copy_away=False, as_it_was=False)
 
 
-def run_several(result: Several, kind: str, items, guard, *, places=None, cancel, moved, log=lambda text: None):
+def run_several(result: Several, kind: str, items, guard, *, known, places=None, typed=None, about=None, cancel, moved, log=lambda text: None):
     """``items``: (the list's line, what was typed for it), one after another. One that fails does not keep the others from being saved;
-    ``result`` is filled as it goes. ``places``: the folders of the list, when a copy goes into the same folders. ``moved(number, share)``:
-    which one it is at, and how far that one is."""
-    for number, (video, typed) in enumerate(items, 1):
+    ``result`` is filled as it goes. ``typed(key)``: what is typed for it when its turn comes, ``about``: see ``run``. ``places``: the folders of
+    the list, when a copy goes into the same folders. ``moved(number, share)``: which one it is at, and how far that one is."""
+    before: dict[str, dict] = {}                        # what other lines have put into the same file
+    for number, (video, first) in enumerate(items, 1):
         moved(number, 0.0)
-        name = video.now.path.name
+        name, file = video.now.path.name, logic.key_of(video.now.path)
         try:
             cancel.check()
-            given = tags.checked(typed)
+            now = typed(video.key) if typed is not None else first
+            if first and not now:                       # taken back meanwhile
+                result.count -= 1
+                continue
+            given = tags.checked(now)
+            if any(field in before.get(file, {}) and before[file][field] != value for field, value in given.items()):
+                raise FileProblem(texts.TWO_LINES)
+            before[file] = {**before.get(file, {}), **given}
             if _nothing_new(kind, video, given, guard):
                 result.same += 1
                 result.good[video.key] = given
                 continue
             names = os.stat(video.now.path).st_nlink
             into = copies.folders(video, places or (), guard.root)
-            saved = run(kind, video, given, guard, into=into, cancel=cancel, moved=lambda share, at=number: moved(at, share), log=log)
+            saved = run(kind, video, given, guard, known=known, into=into, about=(about or {}).get(video.key) if first else None, cancel=cancel,
+                        moved=lambda share, at=number: moved(at, share), log=log)
         except Cancelled:
             result.stopped = True
             return
         except MultitoolError as error:
             result.failed.append((name, str(error)))
             result.bad.add(video.key)
+            if isinstance(error, OtherFile):
+                result.other.add(video.key)
         except OSError as error:
             result.failed.append((name, str(any_file_problem(error))))
             result.bad.add(video.key)
@@ -138,7 +183,7 @@ def run_several(result: Several, kind: str, items, guard, *, places=None, cancel
             result.done.append(saved)
             result.good[video.key] = given
             result.names += kind == ORIGINAL and names > 1
-            result.fresh.append(line_after(video, kind, saved))
+            result.fresh.append(line_after(video, kind, saved, guard))
 
 
 def _nothing_new(kind: str, video, given: dict, guard) -> bool:
@@ -152,7 +197,7 @@ def _nothing_new(kind: str, video, given: dict, guard) -> bool:
     return before.with_changes(given) == before
 
 
-def rename_several(result: Several, items, guard, *, cancel, moved):
+def rename_several(result: Several, items, guard, *, known, cancel, moved):
     """``items``: (the list's line, its file's new name)."""
     for number, (video, name) in enumerate(items, 1):
         moved(number, 0.0)
@@ -168,6 +213,7 @@ def rename_several(result: Several, items, guard, *, cancel, moved):
             continue
         result.done.append(save.Saved(new, None))
         result.moves.append((path, new))
+        known.moved(path, new)
         result.good[video.key] = {}
         if os.path.lexists(path) and path.name.casefold() != new.name.casefold():
             result.failed.append((path.name, texts.STAYS_BOTH))

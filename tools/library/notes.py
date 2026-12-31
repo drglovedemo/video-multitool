@@ -20,7 +20,7 @@ NOTED_AFTER = 800           # ms after the last change
 class Notes(QWidget):
     """The line with the offer; hidden without one. ``videos()``: the list's lines by their keys; ``edits``: the page's; ``all_read()``: whether
     the folders have been looked through."""
-    brought = Signal(object)            # {key: edit}: to be the page's edits again
+    brought = Signal(object, object, object)    # {key: edit}, to be the page's edits again; what they were typed for; those whose file changed
     left_behind = Signal(int)           # so many could not come back
 
     def __init__(self, videos, edits, all_read, parent=None):
@@ -61,25 +61,35 @@ class Notes(QWidget):
         self._over()
 
     def take(self, final: bool):
-        """After the answer: the edits whose files are in the list and say what they said then. ``final``: everything has been read."""
+        """After the answer: the edits whose files are in the list. ``final``: everything has been read, so what is missing now is gone."""
         if not self._wanted or not self._waiting:
             return
-        videos, back = self._videos(), {}
+        videos, back, about, changed = self._videos(), {}, {}, set()
         for key, entry in list(self._waiting.items()):
             video = videos.get(key)
-            if video is not None and video.ready and (video.copy is None or video.copy.ready or final):
-                if not any(words_of(video.now, name) not in (was, entry.draft.get(name)) for name, was in entry.was.items()):
-                    draft = normal(video.now, {**entry.draft, **self._edits.of(key)})
-                    if draft:
-                        back[key] = draft
-                    del self._waiting[key]
-                    continue
-            if final:                               # gone from the list, or somebody gave it other details since
+            if video is not None and video.copy_away:       # they may be for the copy, whose drive is not there: not now
+                continue
+            same = video is not None and video.ready and not any(
+                words_of(video.now, name) not in (was, entry.draft.get(name)) for name, was in entry.was.items())
+            if same and (video.copy is None or video.copy.ready) or final and video is not None:
+                draft = normal(video.now, {**entry.draft, **self._edits.of(key)})
+                if draft:
+                    back[key], about[key] = draft, entry.stamp
+                    if not same:
+                        changed.add(key)
+            elif not final:
+                continue
+            else:
                 self._missed += 1
-                del self._waiting[key]
+            del self._waiting[key]
         if back:
-            self.brought.emit(back)
-        if not self._waiting:
+            self.brought.emit(back, about, changed)
+        if self._waiting:
+            if final:                                       # the rest waits for its drive
+                self._wanted = False
+                self.back.setEnabled(True)
+                self.words.set_words(texts.LEFT.format(count=len(self._waiting)))
+        else:
             if self._missed:
                 self.left_behind.emit(self._missed)
             self._over()
@@ -98,7 +108,8 @@ class Notes(QWidget):
         videos, found = self._videos(), []
         for key, draft in self._edits.all.items():
             if (video := videos.get(key)) is not None:
-                found.append(recovery.Entry(str(video.path), {name: words_of(video.now, name) for name in draft if name != 'cover'}, draft))
+                found.append(recovery.Entry(str(video.path), {name: words_of(video.now, name) for name in draft if name != 'cover'}, draft,
+                                            self._edits.about.get(key)))
         return found + [entry for key, entry in self._waiting.items() if key not in self._edits]      # not answered yet: they stay
 
     def write(self):

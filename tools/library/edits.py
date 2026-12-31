@@ -46,6 +46,9 @@ def edited(video: Video, draft: dict) -> Video:
 
 
 class _History(History):
+    def other_keys(self, new: dict[str, str]):
+        self._states = [{new.get(key, key): draft for key, draft in state.items()} for state in self._states]
+
     def leave_out(self, keys: set):
         """As if these had never been edited."""
         states = [{key: draft for key, draft in state.items() if key not in keys} for state in self._states]
@@ -62,6 +65,7 @@ class _History(History):
 class Edits:
     def __init__(self):
         self._history = _History({})
+        self.about: dict[str, tuple[int, int] | None] = {}         # the size and date of the file each edit was typed for
 
     @property
     def all(self) -> dict[str, dict]:
@@ -115,3 +119,20 @@ class Edits:
         """These were saved, or are not in the list any more. (Only looks through the steps when it has to.)"""
         if keys := set(keys):
             self._history.leave_out(keys)
+            for key in keys:
+                self.about.pop(key, None)
+
+    def belong_to(self, videos: dict[str, Video]):
+        """Note for new edits which file they were typed for; those that are gone need no note."""
+        self.about = {key: self.about[key] if key in self.about else (videos[key].now.size, videos[key].now.changed)
+                      for key in self.all if key in self.about or key in videos}
+
+    def not_about(self, keys):
+        """It was said that these files are other ones now: from here on the edits are for them."""
+        for key in keys:
+            self.about[key] = None
+
+    def renamed(self, new: dict[str, str]):
+        """These videos have other keys now: {old: new}."""
+        self._history.other_keys(new)
+        self.about = {new.get(key, key): stamp for key, stamp in self.about.items()}

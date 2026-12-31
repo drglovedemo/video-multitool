@@ -52,8 +52,8 @@ LEFT = Plural('The edits of {count} video were not saved last time.', 'The edits
 BRING_BACK = 'Bring back'
 BRING_BACK_TIP = 'Puts them back as unsaved edits'
 DISCARD = 'Discard'
-LEFT_BEHIND = Plural('{count} video was changed or removed since, so its edits were left out.',
-                     '{count} videos were changed or removed since, so their edits were left out.')
+LEFT_BEHIND = Plural('{count} video is no longer in the list, so its edits were left out.',
+                     '{count} videos are no longer in the list, so their edits were left out.')
 
 # ----- the list -----
 COLUMNS = {'cover': 'Cover', 'title': 'Title', 'year': 'Year', 'show': 'Show', 'season': 'Season', 'episode': 'Episode',
@@ -232,6 +232,9 @@ SEVERAL_OTHER_NAMES = Plural('{count} file also has a second name on its drive. 
                              '{count} files also have a second name on their drive. Under that name the old version stays.')
 STOPPED = {'copy': 'Stopped. No copy was saved.', 'original': 'Stopped. The original was not changed.',
            'back': 'Stopped. Nothing was changed.', 'rename': 'Stopped. No file was renamed.'}
+OTHER_FILE = '“{name}” is not the same as when you typed this. Look at it, then save again.'
+HAS_COPY = '“{name}” has an edited copy already. Look at it, then save again.'
+TWO_LINES = 'Two lines of the list mean this file, with different edits. Save again to use these.'
 CHANGED_HERE = 'You changed this file here on {date}.'
 PUT_BACK = 'Put the old version back…'
 PUT_BACK_TITLE = 'Put the old version back'

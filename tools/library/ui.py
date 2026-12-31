@@ -91,7 +91,8 @@ class LibraryPage(SavingPart, QWidget):
         self.setAcceptDrops(False)          # the window takes drops for the open page
         self.ctx = ctx
         self.places = logic.usable_places(self.setting('places'))
-        self.known = logic.Known()
+        self.known, self.copies = logic.Known(), copies.Copies()
+        self.touched: set[str] = set()      # lines the page itself changed since the folders are being looked through
         self.missing: list[str] = []
         self.looking = None                 # the job that looks through the folders
         self._again = self._anew = False    # look once more after this time; and try what could not be read
@@ -108,7 +109,7 @@ class LibraryPage(SavingPart, QWidget):
         self._group: list[logic.Video] = []     # the videos of a form for several,
         self._before: dict[str, dict] = {}      # and the edits they had when it was opened
         self._go_on = None                  # (key, box, way): where Ctrl+Down leads, once that file has been read
-        self._covers_asked = 0
+        self._covers_asked: dict[str, int] = {}         # per video: only the newest picture counts
         self.outcomes: dict[str, work.Outcome] = {}
         self.saving: Saving | None = None
         self._wanted_file = ''              # a file that was handed over: chosen as soon as it is listed
@@ -141,7 +142,7 @@ class LibraryPage(SavingPart, QWidget):
         self.list = table.List(self.pictures)
         self.edits, self.failed = self.list.model().edits, self.list.model().failed     # what is typed and not saved; what could not be
         self.notes = Notes(lambda: self.list.model().videos, self.edits, lambda: self.looking is None and bool(self._looked_at), self)
-        self.notes.brought.connect(lambda back: self.take_edits(back, choose=True))
+        self.notes.brought.connect(self._brought_back)
         self.notes.left_behind.connect(lambda count: self.ctx.bus.message.emit(texts.LEFT_BEHIND.format(count=count)))
         column.addWidget(self._tools())
         column.addWidget(self.notes)
@@ -345,16 +346,21 @@ class LibraryPage(SavingPart, QWidget):
         places, first = list(self.places), not self.list.model().videos
         known, copies_known = self._what_is_known()
         self._read_count = self._to_read = 0
-        told, store, root, guard = self.told, self.known, safety.output_folder(), self.ctx.guard
+        self.touched.clear()
+        told, store, made = self.told, self.known, self.copies
 
         def work_through(job):
             before = known or (store.load() if first else {})
             videos, missing = logic.look(places, before, job.token, again=anew)
             job.token.check()
-            if first:                       # the list is there at once, also when the output folder takes its time to answer
+            if first:                       # the list is there at once, also when the copies' drive takes its time to answer
                 told.found.emit(videos, missing, False)
                 videos = [replace(video) for video in videos]
-            copies.link(videos, copies.made(guard(root)), copies_known or before)
+            try:
+                copies.link(videos, made.load(), copies_known or before)
+            except OSError:                 # what the lines meant before stays; nothing is taken for "no copy"
+                for video in videos:
+                    video.copy_away = video.copy is None and not video.away
             job.token.check()
             told.found.emit(videos, missing, True)
             newest = {video.key: video for video in videos}
@@ -380,10 +386,9 @@ class LibraryPage(SavingPart, QWidget):
         if self.looking is not None or self.saving is not None or not self.places:
             return
         self._looked_at = time.monotonic()
-        places, missing, (known, copies_known) = list(self.places), list(self.missing), self._what_is_known()
-        root, guard = safety.output_folder(), self.ctx.guard
+        places, missing, (known, copies_known), made = list(self.places), list(self.missing), self._what_is_known(), self.copies
         self.disk.ask(('differs',), lambda cancel: logic.differs(
-            places, known, missing, cancel, lambda videos: copies.link(videos, copies.made(guard(root)), copies_known)), self._have_compared)
+            places, known, missing, cancel, lambda videos: copies.link(videos, made.load(), copies_known)), self._have_compared)
 
     def _have_compared(self, _key, differs):
         if differs is True and self.looking is None and self.saving is None:
@@ -399,7 +404,12 @@ class LibraryPage(SavingPart, QWidget):
         listed = {video.key: video for video in videos if video.path in places}
         for key in self.edits.all.keys() - listed.keys():       # gone, but what was typed for it is not lost without a word
             if (video := model.videos.get(key)) is not None and video.path in places:
-                listed[key] = replace(video, away=True, gone=True, kept=True)
+                listed[key] = replace(video, kept=True) if video.now is not video else replace(video, away=True, gone=True, kept=True)
+        for key in self.touched:                                # what the page did since is newer than what was found
+            if key in model.videos and model.videos[key].path in places:
+                listed[key] = model.videos[key]
+            else:
+                listed.pop(key, None)
         model.videos = listed
         self.missing = [place for place in missing if place in self.places]
         self._to_read = sum(map(logic.to_read, videos))
@@ -410,6 +420,18 @@ class LibraryPage(SavingPart, QWidget):
             self.notes.take(final=False)
         self._choose_wanted()
         self._refresh()
+
+    def _brought_back(self, back: dict, about: dict, changed: set):
+        """Edits a crash cut off. ``changed``: their files say something else by now; they are marked, and saving asks for a look first."""
+        self.edits.about.update(about)
+        self.take_edits(back, choose=True)
+        if changed:
+            self.failed.update(changed)
+            for key in changed:
+                self.outcomes[key] = work.Outcome(work.COPY, problem=work.OtherFile(texts.OTHER_FILE.format(
+                    name=self.list.model().videos[key].now.path.name)))
+            self._edits_changed()
+            self._show_anew()
 
     def _forget_unlisted(self):
         """Nothing is remembered of videos that are not in the list any more."""
@@ -440,7 +462,7 @@ class LibraryPage(SavingPart, QWidget):
     def _take_in(self):
         """What was read since the last time, into the list. A long list takes longer to sort: then it is done less often."""
         began = time.perf_counter()
-        fresh, self._fresh = self._fresh, []
+        fresh, self._fresh = [video for video in self._fresh if video.key not in self.touched], []
         with self._rows_moving():
             self.list.model().replace_many(fresh)
             self.list.arrange()
@@ -454,6 +476,7 @@ class LibraryPage(SavingPart, QWidget):
         self.looking = None
         self._gather.stop()
         self._take_in()
+        self._again = self._again or bool(self.touched)
         if not self._again and not failed:
             self.notes.take(final=True)
         if self._again:
@@ -629,6 +652,7 @@ class LibraryPage(SavingPart, QWidget):
         video = self.chosen()
         if video is None or self.saving is not None:
             return
+        self.touched.add(video.key)
         self.edits.forget([video.key])                      # (undo would put words for the one file into the other)
         self.outcomes.pop(video.key, None)
         self.list.model().replace_many([replace(video, as_it_was=on)])
@@ -781,10 +805,13 @@ class LibraryPage(SavingPart, QWidget):
             new = {self.editing: form.draft()}
         self.failed.difference_update(new)
         self.edits.change(new, joins=None if name == 'cover' else (self.editing, name))
+        if not form.is_several and self.opened is not None and self.opened.key == self.editing and self.editing in self.edits:
+            self.edits.about.setdefault(self.editing, (self.opened.video.size, self.opened.video.changed))
         self._edits_changed()
         self._set_keys()
 
     def _edits_changed(self):
+        self.edits.belong_to(self.list.model().videos)
         self.list.model().redraw()
         self.notes.changed()
 
@@ -832,12 +859,12 @@ class LibraryPage(SavingPart, QWidget):
     # ----- a picture for the cover -----
     def _pick_cover(self, source):
         """Read beside the window: a photo of a phone takes a moment."""
-        self._covers_asked += 1
+        number = self._covers_asked[self.editing] = self._covers_asked.get(self.editing, 0) + 1
         self.panel.form.reading_cover()
-        self.disk.ask(('cover', self.editing, self._covers_asked), lambda _cancel: pasted.cover(source), self._have_cover)
+        self.disk.ask(('cover', self.editing, number), lambda _cancel: pasted.cover(source), self._have_cover)
 
     def _have_cover(self, key, result):
-        if key[2] != self._covers_asked:
+        if key[2] != self._covers_asked.get(key[1]):
             return
         here = self.editing == key[1] and self.panel.shown_key == key[1] and self.panel.parts.currentWidget() is self.panel.form
         if isinstance(result, Exception):

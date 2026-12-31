@@ -29,6 +29,7 @@ class Entry:
     path: str
     was: dict           # what the file said where it was edited, in the words of the boxes
     draft: dict         # an edit, as in edits.py
+    stamp: tuple[int, int] | None = None        # size and date of the file it was typed for
 
 
 class Kept:
@@ -61,7 +62,7 @@ class Kept:
                             covers.add(name)
                         else:
                             del draft['cover']
-                    said[entry.path] = {'was': entry.was, 'draft': draft}
+                    said[entry.path] = {'was': entry.was, 'draft': draft, 'file': entry.stamp}
                 new = unfinished.begin(PAGE, list(said), {'edits': said, 'covers': self._covers.name})
                 if not new.noted:                       # the drive is full: what was written before is better than nothing
                     return False
@@ -140,7 +141,9 @@ def _entry(path: str, said, covers: Path | None) -> Entry | None:
                 draft['cover'] = tags.cover_of((covers / name).read_bytes())
             except (OSError, tags.BadDetail):
                 pass                                    # the words come back without it
-    return Entry(path, was, draft) if draft else None
+    stamp = said.get('file')
+    good = isinstance(stamp, list) and [type(value) for value in stamp] == [int, int]
+    return Entry(path, was, draft, tuple(stamp) if good else None) if draft else None
 
 
 def _folder() -> Path:

@@ -45,7 +45,9 @@ def file_name(video, pattern: str) -> str:
         stem = title
     path = video.path
     longest = max(24, safety.OutputGuard.longest_name(path.parent)) - len(path.suffix)
-    return safety.safe_filename(stem[:longest].rstrip('. ') + path.suffix)
+    while len(stem.encode('utf-16-le', 'surrogatepass')) // 2 > longest:        # (an emoji counts twice)
+        stem = stem[:-1]
+    return safety.safe_filename(stem.rstrip('. ') + path.suffix)
 
 
 @dataclass
@@ -82,7 +84,7 @@ def look(videos, guard) -> Look:
 
 def plan(videos, pattern: str, seen: Look, edited=()) -> list[Planned]:
     """What each file would be called, in this order: a name that is taken, also by one renamed just before, gets " (1)". ``edited``: the keys
-    of the videos whose edits were not saved."""
+    of the files with edits that were not saved."""
     taken = {folder: set(names) for folder, names in seen.taken.items()}
     planned, done = [], set()
     for video in videos:
@@ -93,7 +95,7 @@ def plan(videos, pattern: str, seen: Look, edited=()) -> list[Planned]:
             planned.append(Planned(video, why=texts.STAYS_BACKUP if seen.made[key].get('kind') == BACKUP else texts.STAYS_CHANGED))
         elif key in seen.gone:
             planned.append(Planned(video, why=texts.STAYS_GONE))
-        elif video.key in edited:
+        elif key in edited:
             planned.append(Planned(video, why=texts.STAYS_UNSAVED))
         elif lacking := missing(file, pattern):
             names = ', '.join(texts.FIELDS[name].lower() for name in lacking)

@@ -7,7 +7,7 @@ from core import safety
 from core.errors import MultitoolError
 from core.widgets import keep_until_closed
 
-from . import listing, rename, texts, windows
+from . import listing, logic, rename, texts, windows
 from .edits import normal
 
 
@@ -22,8 +22,8 @@ class Names:
         """``many``: from the menu at the top, where one chosen video means the whole list (one is always chosen)."""
         page, free = self.page, self.page.saving is None
         chosen = self.meant(many)
-        menu.addAction(texts.TIDY, lambda: self.tidy(many)).setEnabled(bool(chosen))
-        menu.addAction(texts.NUMBER, lambda: self.number(many)).setEnabled(bool(chosen))
+        menu.addAction(texts.TIDY, lambda: self.tidy(many)).setEnabled(free and bool(chosen))
+        menu.addAction(texts.NUMBER, lambda: self.number(many)).setEnabled(free and bool(chosen))
         menu.addAction(texts.RENAME, lambda: self.rename(many)).setEnabled(free and bool(chosen))
 
     def meant(self, many: bool) -> list:
@@ -44,11 +44,11 @@ class Names:
 
     # ----- names and numbers become edits -----
     def tidy(self, many: bool = False):
-        if found := self._seen(many):
+        if self.page.saving is None and (found := self._seen(many)):
             self._open(windows.TidyWindow(found, self.page), self.take)
 
     def number(self, many: bool = False):
-        if found := self._seen(many):
+        if self.page.saving is None and (found := self._seen(many)):
             self._open(windows.NumberWindow(found, self.page), self.take)
 
     def take(self, changes: dict[str, dict]):
@@ -66,7 +66,7 @@ class Names:
         videos = self.meant(many)
         if not videos or page.saving is not None:
             return
-        window = windows.RenameWindow(videos, page.edits.all, page.setting('file_names'), page)
+        window = windows.RenameWindow(videos, self._edited_files(), page.setting('file_names'), page)
         self._open(window, lambda chosen: self._rename(window, videos, chosen))
         root, guard = safety.output_folder(), page.ctx.guard
         self._asked += 1
@@ -79,8 +79,13 @@ class Names:
     def _rename(self, window, videos, chosen: dict[str, str]):
         page = self.page
         page.remember('file_names', window.pattern.value)
-        now = page.list.model().videos              # (the list may have been read anew while the window was open)
-        page.rename_files([(now[key], name) for key, name in chosen.items() if key in now and key not in page.edits])
+        now, edited = page.list.model().videos, self._edited_files()        # (the list may have been read anew while the window was open)
+        page.rename_files([(now[key], name) for key, name in chosen.items() if key in now and logic.key_of(now[key].now.path) not in edited])
+
+    def _edited_files(self) -> set[str]:
+        """The keys of the files with edits that are not saved; two lines can mean the same one."""
+        videos = self.page.list.model().videos
+        return {logic.key_of(videos[key].now.path) for key in self.page.edits.all if key in videos}
 
     # ----- the list as a file -----
     def save_list(self):

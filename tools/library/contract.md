@@ -24,12 +24,14 @@ refusal that does not come at once is said in the bottom bar instead of returned
 
 A line of the list is a file in one of the folders (`Video`, by its `key`). Once this app saved a copy with details of it, the line **means
 that copy** (`Video.now`): the list shows its details with a check mark, and play, send, convert, show, edit and rename are about it. The
-panel says so and offers "Use original" (until the app is closed). `copies.link` finds the copies again from the list of created files, so this
-holds after a restart; not when the original was changed since, nor when what lies there has another picture or length.
+panel says so and offers "Use original" (until the app is closed). `library-copies.json` says from which file each copy was made, down to its size and
+date, so this holds after a restart, but never for another video that took over the name; before a copy is updated the contents are compared too
+(`copies.mark_of`). A copy whose drive is off is not taken for gone. Copies from before this file are not in it: their lines mean the originals.
 
 - **Saving again updates that copy** (`save.to_own`), and only when the list says it is a copy with details that this app made, it is byte for byte
   what the app put there, and nobody protected it. Otherwise there is a new copy (" (1)"), made of what the line means.
 - A copy that is open in another program is no reason for a second one: it is said, and the edits stay.
+- What the page did (saved, renamed, "Use original") while the folders are looked through wins over what is found, and one more look follows.
 - "Keep folders" (off at first, remembered): a new copy goes into the same folders, from the folder in the list on.
 
 ## Edits that are not saved (`edits.py`)
@@ -39,8 +41,12 @@ holds after a restart; not when the original was changed since, nor when what li
   the history: undo never touches a file.
 - They stay until they are saved or cancelled, also while another video is looked at, after a failure, and when the file is gone (its line stays
   then, `Video.kept`). Sending asks first ("Save edits and send" sends nothing if one could not be saved), taking a folder out of the list too.
+- An edit knows size and date of the file it was typed for (`Edits.about`). When an original is another one at the moment of saving, that is said and
+  nothing is saved; after that look the next save is right.
+- Two lines can mean one file (an original, and its copy in a listed folder). Different words for it are never both reported as saved: the second line keeps its own.
 - `recovery.py` writes them down a moment after each change (`unfinished/library-*.json`, new covers in `unfinished/library-covers-*/`); after a crash
-  the page offers them (`notes.py`). An edit comes back only where the file still says what it said then. Without an answer the offer stays.
+  the page offers them (`notes.py`). An edit whose file says something else by now comes back marked, and asks for a
+  look before it is saved. Those for a copy whose drive is off wait. Without an answer the offer stays.
 
 **Owns**
 
@@ -49,6 +55,7 @@ holds after a restart; not when the original was changed since, nor when what li
   everything is read again. One from an earlier version keeps its lines, and those files are read once more. Files that are no
   videos stand in it by themselves (`unreadable`), with the sentence that says why: in another language they are read again. `probe` is
   what `core.frames` needs for a picture, so the list's pictures do not ask ffprobe again.
+- `library-copies.json` beside the settings: which copy was made from which file. Without it every line means its original, and saving makes new copies.
 - The folder `Library` in the output folder.
 
 **Rules**

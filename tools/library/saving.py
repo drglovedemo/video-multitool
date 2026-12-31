@@ -89,11 +89,14 @@ class SavingPart:
                 texts.CONFIRM_SEVERAL_TITLE, texts.CONFIRM_SEVERAL.format(count=len(videos), bin=bin_name()), yes=texts.CONFIRM_SEVERAL_YES)):
             return
         items = [(video, self.edits.of(video.key)) for video in videos]
+        self.edits.belong_to(self.list.model().videos)
+        about = dict(self.edits.about)
         places = list(self.places) if self.setting('keep_folders') is True else None
         root, guard = safety.output_folder(), self.ctx.guard
         self._begin_several(kind, items, chosen, texts.JOB_COPIES if kind == work.COPY else texts.JOB_ORIGINALS, then,
-                            lambda result, job, moved: work.run_several(result, kind, items, guard(root), places=places, cancel=job.token,
-                                                                        moved=moved, log=job.log))
+                            lambda result, job, moved: work.run_several(
+                                result, kind, items, guard(root), known=self.copies, places=places, typed=self.edits.of, about=about,
+                                cancel=job.token, moved=moved, log=job.log))
 
     def rename_files(self, items):
         """``items``: (the list's line, its file's new name)."""
@@ -101,7 +104,8 @@ class SavingPart:
             return
         root, guard = safety.output_folder(), self.ctx.guard
         self._begin_several(work.RENAME, items, [video for video, _name in items], texts.JOB_RENAME, None,
-                            lambda result, job, moved: work.rename_several(result, items, guard(root), cancel=job.token, moved=moved))
+                            lambda result, job, moved: work.rename_several(
+                                result, items, guard(root), known=self.copies, cancel=job.token, moved=moved))
 
     def _begin_several(self, kind: str, items, chosen, title: str, then, do):
         videos = [video for video, _what in items]
@@ -136,13 +140,16 @@ class SavingPart:
             return
         self.saving = saving = Saving(kind, video.key, self.opened.path, given=given, has=self.opened.holds)
         root, guard, moved = safety.output_folder(), self.ctx.guard, self._teller(saving)
-        places = list(self.places) if self.setting('keep_folders') is True else ()
+        places, known = list(self.places) if self.setting('keep_folders') is True else (), self.copies
+        self.edits.belong_to(self.list.model().videos)
+        about = self.edits.about.get(video.key)
 
         def work_on(job):
             saving.job = job
             at = guard(root)
-            saved = work.run(kind, video, given, at, into=copies.folders(video, places, at.root), cancel=job.token, moved=moved, log=job.log)
-            saving.result = saved, work.line_after(video, kind, saved)
+            saved = work.run(kind, video, given, at, known=known, into=copies.folders(video, places, at.root), about=about, cancel=job.token,
+                             moved=moved, log=job.log)
+            saving.result = saved, work.line_after(video, kind, saved, at)
         self._begin(title, work_on)
 
     def _teller(self, saving):
@@ -203,6 +210,8 @@ class SavingPart:
             self.outcomes[saving.key] = work.Outcome(saving.kind, problem=problem)
             if not isinstance(problem, Cancelled):
                 self.failed.add(saving.key)
+            if isinstance(problem, work.OtherFile):
+                self._look_first({saving.key})
             self.list.viewport().update()
             self._show()
         else:
@@ -236,9 +245,17 @@ class SavingPart:
         self._take_saved(result.good, result.fresh)
         if result.moves:
             self._files_moved(result.moves)
+        if result.other:
+            self._look_first(result.other)
         self._show()
         if saving.then is not None:
             saving.then(not result.bad and not result.stopped and problem is None)
+
+    def _look_first(self, keys):
+        """The files are not the ones the edits were typed for: they are read again, and what is typed can be saved once it was said."""
+        self.opened = None
+        self.edits.not_about(keys)
+        QTimer.singleShot(0, self, self._look_quietly)
 
     def _take_saved(self, good: dict[str, dict], lines):
         """``good``: key -> the details that are in the file now. What was typed for it since stays an edit."""
@@ -278,6 +295,7 @@ class SavingPart:
                     others.append(file)
                 elif video.copy is not None and (file := files.get(logic.key_of(video.copy.path))) is not None:
                     others.append(logic.replace(video, copy=file))
+        self.touched.update(line.key for line in (*lines, *others))
         model.replace_many([*lines, *others])
 
     def _files_moved(self, moves):
@@ -288,6 +306,13 @@ class SavingPart:
         chosen = {logic.key_of(new[key]) if key in new else key for key in (video.key for video in self.list.videos())}
         model.videos = {line.key: line for line in (logic.replace(video, path=new[key], words='') if key in new else video
                                                     for key, video in model.videos.items())}
+        new_keys = {key: logic.key_of(path) for key, path in new.items()}
+        self.edits.renamed(new_keys)
+        for old in self.failed & new.keys():
+            self.failed.discard(old)
+            self.failed.add(new_keys[old])
+        self.touched.update(new_keys, new_keys.values())
+        self.editing = '\0'.join(new_keys.get(key, key) for key in self.editing.split('\0'))
         for group_key in [key for key in self.outcomes if not new.keys().isdisjoint(key.split('\0'))]:
             self.outcomes['\0'.join(logic.key_of(new.get(key, key)) for key in group_key.split('\0'))] = self.outcomes.pop(group_key)
         self._forget_unlisted()
@@ -305,9 +330,9 @@ class SavingPart:
     def _send(self, target: str):
         """The files the chosen lines mean. With edits that are not saved it is asked what is to go."""
         videos = self.list.videos()
-        unsaved = [video for video in videos if video.key in self.edits and self.can_edit(video)]
+        unsaved = [video for video in videos if video.key in self.edits]
         if unsaved:
-            answers = [('save', texts.SEND_SAVE)] if self.saving is None else []
+            answers = [('save', texts.SEND_SAVE)] if self.saving is None and all(map(self.can_edit, unsaved)) else []
             answer = self.ask(texts.UNSAVED_TITLE, texts.SEND_QUESTION.format(count=len(unsaved)), [*answers, ('as_is', texts.SEND_AS_IS)])
             if not answer:
                 return

@@ -55,7 +55,9 @@ class Video:
     added: int = 0                  # when the file came to this drive (ns)
     probe: dict = field(default_factory=dict, repr=False)      # what a picture out of it takes to be made (``probe_of``)
     old: bool = False               # known from a version that did not ask for all of this: to be read once more
+    sha: str = field(default='', repr=False)        # of a copy, as the app wrote it: two versions can have one size and one date
     copy: Video | None = field(default=None, repr=False)        # the copy with details this app made of it (``copies.py``)
+    copy_away: bool = False         # there is a copy, but its drive is not there now
     as_it_was: bool = False         # though there is a copy, the original is meant
     kept: bool = False              # no longer there; in the list only because of its edits that were not saved
     words: str = field(default='', repr=False, compare=False)       # what the search looks through
@@ -77,8 +79,8 @@ class Video:
 
 
 KEPT = tuple(each.name for each in fields(Video) if each.name not in ('path', 'ready', 'away', 'gone', 'problem', 'old', 'words', 'copy',
-                                                                      'as_it_was', 'kept'))
-LATER = {'width', 'height', 'added', 'probe'}   # not in a memory that an earlier version wrote
+                                                                      'copy_away', 'as_it_was', 'kept'))
+LATER = {'width', 'height', 'added', 'probe', 'sha'}   # not in a memory that an earlier version wrote
 
 
 def usable_copy(video: Video, copy: Video) -> bool:
@@ -90,7 +92,7 @@ def usable_copy(video: Video, copy: Video) -> bool:
 def renewed(video: Video, fresh: Video) -> Video:
     """The line again after the file it means (``video.now``) was read anew."""
     if video.now is not video:
-        return replace(video, copy=fresh)
+        return replace(video, copy=replace(fresh, sha=video.copy.sha))
     same = (fresh.size, fresh.changed) == (video.size, video.changed)
     return replace(fresh, copy=video.copy, as_it_was=video.as_it_was) if same else fresh        # (a copy of what it was before)
 
@@ -155,7 +157,7 @@ class Known:
 
 
 def _sane(video: Video) -> bool:
-    return (all(type(getattr(video, name)) is str for name in ('title', 'year', 'show', 'codec', 'problem'))
+    return (all(type(getattr(video, name)) is str for name in ('title', 'year', 'show', 'codec', 'problem', 'sha'))
             and all(type(getattr(video, name)) is int for name in ('size', 'changed', 'width', 'height', 'added'))
             and all(getattr(video, name) is None or type(getattr(video, name)) is int for name in ('season', 'episode'))
             and (video.seconds is None or type(video.seconds) in (int, float)) and type(video.cover) is bool
@@ -309,7 +311,7 @@ def differs(places, known: dict[str, Video], missing, cancel=None, link=lambda v
     finds their copies (``copies.link``)."""
     def told(videos):
         return {video.key: (video.size, video.changed, video.away, video.gone,
-                            video.copy and (video.copy.path, video.copy.size, video.copy.changed)) for video in videos}
+                            video.copy and (video.copy.path, video.copy.size, video.copy.changed, video.copy.sha)) for video in videos}
     before = told(known.values())
     videos, away = look(places, known, cancel)
     link(videos)
@@ -386,8 +388,8 @@ def to_read(video: Video) -> bool:
 
 def _read_line(video: Video, cancel) -> Video:
     fresh = video if video.ready and not video.old else read_video(video.path, cancel)
-    copy = video.copy if video.copy is None or video.copy.ready else read_video(video.copy.path, cancel)
-    return replace(fresh, copy=copy, as_it_was=video.as_it_was)
+    copy = video.copy if video.copy is None or video.copy.ready else replace(read_video(video.copy.path, cancel), sha=video.copy.sha)
+    return replace(fresh, copy=copy, copy_away=video.copy_away, as_it_was=video.as_it_was)
 
 
 def read_all(videos, tell, cancel):

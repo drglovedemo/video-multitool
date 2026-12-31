@@ -12,7 +12,7 @@ from conftest import make_clip, snapshot
 from core import media, proc, running, safety, settings, tags, unfinished
 from core.tags import save
 from tests.tag_help import picture
-from tools.library import copies, listing, logic, recovery, rename, texts, tidy
+from tools.library import copies, listing, logic, recovery, rename, texts, tidy, work
 from tools.library.edits import Edits, edited, normal
 from tools.library.logic import Video
 
@@ -49,6 +49,17 @@ def test_what_was_saved_never_comes_back_with_undo():
     assert not edits.can_undo and not edits.can_redo
 
 
+def test_edits_go_with_a_file_that_gets_another_name():
+    edits = Edits()
+    edits.change({'a': {'title': 'A'}})
+    edits.belong_to({'a': film('a')})
+    edits.change({'b': {'title': 'B'}})
+    edits.renamed({'a': 'z'})
+    assert edits.all == {'z': {'title': 'A'}, 'b': {'title': 'B'}} and edits.about == {'z': (10, 1)}
+    edits.undo(), edits.undo()
+    assert edits.redo() == {'z'}
+
+
 def test_an_edit_is_only_what_differs_from_the_file_and_is_seen_in_the_list():
     video = film('a.mp4', title='Tides', year='2024-05-01', season=1, cover=True)
     assert normal(video, {'title': ' Tides ', 'year': '2024-05-01', 'season': '1', 'episode': '', 'cover': None}) == {'cover': None}
@@ -69,7 +80,7 @@ def crashed(tmp_path, monkeypatch):
 def test_edits_are_there_after_a_crash_with_their_covers(tmp_path, crashed):
     cover = picture(tmp_path)
     kept = recovery.Kept()
-    entries = [recovery.Entry('C:/x/Tides ñ.mkv', {'title': 'Old'}, {'title': 'New', 'cover': cover}), recovery.Entry('C:/x/b.mp4', {}, {'cover': None})]
+    entries = [recovery.Entry('C:/x/Tides ñ.mkv', {'title': 'Old'}, {'title': 'New', 'cover': cover}, (5, 7)), recovery.Entry('C:/x/b.mp4', {}, {'cover': None})]
     assert kept.write(kept.turn(), entries[:1]) and kept.write(kept.turn(), entries)
     folder = settings.config_path().parent / unfinished.FOLDER
     assert len(list(folder.glob('library-*.json'))) == 1
@@ -120,14 +131,17 @@ def saved(tmp_path, guard):
     place = tmp_path / 'Series'
     (place / 'Coast' / 'Season 1').mkdir(parents=True)
     source = make_clip(place / 'Coast' / 'Season 1' / '01.mkv', seconds=1)
-    old = time.time() - 60
-    os.utime(source, (old, old))
-    return place, source, save.to_copy(source, {'title': 'Tides'}, guard, 'Library').path
+    return place, source, made_of(source, guard, title='Tides')
+
+
+def made_of(source, guard, **details):
+    """A copy as the page makes it."""
+    return work.run(work.COPY, logic.read_video(source), details, guard, known=copies.Copies(), cancel=proc.CancelToken(), moved=lambda _share: None).path
 
 
 def linked(place, guard, known=None):
     videos = logic.look([str(place)], {})[0]
-    copies.link(videos, copies.made(guard), known or {})
+    copies.link(videos, copies.Copies().load(), known or {})
     found = []
     logic.read_all(videos, found.append, proc.CancelToken())
     return found
@@ -142,17 +156,44 @@ def test_a_line_means_the_copy_with_the_saved_details(saved, guard):
     assert linked(place, guard)[0].now.path == source
 
 
-def test_the_newest_copy_counts_and_an_original_that_changed_has_none(saved, guard, monkeypatch):
+def test_the_newest_copy_counts_and_an_original_that_changed_has_none(saved, guard):
     place, source, copy = saved
-    entries = guard.entries()
-    second = save.to_copy(source, {'title': 'Storm'}, guard, 'Library').path
-    later = [{**entry, 'time': '2099-01-01T00:00:00'} if entry['path'].endswith('(1).mkv') else entry for entry in guard.entries()]
-    monkeypatch.setattr(guard, 'entries', lambda: later)
+    [video] = linked(place, guard)
+    second = work.run(work.COPY, logic.replace(video, as_it_was=True), {'title': 'Storm'}, guard, known=copies.Copies(), cancel=proc.CancelToken(),
+                      moved=lambda _share: None).path
     assert second.name == '01 (1).mkv' and linked(place, guard)[0].now.path == second
-    monkeypatch.setattr(guard, 'entries', lambda: entries)
+    second.unlink()
     assert linked(place, guard)[0].now.path == copy
-    os.utime(source, (time.time() + 100,) * 2)                  # another program worked on it
+    was = os.stat(source).st_mtime
+    os.utime(source, (1_000_000_000,) * 2)                      # another file took over the name, an older one too
     assert linked(place, guard)[0].now.path == source
+    os.utime(source, (was, was))
+
+
+def test_a_copy_whose_drive_is_off_is_not_taken_for_gone(saved, guard, monkeypatch):
+    place, source, copy = saved
+    monkeypatch.setattr(copies, '_drive_is_there', lambda _path: False)
+    copy.unlink()
+    [video] = linked(place, guard)
+    assert video.copy_away and video.now.path == source
+    monkeypatch.undo()
+    assert not linked(place, guard)[0].copy_away
+
+
+def test_what_is_known_of_the_copies_is_never_taken_for_nothing(saved, monkeypatch):
+    known = copies.Copies()
+    before = known.load()
+    monkeypatch.setattr(copies, 'WAIT', 0.05)
+    real = Path.read_text
+    monkeypatch.setattr(Path, 'read_text', lambda path, *args: (_ for _ in ()).throw(PermissionError(13, 'in use')) if path.name == copies.FILE
+                        else real(path, *args))
+    with pytest.raises(OSError):
+        known.load()
+    assert not known.put(saved[2], saved[1], 1, 1, 'x')
+    monkeypatch.undo()
+    assert known.load() == before and len(before) == 1
+    known.path.write_text('{"damaged', 'utf-8')
+    assert known.load() == {}
 
 
 def test_another_film_under_the_copys_name_is_not_taken_for_it(saved, guard, tmp_path):
@@ -211,11 +252,11 @@ def test_find_and_replace_never_leaves_a_video_without_its_title():
     ({'show': 'Coast', 'season': 0, 'episode': 112}, 'episode', 'Coast - S00E112.mkv'),
     ({'show': 'Coast', 'title': 'Tides'}, 'episode', ''), ({'title': 'Home', 'year': '2019-05-01'}, 'film', 'Home (2019).mkv'),
     ({'title': 'What: a/b? "c" <d>'}, 'title', "What - a-b 'c' (d).mkv"), ({'title': '???'}, 'title', ''), ({'title': '..'}, 'title', ''),
-    ({'title': '../../up'}, 'title', '-..-up.mkv'), ({'title': 'CON'}, 'title', '_CON.mkv'), ({'title': 'ñ' * 900}, 'title', None)])
+    ({'title': '../../up'}, 'title', '-..-up.mkv'), ({'title': 'CON'}, 'title', '_CON.mkv'), ({'title': 'ñ' * 900}, 'title', None), ({'title': '\U0001F30A' * 300}, 'title', None)])
 def test_file_names_are_made_of_the_details(tmp_path, details, pattern, name):
     video = film(tmp_path / 'a.mkv', **details)
     made = rename.file_name(video, pattern)
-    assert made == name if name is not None else made.endswith('ñ.mkv') and len(str(tmp_path / made)) < 256
+    assert made == name if name is not None else made[-5] in 'ñ\U0001F30A' and len(str(tmp_path / made).encode('utf-16-le')) // 2 < 256
     assert Path(made).name == made
 
 
@@ -248,6 +289,7 @@ def test_a_renamed_file_keeps_its_place_on_the_list_and_nothing_is_overwritten(s
     taken.write_bytes(b'the user put this here')
     new = rename.rename(copy, 'Tides.mkv', guard)
     assert new.name == 'Tides (1).mkv' and taken.read_bytes() == b'the user put this here' and not copy.exists()
+    copies.Copies().moved(copy, new)
     assert save.own_copy(guard, new)['source'] == str(source) and linked(place, guard)[0].now.path == new and source.read_bytes() == before
     for path in (source, taken):
         with pytest.raises(safety.FileProblem, match='own file'):
@@ -301,7 +343,7 @@ def test_what_is_known_of_a_copy_is_remembered_too(saved, guard, tmp_path):
     known = store.load()
     assert set(known) == {video.key, logic.key_of(saved[2])}
     again = logic.look([str(saved[0])], known)[0]
-    copies.link(again, copies.made(guard), known)
+    copies.link(again, copies.Copies().load(), known)
     assert not logic.to_read(again[0]) and again[0].now.title == 'Tides'
 
 

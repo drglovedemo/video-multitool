@@ -186,7 +186,7 @@ class Form(QWidget):
                                                              'avi': 'AVI', '': ''}[opened.kind]
         for name, box in self.boxes.items():
             self._first[name] = words_of(details, name)
-            box.setMaxLength(10 if name == 'year' and len(self._first[name]) > 4 else 4 if name in ('season', 'episode', 'year') else 1000)
+            box.setMaxLength(max(4 if name in ('season', 'episode', 'year') else 1000, len(self._first[name])))      # what is there is never cut
             box.setText(draft.get(name, self._first[name]))
             box.setCursorPosition(0)
             box.setPlaceholderText('')
@@ -215,7 +215,7 @@ class Form(QWidget):
             can = name in TOGETHER
             values = {words_of(video, name) for video in videos} if can else {''}
             self._first[name] = values.pop() if len(values) == 1 else ''
-            box.setMaxLength(1000 if name in ('title', 'show') else max(4, len(self._first[name])))
+            box.setMaxLength(max(4 if name in ('season', 'episode', 'year') else 1000, len(self._first[name])))
             box.setPlaceholderText(texts.DIFFERENT if values else '')
             box.setText(self._first[name])
             box.setCursorPosition(0)
