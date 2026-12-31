@@ -3,8 +3,9 @@
 ``Silent`` keeps the message on its way: when the copy was only busy it still takes it, once, and answers. So nothing is sent twice, and nothing is lost.
 
 **When is it more than busy?** Work goes on beside the window, so a healthy copy answers within milliseconds, also while it makes a video. Only something that
-holds up the window itself delays it. Windows: it must have been silent for ``LATE_S`` and Windows itself must say that its windows do not react
-(``IsHungAppWindow``: for five seconds nothing was taken from their queue); where Windows cannot say that, ``VERY_LATE_S``. A Mac: ``VERY_LATE_S``."""
+holds up the window itself delays it. Windows: it must have been silent for ``LATE_S``, and then its window must not take an empty message for another
+``REACTS_S``; where it has no window to ask, ``VERY_LATE_S``. A Mac: ``VERY_LATE_S``. (``IsHungAppWindow`` was tried: it says no for ever on any other
+desktop than the one that is seen.)"""
 from __future__ import annotations
 
 import os
@@ -14,6 +15,7 @@ import time
 from core import system
 
 LATE_S, VERY_LATE_S = 8.0, 20.0
+REACTS_S, AGAIN_S = 4.0, 2.0            # how long its window may take, and how long after one that reacted it is asked again
 ENDS_S = 10.0                           # until a program that was ended is gone
 LOOK_S = 0.05
 
@@ -45,6 +47,7 @@ class Silent:
     def __init__(self, pid: int, takes=None, since: float | None = None):
         self.pid, self._takes, self._handle = pid, takes, None
         self.since = time.monotonic() if since is None else since
+        self._reacted = float('-inf')               # when its window was last seen to react
         if system.IS_WINDOWS and pid:
             import _winapi
             try:            # held from now on: its number cannot become another program's
@@ -54,8 +57,6 @@ class Silent:
                     self._handle = _winapi.OpenProcess(0x00100000 | 0x1000, False, pid)            # it may not be ended by this account
                 except OSError:
                     pass
-        if system.IS_WINDOWS and pid:
-            self._poke()
 
     def answered(self) -> bool:
         return self._takes is not None and self._takes()
@@ -77,8 +78,14 @@ class Silent:
         waited = time.monotonic() - self.since
         if waited < LATE_S:
             return False
-        said = self._windows_do_not_react() if system.IS_WINDOWS else None
-        return waited >= VERY_LATE_S if said is None else said
+        if not system.IS_WINDOWS:
+            return waited >= VERY_LATE_S
+        if time.monotonic() - self._reacted < AGAIN_S:
+            return False
+        said = self._reacts()
+        if said:
+            self._reacted = time.monotonic()
+        return waited >= VERY_LATE_S if said is None else not said
 
     def wait(self, enough=lambda: False) -> str:
         """'answered', 'ended', 'frozen' or, when ``enough()``, ''."""
@@ -92,9 +99,9 @@ class Silent:
             time.sleep(LOOK_S)
         return ''
 
-    # ----- Windows' own opinion -----
-    def _windows(self) -> list[int]:
-        """All its windows, those in the tray too (they are there, only hidden)."""
+    # ----- does its window react? -----
+    def _window(self) -> int:
+        """A window of the thread that all the app's own windows belong to, also one in the tray (it is there, only hidden); 0: it has none."""
         import ctypes
         from ctypes import wintypes
         user, found = ctypes.WinDLL('user32'), []
@@ -102,30 +109,27 @@ class Silent:
         user.EnumWindows.argtypes = [kind, wintypes.LPARAM]
 
         def each(window, _):
-            owner = wintypes.DWORD()
+            owner, name = wintypes.DWORD(), ctypes.create_unicode_buffer(32)
             user.GetWindowThreadProcessId(wintypes.HWND(window), ctypes.byref(owner))
             if owner.value == self.pid:
-                found.append(window)
+                user.GetClassNameW(wintypes.HWND(window), name, 32)
+                found.append((not name.value.startswith('Qt'), window))         # (a graphics driver may have windows of its own, on other threads)
             return True
         user.EnumWindows(kind(each), 0)
-        return found
+        own = [window for foreign, window in found if not foreign]
+        return own[0] if own else 0
 
-    def _poke(self):
-        """An empty message to each window: Windows calls one hung only when something waits for it."""
+    def _reacts(self) -> bool | None:
+        """None: there is no window to ask."""
         import ctypes
         from ctypes import wintypes
-        for window in self._windows():
-            ctypes.WinDLL('user32').PostMessageW(wintypes.HWND(window), 0, 0, 0)            # WM_NULL
-
-    def _windows_do_not_react(self) -> bool | None:
-        """None: there is no window to go by."""
-        import ctypes
-        from ctypes import wintypes
-        windows = self._windows()
-        if not windows:
+        window = self._window()
+        if not window:
             return None
-        hung = ctypes.WinDLL('user32').IsHungAppWindow
-        return any(hung(wintypes.HWND(window)) for window in windows)
+        answer = ctypes.c_size_t()
+        ask = ctypes.WinDLL('user32').SendMessageTimeoutW
+        ask.argtypes = [wintypes.HWND, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t, wintypes.UINT, wintypes.UINT, ctypes.c_void_p]
+        return bool(ask(window, 0, 0, 0, 0, round(REACTS_S * 1000), ctypes.byref(answer)))              # WM_NULL
 
     # ----- after the person's yes -----
     def is_the_app(self) -> bool:

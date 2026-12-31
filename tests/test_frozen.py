@@ -37,7 +37,14 @@ incoming.sent.connect(lambda page, files: said('sent', page, files))
 incoming.wake.connect(lambda: said('wake'))
 if {window}:
     import ctypes
-    ctypes.windll.user32.CreateWindowExW(0, 'STATIC', {title!r}, 0, 0, 0, 10, 10, None, None, None, None)
+    from ctypes import wintypes
+    class Kind(ctypes.Structure):
+        _fields_ = [('style', wintypes.UINT), ('proc', ctypes.c_void_p), ('a', ctypes.c_int), ('b', ctypes.c_int), ('i', wintypes.HINSTANCE), ('icon', wintypes.HANDLE),
+                    ('cursor', wintypes.HANDLE), ('brush', wintypes.HANDLE), ('menu', wintypes.LPCWSTR), ('name', wintypes.LPCWSTR)]
+    user = ctypes.windll.user32
+    kind = Kind(proc=ctypes.cast(user.DefWindowProcW, ctypes.c_void_p).value, name='Qt test window')
+    assert user.RegisterClassW(ctypes.byref(kind))
+    assert user.CreateWindowExW(0, 'Qt test window', {title!r}, 0, 0, 0, 10, 10, None, None, None, None)
 print('ready', flush=True)
 time.sleep({seconds})
 sys.exit(app.exec())
@@ -71,11 +78,11 @@ def other(tmp_path, monkeypatch):
 
 @pytest.fixture
 def quick(monkeypatch):
-    """The waiting is short here; what Windows says about the other copy's windows is made up."""
+    """The waiting is short here, and the other copy has no window to ask."""
     monkeypatch.setattr(handover, 'REPLY_S', 0.3)
     monkeypatch.setattr(silent, 'LATE_S', 0.8)
     monkeypatch.setattr(silent, 'VERY_LATE_S', 1.2)
-    monkeypatch.setattr(silent.Silent, '_windows_do_not_react', lambda self: None)
+    monkeypatch.setattr(silent.Silent, '_reacts', lambda self: None)
     monkeypatch.setattr(ask, 'AGAIN_S', 0.5)
 
 
@@ -175,15 +182,17 @@ def test_enter_esc_and_the_x_all_keep_waiting(qtbot, monkeypatch, app_look):
 # ----- when is it more than busy? -----
 
 def test_time_alone_is_not_enough_on_windows(monkeypatch):
+    """One whose window reacts is never asked about, however long the answer takes."""
     now = [0.0]
     monkeypatch.setattr(silent.time, 'monotonic', lambda: now[0])
     monkeypatch.setattr(system, 'IS_WINDOWS', False)
     copy = silent.Silent(os.getpid(), lambda: False)
     said = {'windows': None}
-    monkeypatch.setattr(silent.Silent, '_windows_do_not_react', lambda self: said['windows'])
+    monkeypatch.setattr(silent.Silent, '_reacts', lambda self: said['windows'])
     monkeypatch.setattr(system, 'IS_WINDOWS', True)
-    for waited, windows_say, frozen in ((7.9, True, False), (8.1, True, True), (300, False, False), (19, None, False), (20.1, None, True)):
-        now[0], said['windows'] = waited, windows_say
+    assert not copy.frozen()
+    for waited, reacts, frozen in ((7.9, False, False), (8.1, False, True), (300, True, False), (301, False, False), (303, False, True), (400, None, True)):
+        now[0], said['windows'] = waited, reacts
         assert copy.frozen() is frozen, waited
     monkeypatch.setattr(system, 'IS_WINDOWS', False)
     now[0] = 19
@@ -194,13 +203,13 @@ def test_time_alone_is_not_enough_on_windows(monkeypatch):
 
 @windows
 @pytest.mark.alone
-def test_windows_own_word_is_heard_for_real(other):
+def test_its_window_is_asked_for_real(other):
     """No made-up answers and no short times: a program with a (never shown) window that stops reacting, and one that goes on reacting."""
     program = other(60, window=True)
     begun = time.monotonic()
     said = handover.offer([__file__])
-    assert isinstance(said, silent.Silent) and said.pid and said._windows()
-    assert said.wait() == 'frozen' and 7.5 < time.monotonic() - begun < 15
+    assert isinstance(said, silent.Silent) and said.pid and said._window()
+    assert said.wait() == 'frozen' and 11.5 < time.monotonic() - begun < 18
     assert silent.find() == said.pid
     assert said.is_the_app() and said.end() and program.wait(5) is not None
 
@@ -213,6 +222,15 @@ def test_only_the_app_itself_is_ever_ended(monkeypatch):
         waits.kill()
         waits.wait()
     assert not silent.Silent(os.getpid(), None).is_the_app() and silent.Silent(waits.pid, None).end()       # gone already
+
+
+@windows
+def test_a_window_that_reacts_is_seen_to_react(other):
+    from app.moving import meet
+    other(0, window=True)
+    copy = silent.Silent(meet._listener(), lambda: False, since=-1000)          # (its own number: Python in a .venv starts another one)
+    begun = time.monotonic()
+    assert copy._window() and copy._reacts() is True and not copy.frozen() and time.monotonic() - begun < 2
 
 
 # ----- many starts at once -----
@@ -230,7 +248,7 @@ sys.path.insert(0, {str(ROOT)!r})
 from app import handover
 from app.frozen import silent
 handover.REPLY_S, handover.BUSY_S, silent.LATE_S, silent.VERY_LATE_S = 0.3, 0.5, 1.0, 1.5
-silent.Silent._windows_do_not_react = lambda self: None
+silent.Silent._reacts = lambda self: None
 silent.find = lambda: {program.pid}
 if handover.first(sys.argv[1:]):
     print("GIVEN"); sys.exit()
