@@ -25,7 +25,7 @@ Join, Subtitles and, in the menu Extras, QR codes, Image converter, Remove priva
 5. **Colours, sizes and corners only from `core/theme.py`**, controls only from `core/widgets.py`, frame strips only from `core/strip.py`.
 6. **Texts** people read stand in a `texts.py` (English) with a twin `texts_es_mx.py` (Spanish, Mexico): same names, same `{fields}`. A test
    compares them. Counts use `Plural`.
-7. **Fast start:** nothing slow before the window is up, nothing unseen before the first picture (`docs/speed.md`, 3). **No event filter on the whole app:**
+7. **Fast start:** nothing slow before the window is up, nothing unseen before the first picture ([`docs/speed.md`](docs/speed.md), 3). **No event filter on the whole app:**
    it puts every event of every widget through Python; watch the one widget or the one window (`tests/test_open_files.py` looks for others).
 8. **Logs hold no file names.** Error messages say what happened and what to do, in everyday words.
 9. **Every code change gets a new version** (`core/__init__.py`, `CHANGELOG.md`); `tests/test_version.py` checks it.
