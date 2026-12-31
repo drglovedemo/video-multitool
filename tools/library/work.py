@@ -102,8 +102,9 @@ def _copy(video, given, guard, known, into, about, cancel, moved):
     path = video.now.path
     if video.now is not video and os.path.exists(video.path):
         made = known.load().get(logic.key_of(path))
-        if made is not None and made.mark != copies.mark_of(video.path):    # another video has this name now, with the same size and date
-            known.forget(path)
+        if made is not None and made.mark != copies.mark_of(video.path):    # another video has this name now
+            if (made.size, made.changed) == _stamp(video.path):             # (else the next look sees that by itself)
+                known.forget(path)
             raise OtherFile(texts.OTHER_FILE.format(name=video.path.name))
     if save.own_copy(guard, path) is not None:
         try:
@@ -115,7 +116,9 @@ def _copy(video, given, guard, known, into, about, cancel, moved):
     if video.now is video:
         if about is not None and _stamp(path) != about:
             raise OtherFile(texts.OTHER_FILE.format(name=path.name))
-        if not video.as_it_was and copies.there_is_one(video, known.load()):
+        if video.copy_away and about is not None:
+            raise OtherFile(texts.COPY_AWAY.format(name=path.name))
+        if video.copy is None and copies.there_is_one(video, known.load()):
             raise OtherFile(texts.HAS_COPY.format(name=path.name))
     try:
         before = _stamp(video.path)

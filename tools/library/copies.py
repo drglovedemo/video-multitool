@@ -11,10 +11,11 @@ import json
 import os
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from core import settings
+from core import safety, settings
 
 from . import logic
 from .logic import Video
@@ -49,53 +50,105 @@ def mark_of(path) -> str:
     return digest.hexdigest()
 
 
+def _patiently(action):
+    """``action()``, tried again for a moment while another program has the file."""
+    end = time.monotonic() + WAIT
+    while True:
+        try:
+            return action()
+        except FileNotFoundError:
+            raise
+        except OSError:
+            if time.monotonic() > end:
+                raise
+        time.sleep(0.02)
+
+
 class Copies:
-    """Read and written in the background only."""
-    _lock = threading.Lock()
+    """Read and written in the background only. What could not be written counts all the same, and is written with the next change."""
+    _lock = threading.RLock()
 
     def __init__(self, path: Path | None = None):
         self.path = Path(path) if path else settings.current().path.with_name(FILE)
+        self._late: list = []
 
     def load(self) -> dict[str, Made]:
         """All of them by the copy's key. OSError when the file is there and cannot be read just now: that is not "no copies"."""
-        end = time.monotonic() + WAIT
-        while True:
-            try:
-                saved = json.loads(self.path.read_text('utf-8'))
-                break
-            except FileNotFoundError:
-                return {}
-            except ValueError:                      # damaged
-                return {}
-            except OSError:
-                if time.monotonic() > end:
-                    raise
-                time.sleep(0.05)
+        with self._lock:
+            found = self._read()[0]
+            for change in self._late:
+                change(found)
+            return found
+
+    def _read(self) -> tuple[dict[str, Made], bool]:
+        """(what the file says, whether it is damaged)."""
+        try:
+            saved = json.loads(_patiently(lambda: self.path.read_text('utf-8')))
+        except FileNotFoundError:
+            return {}, False
+        except ValueError:
+            return {}, True
         found = {}
         for values in saved if isinstance(saved, list) else []:
             if isinstance(values, list) and [type(value) for value in values] == [str, str, int, int, str, int, str]:
                 found[logic.key_of(values[0])] = Made(*values)
-        return found
+        return found, not isinstance(saved, list)
 
     def _change(self, change) -> bool:
-        """A drive that is full stops nothing: the file is saved, only the next start does not know the copy."""
+        """A drive that is full stops nothing: the video is saved, only the next start may not know the copy."""
         with self._lock:
-            temp = self.path.with_suffix('.tmp')
+            self._late.append(change)
+            temp = self.path.with_name(f'{self.path.stem}.{os.urandom(4).hex()}.tmp')
             try:
-                now = self.load()
-                change(now)
                 self.path.parent.mkdir(parents=True, exist_ok=True)
-                with open(temp, 'wb') as out:       # (plain letters: a name may hold half a character)
-                    out.write(json.dumps([list(vars(made).values()) for made in now.values()]).encode('ascii'))
-                    out.flush()
-                    os.fsync(out.fileno())
-                os.replace(temp, self.path)
+                with self._alone():
+                    now, damaged = self._read()
+                    if damaged:                     # nobody can read it, but it is not thrown away
+                        os.replace(self.path, self.path.with_name(f'{self.path.stem}.broken-{time.time_ns()}.json'))
+                    for each in self._late:
+                        each(now)
+                    with open(temp, 'xb') as out:   # (plain letters: a name may hold half a character)
+                        out.write(json.dumps([list(vars(made).values()) for made in now.values()]).encode('ascii'))
+                        out.flush()
+                        os.fsync(out.fileno())
+                    _patiently(lambda: os.replace(temp, self.path))
+                self._late.clear()
                 return True
             except OSError:
                 return False
+            finally:
+                try:
+                    temp.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+    @contextmanager
+    def _alone(self):
+        """One copy of the app at a time; on without it where a drive has no locks or it takes too long."""
+        handle, held = None, False
+        try:
+            try:
+                handle = os.open(self.path.with_suffix('.lock'), os.O_RDWR | os.O_CREAT, 0o666)
+
+                def take():
+                    if not safety._lock_file(handle):
+                        raise BlockingIOError
+                    return True
+                held = _patiently(take)
+            except OSError:
+                pass
+            yield
+        finally:
+            if handle is not None:
+                if held:
+                    safety._unlock_file(handle)
+                os.close(handle)
 
     def put(self, path, source, size: int, changed: int, sha: str) -> bool:
-        made = Made(str(path), str(source), size, changed, sha, time.time_ns(), mark_of(source))
+        try:
+            made = Made(str(path), str(source), size, changed, sha, time.time_ns(), mark_of(source))
+        except OSError:                             # the copy is finished all the same
+            return False
         return self._change(lambda now: now.__setitem__(logic.key_of(path), made))
 
     def updated(self, path, sha: str) -> bool:

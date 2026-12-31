@@ -3,13 +3,14 @@ import csv
 import json
 import os
 import shutil
+import sys
 import time
 from pathlib import Path
 
 import pytest
 
-from conftest import make_clip, snapshot
-from core import media, proc, running, safety, settings, tags, unfinished
+from conftest import ROOT, make_clip, snapshot
+from core import hidden, media, proc, running, safety, settings, tags, unfinished
 from core.tags import save
 from tests.tag_help import picture
 from tools.library import copies, listing, logic, recovery, rename, texts, tidy, work
@@ -172,28 +173,61 @@ def test_the_newest_copy_counts_and_an_original_that_changed_has_none(saved, gua
 
 def test_a_copy_whose_drive_is_off_is_not_taken_for_gone(saved, guard, monkeypatch):
     place, source, copy = saved
-    monkeypatch.setattr(copies, '_drive_is_there', lambda _path: False)
     copy.unlink()
-    [video] = linked(place, guard)
+    with monkeypatch.context() as patch:
+        patch.setattr(copies, '_drive_is_there', lambda _path: False)
+        [video] = linked(place, guard)
     assert video.copy_away and video.now.path == source
-    monkeypatch.undo()
     assert not linked(place, guard)[0].copy_away
 
 
 def test_what_is_known_of_the_copies_is_never_taken_for_nothing(saved, monkeypatch):
     known = copies.Copies()
     before = known.load()
-    monkeypatch.setattr(copies, 'WAIT', 0.05)
     real = Path.read_text
-    monkeypatch.setattr(Path, 'read_text', lambda path, *args: (_ for _ in ()).throw(PermissionError(13, 'in use')) if path.name == copies.FILE
-                        else real(path, *args))
-    with pytest.raises(OSError):
-        known.load()
-    assert not known.put(saved[2], saved[1], 1, 1, 'x')
-    monkeypatch.undo()
-    assert known.load() == before and len(before) == 1
+    with monkeypatch.context() as patch:
+        patch.setattr(copies, 'WAIT', 0.05)
+        patch.setattr(Path, 'read_text', lambda path, *args: (_ for _ in ()).throw(PermissionError(13, 'in use')) if path.name == copies.FILE
+                      else real(path, *args))
+        with pytest.raises(OSError):
+            known.load()
+        assert not known.put(saved[2], saved[1], 1, 1, 'x')
+    assert copies.Copies().load() == before and len(before) == 1
+
+
+def test_a_copy_that_could_not_be_noted_is_noted_with_the_next_one(saved, monkeypatch, tmp_path):
+    known, source = copies.Copies(), saved[1]
+    real = os.replace
+    with monkeypatch.context() as patch:
+        patch.setattr(copies, 'WAIT', 0.05)
+        patch.setattr(os, 'replace', lambda old, new: (_ for _ in ()).throw(PermissionError(13, 'in use')) if str(new).endswith(copies.FILE)
+                      else real(old, new))
+        assert not known.put(tmp_path / 'b.mkv', source, 1, 1, 'x') and len(known.load()) == 2
+    assert len(copies.Copies().load()) == 1 and known.put(tmp_path / 'c.mkv', source, 1, 1, 'x') and len(copies.Copies().load()) == 3
+    assert not known.put(tmp_path / 'd.mkv', tmp_path / 'gone.mkv', 1, 1, 'x') and not list(known.path.parent.glob('*.tmp'))
+
+
+def test_a_damaged_note_of_the_copies_is_set_aside(saved, tmp_path):
+    known = copies.Copies()
     known.path.write_text('{"damaged', 'utf-8')
-    assert known.load() == {}
+    assert known.load() == {} and known.put(tmp_path / 'b.mkv', saved[1], 1, 1, 'x') and len(known.load()) == 1
+    assert [path.read_text('utf-8') for path in known.path.parent.glob('library-copies.broken-*.json')] == ['{"damaged']
+
+
+WRITER = '''
+import sys
+sys.path.insert(0, sys.argv[1])
+from tools.library.copies import Copies
+known = Copies(sys.argv[2])
+for number in range(25):
+    known.put(f'{sys.argv[3]}-{number}.mkv', sys.argv[4], 1, 1, 'x')
+'''
+
+
+def test_two_copies_of_the_app_keep_every_note(saved, tmp_path):
+    path = tmp_path / 'both.json'
+    running_ = [hidden.popen([sys.executable, '-c', WRITER, str(ROOT), str(path), name, str(saved[1])]) for name in ('a', 'b')]
+    assert [one.wait(60) for one in running_] == [0, 0] and len(copies.Copies(path).load()) == 50
 
 
 def test_another_film_under_the_copys_name_is_not_taken_for_it(saved, guard, tmp_path):

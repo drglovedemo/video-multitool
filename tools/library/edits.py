@@ -65,12 +65,13 @@ class _History(History):
 class Edits:
     def __init__(self):
         self._history = _History({})
-        self.about: dict[str, tuple[int, int] | None] = {}         # the size and date of the file each edit was typed for
+        self._now: dict[str, dict] = {}         # (a thread that saves may ask in any moment)
+        self.about: dict[str, tuple[int, int] | None] = {}         # the size and date of the file each edit was typed for, also of those undone
 
     @property
     def all(self) -> dict[str, dict]:
         """Every video with edits: {key: edit}. Not to be changed."""
-        return self._history.now
+        return self._now
 
     def of(self, key: str) -> dict:
         return self.all.get(key, {})
@@ -89,7 +90,9 @@ class Edits:
                 now[key] = draft
             else:
                 now.pop(key, None)
-        return self._history.change(now, joins)
+        changed = self._history.change(now, joins)
+        self._now = self._history.now
+        return changed
 
     def settle(self):
         """The next change is a step of its own."""
@@ -113,19 +116,22 @@ class Edits:
         before = self.all
         if (now := step()) is None:
             return None
+        self._now = now
         return {key for key in before.keys() | now.keys() if before.get(key) != now.get(key)}
 
     def forget(self, keys):
         """These were saved, or are not in the list any more. (Only looks through the steps when it has to.)"""
         if keys := set(keys):
             self._history.leave_out(keys)
+            self._now = self._history.now
             for key in keys:
                 self.about.pop(key, None)
 
     def belong_to(self, videos: dict[str, Video]):
-        """Note for new edits which file they were typed for; those that are gone need no note."""
-        self.about = {key: self.about[key] if key in self.about else (videos[key].now.size, videos[key].now.changed)
-                      for key in self.all if key in self.about or key in videos}
+        """Note for new edits which file they were typed for."""
+        for key in self.all.keys() - self.about.keys():
+            if key in videos:
+                self.about[key] = videos[key].now.size, videos[key].now.changed
 
     def not_about(self, keys):
         """It was said that these files are other ones now: from here on the edits are for them."""
@@ -135,4 +141,5 @@ class Edits:
     def renamed(self, new: dict[str, str]):
         """These videos have other keys now: {old: new}."""
         self._history.other_keys(new)
+        self._now = self._history.now
         self.about = {new.get(key, key): stamp for key, stamp in self.about.items()}

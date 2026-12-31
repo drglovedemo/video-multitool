@@ -238,6 +238,7 @@ STOPPED = {'copy': 'Se detuvo. No se guardó ninguna copia.', 'original': 'Se de
            'back': 'Se detuvo. No cambió nada.', 'rename': 'Se detuvo. No se renombró ningún archivo.'}
 OTHER_FILE = '“{name}” no es igual que cuando escribiste esto. Revísalo y vuelve a guardar.'
 HAS_COPY = '“{name}” ya tiene una copia editada. Revísala y vuelve a guardar.'
+COPY_AWAY = 'La copia editada de “{name}” está en una unidad que no está disponible. Guarda otra vez para partir del original.'
 TWO_LINES = 'Dos líneas de la lista son este archivo, con cambios distintos. Guarda otra vez para usar estos.'
 CHANGED_HERE = 'Cambiaste este archivo aquí el {date}.'
 PUT_BACK = 'Regresar la versión anterior…'

@@ -46,7 +46,7 @@ date, so this holds after a restart, but never for another video that took over 
 - Two lines can mean one file (an original, and its copy in a listed folder). Different words for it are never both reported as saved: the second line keeps its own.
 - `recovery.py` writes them down a moment after each change (`unfinished/library-*.json`, new covers in `unfinished/library-covers-*/`); after a crash
   the page offers them (`notes.py`). An edit whose file says something else by now comes back marked, and asks for a
-  look before it is saved. Those for a copy whose drive is off wait. Without an answer the offer stays.
+  look before it is saved. Those for a copy whose drive is off wait, unless they are asked for again. Without an answer the offer stays.
 
 **Owns**
 

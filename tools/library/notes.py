@@ -29,6 +29,7 @@ class Notes(QWidget):
         self._kept, self.before = recovery.Kept(), recovery.found()
         self._waiting = {logic.key_of(entry.path): entry for entry in self.before.entries} if self.before else {}
         self._wanted, self._missed, self._last, self._closed = False, 0, None, False
+        self._asked = 0                     # how often it was asked for
         self._answered: recovery.Before | None = None
         self._timer = QTimer(self, singleShot=True, interval=NOTED_AFTER)
         self._timer.timeout.connect(self.write)
@@ -52,7 +53,7 @@ class Notes(QWidget):
     # ----- the answer -----
     def bring_back(self):
         """What has been read already comes back now, the rest when it has been (``take``)."""
-        self._wanted = True
+        self._wanted, self._asked = True, self._asked + 1
         self.back.setEnabled(False)
         self.take(final=self._all_read())
 
@@ -67,8 +68,8 @@ class Notes(QWidget):
         videos, back, about, changed = self._videos(), {}, {}, set()
         for key, entry in list(self._waiting.items()):
             video = videos.get(key)
-            if video is not None and video.copy_away:       # they may be for the copy, whose drive is not there: not now
-                continue
+            if video is not None and video.copy_away and entry.stamp != (video.size, video.changed) and self._asked < 2:
+                continue                    # they are for the copy, whose drive is not there: not now, unless it is asked for again
             same = video is not None and video.ready and not any(
                 words_of(video.now, name) not in (was, entry.draft.get(name)) for name, was in entry.was.items())
             if same and (video.copy is None or video.copy.ready) or final and video is not None:
@@ -93,6 +94,10 @@ class Notes(QWidget):
             if self._missed:
                 self.left_behind.emit(self._missed)
             self._over()
+
+    def renamed(self, new: dict[str, str]):
+        """Files of the list have other keys now: {old: new}."""
+        self._waiting = {new.get(key, key): entry for key, entry in self._waiting.items()}
 
     def _over(self):
         self._answered, self.before = self.before, None

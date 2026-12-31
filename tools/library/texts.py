@@ -234,6 +234,7 @@ STOPPED = {'copy': 'Stopped. No copy was saved.', 'original': 'Stopped. The orig
            'back': 'Stopped. Nothing was changed.', 'rename': 'Stopped. No file was renamed.'}
 OTHER_FILE = '“{name}” is not the same as when you typed this. Look at it, then save again.'
 HAS_COPY = '“{name}” has an edited copy already. Look at it, then save again.'
+COPY_AWAY = 'The edited copy of “{name}” is on a drive that is not there. Save again to start from the original.'
 TWO_LINES = 'Two lines of the list mean this file, with different edits. Save again to use these.'
 CHANGED_HERE = 'You changed this file here on {date}.'
 PUT_BACK = 'Put the old version back…'

@@ -308,6 +308,7 @@ class SavingPart:
                                                     for key, video in model.videos.items())}
         new_keys = {key: logic.key_of(path) for key, path in new.items()}
         self.edits.renamed(new_keys)
+        self.notes.renamed(new_keys)
         for old in self.failed & new.keys():
             self.failed.discard(old)
             self.failed.add(new_keys[old])

@@ -56,6 +56,17 @@ def until(qtbot, what):
     qtbot.waitUntil(what, timeout=20000)
 
 
+def moved(qtbot, path, to):
+    """Windows allows it only when nobody reads the file, and a picture may still be loading."""
+    def tried():
+        try:
+            os.replace(path, to)
+        except PermissionError:
+            return False
+        return True
+    until(qtbot, tried)
+
+
 def answers(monkeypatch, answer):
     """What is asked, and always this answer."""
     asked = []
@@ -314,7 +325,7 @@ def test_edits_of_a_file_that_is_gone_are_not_lost_without_a_word(qtbot, page, v
     aside = videos.parent / 'tape.avi'
     choose(qtbot, page, 'Tides.mkv')
     until(qtbot, lambda: not page.background.busy())
-    os.replace(videos / 'tape.avi', aside)
+    moved(qtbot, videos / 'tape.avi', aside)
     page.look()
     settled(qtbot, page)
     video = next(video for video in page.list.model().videos.values() if video.path.name == 'tape.avi')
@@ -326,20 +337,12 @@ def test_edits_of_a_file_that_is_gone_are_not_lost_without_a_word(qtbot, page, v
     settled(qtbot, page)
     choose(qtbot, page, 'tape.avi')
     assert page.panel.form.boxes['title'].text() == 'Cassette' and not page.chosen().kept
-    os.replace(videos / 'tape.avi', aside) if _moves(videos / 'tape.avi', aside) else None
+    choose(qtbot, page, 'Tides.mkv')
+    moved(qtbot, videos / 'tape.avi', aside)
     page.look()
     settled(qtbot, page)
-    page.drop_edits(list(page.edits.all))
-    assert 'tape.avi' not in [video.path.name for video in page.list.model().videos.values()] or not aside.exists()
-
-
-def _moves(path, to) -> bool:
-    try:
-        os.replace(path, to)
-        os.replace(to, path)
-        return True
-    except OSError:
-        return False
+    page.drop_edits(list(page.edits.all))                               # given up: then there is nothing left to list
+    assert 'tape.avi' not in [video.path.name for video in page.list.model().videos.values()]
 
 
 # ----- saving again -----
@@ -510,10 +513,10 @@ def line(page, path):
     return page.list.model().videos[logic.key_of(path)]
 
 
-def take_over(videos, old, new):
+def take_over(qtbot, videos, old, new):
     """The user deletes one file, and another one gets its name."""
-    os.replace(videos / old, videos.parent / f'away {old}')
-    os.replace(videos / new, videos / old)
+    moved(qtbot, videos / old, videos.parent / f'away {old}')
+    moved(qtbot, videos / new, videos / old)
 
 
 @pytest.mark.parametrize('same_size_and_date', [False, True])
@@ -528,7 +531,7 @@ def test_a_line_never_means_the_copy_of_another_video(qtbot, page, videos, guard
     before = first.read_bytes()
     choose(qtbot, page, 'Tides.mkv')
     until(qtbot, lambda: not page.background.busy())
-    take_over(videos, 'ep1.mp4', 'ep2.mp4')
+    take_over(qtbot, videos, 'ep1.mp4', 'ep2.mp4')
     page.look()
     settled(qtbot, page)
     edit(qtbot, page, 'ep1.mp4', title='Second')
@@ -549,7 +552,7 @@ def test_an_edit_does_not_go_into_another_file_that_took_over_the_name(qtbot, pa
     edit(qtbot, page, 'ep1.mp4', title='First')
     choose(qtbot, page, 'Tides.mkv')
     until(qtbot, lambda: not page.background.busy())
-    take_over(videos, 'ep1.mp4', 'ep2.mp4')
+    take_over(qtbot, videos, 'ep1.mp4', 'ep2.mp4')
     page.look()
     settled(qtbot, page)
     page.save_all()
@@ -559,6 +562,80 @@ def test_an_edit_does_not_go_into_another_file_that_took_over_the_name(qtbot, pa
     assert page.panel.form.problem.words.text().endswith(texts.OTHER_FILE.format(name='ep1.mp4')) and page.panel.form.boxes['title'].text() == 'First'
     saved(qtbot, page)
     assert in_library(guard) == ['ep1.mp4'] and not page.edits
+
+
+def test_an_undone_edit_does_not_come_back_for_another_file(qtbot, page, videos, guard):
+    for number in (1, 2):
+        make_clip(videos / f'ep{number}.mp4', seconds=1, extra=['-metadata', f'comment={"x" * number}'])
+    filled(qtbot, page, videos)
+    edit(qtbot, page, 'ep1.mp4', title='First')
+    page.stop_editing()
+    choose(qtbot, page, 'Tides.mkv')
+    until(qtbot, lambda: not page.background.busy())
+    take_over(qtbot, videos, 'ep1.mp4', 'ep2.mp4')
+    page.look()
+    settled(qtbot, page)
+    page.undo()
+    settled(qtbot, page)
+    page.save_all()
+    settled(qtbot, page)
+    assert not (guard.root / 'Library' / 'ep1.mp4').exists() and state(page, 'ep1.mp4') == 'failed' and page.edits
+
+
+@pytest.mark.parametrize('damage', ['another video', 'nothing to read'])
+def test_a_copy_that_is_of_no_use_any_more_makes_room_for_a_new_one(qtbot, page, videos, guard, damage):
+    filled(qtbot, page, videos)
+    edit(qtbot, page, 'beach.mp4', title='Sea')
+    saved(qtbot, page)
+    copy = guard.root / 'Library' / 'beach.mp4'
+    choose(qtbot, page, 'Tides.mkv')
+    moved(qtbot, copy, videos.parent / 'away.mp4')
+    make_clip(copy, seconds=4) if damage == 'another video' else copy.write_bytes(b'x' * 5000)
+    theirs = copy.read_bytes()
+    page.look()
+    settled(qtbot, page)
+    edit(qtbot, page, 'beach.mp4', year='2020')
+    saved(qtbot, page)
+    assert not page.edits and copy.read_bytes() == theirs and in_library(guard) == ['beach (1).mp4', 'beach.mp4']
+
+
+def test_a_copy_on_a_drive_that_is_off_is_said_before_there_is_a_second_one(qtbot, page, videos, guard, monkeypatch):
+    from tools.library import copies
+    filled(qtbot, page, videos)
+    edit(qtbot, page, 'beach.mp4', title='Sea')
+    saved(qtbot, page)
+    copy = guard.root / 'Library' / 'beach.mp4'
+    choose(qtbot, page, 'Tides.mkv')
+    moved(qtbot, copy, videos.parent / 'away.mp4')
+    monkeypatch.setattr(copies, '_drive_is_there', lambda _path: False)
+    page.look()
+    settled(qtbot, page)
+    edit(qtbot, page, 'beach.mp4', year='2020')
+    saved(qtbot, page)
+    assert page.edits and in_library(guard) == [] and texts.COPY_AWAY.format(name='beach.mp4') in page.panel.form.problem.words.text()
+    saved(qtbot, page)
+    assert not page.edits and in_library(guard) == ['beach.mp4']
+
+
+def test_a_rename_before_the_answer_takes_the_offer_along(qtbot, page, ctx, videos, guard, crash):
+    filled(qtbot, page, videos)
+    edit(qtbot, page, 'beach.mp4', title='Sea')
+    saved(qtbot, page)
+    copy = guard.root / 'Library' / 'beach.mp4'
+    page.forget_folder(page.places[0])
+    filled(qtbot, page, copy.parent)
+    edit(qtbot, page, 'beach.mp4', year='2020')
+    crash(page)
+    page.shutdown()
+    second = another(qtbot, ctx)
+    second.look()
+    settled(qtbot, second)
+    second.rename_files([(line(second, copy), 'Sea.mp4')])
+    settled(qtbot, second)
+    second.notes.back.click()
+    settled(qtbot, second)
+    assert second.edits.all == {logic.key_of(copy.with_name('Sea.mp4')): {'year': '2020'}}
+    second.shutdown()
 
 
 @pytest.fixture
@@ -671,7 +748,7 @@ def test_an_edit_for_a_copy_can_be_saved_when_the_original_is_gone(qtbot, page, 
     edit(qtbot, page, 'tape.avi', year='1999')
     choose(qtbot, page, 'Tides.mkv')
     until(qtbot, lambda: not page.background.busy())
-    os.replace(videos / 'tape.avi', videos.parent / 'tape.avi')
+    moved(qtbot, videos / 'tape.avi', videos.parent / 'tape.avi')
     page.look()
     settled(qtbot, page)
     page.save_all()
