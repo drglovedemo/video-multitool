@@ -2,11 +2,10 @@
 from core.language import Plural
 
 TITLE = 'Subtítulos'
-DESCRIPTION = 'Agrega subtítulos a un video, guárdalos en un archivo o deja que la app los escriba'
+DESCRIPTION = 'Agrega, escribe solos o guarda subtítulos'
 
 DROP_HERE = 'Arrastra aquí un video'
-DROP_MORE = ('También sus subtítulos, si los tienes en un archivo: SRT, VTT o ASS. Si no los tienes, la app puede escribir lo '
-             'que se dice.')
+DROP_MORE = 'Agrega también su archivo SRT, VTT o ASS, o que la app los escriba.'
 CHOOSE_FILE = 'Elegir archivos…'
 CHOOSE_TITLE = 'Elegir un video y sus subtítulos'
 CHOOSE_WORDS_TITLE = 'Elegir archivos de subtítulos'
@@ -15,33 +14,31 @@ SUBTITLE_FILES = 'Subtítulos'
 ALL_FILES = 'Todos los archivos'
 OPENING = 'Abriendo…'
 VIDEO_FIRST = 'Agrega primero el video y luego sus subtítulos.'
-SOUND_ONLY = '{name} no tiene imagen, solo sonido.'
-ONE_AT_A_TIME = 'Subtítulos trabaja con un video a la vez. Se abrió el primero.'
-NOTHING_FOUND = 'No hay ningún video ni archivo de subtítulos en lo que agregaste.'
+SOUND_ONLY = '{name} solo tiene sonido.'
+ONE_AT_A_TIME = 'Un video a la vez: se abrió el primero.'
+NOTHING_FOUND = 'No agregaste ningún video ni archivo de subtítulos.'
 
 ADD_FILE = 'Agregar archivo…'
 OPEN_ANOTHER = 'Abrir otro…'
 IN_VIDEO = 'En el video'
 FROM_FILE = 'Archivo'
 TRACK = 'Pista {number}'
-NO_TRACKS = 'Este video todavía no tiene subtítulos. Agrega un archivo, deja que la app escriba lo que se dice o escríbelos tú.'
-FOUND_BESIDE = Plural('{name} está junto a este video, así que ya aparece en la lista.',
-                      'Hay {count} archivos de subtítulos junto a este video, así que ya aparecen en la lista.')
-READING_TRACK = 'Leyendo los subtítulos…'
+NO_TRACKS = 'Sin subtítulos: agrega un archivo o escríbelos.'
+FOUND_BESIDE = Plural('Se agregó {name}, que está junto al video.', 'Se agregaron {count} archivos de subtítulos que están junto al video.')
+READING_TRACK = 'Leyendo subtítulos…'
 PICTURES_ONLY = 'Imágenes, sin texto'
-MADE_OF_PICTURES = ('Estos subtítulos son imágenes, no texto, como en Blu-ray, DVD y TV. No se pueden convertir en texto ni '
-                    'usar aquí.')
+MADE_OF_PICTURES = 'Estos subtítulos son imágenes, no texto (Blu-ray, DVD, TV): no se pueden usar.'
 LINES = Plural('{count} línea', '{count} líneas')
 TAKE_OFF = 'Quitar de la lista'
-LEFT_OUT = Plural('{count} parte del archivo no se entendió y se dejó fuera.', '{count} partes del archivo no se entendieron y se dejaron fuera.')
+LEFT_OUT = Plural('Se dejó fuera {count} parte ilegible.', 'Se dejaron fuera {count} partes ilegibles.')
 READ_AS = 'Letras del archivo'
-GUESSED = 'El archivo no dice qué letras usa. Si se ven mal, elige otras.'
+GUESSED = 'Letras adivinadas. Si se ven mal, elige otras.'
 
 HOW = 'Qué hacer'
 HOWS = {'put': 'Opcionales', 'burn': 'Siempre visibles', 'take': 'En un archivo'}
-HOW_NOTES = {'put': 'Se activan y desactivan en el reproductor. La imagen y el sonido quedan como están.',
-             'burn': 'Quedan dentro de la imagen, en cualquier celular y sitio. El video se convierte, y eso tarda un poco.',
-             'take': 'Guarda solo los subtítulos, en un archivo aparte.'}
+HOW_NOTES = {'put': 'Se activan o desactivan en el reproductor. Imagen y sonido igual.',
+             'burn': 'Quedan en la imagen, se ven en todos lados. Convierte el video; tarda.',
+             'take': 'Guarda solo un archivo de subtítulos.'}
 LANGUAGE = 'Idioma'
 NOT_STATED = 'Idioma sin indicar'
 LANGUAGES = {'en': 'Inglés', 'es': 'Español', 'pt': 'Portugués', 'fr': 'Francés', 'de': 'Alemán', 'it': 'Italiano', 'nl': 'Neerlandés',
@@ -60,7 +57,7 @@ ENCODINGS = {'utf-8': 'Todos los idiomas', 'cp1252': 'Occidental', 'cp1250': 'Eu
              'cp1254': 'Turco', 'cp1255': 'Hebreo', 'cp1256': 'Árabe', 'cp874': 'Tailandés', 'cp932': 'Japonés',
              'gb18030': 'Chino simplificado', 'big5': 'Chino tradicional', 'cp949': 'Coreano'}
 OTHER_ENCODING = 'Todos los idiomas (UTF-16)'
-HDR_NOTE = 'Este video tiene colores HDR. Con estos subtítulos quedan normales, que se ven bien en cualquier pantalla.'
+HDR_NOTE = 'Los colores HDR pasan a normales.'
 
 DO = {'put': 'Agregar subtítulos', 'burn': 'Agregar subtítulos', 'take': 'Guardar archivo'}
 SAVE = 'Guardar'
@@ -70,93 +67,88 @@ OPEN_FIRST = 'Primero abre un video'
 PICK_FIRST = 'Primero elige subtítulos de texto'
 STATUS = {'put': 'Agregando los subtítulos…', 'burn': 'Agregando los subtítulos a la '
                                                       'imagen…', 'take': 'Guardando los subtítulos…'}
-DONE = 'Guardado como {name}'
+DONE = 'Guardado como {name}.'
 STOPPED = 'Se detuvo. No se guardó nada.'
 JOB = {'put': 'Agregar subtítulos', 'burn': 'Agregar subtítulos a la imagen', 'take': 'Guardar subtítulos en un archivo'}
 PUT_NAME = '{name} con subtítulos'
 BURNED_NAME = '{name} con subtítulos fijos'
 SAID = 'Texto'
 BEGINS, ENDS = 'Empieza', 'Termina'
-STILL = 'La imagen en la línea elegida'
+STILL = 'Imagen de la línea elegida'
 STOPS = 'Termina en {time}'
-STOPS_TIP = 'Este archivo no está completo, como cuando se detiene una descarga: después de {time} ya no hay imagen.'
-PUT_STOPS = 'Este video no está completo, como cuando se detiene una descarga: termina en {time}.'
+STOPS_TIP = 'Archivo incompleto (¿descarga cortada?): no hay nada después de {time}.'
+PUT_STOPS = 'Video incompleto (¿descarga cortada?): termina en {time}.'
 
 PLAY, PAUSE = 'Reproducir', 'Pausar'
 PLAY_LINE = 'Reproducir esta línea'
-PLAY_LINE_TIP = 'Desde el principio de la línea elegida hasta su final'
-NOW = 'En qué momento va el video'
-BAR = 'El video completo'
-BAR_HELP = 'Más claro donde hay texto. Haz clic o arrastra para ir ahí.'
+PLAY_LINE_TIP = 'Reproduce solo la línea elegida'
+NOW = 'Momento'
+BAR = 'Línea de tiempo'
+BAR_HELP = 'Lo claro tiene texto. Haz clic o arrastra para ir ahí.'
 
 EMPTY_TRACK = 'Estos subtítulos no tienen texto.'
 VIDEO_CHANGED = 'El video cambió después de abrirlo. Ábrelo otra vez.'
-ALL_LATE = 'Todos estos subtítulos empiezan después del final del video. Quizá son de otro.'
-SOME_LATE = Plural('{count} línea empieza después del final del video y se dejó fuera.',
-                   '{count} líneas empiezan después del final del video y se dejaron fuera.')
-LOOK_LOST = ('Este tipo de video solo admite subtítulos sencillos: se dejaron fuera sus colores y lugares. Elige “Siempre '
-             'visibles” para conservarlos.')
-NO_LETTERS = ('La app no tiene una fuente para estas letras, así que no las puede dibujar: {letters}  Mejor elige '
-              '“Opcionales”: entonces las dibuja el reproductor.')
-PUT_DIFFERS = 'El video terminado no coincidió en todo con el original, así que no se guardó.'
+ALL_LATE = 'Todas las líneas empiezan después del final del video: ¿es otro archivo?'
+SOME_LATE = Plural('Se dejó fuera {count} línea posterior al final del video.',
+                   'Se dejaron fuera {count} líneas posteriores al final del video.')
+LOOK_LOST = 'Se quitaron colores y lugares (por el tipo de video). “Siempre visibles” los conserva.'
+NO_LETTERS = 'Sin fuente para: {letters}  Elige “Opcionales”: las dibuja el reproductor.'
+PUT_DIFFERS = 'No se guardó: el resultado no coincidía con el original.'
 
 # ----- líneas corregidas -----
-CORRECT_HERE = 'Texto (haz doble clic en una línea para corregirla)'
-EDIT_TIP = ('Haz doble clic en un texto o en un tiempo, o presiona F2. “ / ” empieza otro renglón; un tiempo se escribe como '
-            '1:02.5.')
+CORRECT_HERE = 'Texto (doble clic para corregir)'
+EDIT_TIP = 'Doble clic o F2. “ / ” = otro renglón; un tiempo es como 1:02.5.'
 MOVE = 'Mover'
 WHOSE = {'all': 'Todas las líneas', 'on': 'Esta y las que siguen', 'chosen': 'Las elegidas'}
-WHOSE_NAME = 'Qué líneas se mueven'
+WHOSE_NAME = 'Líneas a mover'
 STEPS = {'0.1': '0.1 s', '0.5': '0.5 s', '1': '1 s', '10': '10 s'}
-STEP_NAME = 'Cuánto se mueven'
+STEP_NAME = 'Cuánto mover'
 EARLIER, LATER = 'Antes', 'Después'
 ADD_LINE = 'Agregar línea'
-ADD_LINE_TIP = 'Una línea nueva en este momento, o después de la que se ve'
-NO_TIME = '“{text}” no es un tiempo. Escríbelo como 1:02.5.'
-TOO_LATE = 'El video termina en {length}. Una línea tiene que empezar antes.'
-ENDS_TOO_EARLY = 'Una línea tiene que terminar después de empezar.'
-OVERLAPS = 'Aquí no hay espacio libre, así que la línea nueva se ve junto con otra.'
+ADD_LINE_TIP = 'Línea nueva aquí, o después de la que ves'
+NO_TIME = '“{text}” no es un tiempo. Usa 1:02.5.'
+TOO_LATE = 'La línea debe empezar antes de que termine el video ({length}).'
+ENDS_TOO_EARLY = 'Una línea debe terminar después de empezar.'
+OVERLAPS = 'No hay espacio: la línea nueva se encima con otra.'
 SPLIT, DELETE, UNDO = 'Dividir', 'Borrar', 'Deshacer'
 SPLIT_TIP = 'Hacer dos líneas de la elegida'
 DELETE_TIP = 'Borrar las líneas elegidas'
 UNDO_TIP = 'Deshacer el último cambio'
-CHANGED = 'Con cambios que todavía no se guardan.'
-ASS_CHANGED = 'Con cambios. Se quitaron los colores y lugares de este archivo; “Deshacer” los recupera.'
+CHANGED = 'Cambios sin guardar.'
+ASS_CHANGED = 'Con cambios. Se quitaron colores y lugares; “Deshacer” los recupera.'
 ALL_DELETED = 'Se borraron todas las líneas.'
 LOSE_TITLE = 'Subtítulos corregidos'
-LOSE_QUESTION = 'Los subtítulos corregidos todavía no se guardan. ¿Seguir sin ellos?'
+LOSE_QUESTION = 'Las correcciones sin guardar se perderán. ¿Seguir?'
 LOSE_YES, LOSE_NO = 'Seguir', 'Volver'
 
 # ----- a mano -----
 BY_HAND_KEY = 'Escribirlos tú'
-BY_HAND_TIP = 'Líneas que escribes tú: subtítulos o un título'
+BY_HAND_TIP = 'Escribe tus subtítulos o un título'
 BY_HAND = 'A mano'
 MY_LINES = 'Tus líneas'
-TYPE_IT = 'Escribe el texto y presiona Enter. Con Esc la línea no se agrega.'
-WRITE_FIRST = 'Ve a un momento del video y presiona “Agregar línea”.'
+TYPE_IT = 'Escribe y presiona Enter. Esc quita la línea.'
+WRITE_FIRST = 'Ve a un momento y presiona “Agregar línea”.'
 
 # ----- lo que quedó de un cierre inesperado -----
 NOT_SAVED_YET = 'Los subtítulos de {name} no se guardaron la última vez.'
-BRING_BACK = 'Recuperarlos'
-BRING_BACK_TIP = 'Abre el video con estas líneas. Nada se guarda hasta que tú lo hagas'
-FORGET = 'No, gracias'
+BRING_BACK = 'Recuperar'
+BRING_BACK_TIP = 'Abre el video con estas líneas; aún no se guarda nada'
+FORGET = 'Descartar'
 BROUGHT_BACK = 'Recuperados'
 
 # ----- desde la voz -----
 SPEECH = 'Escribir desde la voz…'
 SPEECH_TITLE = 'Escribir desde la voz'
-SPEECH_ABOUT = ('Escribe lo que se dice en el video, con un programa de ayuda gratuito llamado Whisper. Todo ocurre en esta '
-                'computadora: ni el video ni el sonido salen de ella.')
+SPEECH_ABOUT = 'Escribe lo que se dice, con el programa gratuito Whisper. El video y el sonido no salen de esta computadora.'
 SOUND_TRACK = 'Pista de sonido'
-EXACT = 'Qué tan exacto'
+EXACT = 'Precisión'
 EXACTS = {'small': 'Normal', 'turbo': 'Más exacto, más lento'}
 SPOKEN = 'Idioma que se habla'
 FIND_OUT = 'Detectar automáticamente'
-ONLY_SPEECH = 'Saltar las partes donde nadie habla'
-ONLY_SPEECH_NOTE = ('Da tiempos exactos. Apágalo solo si faltan palabras dichas en voz baja: pueden aparecer palabras que '
-                    'nadie dijo.')
-FETCH_NOTE = 'Whisper se descarga una sola vez, {size}, de {hosts}. Se queda hasta que lo quites.'
-HERE_NOTE = 'Whisper ya está en esta computadora. No se descarga nada.'
+ONLY_SPEECH = 'Saltar partes sin voz'
+ONLY_SPEECH_NOTE = 'Tiempos exactos. Apagado: capta voz baja, pero puede inventar palabras.'
+FETCH_NOTE = 'Una sola descarga, {size}, de {hosts}; queda hasta que la quites.'
+HERE_NOTE = 'Whisper ya está aquí. No se descarga nada.'
 FETCH_AND_WRITE = 'Descargar {size} y escribir'
 WRITE_NOW = 'Escribir'
 CANCEL = 'Cancelar'
@@ -166,27 +158,25 @@ REMOVE_ALL = 'Todo, {size}'
 REMOVED = 'Se quitó.'
 AND = '{first} y {second}'
 FROM_SPEECH = 'Desde la voz'
-BY_COMPUTER = 'Escrito por la computadora, revísalo'
-CHECK_IT = 'Tiene errores, sobre todo en nombres. Léelo antes de usarlo.'
+BY_COMPUTER = 'Por computadora, revísalo'
+CHECK_IT = 'Tiene errores, sobre todo en nombres. Revísalo antes de usarlo.'
 SPEECH_JOB = 'Escribir desde la voz'
 FETCHING = 'Descargando Whisper…'
 LISTENING = 'Escribiendo lo que se dice…'
 NO_SOUND = 'Este video no tiene sonido.'
-NOBODY_SPEAKS = ('Parece que nadie habla en este video. Si alguien habla, apaga “Saltar las partes donde nadie habla” e '
-                 'inténtalo de nuevo.')
+NOBODY_SPEAKS = 'Parece que nadie habla. Si alguien habla, apaga “Saltar partes sin voz” e inténtalo de nuevo.'
 NOT_FETCHED = 'Whisper todavía no está en esta computadora.'
-NO_WHISPER = 'Esta copia de la app vino sin Whisper, así que no puede escribir desde la voz.'
-SPEECH_FAILED = ('Whisper se detuvo antes de terminar (error {code}). Inténtalo de nuevo; si vuelve a pasar, quita Whisper y '
-                 'descárgalo otra vez.')
-NO_ROOM = 'No hay suficiente espacio libre para Whisper: necesita {size} MB.'
-WRONG_FILE = 'La descarga llegó dañada o cambiada, así que se descartó. Inténtalo más tarde.'
-REFUSED = 'El sitio de descarga tiene un problema en este momento, así que no se descargó nada. Inténtalo en un rato.'
-NOT_REACHED = 'La descarga se cortó. Revisa la conexión a internet e inténtalo de nuevo. No se guardó nada.'
-DOES_NOT_START = 'Whisper se descargó pero no arranca en esta computadora, así que se quitó.'
-FETCHING_NOW = 'Whisper se está descargando en este momento. Detén eso primero o espera a que termine.'
+NO_WHISPER = 'Esta copia no trae Whisper: no puede escribir desde la voz.'
+SPEECH_FAILED = 'Whisper se detuvo (error {code}). Reintenta; si se repite, quítalo y descárgalo otra vez.'
+NO_ROOM = 'Falta espacio libre: Whisper necesita {size} MB.'
+WRONG_FILE = 'La descarga llegó dañada o cambiada y se descartó. Inténtalo más tarde.'
+REFUSED = 'El sitio de descarga tiene un problema; no se descargó nada. Inténtalo más tarde.'
+NOT_REACHED = 'La descarga se cortó; no se guardó nada. Revisa internet e inténtalo de nuevo.'
+DOES_NOT_START = 'Whisper no arranca en esta computadora, así que se quitó.'
+FETCHING_NOW = 'Whisper se está descargando. Detenlo o espera.'
 
 # ----- la fila en la configuración inicial -----
 EXTRA_NAME = 'Subtítulos desde la voz (Whisper)'
-EXTRA_ABOUT = 'Escribe lo que la gente dice en un video. Funciona en esta computadora: tus videos no se envían a ningún lado.'
+EXTRA_ABOUT = 'Escribe lo que se dice en un video. Funciona aquí; tus videos no se envían.'
 EXTRA_PUBLISHER = 'OpenAI y los creadores de whisper.cpp'
-EXTRA_LATER = 'No instalado. También puedes conseguirlo después, en la página Subtítulos.'
+EXTRA_LATER = 'No instalado. También puedes hacerlo después en Subtítulos.'

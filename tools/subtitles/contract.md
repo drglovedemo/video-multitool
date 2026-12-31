@@ -78,7 +78,7 @@ output folder, the fonts in `tools/subtitles/fonts`, and the folder `speech` bes
 - A row has at most 42 letters, a line two rows and six seconds. A line ends with a sentence or a pause of 0.7 s.
 - Of several sound tracks the person chooses one; the one the file marks is suggested. The chosen one is also heard when the page plays.
 - Burning in and listening are `heavy` jobs: they wait while another page makes a video, and the page says for which. Copying is not.
-- What the computer wrote is marked "Written by the computer, check it" until the video is closed.
+- What the computer wrote is marked "By computer, check it" until the video is closed.
 - Corrections change no file. They are in the page until the lines are put in, burned in or saved; closing asks. A corrected ASS file loses
   its colours and places, and the page says so.
 - Mac: whisper.cpp offers no ready programs, so `packager/whisper_mac.py` builds them into `tools/subtitles/mac` (not in git) before the
