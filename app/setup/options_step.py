@@ -13,7 +13,12 @@ from core.settings import REOPEN_LIST
 from core.widgets import SettingGroup, SettingRow, Switch, button, label
 
 from .. import autostart, fileassoc, rightclick, startmenu, tray
+from ..moving import texts as moving_texts
+from ..moving.mover import SAID_KEY, named
 from . import texts
+
+
+MOVE = 'move'                           # done first and on its own: the app restarts, and the new copy does the others
 
 
 @dataclass
@@ -57,9 +62,12 @@ def _open_with(on: bool):
         fileassoc.set_up_windows() if on else fileassoc.remove_windows()
 
 
-def options(settings, new: bool) -> list[Option]:
-    """What this computer has, in the order it is shown. ``new``: the first start of a new installation."""
+def options(settings, new: bool, mover=None) -> list[Option]:
+    """What this computer has, in the order it is shown. ``new``: the first start of a new installation. ``mover``: the app can move itself
+    (``app.moving.mover``); not offered where it is in its place."""
     found = []
+    if mover is not None and mover.offered:
+        found.append(Option(MOVE, named(texts.OPTION_MOVE), 'off', lambda on: None, note=named(texts.OPTION_MOVE_NOTE), wanted=new and mover.usual))
     if system.IS_WINDOWS:
         state = _state(startmenu.state)
         found.append(Option('start_menu', texts.OPTION_START_MENU, state, lambda on: startmenu.turn_on() if on else startmenu.turn_off(),
@@ -80,10 +88,10 @@ def options(settings, new: bool) -> list[Option]:
 
 
 class OptionsStep(QWidget):
-    def __init__(self, ctx, new: bool, back, go_on, where: str):
+    def __init__(self, ctx, new: bool, back, go_on, where: str, mover=None):
         super().__init__()
-        self.ctx, self._go_on = ctx, go_on
-        self.options = options(ctx.settings, new)
+        self.ctx, self._go_on, self.mover = ctx, go_on, mover
+        self.options = options(ctx.settings, new, mover)
         self.switches: dict[str, Switch] = {}
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
@@ -120,12 +128,43 @@ class OptionsStep(QWidget):
                 option.change(on)
                 option.state = 'on' if on else 'off'
         outside = [(option, on) for option, on in changes if option.outside]
+        if self.mover is not None and self.mover.offered:
+            self.ctx.settings.set(SAID_KEY, True)       # asked: the window does not ask again
+        if any(option.key == MOVE for option, _on in outside):
+            self._move({option.key: on for option, on in outside if option.key != MOVE})
+            return
         if not outside:
             self._go_on()
             return
         self._busy(True)
         self.said.setText(texts.OPTIONS_WORKING)
         self.ctx.jobs.submit(texts.OPTIONS_JOB, 'settings', lambda job: _carry_out(outside), on_done=self._done, ask_before_close=False)
+
+    # ----- moving -----
+    def _move(self, others: dict):
+        """The other choices go along: the new copy carries them out, so that they lead to its place."""
+        self._busy(True)
+        self.said.setText(texts.OPTIONS_WORKING)
+        self.mover.changed.connect(self._moving)
+        self.mover.failed.connect(self._stays)
+        self.mover.start({'setup': True, 'options': others})
+
+    def _moving(self):
+        job = self.mover.job
+        if job is not None and job.message:
+            self.said.setText(job.message)
+
+    def _stays(self, why: str):
+        self.mover.changed.disconnect(self._moving)
+        self.mover.failed.disconnect(self._stays)
+        self._busy(False)
+        self.say_why(why)
+
+    def say_why(self, why: str):
+        """It could not be moved: said once, and the next Continue goes on without it."""
+        if MOVE in self.switches:
+            self.switches[MOVE].setChecked(False)
+        self.said.setText(moving_texts.STAYS.format(reason=why).strip() if why else ' ')
 
     def _busy(self, busy: bool):
         for widget in (self.back, self.go_on, *self.switches.values()):
@@ -143,6 +182,13 @@ class OptionsStep(QWidget):
                 switch.setChecked(now.get(option.key, 'off') != 'off')
             option.state = 'on' if switch.isChecked() else 'off'        # said once: the next Continue goes on
         self.said.setText(texts.OPTIONS_FAILED.format(what=', '.join(texts.NOT_DONE[key] for key in failed)))
+
+
+def carry(settings, choices: dict) -> list[str]:
+    """In a job of the copy that has just moved: what was chosen before. The names of what could not be done, in words."""
+    there = {option.key: option for option in options(settings, new=False)}
+    changes = [(there[key], on) for key, on in choices.items() if key in there and isinstance(on, bool) and there[key].needs(on)]
+    return [texts.NOT_DONE[key] for key in _carry_out(changes)]
 
 
 def _carry_out(changes) -> list[str]:

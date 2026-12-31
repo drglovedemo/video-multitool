@@ -64,7 +64,7 @@ def test_the_names_themselves():
     assert identity.REPOSITORY.endswith('/video-multitool') and identity.BUNDLE_ID == 'local.video-multitool'
     assert identity.PREFIX == '.videomultitool-' and identity.PREFIX in identity.HIDDEN_PREFIXES
     environment = {value for name, value in vars(identity).items() if name.startswith('ENV_')}
-    assert len(environment) == 5 and all(value.startswith('VIDEO_MULTITOOL_') for value in environment)
+    assert len(environment) == 6 and all(value.startswith('VIDEO_MULTITOOL_') for value in environment)
 
 
 def test_every_part_uses_them(monkeypatch):

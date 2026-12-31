@@ -171,6 +171,13 @@ def fake_run_registry(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def stand_ins(tmp_path, monkeypatch):
+    """Programs, Downloads, the desktop and the Recycle Bin of every test are folders of its own (``app/trial.py``), also for a program it starts."""
+    monkeypatch.setenv('VIDEO_MULTITOOL_TRIAL', str(tmp_path / 'trial'))
+    return tmp_path / 'trial'
+
+
+@pytest.fixture(autouse=True)
 def fake_start_menu(tmp_path, monkeypatch):
     """The Start menu of every test is a folder of its own."""
     from app import startmenu

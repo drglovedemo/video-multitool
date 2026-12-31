@@ -12,6 +12,8 @@ from core.settings import TELL_WHEN_DONE
 from core.widgets import SettingRow, button, set_role
 
 from ... import autostart, fileassoc, focus, rightclick, startmenu, tray
+from ...moving import texts as moving_texts
+from ...moving.panel import MoveRow
 from ...parts import StatusLabel
 from .. import texts as shared
 from ..section import Section, joined, row_of
@@ -20,13 +22,16 @@ from . import texts
 
 class Computer(Section):
     key, icon = 'computer', 'monitor'
-    texts = (texts,)
+    texts = (texts, moving_texts)
 
     def name(self) -> str:
         return shared.WINDOWS if system.IS_WINDOWS else shared.MAC if system.IS_MAC else shared.COMPUTER
 
     def build(self):
         group = self.group()
+        # Where the app itself is: only while it is not where programs belong
+        mover = self.page.mover
+        self.move_row = self.add(group, MoveRow(mover), moving_texts.ROW_WORDS, here=mover.offered)
         # Opening video files from Explorer / Finder
         self.open_with_note = StatusLabel()
         self.open_with_remove = button(texts.BUTTON_REMOVE, self.remove_open_with, 'outlined', texts.REMOVE_TIP)
@@ -76,6 +81,7 @@ class Computer(Section):
         return joined(on) or shared.NOTHING_ON, 'dim'
 
     def shown(self):
+        self.move_row.shown()
         self.read_again()                          # it may have been changed outside this page meanwhile: setup, Task Manager
 
     def read_again(self):

@@ -211,13 +211,14 @@ def start_there(ready: Ready, said: note.Note, *, seconds: float = START_S, comm
     return True
 
 
-def recover() -> str:
+def recover(here: Path | None = None) -> str:
     """What a crash or a power cut left of a move, looked at when a copy starts that is not the moved one: an older copy that was put aside goes
-    back into its place. Returns the sentence for the person ('': there is nothing to say)."""
+    back into its place. Returns the sentence for the person who
+    uses the copy ``here`` ('': there is nothing to say)."""
     said, words_for_it = note.read(), ''
     if said is not None and said.step == note.FAILED:
         note.clear()
-        words_for_it = said.why
+        words_for_it = said.why if here is None or place.same(said.source, here) else ''
     elif said is not None:
         if said.pid != os.getpid() and note.alive(said.pid) and 0 <= time.time() - said.at < note.FRESH_S:
             return ''                                   # it is under way, not left behind

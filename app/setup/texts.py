@@ -23,6 +23,8 @@ BUTTON_BACK = 'Back'
 
 # ----- the third step: options -----
 OPTIONS_TITLE = 'Options'
+OPTION_MOVE = 'Move the app to {place}'
+OPTION_MOVE_NOTE = 'The app restarts. The old folder then goes to the {bin}.'
 OPTION_START_MENU = 'Show in the Start menu and Windows search'
 OPTION_TRAY = 'Close button keeps the app running in the tray'
 OPTION_START = 'Start with Windows'

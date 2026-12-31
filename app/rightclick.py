@@ -8,7 +8,7 @@ import threading
 
 from core import applog, identity, media, system
 
-from . import launch
+from . import fileassoc, launch
 from .fileassoc import CLASSES, Value, WindowsRegistry, notify_shell, windows_paths
 from .handover import QUEUE
 
@@ -17,7 +17,7 @@ FLAG = QUEUE                    # run.pyw's argument for "only add this to the P
 
 
 def default_registry():
-    return WindowsRegistry()
+    return fileassoc.default_registry()
 
 
 def keys() -> list[str]:

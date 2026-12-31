@@ -7,6 +7,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from app import autostart, fileassoc, launch, rightclick, startmenu, tray
+from app.moving import place
 from app.settings.computer import texts as computer_texts
 from app.setup import options_step, texts
 from core import language, programs, system
@@ -24,6 +25,7 @@ def made(monkeypatch, fake_start_menu):
     monkeypatch.setattr(launch, 'packaged', lambda: True)
     monkeypatch.setattr(launch, 'program', lambda: (Path(sys.executable), None))
     monkeypatch.setattr(tray, 'available', lambda: True)
+    monkeypatch.setattr(place, 'standing', lambda copy: place.THERE)            # it is where programs belong (else: test_moving_window.py)
     there = {'start_menu': 'off', 'calls': []}
 
     def switch(on):

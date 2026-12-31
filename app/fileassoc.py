@@ -30,7 +30,7 @@ from urllib.parse import quote
 
 from core import hidden, identity, media, system
 
-from . import launch
+from . import launch, trial
 
 ROOT = Path(__file__).resolve().parent.parent
 APP_NAME = identity.APP_NAME
@@ -40,6 +40,7 @@ DESCRIPTION = 'Everyday video jobs: convert, trim, play and more.'
 CLASSES = 'Software\\Classes\\'
 REGISTERED = r'Software\RegisteredApplications'
 SZ, NONE = 'sz', 'none'                  # registry value kinds
+OPEN_KEY = rf'{CLASSES}{PROG_ID}\shell\open\command'
 
 
 def video_extensions() -> list[str]:
@@ -153,7 +154,7 @@ class WindowsRegistry:
 
 
 def default_registry():
-    return WindowsRegistry()
+    return trial.registry() or WindowsRegistry()
 
 
 def notify_shell():

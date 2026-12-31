@@ -51,6 +51,7 @@ def test_translocation(tmp_path):
             print('ditto', sh('ditto', src, to), 'attr', sh('xattr', '-p', 'com.apple.quarantine', to)); print('verify', sh('codesign', '--verify', '--deep', '--strict', to))
             print('open copy', sh('open', '-g', to)); print('COPY RAN', flags, seen(log)); 
             print('exec copy'); subprocess.Popen([str(to / 'Contents/MacOS/main')]); print('EXEC RAN', flags, seen(log)); time.sleep(3)
+    assert 0
 
 def test_standard(tmp_path):
     import ctypes, shutil
@@ -68,10 +69,17 @@ def test_standard(tmp_path):
     end = time.time() + 10
     while time.time() < end and len(said) < 3: time.sleep(.1)
     print('NSWorkspace', said, [mac.opens_with(e) for e in ('.mp4', '.mkv', '.avi')])
-    ls = ctypes.CDLL('/System/Library/Frameworks/CoreServices.framework/CoreServices')
-    f = ls.LSSetDefaultRoleHandlerForContentType; f.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p]; f.restype = ctypes.c_int32
-    for e in ('.mov', '.mkv', '.webm'):
-        with objc.pool(): print('LS', e, f(objc.send(mac._type(e), 'identifier'), 0xffffffff, objc.string('local.video-multitool')))
-    time.sleep(2); print('LaunchServices', [mac.opens_with(e) for e in ('.mov', '.mkv', '.webm')])
-    print('windows', sh('osascript', '-e', 'tell application "System Events" to get name of every process whose visible is true'))
+    with objc.pool():
+        print('asks for a type with nobody', said)
+    def look(name):
+        shot = tmp_path / f'{name}.png'; print('shot', sh('screencapture', '-x', shot))
+        if shot.exists():
+            small = tmp_path / f'{name}.jpg'; sh('sips', '-Z', '1100', '-s', 'format', 'jpeg', '-s', 'formatOptions', '35', shot, '--out', small)
+            import base64; data = base64.b64encode(small.read_bytes()).decode()
+            for i in range(0, len(data), 300): print(f'PIC-{name}', data[i:i + 300])
+    look('three')
+    import ctypes as c
+    cg = c.CDLL('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics'); cg.CGWindowListCopyWindowInfo.restype = c.c_void_p
+    with objc.pool():
+        print('WINDOWS', objc.text(objc.send(cg.CGWindowListCopyWindowInfo(1, 0), 'description'))[:6000])
     assert 0

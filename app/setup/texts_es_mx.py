@@ -16,6 +16,8 @@ BUTTON_BACK = 'Atrás'
 
 # ----- the third step: options -----
 OPTIONS_TITLE = 'Opciones'
+OPTION_MOVE = 'Mover la app a {place}'
+OPTION_MOVE_NOTE = 'La app se reinicia. La carpeta anterior va después a la {bin}.'
 OPTION_START_MENU = 'Mostrar en el menú Inicio y en la búsqueda de Windows'
 OPTION_TRAY = 'El botón Cerrar deja la app abierta en la bandeja'
 OPTION_START = 'Iniciar con Windows'
