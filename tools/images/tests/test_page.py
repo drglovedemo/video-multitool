@@ -106,8 +106,9 @@ def test_a_second_press_makes_nothing_twice(qtbot, tmp_path, page):
     page.level.set_value('good')
     assert not page.main.isEnabled()
     next(iter(page.rows.values())).result.path.unlink()         # a file that is gone can be made again
-    page._refresh()
-    assert page.main.isEnabled() and page.main.text() == texts.CONVERT_ONE
+    page.check_files()                                          # (as when one comes back from another program)
+    qtbot.waitUntil(page.main.isEnabled)
+    assert page.main.text() == texts.CONVERT_ONE
 
 
 def test_a_format_that_is_made_already_is_not_made_again(qtbot, tmp_path, page):
