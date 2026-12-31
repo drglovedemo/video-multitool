@@ -29,11 +29,12 @@ def go_on(other: meet.Other) -> bool:
     if said == 'busy':
         _tell(texts.OLDER_BUSY.format(old=other.version))
         return False
-    if said and _wait(other):
-        return True
+    waited = _wait(other) if said else 'stays'
+    if waited != 'stays':
+        return waited == 'gone'                 # (Cancel: this start ends)
     outcome, silent = _does_it_react()
-    if outcome == 'ended':                      # it only took long
-        return True
+    if outcome == 'ended':                      # it listens no more: it is only slow to close
+        return _wait(other) == 'gone'
     if outcome == 'frozen':
         from ..frozen import ask
         return ask.settle(silent)
@@ -50,7 +51,8 @@ def _does_it_react() -> tuple[str, object]:
     return 'answered' if said else 'ended', None
 
 
-def _wait(other: meet.Other) -> bool:
+def _wait(other: meet.Other) -> str:
+    """'gone', 'cancel' or 'stays'."""
     waits, (cancel,) = _box(texts.OLDER_CLOSING.format(old=other.version), (texts.OLDER_CANCEL, QMessageBox.ButtonRole.RejectRole))
     waits.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)         # its own question about unsaved work comes in front
     enough = []
@@ -61,7 +63,8 @@ def _wait(other: meet.Other) -> bool:
         QApplication.processEvents()
         return not enough
     try:
-        return meet.wait_until_gone(other, between)
+        gone = meet.wait_until_gone(other, between)
+        return 'gone' if gone else 'cancel' if enough else 'stays'
     finally:
         waits.hide()
         waits.deleteLater()

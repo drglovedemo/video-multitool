@@ -328,10 +328,10 @@ def test_with_all_lines_taken_nobody_is_guessed_and_nobody_ended(other, quick, q
     said = handover.offer([__file__])
     assert isinstance(said, silent.Silent) and said.pid == 0 and not said.ended() and said.wait() == 'frozen'
     assert not said.is_the_app() and not said.end() and program.poll() is None
-    told = answers(monkeypatch, texts.BUTTON_CLOSE, None)
+    told = answers(monkeypatch, texts.BUTTON_OK, None)       # (closing it is not offered)
     monkeypatch.setattr(ask, '_tell', told.append)
     monkeypatch.setattr(handover, 'give_up', lambda: told.append('given up'))
-    assert ask.settle(said) is False and told == [texts.QUESTION, texts.NOT_CLOSED, 'given up'] and program.poll() is None
+    assert ask.settle(said) is False and told == [texts.QUESTION, 'given up'] and program.poll() is None
     program.kill()                                      # now the lines go, and nobody listens any more
     end = time.monotonic() + 10
     while not said.ended() and time.monotonic() < end:
@@ -374,15 +374,27 @@ def test_when_it_cannot_be_ended_the_others_do_not_ask_again(monkeypatch):
     assert not handover._given_up()
 
 
-@pytest.mark.parametrize('outcome, goes_on', [('ended', True), ('answered', False), ('frozen', True)])
-def test_an_older_copy_that_does_not_close_is_looked_at_once_more(monkeypatch, qapp, outcome, goes_on):
+@pytest.mark.parametrize('outcome, waits, goes_on', [('ended', ['gone'], True), ('ended', ['cancel'], False), ('answered', [], False), ('frozen', [], True)])
+def test_an_older_copy_that_does_not_close_is_looked_at_once_more(monkeypatch, qapp, outcome, waits, goes_on):
     from app.moving import ask as older
     from app.moving import meet
     copy = silent.Silent(os.getpid(), lambda: False)
     monkeypatch.setattr(older, '_does_it_react', lambda: (outcome, copy))
     monkeypatch.setattr(older, '_tell', lambda words: None)
+    monkeypatch.setattr(older, '_wait', lambda other: waits.pop(0))
     monkeypatch.setattr(ask, 'settle', lambda other: other is copy)
     monkeypatch.setattr(meet, 'ask_to_leave', lambda other: '')
     monkeypatch.setattr(QMessageBox, 'exec', lambda self: None)
     monkeypatch.setattr(QMessageBox, 'clickedButton', lambda self: self.buttons()[0] if self.buttonRole(self.buttons()[0]) == QMessageBox.ButtonRole.AcceptRole else self.buttons()[1])
     assert older.go_on(meet.Other(1, 'x', '0.15.0')) is goes_on
+
+
+def test_cancel_while_an_older_copy_closes_ends_this_start(monkeypatch, qapp):
+    from app.moving import ask as older
+    from app.moving import meet
+    monkeypatch.setattr(meet, 'ask_to_leave', lambda other: 'ok')
+    monkeypatch.setattr(older, '_does_it_react', lambda: pytest.fail('it was asked for once more'))
+    monkeypatch.setattr(older, '_wait', lambda other: 'cancel')
+    monkeypatch.setattr(QMessageBox, 'exec', lambda self: None)
+    monkeypatch.setattr(QMessageBox, 'clickedButton', lambda self: next(key for key in self.buttons() if self.buttonRole(key) == QMessageBox.ButtonRole.AcceptRole))
+    assert older.go_on(meet.Other(1, 'x', '0.15.0')) is False

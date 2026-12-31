@@ -27,10 +27,11 @@ def settle(other: Silent) -> bool:
         if said == 'close':
             if other.answered():                        # in the last moment
                 return False
-            if other.end():
+            if other.pid and other.end():
                 applog.write('A copy that did not answer was closed, as asked.')
                 return True
-            _tell(texts.NOT_CLOSED)
+            if other.pid:
+                _tell(texts.NOT_CLOSED)
             handover.give_up()
             return False
         said = _quietly(other, time.monotonic() + AGAIN_S) or other.wait()
@@ -51,9 +52,9 @@ def _quietly(other: Silent, until: float) -> str:
 def _ask(other: Silent) -> str:
     """'close', 'wait', or what happened meanwhile: then the question goes by itself."""
     box = QMessageBox(QMessageBox.Icon.NoIcon, texts.TITLE, texts.QUESTION)
-    box.setInformativeText(texts.WHAT_THEN)
+    box.setInformativeText(texts.WHAT_THEN if other.pid else texts.CANNOT_CLOSE)
     wait = box.addButton(texts.BUTTON_WAIT, QMessageBox.ButtonRole.RejectRole)
-    close = box.addButton(texts.BUTTON_CLOSE, QMessageBox.ButtonRole.DestructiveRole)
+    close = box.addButton(texts.BUTTON_CLOSE if other.pid else texts.BUTTON_OK, QMessageBox.ButtonRole.DestructiveRole)
     box.setDefaultButton(wait)                          # Enter, Esc and the X all wait
     box.setEscapeButton(wait)
     happened: list[str] = []
