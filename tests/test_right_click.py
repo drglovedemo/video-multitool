@@ -73,6 +73,7 @@ def test_its_line_follows_the_apps_language_and_nothing_else_is_written(packaged
     assert not rightclick.keep_up('Add it', registry)                   # it belongs to the app in another folder
 
 
+@pytest.mark.skipif(not system.IS_WINDOWS, reason='the row is there on Windows only')
 def test_the_settings_row_is_off_at_first_switches_it_and_says_when_it_moved(qtbot, app_look, packaged, fake_run_registry, monkeypatch):
     window = MainWindow()
     qtbot.addWidget(window)
