@@ -21,6 +21,7 @@ from .beside import Beside
 SMALLER, PHONE, DISCORD_, TV, CUSTOM = PRESETS = ('smaller', 'phone', 'discord', 'tv', 'custom')
 FORMATS = ('mp4', 'mkv', 'webm', 'mov')
 SOUND_FORMATS = tuple(encode.sound_only.FORMATS)        # for Custom: only the sound; no picture is made
+SOUND_QUALITIES = encode.sound_only.QUALITIES
 SAME = 'same'                   # "As it is": the picture is copied, only the kind of file changes
 QUALITIES = (SAME, *MADE)
 CODECS = ('h264', 'hevc', 'av1', 'vp9')
@@ -35,7 +36,7 @@ SOUNDS_OF = {SMALLER: ('small', 'high', 'none'), PHONE: ('small', 'none'), DISCO
 SOUND_KBPS = {'small': 128, 'high': 256}
 DEFAULTS = {'preset': SMALLER, 'megabytes': presets.SMALLER_MB, 'discord': 'free', 'format': 'mp4', 'codec': 'h264',
             'quality': 'good', 'size': 'same', 'rate': 'same', 'sound': 'small', 'graphics_card': False, 'beside': False,
-            'folders': False, 'sound_format': ''}
+            'folders': False, 'sound_format': '', 'sound_quality': 'good'}
 LEAST_MB, MOST_MB = 1, 100_000
 
 # What "More options" offers for each preset; the rest is fixed by the preset itself. No graphics card where a size has to be
@@ -48,6 +49,11 @@ _NEW_PICTURE = ('size', 'rate', 'codec', 'graphics_card')       # nothing to cho
 
 def only_sound(choice: dict) -> bool:
     return choice['preset'] == CUSTOM and bool(choice['sound_format'])
+
+
+def sound_has_quality(choice: dict) -> bool:
+    """FLAC and WAV lose nothing: there is no quality to choose."""
+    return only_sound(choice) and choice['sound_format'] not in encode.sound_only.LOSSLESS
 
 
 def as_it_is(choice: dict) -> bool:
@@ -70,7 +76,7 @@ def usable(saved: dict) -> dict:
     allowed = {'preset': PRESETS, 'discord': tuple(DISCORD), 'format': FORMATS, 'codec': CODECS,
                'quality': QUALITIES, 'size': tuple(SIZES), 'rate': tuple(RATES), 'sound': SOUNDS,
                'graphics_card': (True, False), 'beside': (True, False),
-               'folders': (True, False), 'sound_format': ('', *SOUND_FORMATS)}
+               'folders': (True, False), 'sound_format': ('', *SOUND_FORMATS), 'sound_quality': SOUND_QUALITIES}
     choice = {key: saved.get(key) if saved.get(key) in allowed.get(key, ()) else standard
               for key, standard in DEFAULTS.items()}
     number = saved.get('megabytes')
@@ -89,7 +95,7 @@ def settings_of(choice: dict) -> encode.Settings | encode.SoundOnly:
     """What the engine is asked for."""
     preset = choice['preset']
     if only_sound(choice):
-        return encode.SoundOnly(choice['sound_format'])
+        return encode.SoundOnly(choice['sound_format'], quality=choice['sound_quality'] if sound_has_quality(choice) else 'good')
     if as_it_is(choice):
         kind = choice['format']
         made = replace(presets.AS_IT_IS, format=kind, codec=HOLDS[kind][0])
@@ -253,15 +259,14 @@ class Queue:
             self.total += 1
             return True
 
-    def take_out(self, key: int):
+    def take_out(self, *keys: int):
+        gone = set(keys)
         with self._lock:
             before = len(self._waiting)
-            self._waiting = [task for task in self._waiting if task.key != key]
-            self.total -= before - len(self._waiting)
-            token = self._working[key][1] if key in self._working else None
-            if token is not None:
-                self.total -= 1
-        if token is not None:
+            self._waiting = [task for task in self._waiting if task.key not in gone]
+            tokens = [token for key, (_task, token) in self._working.items() if key in gone and not token.cancelled]
+            self.total -= before - len(self._waiting) + len(tokens)
+        for token in tokens:
             token.cancel()
 
     def _next(self, whole: CancelToken):

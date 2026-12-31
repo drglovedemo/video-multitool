@@ -102,6 +102,27 @@ def test_show_file_marks_the_first_one(row, made, monkeypatch):
 
 
 @pytest.mark.gui
+def test_under_a_list_it_says_how_many_go_and_opens_the_newest_ones_folder(row, made, bus, monkeypatch):
+    seen = []
+    monkeypatch.setattr(result, 'show_file', lambda path, parent: seen.append(path))
+    row.say('2 done', made[:2], newest=made[1], means='all')
+    assert row.send_button.text() == row.send_button.accessibleName() == texts.SEND_ALL.format(count=2)
+    row.show_button.click()
+    row.say('2 done', made[:2], means='chosen')
+    assert row.send_button.text() == texts.SEND_CHOSEN.format(count=2) and len(row.send_button.menu.actions()) == 2
+    row.show_button.click()
+    assert seen == [made[1], made[0]]
+    row.say('1 done', made[:1], means='all')
+    assert row.send_button.text() == texts.SEND_TO              # a single file: as on every page
+    row.say('Saved.', made[:2])
+    assert row.send_button.text() == texts.SEND_TO
+    menu = QMenu(row)
+    result.add_result_actions(menu, bus, 'trim', made[:2], row, newest=made[1])
+    menu.actions()[0].trigger()
+    assert seen[-1] == made[1]
+
+
+@pytest.mark.gui
 def test_a_file_is_copied_as_a_file(row, made, bus, qtbot, monkeypatch):
     row.say('Saved.', made[:1])
     row.copy_button.click()

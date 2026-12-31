@@ -79,7 +79,10 @@ def test_only_the_sound_belongs_to_custom():
         for preset in set(logic.PRESETS) - {'custom'}:
             assert isinstance(logic.settings_of({**asked, 'preset': preset}), encode.Settings)
     assert set(texts.SOUND_FORMATS) == set(texts_es_mx.SOUND_FORMATS) == set(logic.SOUND_FORMATS)
-    assert logic.usable({'sound_format': 'wav'})['sound_format'] == ''
+    assert logic.usable({'sound_format': 'wma'})['sound_format'] == '' and logic.usable({'sound_quality': 'best'})['sound_quality'] == 'good'
+    for kind, quality in (('mp3', 'small'), ('flac', 'good')):            # nothing is lost in FLAC: no quality to choose
+        asked = choice(preset='custom', sound_format=kind, sound_quality='small')
+        assert logic.settings_of(asked) == encode.SoundOnly(kind, quality=quality)
 
 
 def test_folders_are_kept_only_in_the_output_folder():

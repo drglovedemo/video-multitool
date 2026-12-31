@@ -1,4 +1,4 @@
-"""Only the sound of a video, as an MP3 or M4A file: copied where the video already holds that kind, else made anew."""
+"""Only the sound of a video, as a file of its own: copied where the video already holds that kind, else made anew."""
 from __future__ import annotations
 
 import math
@@ -16,9 +16,18 @@ from .problems import Damaged, clock, in_words
 from .progress import Meter
 from .run import Report, explain, run, source
 
-FORMATS = {'mp3': 'mp3', 'm4a': 'aac'}      # the kind of file -> the sound in it
-KBPS = 192                                  # for stereo; what music shops used for a long time
+# The kind of file -> the sound in it. WAV gets 24 bits a sample in place of 16 where the video has more than 16.
+FORMATS = {'mp3': 'mp3', 'm4a': 'aac', 'opus': 'opus', 'flac': 'flac', 'wav': 'pcm_s16le'}
+LOSSLESS = ('flac', 'wav')                  # nothing is lost, so there is no quality to choose
+QUALITIES = ('high', 'good', 'small')
+KBPS = {'mp3': {'high': 320, 'good': 192, 'small': 128}, 'm4a': {'high': 256, 'good': 192, 'small': 128},       # for stereo
+        'opus': {'high': 192, 'good': 128, 'small': 64}}
+_EXACT = ('flac', 'alac', 'truehd', 'mlp', 'dts', 'wavpack', 'ape')     # sound that can hold more than 16 bits, besides raw sound (pcm_...)
+_FLAC_SHARE = 0.6                           # of raw sound; ordinary music, about
+_FLAC_CHANNELS = 8                          # it has no room for more
 _RATES = (44100, 48000)                     # Hz; every player knows these
+# What else each kind of file asks for. A WAV file says its size in a way that ends at 4 GB: a larger one says it in the newer way.
+_FILE = {'mp3': ('-id3v2_version', 3), 'm4a': ('-movflags', '+faststart'), 'wav': ('-rf64', 'auto')}
 _BESIDES = 3_000                            # bytes a file holds besides the sound, for the expected size
 
 
@@ -27,10 +36,11 @@ class SoundOnly:
     """What a page asks for; the counterpart of ``Settings``."""
     format: str = 'mp3'
     end: float | None = None                # seconds; None: all of it
+    quality: str = 'good'                   # one of QUALITIES; without meaning for LOSSLESS
 
     def __post_init__(self):
-        if self.format not in FORMATS:
-            raise ValueError(f'no sound file: {self.format}')
+        if self.format not in FORMATS or self.quality not in QUALITIES:
+            raise ValueError(f'no sound file: {self.format}, {self.quality}')
 
 
 @dataclass(frozen=True)
@@ -42,6 +52,8 @@ class Plan:
     bytes: int
     notes: tuple[str, ...]
     lost: int = 0               # as in ``tracks.Tracks``
+    codec: str = ''             # the sound in the new file
+    kbps: int = 0               # what it is made with; 0: nothing is lost, or it is copied
 
 
 def plan(clip: media.Clip, settings: SoundOnly) -> Plan:
@@ -52,20 +64,44 @@ def plan(clip: media.Clip, settings: SoundOnly) -> Plan:
     track = chosen.audio[0]
     whole = clip.seconds if track.seconds is None else track.start + track.seconds
     seconds = whole if settings.end is None else settings.end if whole is None else min(settings.end, whole)
-    copied = track.codec == FORMATS[settings.format]
-    kbps = tracks.kbps(min(track.channels or 2, 2), KBPS)
-    if copied:
-        kbps = _stated_kbps(clip, track) or kbps
+    stated, lossless = _stated_kbps(clip, track), settings.format in LOSSLESS
+    codec = 'pcm_s24le' if settings.format == 'wav' and _deep(clip, track) else FORMATS[settings.format]
+    kbps = 0 if lossless else tracks.kbps(min(track.channels or 2, 2), KBPS[settings.format][settings.quality])
+    copied = track.codec == codec and (settings.quality != 'small' or lossless or stated is not None and stated <= kbps * 1.1)
+    if copied and stated:
+        size = stated
+    elif lossless:
+        size = _raw_kbps(clip, track) * (_FLAC_SHARE if settings.format == 'flac' else 1)
+    else:
+        size = kbps
     told = chosen.told(*((texts.SOUND_COPIED,) if copied else ()))
     notes = tuple(note for note in told if note != texts.COVER_LEFT)            # nobody expects a picture here
-    return Plan(track, '' if copied else FORMATS[settings.format], seconds, round((seconds or 0.0) * kbps * 125) + _BESIDES, notes,
-                chosen.lost)
+    return Plan(track, '' if copied else codec, seconds, round((seconds or 0.0) * size * 125) + _BESIDES, notes, chosen.lost, codec,
+                0 if copied else kbps)
+
+
+def _stream(clip: media.Clip, track) -> dict:
+    return next((stream for stream in clip.info['streams'] if stream['index'] == track.index), {})
+
+
+def _deep(clip: media.Clip, track) -> bool:
+    """Whether it has more than 16 bits a sample. Compressed sound has no such number: 16 are more than enough for it."""
+    if track.codec not in _EXACT and not track.codec.startswith('pcm_'):
+        return False
+    stream = _stream(clip, track)
+    try:
+        return max(int(stream.get(name) or 0) for name in ('bits_per_raw_sample', 'bits_per_sample')) > 16
+    except ValueError:
+        return False
+
+
+def _raw_kbps(clip: media.Clip, track) -> float:
+    return (track.rate or _RATES[1]) * (track.channels or 2) * (24 if _deep(clip, track) else 16) / 1000
 
 
 def _stated_kbps(clip: media.Clip, track) -> float | None:
-    stream = next((stream for stream in clip.info['streams'] if stream['index'] == track.index), {})
     try:
-        return int(stream.get('bit_rate') or 0) / 1000 or None
+        return int(_stream(clip, track).get('bit_rate') or 0) / 1000 or None
     except ValueError:
         return None
 
@@ -116,17 +152,24 @@ def _arguments(clip, settings: SoundOnly, wanted: Plan, result: str) -> list:
     if not wanted.encoder:
         args += ['-c:a', 'copy']
     else:
-        count = max(1, min(track.channels or 2, 2))
-        kbps = tracks.kbps(count, KBPS)
-        args += (tracks.encoder('aac', count, kbps) if wanted.encoder == 'aac' else ['-c:a', 'libmp3lame', '-b:a', f'{kbps}k'])
         # A gap or a late begin is filled with silence, so the sound lasts as long as in the video.
-        args += ['-af', 'aresample=async=1:first_pts=0', '-ac', count, '-ar', track.rate if track.rate in _RATES else _RATES[1]]
+        args += ['-af', 'aresample=async=1:first_pts=0']
+        if settings.format in LOSSLESS:         # every channel and every sample as they are
+            args += ['-c:a', wanted.encoder]
+            if settings.format == 'flac':
+                args += ['-sample_fmt', 's32', '-bits_per_raw_sample', 24] if _deep(clip, track) else ['-sample_fmt', 's16']
+                args += ['-ac', _FLAC_CHANNELS] if (track.channels or 2) > _FLAC_CHANNELS else []
+        else:
+            count = max(1, min(track.channels or 2, 2))
+            args += (['-c:a', 'libmp3lame', '-b:a', f'{wanted.kbps}k'] if wanted.encoder == 'mp3' else
+                     tracks.encoder(wanted.encoder, count, wanted.kbps))
+            args += ['-ac', count, '-ar', track.rate if track.rate in _RATES and wanted.encoder != 'opus' else _RATES[1]]
     if settings.end is not None:
         args += ['-t', f'{settings.end:.6f}']
     args += ['-map_metadata', 0, '-map_chapters', -1]
     for name in tracks.PLACES:
         args += ['-metadata', f'{name}=', '-metadata:s', f'{name}=']
-    return [*args, *(['-id3v2_version', 3] if settings.format == 'mp3' else ['-movflags', '+faststart']), result]
+    return [*args, *_FILE.get(settings.format, ()), result]
 
 
 def _ends_early(clip, wanted: Plan, heard: float, cancel) -> bool:
@@ -147,7 +190,7 @@ def _check(result, clip, settings: SoundOnly, wanted: Plan, progress, cancel, lo
         made = media.read(result, cancel=cancel)
     except MediaError as error:
         raise ConversionError(texts.CHECK_SOUND_UNREADABLE) from error
-    if made.video is not None or [track.codec for track in made.audio] != [FORMATS[settings.format]]:
+    if made.video is not None or [track.codec for track in made.audio] != [wanted.codec]:
         raise ConversionError(texts.CHECK_SOUND_UNREADABLE)
     lasts, late = made.seconds or 0.0, 0.0 if wanted.encoder else max(0.0, wanted.track.start)      # a copy begins with the sound itself
     if wanted.seconds is not None and lasts < wanted.seconds - late - TOLERANCE and not _ends_early(clip, wanted, lasts + late, cancel):

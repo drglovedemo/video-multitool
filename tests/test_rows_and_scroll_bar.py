@@ -8,8 +8,8 @@ from core import strip
 from tests.pages import need
 
 pytestmark = pytest.mark.gui
-KINDS = {'convert': lambda number, folder: need('convert.rows').Row(number, folder / f'{number}.mp4'),
-         'join': lambda *_: need('join.rows').StripView(), 'library': lambda *_: need('library.parts').Strip()}
+# (Convert's list has rows of its own kind: tools/convert/tests/test_list.py)
+KINDS = {'join': lambda *_: need('join.rows').StripView(), 'library': lambda *_: need('library.parts').Strip()}
 
 
 @pytest.mark.parametrize('kind', KINDS)

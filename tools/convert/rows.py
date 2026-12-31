@@ -1,32 +1,39 @@
-"""The list of Convert: one row per video, a line of words above a row of its own frames that fills up as it is converted."""
+"""One row of Convert's list: a line of words above a row of the video's own frames that fills up as it is converted. A row shows any
+``Video``: ``listing.List`` keeps a few of them, for the videos in sight, and gives each another video as the list scrolls."""
 from __future__ import annotations
 
 import html
-from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 from core import fonts, icons, motion, moves, strip, theme, words
-from core.encode import Damaged, TooShort
-from core.details import show_details
-from core.errors import MediaError
 from core.shortlabel import ShortLabel
 from core.widgets import button, label, set_icon, set_role
 
-from . import logic, texts
+from . import texts
+from .videos import BEFORE, DONE, FAILED, READING, READY, STOPPED, WAITING, WORKING, Video
 
-READING, READY, WAITING, WORKING, DONE, FAILED, STOPPED = STATES = (
-    'reading', 'ready', 'waiting', 'working', 'done', 'failed', 'stopped')
 STATE_WIDTH = 100       # px: "En espera", "Terminado" with its check mark
 CAPTION = 26
 BELOW = 16              # px between two videos
-NAME = 180             # px that a long name keeps, whatever else its row has to say
-BEFORE = (READY, WAITING, STOPPED)     # what it will become is still to come
+OVER = 4                # px of these that lie over the words: a selected row has a ground, which goes round it
+NAME = 180              # px that a long name keeps, whatever else its row has to say
+QUIET = (READING, *BEFORE)
 SIGNS = {DONE: 'check', FAILED: 'warning'}
 ON_STRIP = {READING: 'waiting', READY: 'waiting', WAITING: 'waiting', STOPPED: 'waiting', WORKING: 'working', DONE: 'done',
             FAILED: 'failed'}
+
+
+def strip_height(width: int, gives: float) -> int:
+    """Of the row of frames in a list this wide. ``gives``: as in ``strip.layout``."""
+    return round(strip.layout(max(width, 300) - 2 * theme.SIDE, False, gives)[2]) + 2 * theme.FRAME
+
+
+def height(width: int, gives: float) -> int:
+    """Every row is as high as every other one (an upright video gets more frames, not higher ones)."""
+    return CAPTION + strip_height(width, gives) + BELOW - 2 * theme.FRAME
 
 
 class StripView(QWidget):
@@ -35,18 +42,17 @@ class StripView(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.frames = None
-        self.upright = False
+        self.gives = 0.0                # px it is wider than beside the scroll bar
         self.done, self.state = 0.0, 'waiting'
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self._size()
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
     def set_clip(self, clip):
-        self.release()
-        self.upright = clip.video.upright
-        self.frames = strip.Frames.of(clip)
-        self.frames.ready.connect(self.update)
-        self._size()
-        self.update()                   # painting is what loads the frames
+        if clip is None or self.frames is None or self.frames.clip is not clip:
+            self.release()
+            if clip is not None:
+                self.frames = strip.Frames.of(clip)
+                self.frames.ready.connect(self.update)
+            self.update()               # painting is what loads the frames
 
     def release(self):
         if self.frames is not None:
@@ -59,58 +65,49 @@ class StripView(QWidget):
             self.done, self.state = done, state
             self.update()
 
-    def _size(self):
-        _, _, high = strip.layout(max(self.width(), 300) - 2 * theme.SIDE, self.upright, strip.bar_room(self))
-        self.setFixedHeight(round(high) + 2 * theme.FRAME)
-
-    def resizeEvent(self, event):       # noqa: N802
-        super().resizeEvent(event)
-        self._size()
-
     def paintEvent(self, _event):       # noqa: N802
         place = QRectF(self.rect()).adjusted(theme.SIDE, theme.FRAME, -theme.SIDE, -theme.FRAME)
         painter = QPainter(self)
-        if self.frames is not None:                     # only rows that are on the screen are painted and load their frames
-            strip.paint(painter, place, self.frames, done=self.done, state=self.state, gives=strip.bar_room(self))
+        if self.frames is not None:
+            strip.paint(painter, place, self.frames, done=self.done, state=self.state, gives=self.gives)
             return
-        count, wide, high = strip.layout(place.width(), False, strip.bar_room(self))      # not read yet, or it cannot be
+        count, wide, high = strip.layout(place.width(), False, self.gives)      # not read yet, or it cannot be
         for number in range(count):
             painter.fillRect(QRectF(place.x() + number * (wide + theme.GAP), place.y(), wide, high),
                              QColor(theme.PALETTE['raised']))
 
 
 class Row(QWidget):
-    """``action``: the button in the line (what it does depends on the state); ``off``: take it off the list."""
+    """``action``: the button in the line (what it does depends on the state); ``off``: take it off the list; ``details``: all about it."""
     action = Signal(object)
     off = Signal(object)
+    details = Signal(object)
 
-    def __init__(self, key: int, path: Path, parent=None):
+    def __init__(self, parent=None):
         super().__init__(parent)
-        self.key, self.path = key, Path(path)
-        self.clip = self.made = self.error = None
-        self.into: tuple[str, ...] = ()         # the folders it came in, for "Keep folders"
-        self.foreseen = None                    # logic.Foreseen, before it is converted
-        self.made_with = None           # the settings it was last converted with, and whether next to the original
-        self.state, self.percent, self.left = READING, 0.0, None
+        self.video: Video | None = None
         self.sign = QLabel()
         self.sign.setFixedWidth(21)
         self.how = label('')
-        self.how.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         self.name = ShortLabel()
         self.name.setProperty('kind', 'row')
         self.facts = label('', 'data')
         self.figures = QLabel()                         # "812 MB to 96.4 MB 88% smaller", "19 s left"
         self.figures.setTextFormat(Qt.TextFormat.RichText)
+        for words_ in (self.how, self.facts, self.figures):
+            words_.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)        # a press on them chooses the row
         self.problem = ShortLabel('warning', Qt.TextElideMode.ElideRight)
         self.note = ShortLabel('dim', Qt.TextElideMode.ElideRight)      # the first thing that differs from the original
-        self.notes = button('', self.show_details, 'icon')
+        self.notes = button('', lambda: self.details.emit(self.video), 'icon')
         set_icon(self.notes, 'info', 16)
         self.notes.setAccessibleName(texts.NOTES)
-        self.act = button('', lambda: self.action.emit(self))
-        self.cross = button('', lambda: self.off.emit(self), 'icon')
+        self.act = button('', lambda: self.action.emit(self.video))
+        self.cross = button('', lambda: self.off.emit(self.video), 'icon')
         set_icon(self.cross, 'close', 13)
-        for key in (self.notes, self.act, self.cross):
+        self.buttons = self.notes, self.act, self.cross
+        for key in self.buttons:
             key.setProperty('low', True)
+        self.set_stops(False)
         state = QWidget()
         state.setFixedWidth(STATE_WIDTH)
         inside = QHBoxLayout(state)
@@ -132,138 +129,96 @@ class Row(QWidget):
             if widget in (self.facts, self.figures):
                 line.addSpacing(12)
         line.addWidget(self.cross)
-        self.line = line
         self.strip = StripView()
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, BELOW - 2 * theme.FRAME)
+        layout.setContentsMargins(0, OVER, 0, BELOW - 2 * theme.FRAME - OVER)
         layout.setSpacing(0)
         layout.addWidget(self.caption)
-        layout.addWidget(self.strip)
-        self.name.set_words(self.path.name)
-        self.name.setMinimumWidth(min(self.name.sizeHint().width(), NAME))      # what follows it gives way first
+        layout.addWidget(self.strip, 1)
         theme.bind(self, self.show_state)
 
-    # ----- what happened -----
-    def set_clip(self, clip):
-        self.clip = clip
-        self.strip.set_clip(clip)
-        self.set_state(READY)
+    def set_stops(self, on: bool):
+        """Does Tab stop at its buttons? Only in the current row: else the way through a list would have no end."""
+        self.stops = on
+        for key in self.buttons:
+            key.setFocusPolicy(Qt.FocusPolicy.TabFocus if on else Qt.FocusPolicy.NoFocus)
 
-    def foresee(self, foreseen):
-        """What it will become with the choices made now; None: not known yet."""
-        if foreseen != self.foreseen:
-            self.foreseen = foreseen
-            if self.state in BEFORE:
-                self._show_facts()
+    # ----- which video -----
+    def show_video(self, video: Video):
+        """Another video, at once: nothing on the row moves."""
+        moves.finish(self)
+        self.video = video
+        self.name.set_words(video.path.name)
+        self.name.setMinimumWidth(min(self.name.sizeHint().width(), NAME))      # what follows it gives way first
+        self.show_state()
 
-    def set_state(self, state: str, *, percent: float = 0.0, made=None, error=None):
+    def release(self):
+        self.strip.release()
+        self.video = None
+
+    def changed(self, moved: bool = False):
+        """The video has something new to say."""
+        if moved:
+            self._show_progress()
+            return
         with moves.change(self, lambda: moves.parts(self.caption), duration=motion.QUICK):
-            self.state, self.percent, self.left = state, percent, None
-            self.made, self.error = made, error
             self.show_state()
-
-    def fail(self, error: Exception):
-        """Where it broke: the place the engine names, else how far it was."""
-        reached, seconds = self.percent / 100, self.clip.seconds if self.clip else None
-        at = error.at if isinstance(error, Damaged) else error.made if isinstance(error, TooShort) else None
-        if at is not None and seconds:
-            reached = min(0.99, at / seconds)
-        self.set_state(FAILED, percent=reached * 100, error=error)
-
-    def moved(self, percent: float, left: float | None):
-        self.percent, self.left = percent, left
-        self.how.setText(texts.ROW_PERCENT.format(percent=int(percent)))
-        self.figures.setText(html.escape(words.short_left(left)))
-        self.strip.set_done(percent / 100, 'working')
-        self._say()
 
     # ----- how it looks -----
     def show_state(self):
-        state, colours = self.state, theme.PALETTE
-        working, quiet = state == WORKING, state in (READING, READY, WAITING, STOPPED)
-        sign = SIGNS.get(state)
+        video, colours = self.video, theme.PALETTE
+        if video is None:
+            return
+        state = video.state
+        working, quiet, sign = state == WORKING, state in QUIET, SIGNS.get(state)
         self.sign.setVisible(sign is not None)
         if sign:
             self.sign.setPixmap(icons.line_icon(sign, colours['warning' if state == FAILED else 'text'], 16))
         self.how.setProperty('kind', 'percent' if working else 'strong')
         set_role(self.how, 'warning' if state == FAILED else 'dim' if quiet else None)
-        self.how.setText(texts.ROW_PERCENT.format(percent=int(self.percent)) if working else getattr(texts, state.upper()))
+        self.how.setText(video.how())
         set_role(self.name, 'dim' if quiet else None)
-        self._show_facts()
-        notes = self.made.notes if self.made else ()
+        self.show_facts()
+        notes = video.notes()
         self.note.set_words(notes[0] if notes else '')
         self.note.setVisible(bool(notes))
         self.notes.setVisible(bool(notes))
         self.notes.setToolTip('\n'.join([texts.NOTES + ':', *notes]) if notes else '')
-        rescued = self.rescued_at()
-        self.act.setText({DONE: texts.SHOW_FILE, FAILED: texts.SAVE_UP_TO.format(time=words.clock(rescued)) if rescued else
-                          texts.CHOOSE_FILE if self.needs_file() else texts.TRY_AGAIN}.get(state, ''))
-        self.act.setVisible(state in (DONE, FAILED))
+        self.act.setText(video.action())
+        self.act.setVisible(bool(video.action()))
         self.cross.setToolTip(texts.TAKE_OFF_WORKING if working else texts.TAKE_OFF)
         self.cross.setAccessibleName(self.cross.toolTip())
-        self.strip.set_done(1.0 if state == DONE else self.percent / 100 if state in (WORKING, FAILED) else 0.0, ON_STRIP[state])
-        self._say()
+        self.strip.set_clip(video.clip)
+        self.strip.set_done(1.0 if state == DONE else video.percent / 100 if state in (WORKING, FAILED) else 0.0, ON_STRIP[state])
+        self.setAccessibleName(video.spoken())
 
-    def _show_facts(self):
+    def show_facts(self):
         """The file in figures and what it will be or has become; in place of that, why it cannot be converted."""
-        state, coming = self.state, self.foreseen if self.state in BEFORE else None
-        problem = str(self.error or '') if state == FAILED else coming.problem if coming else ''
-        self.facts.setText(self._facts())
-        self.facts.setVisible(self.clip is not None and state != FAILED)
+        video, state = self.video, self.video.state
+        problem = video.problem()
+        self.facts.setText(video.facts())
+        self.facts.setVisible(video.clip is not None and state != FAILED)
         self.figures.setText(self._figures())
         set_role(self.figures, 'dim' if state in BEFORE else None)
-        self.figures.setVisible(state in (WORKING, DONE) or coming is not None and not problem)
+        self.figures.setVisible(state in (WORKING, DONE) or bool(video.expected()))
         self.problem.setVisible(bool(problem))
         self.problem.set_words(problem)
 
-    def rescued_at(self) -> int | None:
-        """The part before the damage can be saved: up to this second."""
-        return logic.rescued_at(self.error) if self.state == FAILED and self.clip is not None else None
-
-    def needs_file(self) -> bool:
-        """The file itself is the problem: trying again would not help."""
-        return self.clip is None or isinstance(self.error, (Damaged, MediaError))
-
-    def _facts(self) -> str:
-        if self.clip is None:
-            return ''
-        return self._size_and_length() + (f'  {words.size(self.clip.size)}' if self.state != DONE else '')
-
-    def _size_and_length(self) -> str:
-        video, seconds = self.clip.video, self.clip.seconds
-        return f'{video.width}×{video.height}' + (f'  {words.clock(seconds)}' if seconds else '')
+    def _show_progress(self):
+        self.how.setText(self.video.how())
+        self.figures.setText(self._figures())
+        self.strip.set_done(self.video.percent / 100, 'working')
+        self.setAccessibleName(self.video.spoken())
 
     def _figures(self) -> str:
-        if self.state in BEFORE:
-            coming = self.foreseen
-            return '' if coming is None else html.escape(texts.COPIED if coming.copied else texts.AFTER.format(size=logic.about(coming.bytes)))
-        if self.state != DONE:
-            return html.escape(words.short_left(self.left))
-        figure = '<span style="font-family:\'{}\'; font-size:{}px">{}</span>'
-        before, after = (figure.format(fonts.MONO, theme.SMALL, words.size(number)) for number in (self.clip.size, self.made.size))
-        change = html.escape(words.shorter(self.clip.size, self.made.size))
-        return f'{before}&nbsp; {html.escape(texts.TO)}&nbsp; {after}&nbsp; &nbsp;{change}'
+        video = self.video
+        if video.state == DONE:
+            return changed_size(video.clip.size, video.made.size)
+        return html.escape(words.short_left(video.left) if video.state == WORKING else video.expected())
 
-    def _say(self):
-        self.setAccessibleName(texts.ROW_NAME.format(name=self.path.name, state=self.how.text()))
 
-    def show_details(self):
-        """All there is to know about this video, to read and to copy."""
-        return show_details(self.window(), texts.DETAILS_TITLE, texts.DETAILS_LINE.format(name=self.path.name, state=self.how.text()),
-                            self.details())
-
-    def details(self) -> str:
-        parts = []
-        if self.error is not None:
-            parts += [str(self.error), getattr(self.error, 'details', '')]
-        elif self.state in BEFORE and self.foreseen is not None:
-            parts.append(self.foreseen.problem or texts.DETAILS_EXPECTED.format(facts=html.unescape(self._figures())))
-        if self.made is not None:
-            parts += self.made.notes
-            parts.append('\n'.join([texts.DETAILS_MADE.format(facts=words.size(self.made.size)), str(self.made.path)]))
-        facts = f'{self._size_and_length()}  {words.size(self.clip.size)}' if self.clip is not None else ''
-        parts.append('\n'.join([texts.DETAILS_ORIGINAL.format(facts=facts).rstrip(), str(self.path)]))
-        return '\n\n'.join(part for part in parts if part)
-
-    def release(self):
-        self.strip.release()
+def changed_size(before: int, after: int) -> str:
+    """"812 MB to 96.4 MB 88% smaller", with the sizes in the letters for figures."""
+    figure = '<span style="font-family:\'{}\'; font-size:{}px">{}</span>'
+    before_, after_ = (figure.format(fonts.MONO, theme.SMALL, words.size(number)) for number in (before, after))
+    return f'{before_}&nbsp; {html.escape(texts.TO)}&nbsp; {after_}&nbsp; &nbsp;{html.escape(words.shorter(before, after))}'

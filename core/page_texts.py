@@ -30,6 +30,8 @@ COPIED = 'Copied'
 COPIED_SAID = Plural('The file is copied. Paste it into a chat, an e-mail or a folder with {keys}.',
                      '{count} files are copied. Paste them into a chat, an e-mail or a folder with {keys}.')
 SEND_TO = 'Send to'
+SEND_ALL = 'Send all to… ({count})'                  # the results of a whole list
+SEND_CHOSEN = 'Send selected to… ({count})'
 
 # ----- core.clipboard -----
 PASTE = 'Paste files copied in another window'      # in the list of shortcuts (F1)
