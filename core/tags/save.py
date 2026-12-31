@@ -1,4 +1,4 @@
-"""Saving edited details: into a copy, or into the original itself, and putting an old version back. No Qt.
+"""Saving edited details: into a copy, into a copy this app made before, or into the original itself, and putting an old version back. No Qt.
 
 An original is only replaced after ``core.proof`` has compared the new file with it, and only by exactly the bytes that were
 compared (``OutputGuard.replace_original(expected=...)``). The original is not touched before that last step, which keeps the old
@@ -15,7 +15,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from .. import media, proc, proof, safety
+from .. import media, proc, proof, safety, settings
 from ..errors import Cancelled, FileProblem, MediaError, MultitoolError, any_file_problem
 from . import (NUMBERS, CannotHold, Details, Unusual, check_kind, family, from_clip, read, stores, texts, write)
 
@@ -31,6 +31,7 @@ class Saved:
     details: Details
     replaced: safety.Replaced | None = None     # the original itself was changed: where its old version is
     rebuilt: bool = False                       # a copy that had to be put together anew
+    updated: bool = False                       # a copy that was there before has the new details
 
 
 class NotAsAsked(MultitoolError):
@@ -85,7 +86,7 @@ def _held_open(path: Path) -> bool:
     return False
 
 
-def _wait_until_free(path: Path, cancel):
+def wait_until_free(path: Path, cancel):
     """A virus scanner or a preview often looks at a file for a moment. If it stays open, replacing it is refused as always."""
     end = time.monotonic() + _PATIENCE_S
     while _held_open(path) and time.monotonic() < end:
@@ -105,29 +106,71 @@ def _in_plain_words():
 
 
 @_in_plain_words()
-def to_copy(source, changes: dict, guard, output: str, *, cancel=None, moved=lambda share: None) -> Saved:
+def to_copy(source, changes: dict, guard, output: str, *, into=(), made_from=None, cancel=None, moved=lambda share: None) -> Saved:
     """A copy with these details in the page's output folder; the original is only read. ``changes`` as ``tags.checked``
-    returns them. A file whose build does not allow it is put together anew by ffmpeg, without encoding anything."""
+    returns them. A file whose build does not allow it is put together anew by ffmpeg, without encoding anything. ``into``: folders inside
+    the page's folder. ``made_from``: the user's own file, when ``source`` is itself a copy of it."""
     source = Path(source)
     check_kind(source, changes)
-    size = os.stat(source).st_size
-    guard.check_room(size + _SPARE)
+    guard.check_room(os.stat(source).st_size + _SPARE)
     with guard.workspace(output) as workspace:
-        temp, rebuilt = workspace / f'new{source.suffix}', False
-        try:
-            details = _make(source, temp, changes, cancel, _part(moved, 0, 0.9))[0]
-        except (Unusual, proof.Unproven, NotAsAsked):
-            temp.unlink(missing_ok=True)
-            guard.check_room(2 * size + _SPARE)
-            whole, rebuilt = workspace / f'whole{source.suffix}', True
-            _rebuild(source, whole, changes, cancel, _part(moved, 0, 0.4))
-            try:
-                details = _make(whole, temp, changes, cancel, _part(moved, 0.4, 0.9))[0]
-            except proof.Unproven as error:
-                raise MediaError(texts.COPY_DIFFERS) from error
-        path = guard.finalize(temp, guard.folder(output), source.name, source=source, kind=KIND, cancel=cancel)
+        temp, details, rebuilt = _new_version(source, workspace, changes, guard, cancel, _part(moved, 0, 0.9))
+        path = guard.finalize(temp, guard.folder(output, *into), source.name, source=made_from or source, kind=KIND, cancel=cancel)
     moved(1.0)
     return Saved(path, details, rebuilt=rebuilt)
+
+
+def _new_version(source: Path, workspace: Path, changes: dict, guard, cancel, moved) -> tuple[Path, Details, bool]:
+    """(the new file in the workspace, what it says, whether it had to be put together anew)."""
+    temp = workspace / f'new{source.suffix}'
+    try:
+        return temp, _make(source, temp, changes, cancel, moved)[0], False
+    except (Unusual, proof.Unproven, NotAsAsked):
+        temp.unlink(missing_ok=True)
+        guard.check_room(2 * os.stat(source).st_size + _SPARE)
+        whole = workspace / f'whole{source.suffix}'
+        _rebuild(source, whole, changes, cancel, _part(moved, 0, 0.45))
+        try:
+            return temp, _make(whole, temp, changes, cancel, _part(moved, 0.45, 1.0))[0], True
+        except proof.Unproven as error:
+            raise MediaError(texts.COPY_DIFFERS) from error
+
+
+# ----- a copy this app made before -----
+
+def own_copy(guard, path) -> dict | None:
+    """What the list of created files says of ``path`` when it is a copy with details that this app saved; None for every other file:
+    one of the user's, or one that another page made."""
+    if not guard.is_own(path):
+        return None
+    wanted = os.path.normcase(str(safety.resolve(path)))
+    return next((entry for entry in guard.entries() if entry.get('kind') == KIND
+                 and os.path.normcase(str(guard.root / str(entry.get('path', '')))) == wanted), None)
+
+
+@_in_plain_words()
+def to_own(path, changes: dict, guard, output: str, *, cancel=None, moved=lambda share: None) -> Saved:
+    """These details in a copy that this app saved before, in place of its old version. ``safety.ChangedMeanwhile``, and nothing is touched,
+    when it is no such copy or no longer exactly what the app put there: then it is somebody else's work, and only ``to_copy`` is right."""
+    path = safety.resolve(path)
+    entry = own_copy(guard, path)
+    if entry is None:
+        raise safety.ChangedMeanwhile(texts.NOT_OURS.format(name=path.name))
+    check_kind(path, changes)
+    before = os.stat(path)
+    guard.check_room(before.st_size + _SPARE)
+    with guard.workspace(output) as workspace:
+        loaded = safety.file_sha256(path, _Counted(cancel, before.st_size, _part(moved, 0, 0.08)))
+        if loaded != entry.get('sha256'):
+            raise safety.ChangedMeanwhile(texts.NOT_OURS.format(name=path.name))
+        temp, details, rebuilt = _new_version(path, workspace, changes, guard, cancel, _part(moved, 0.08, 0.95))
+        if settings.current().get(settings.KEEP_DATE) is True:
+            os.utime(temp, ns=(before.st_mtime_ns, before.st_mtime_ns))         # it got the original's date when it was made
+        wait_until_free(path, cancel)
+        _check_cancel(cancel)
+        guard.replace_own(temp, path, loaded=loaded, source=entry.get('source'), kind=KIND)
+    moved(1.0)
+    return Saved(path, details, rebuilt=rebuilt, updated=True)
 
 
 def _make(source: Path, temp: Path, changes: dict, cancel, moved):
@@ -272,7 +315,7 @@ def to_original(source, changes: dict, guard, output: str, *, cancel=None, moved
         if proven.before != stamp.sha256:
             raise FileProblem(texts.CHANGED_SINCE.format(name=source.name))
         _check_cancel(cancel)
-        _wait_until_free(source, cancel)
+        wait_until_free(source, cancel)
         counted = _Counted(cancel, 3 * size + 3 * os.stat(temp).st_size, _part(moved, 0.65, 0.99))
         replaced = guard.replace_original(temp, stamp, kind=KIND, cancel=counted, trash=trash, expected=proven.after)
     if ours:
@@ -313,7 +356,7 @@ def put_back(change: dict, guard, *, cancel=None, moved=lambda share: None, tras
             raise FileProblem(texts.CHANGED_SINCE.format(name=original.name))
         temp = guard.copy_in(old, workspace, _Counted(cancel, size, _part(moved, 0.15, 0.3)))
         _check_cancel(cancel)
-        _wait_until_free(original, cancel)
+        wait_until_free(original, cancel)
         try:
             replaced = guard.replace_original(temp, stamp, kind=BACK, trash=trash, expected=change['sha256_before'],
                                               cancel=_Counted(cancel, 6 * size, _part(moved, 0.3, 0.99)))

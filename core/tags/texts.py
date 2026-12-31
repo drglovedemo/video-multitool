@@ -7,8 +7,8 @@ NO_PLACE = 'This kind of file cannot hold details. Convert it to MP4 or MKV to g
 NOT_THESE = 'This kind of file cannot hold: {fields}.'
 UNUSUAL = 'This file is built in an unusual way, so its details cannot be changed in place.'
 NOT_READ_BACK = 'The app could not read the details in the new file, so it was not kept.'
-COVER_NOT_PICTURE = 'The cover has to be a JPG or PNG picture.'
-COVER_TOO_BIG = 'That picture is too big for a cover ({size}). The most is {most}.'
+COVER_NOT_PICTURE = 'This file is no picture the app can read.'
+COVER_TOO_BIG = 'That picture is too big for a cover ({size}).'
 BAD_YEAR = 'The year has to be four figures, such as 2024.'
 BAD_NUMBER = 'Season and episode have to be whole numbers from 0 to 9999.'
 FIELD_NAMES = {'title': 'title', 'year': 'year', 'show': 'show', 'season': 'season', 'episode': 'episode', 'cover': 'cover'}
@@ -22,6 +22,7 @@ DIFFERS = {'tracks': 'the tracks are not the same', 'data': 'the stored picture 
            'details': 'a detail you did not edit changed', 'build': 'the file is built in an unusual way',
            'reading': 'the file cannot be read completely'}
 COPY_DIFFERS = 'The copy did not hold the same picture and sound, so it was not kept.'
+NOT_OURS = '“{name}” was changed by another program, so it was left as it is.'
 
 # ----- changing an original, and taking that back -----
 SWITCHED_OFF = 'This version of the app cannot change originals yet. Save a copy instead.'

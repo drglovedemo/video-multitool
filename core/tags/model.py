@@ -1,18 +1,16 @@
 """The details of a video that this app can edit, whatever kind of file keeps them."""
 from __future__ import annotations
 
-import os
 import struct
 from dataclasses import dataclass
 
-from .. import words
 from ..errors import MultitoolError
 from . import texts
 
 FIELDS = ('title', 'year', 'show', 'season', 'episode', 'cover')
 NUMBERS = ('season', 'episode')
 MOST_LETTERS = 1000
-MOST_COVER = 20_000_000
+MOST_COVER = 20_000_000         # bytes
 
 
 class BadDetail(MultitoolError):
@@ -75,18 +73,6 @@ class Details:
     def with_changes(self, changes: dict) -> Details:
         now = {name: changes.get(name, getattr(self, name)) for name in FIELDS}
         return Details(**{name: value for name, value in now.items() if given(value)})
-
-
-def read_cover(path) -> Cover:
-    """A picture file chosen as cover."""
-    with open(path, 'rb') as file:
-        data = file.read(MOST_COVER + 1)
-    if len(data) > MOST_COVER:
-        raise BadDetail(texts.COVER_TOO_BIG.format(size=words.size(os.path.getsize(path)), most=words.size(MOST_COVER)), 'cover')
-    cover = Cover.of(data)
-    if cover is None or not cover.size or not all(cover.size):
-        raise BadDetail(texts.COVER_NOT_PICTURE, 'cover')
-    return cover
 
 
 def checked(changes: dict) -> dict:
