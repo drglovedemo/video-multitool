@@ -8,6 +8,12 @@ pictures: to the first of them. Refuses while it makes videos, and pictures alon
 
 **Announces** its line in the bottom bar while it makes videos.
 
+**Undo and redo** (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z): songs added or taken off the list (also by "Clear list"), and a picture taken off a
+song or moved. A part, a fade or an added picture is no step and is never taken back with another one. Not while videos are made.
+
+**After a batch** of two or more videos the line under the list offers all of them (Open folder, Play, Copy, Send to), until another song
+is opened, the list changes or one of them is no longer what is asked for.
+
 **Owns** the settings section `song_video` (`shape`, `fit`, `colour`, `fade_in`, `fade_out`) and the folder `Song videos` in the
 output folder. The list, the pictures and the marked parts are not kept when the app closes.
 
@@ -19,6 +25,8 @@ output folder. The list, the pictures and the marked parts are not kept when the
 | `maker.py` | makes the videos one after the other: pictures, ffmpeg, check, publish |
 | `drawer.py` | the finished pictures for the page, in the background |
 | `ui.py`, `rows.py`, `preview.py`, `songstrip.py` | the page, a line of the list, the picture, the strip |
+| `steps.py` | the steps of Undo and Redo, and a song that has no line at the moment. No Qt |
+| `undoing.py` | the part of the page that takes songs off, brings them back, undoes and redoes |
 
 **Rules**
 

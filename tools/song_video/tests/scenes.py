@@ -18,7 +18,9 @@ def _page(window):
     page.choice.update(shape='9:16', fit='blur', colour='black', fade_in=0, fade_out=0)
     page.shape.set_value('9:16')
     page.fit.set_value('blur')
-    page.clear_list()
+    page._coming.drop()
+    page._take_out(set(page.rows))              # (not the Clear button: no words in the bottom bar, no step to undo)
+    page.history.start(None)
     return page
 
 
@@ -127,6 +129,31 @@ def done(window, temp):
     page._refresh()
 
 
+def batch(window, temp):
+    """Several videos were just made: the line under the list is about all of them."""
+    page = _filled(window, temp, *NAMES[:2], LONG)
+    for row in page.rows.values():
+        row.made_from = row.song.order(page.look)
+        row.set_state('done', made=SimpleNamespace(path=row.song.path.with_suffix('.mp4')))
+    page._sum_up(tuple(page.rows))
+    page._refresh()
+
+
+def batch_failed(window, temp):
+    """Two were made and the open song failed: its reason stays beside the news of all."""
+    from core.errors import MultitoolError
+
+    from tools.song_video import texts
+    page = _filled(window, temp, *NAMES[:2], LONG)
+    first, second, third = page.rows.values()
+    first.set_state('failed', error=MultitoolError(texts.SONG_CHANGED))
+    for row in (second, third):
+        row.made_from = row.song.order(page.look)
+        row.set_state('done', made=SimpleNamespace(path=row.song.path.with_suffix('.mp4')))
+    page._sum_up(tuple(page.rows))
+    page._refresh()
+
+
 def failed(window, temp):
     page = _filled(window, temp, NAMES[0], 'broken.mp3')
     first, second = page.rows.values()
@@ -153,5 +180,5 @@ def left(window, temp):
 
 
 SCENES = {'song-empty': empty, 'song-loading': loading, 'song-one': one, 'song-part': part, 'song-wide': wide,
-          'song-no-picture': no_picture, 'song-working': working, 'song-done': done, 'song-failed': failed, 'song-long-name': long_name,
-          'song-left': left}
+          'song-no-picture': no_picture, 'song-working': working, 'song-done': done, 'song-batch': batch, 'song-batch-failed': batch_failed,
+          'song-failed': failed, 'song-long-name': long_name, 'song-left': left}

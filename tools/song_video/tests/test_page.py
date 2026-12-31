@@ -404,7 +404,7 @@ def test_many_songs_are_put_in_little_by_little_and_none_is_forgotten(page, qtbo
     page.accept_files([str(path) for path in many])
     qtbot.waitUntil(lambda: len(page.rows) == 40 and all(row.state == rows.FAILED for row in page.rows.values()), timeout=20000)
     assert [row.song.path.name for row in page.rows.values()] == [path.name for path in many] and page.row is listed(page)[0]
-    assert all(str(row.error) == f'{row.song.path.stem} is broken' for row in page.rows.values()) and not page._early
+    assert all(str(row.error) == f'{row.song.path.stem} is broken' for row in page.rows.values()) and not page._away
     page.open_row(listed(page)[5])
     page.take_off(listed(page)[5])
     assert page.row.song.path.name == 'song 7.mp3'                  # the one below it
