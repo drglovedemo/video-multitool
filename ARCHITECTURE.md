@@ -1,7 +1,7 @@
 # How Video Multitool is built
 
 The map of the code, for anyone who changes it. Contracts between the parts: `docs/contracts/`. The look: `DESIGN.md`. The packaged
-app, setup and updates: `docs/packaging.md`. Read those only when the work touches them. Keep this file under 300 lines and change it in
+app, setup and updates: `docs/packaging.md`. Speed: `docs/speed.md`. Read those only when the work touches them. Keep this file under 300 lines and change it in
 the same commit as what it describes.
 
 ## 1. What it is
@@ -34,7 +34,7 @@ Join, Subtitles and, in the menu Extras, QR codes, Image converter, Remove priva
 `run.pyw` → `app/handover.py` (a second start only hands its files to the running copy) → `app/main.py` (language, fonts, style, window) →
 `app/window.py`. `app/registry.py` finds the pages in `tools/`; `app/navigator.py` builds the bar at the top from them. After the window is up:
 the setup window if ffmpeg or ffprobe is missing (`app/setup/`), the once-a-day look for a new version (`app/update/`), a check for files left
-behind by a crash. If the start fails, `app/startfail.py` writes a log and says so in a small window.
+behind by a crash. A start with a video notes its steps up to the first picture in `startup-times.log` (`core/startlog.py`). If the start fails, `app/startfail.py` writes a log and says so in a small window.
 
 ## 4. How a video is made
 
@@ -151,6 +151,8 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 
 **`design/`:** `smooth.py`, `smooth_scenes.py` how even the movements are; `shots_qt.py` hidden pictures of every screen, `scenes.py` the window's scenes, `clips.py` sample videos, `contact_sheet.py`.
 `preview.py` makes the pictures of the app in README.md (`docs/screenshots/`), with footage it draws itself (`drawn.py`).
+**`perf/`** (what it measured and how to use it: `docs/speed.md`): `cold_start.py`, `warm_open.py`, `open_timing/` (`drive.py`, and the probe it puts into the app) starts and opening a video; `in_use.py` pages, light and dark; `bench.py` 2,000 files on
+the four pages with a list; `idle_cpu.py` doing nothing. `common.py` made-up files and saving, `hidden_desktop.py` an invisible desktop, `inside.py` measuring inside the real window, `memory.py`. `results-windows.json`: the numbers.
 **`packager/`:** the packaged app, its release and how all tests are run (`docs/packaging.md`): `run_tests.py` in parts, `share.py` on half of a PC; `build.py`, `recipe.py`, `check.py` the build and its start check; `windows_build.py` the Windows app on a PC, `whisper_mac.py` whisper.cpp for the Mac app; `release.py` publishes. **`.github/workflows/mac.yml`:** the only workflow: tests and the app on a rented Mac, on request. **`tests/`:** tests of `core/` and `app/`, and what all pages have in common (`tests/pages.py`: pages that may be deleted). **`assets/`:** fonts, icons (`regular`; `fill` for the open page in Monochrome), the app icon.
 
 ## 7. Where data is kept

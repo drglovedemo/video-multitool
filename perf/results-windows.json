@@ -1,0 +1,1412 @@
+{
+ "start, warm": {
+  "unit": "ms",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "this app, source: window shown": {
+    "median": 550.65,
+    "lowest": 546.5,
+    "highest": 561.5,
+    "runs": 7
+   },
+   "this app, source: window answers": {
+    "median": 567.0,
+    "lowest": 546.77,
+    "highest": 577.6,
+    "runs": 7
+   },
+   "this app, packaged: window shown": {
+    "median": 536.37,
+    "lowest": 521.65,
+    "highest": 570.04,
+    "runs": 7
+   },
+   "this app, packaged: window answers": {
+    "median": 547.16,
+    "lowest": 521.92,
+    "highest": 588.08,
+    "runs": 7
+   },
+   "sister app, source: window shown": {
+    "median": 517.24,
+    "lowest": 504.75,
+    "highest": 571.47,
+    "runs": 7
+   },
+   "sister app, source: window answers": {
+    "median": 517.62,
+    "lowest": 505.27,
+    "highest": 572.26,
+    "runs": 7
+   },
+   "sister app, packaged: window shown": {
+    "median": 502.3,
+    "lowest": 499.04,
+    "highest": 522.24,
+    "runs": 7
+   },
+   "sister app, packaged: window answers": {
+    "median": 508.41,
+    "lowest": 500.82,
+    "highest": 523.43,
+    "runs": 7
+   }
+  }
+ },
+ "computer": "Windows 11, 24 processors, Python 3.15.1",
+ "start with a file, this app, source": {
+  "unit": "ms",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "Python running": {
+    "median": 60.0,
+    "lowest": 50.0,
+    "highest": 60.0,
+    "runs": 7
+   },
+   "Qt loaded": {
+    "median": 130.0,
+    "lowest": 120.0,
+    "highest": 130.0,
+    "runs": 7
+   },
+   "window code loaded": {
+    "median": 270.0,
+    "lowest": 260.0,
+    "highest": 270.0,
+    "runs": 7
+   },
+   "style set": {
+    "median": 280.0,
+    "lowest": 270.0,
+    "highest": 280.0,
+    "runs": 7
+   },
+   "window frame": {
+    "median": 330.0,
+    "lowest": 320.0,
+    "highest": 330.0,
+    "runs": 7
+   },
+   "Convert page": {
+    "median": 370.0,
+    "lowest": 350.0,
+    "highest": 370.0,
+    "runs": 7
+   },
+   "pages loaded": {
+    "median": 380.0,
+    "lowest": 360.0,
+    "highest": 380.0,
+    "runs": 7
+   },
+   "Settings page": {
+    "median": 410.0,
+    "lowest": 400.0,
+    "highest": 420.0,
+    "runs": 7
+   },
+   "window built": {
+    "median": 420.0,
+    "lowest": 410.0,
+    "highest": 420.0,
+    "runs": 7
+   },
+   "Player page": {
+    "median": 620.0,
+    "lowest": 600.0,
+    "highest": 630.0,
+    "runs": 7
+   },
+   "QR codes page": {
+    "median": 700.0,
+    "lowest": 690.0,
+    "highest": 710.0,
+    "runs": 7
+   },
+   "window shown": {
+    "median": 700.0,
+    "lowest": 690.0,
+    "highest": 710.0,
+    "runs": 7
+   },
+   "Image converter page": {
+    "median": 750.0,
+    "lowest": 730.0,
+    "highest": 760.0,
+    "runs": 7
+   },
+   "ffprobe ready": {
+    "median": 790.0,
+    "lowest": 770.0,
+    "highest": 790.0,
+    "runs": 7
+   },
+   "Trim page": {
+    "median": 800.0,
+    "lowest": 790.0,
+    "highest": 810.0,
+    "runs": 7
+   },
+   "file read": {
+    "median": 810.0,
+    "lowest": 800.0,
+    "highest": 820.0,
+    "runs": 7
+   },
+   "multimedia loaded": {
+    "median": 820.0,
+    "lowest": 800.0,
+    "highest": 830.0,
+    "runs": 7
+   },
+   "Remove private info page": {
+    "median": 870.0,
+    "lowest": 840.0,
+    "highest": 880.0,
+    "runs": 7
+   },
+   "Song to video page": {
+    "median": 930.0,
+    "lowest": 880.0,
+    "highest": 950.0,
+    "runs": 7
+   },
+   "GIFs & frames page": {
+    "median": 1070.0,
+    "lowest": 1000.0,
+    "highest": 1130.0,
+    "runs": 7
+   },
+   "Colour palette page": {
+    "median": 1130.0,
+    "lowest": 1030.0,
+    "highest": 1180.0,
+    "runs": 7
+   },
+   "Size calculator page": {
+    "median": 1170.0,
+    "lowest": 1070.0,
+    "highest": 1200.0,
+    "runs": 7
+   },
+   "first picture": {
+    "median": 1210.0,
+    "lowest": 1110.0,
+    "highest": 1260.0,
+    "runs": 7
+   }
+  }
+ },
+ "start with a file, this app, packaged": {
+  "unit": "ms",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "Python running": {
+    "median": 120.0,
+    "lowest": 120.0,
+    "highest": 140.0,
+    "runs": 7
+   },
+   "Qt loaded": {
+    "median": 140.0,
+    "lowest": 140.0,
+    "highest": 170.0,
+    "runs": 7
+   },
+   "window code loaded": {
+    "median": 260.0,
+    "lowest": 250.0,
+    "highest": 310.0,
+    "runs": 7
+   },
+   "style set": {
+    "median": 270.0,
+    "lowest": 260.0,
+    "highest": 320.0,
+    "runs": 7
+   },
+   "window frame": {
+    "median": 330.0,
+    "lowest": 310.0,
+    "highest": 380.0,
+    "runs": 7
+   },
+   "Convert page": {
+    "median": 360.0,
+    "lowest": 340.0,
+    "highest": 420.0,
+    "runs": 7
+   },
+   "pages loaded": {
+    "median": 370.0,
+    "lowest": 350.0,
+    "highest": 430.0,
+    "runs": 7
+   },
+   "Settings page": {
+    "median": 390.0,
+    "lowest": 380.0,
+    "highest": 460.0,
+    "runs": 7
+   },
+   "window built": {
+    "median": 400.0,
+    "lowest": 380.0,
+    "highest": 460.0,
+    "runs": 7
+   },
+   "Player page": {
+    "median": 590.0,
+    "lowest": 580.0,
+    "highest": 670.0,
+    "runs": 7
+   },
+   "QR codes page": {
+    "median": 670.0,
+    "lowest": 660.0,
+    "highest": 760.0,
+    "runs": 7
+   },
+   "window shown": {
+    "median": 670.0,
+    "lowest": 660.0,
+    "highest": 760.0,
+    "runs": 7
+   },
+   "Image converter page": {
+    "median": 710.0,
+    "lowest": 700.0,
+    "highest": 810.0,
+    "runs": 7
+   },
+   "ffprobe ready": {
+    "median": 740.0,
+    "lowest": 730.0,
+    "highest": 850.0,
+    "runs": 7
+   },
+   "Trim page": {
+    "median": 760.0,
+    "lowest": 760.0,
+    "highest": 870.0,
+    "runs": 7
+   },
+   "file read": {
+    "median": 770.0,
+    "lowest": 760.0,
+    "highest": 880.0,
+    "runs": 7
+   },
+   "multimedia loaded": {
+    "median": 780.0,
+    "lowest": 770.0,
+    "highest": 890.0,
+    "runs": 7
+   },
+   "Remove private info page": {
+    "median": 820.0,
+    "lowest": 810.0,
+    "highest": 930.0,
+    "runs": 7
+   },
+   "Song to video page": {
+    "median": 860.0,
+    "lowest": 840.0,
+    "highest": 960.0,
+    "runs": 7
+   },
+   "GIFs & frames page": {
+    "median": 980.0,
+    "lowest": 950.0,
+    "highest": 1090.0,
+    "runs": 7
+   },
+   "Colour palette page": {
+    "median": 1010.0,
+    "lowest": 980.0,
+    "highest": 1120.0,
+    "runs": 7
+   },
+   "Size calculator page": {
+    "median": 1050.0,
+    "lowest": 1020.0,
+    "highest": 1160.0,
+    "runs": 7
+   },
+   "first picture": {
+    "median": 1100.0,
+    "lowest": 1060.0,
+    "highest": 1200.0,
+    "runs": 7
+   }
+  }
+ },
+ "start with a file, sister app, source": {
+  "unit": "ms",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "Python running": {
+    "median": 30.0,
+    "lowest": 30.0,
+    "highest": 40.0,
+    "runs": 7
+   },
+   "Qt loaded": {
+    "median": 140.0,
+    "lowest": 130.0,
+    "highest": 150.0,
+    "runs": 7
+   },
+   "FFmpeg ready": {
+    "median": 140.0,
+    "lowest": 130.0,
+    "highest": 150.0,
+    "runs": 7
+   },
+   "window code loaded": {
+    "median": 260.0,
+    "lowest": 250.0,
+    "highest": 260.0,
+    "runs": 7
+   },
+   "style set": {
+    "median": 260.0,
+    "lowest": 250.0,
+    "highest": 270.0,
+    "runs": 7
+   },
+   "window frame": {
+    "median": 320.0,
+    "lowest": 300.0,
+    "highest": 330.0,
+    "runs": 7
+   },
+   "Player page": {
+    "median": 410.0,
+    "lowest": 400.0,
+    "highest": 420.0,
+    "runs": 7
+   },
+   "tools loaded": {
+    "median": 420.0,
+    "lowest": 400.0,
+    "highest": 430.0,
+    "runs": 7
+   },
+   "window built": {
+    "median": 430.0,
+    "lowest": 410.0,
+    "highest": 440.0,
+    "runs": 7
+   },
+   "window shown": {
+    "median": 560.0,
+    "lowest": 540.0,
+    "highest": 570.0,
+    "runs": 7
+   },
+   "sound output open": {
+    "median": 580.0,
+    "lowest": 570.0,
+    "highest": 600.0,
+    "runs": 7
+   },
+   "first sound": {
+    "median": 630.0,
+    "lowest": 620.0,
+    "highest": 650.0,
+    "runs": 7
+   }
+  }
+ },
+ "start with a file, sister app, packaged": {
+  "unit": "ms",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "Python running": {
+    "median": 100.0,
+    "lowest": 100.0,
+    "highest": 110.0,
+    "runs": 7
+   },
+   "Qt loaded": {
+    "median": 140.0,
+    "lowest": 140.0,
+    "highest": 150.0,
+    "runs": 7
+   },
+   "FFmpeg ready": {
+    "median": 190.0,
+    "lowest": 180.0,
+    "highest": 200.0,
+    "runs": 7
+   },
+   "window code loaded": {
+    "median": 270.0,
+    "lowest": 260.0,
+    "highest": 290.0,
+    "runs": 7
+   },
+   "style set": {
+    "median": 270.0,
+    "lowest": 270.0,
+    "highest": 290.0,
+    "runs": 7
+   },
+   "window frame": {
+    "median": 330.0,
+    "lowest": 320.0,
+    "highest": 350.0,
+    "runs": 7
+   },
+   "Player page": {
+    "median": 410.0,
+    "lowest": 400.0,
+    "highest": 440.0,
+    "runs": 7
+   },
+   "tools loaded": {
+    "median": 420.0,
+    "lowest": 410.0,
+    "highest": 450.0,
+    "runs": 7
+   },
+   "window built": {
+    "median": 430.0,
+    "lowest": 420.0,
+    "highest": 460.0,
+    "runs": 7
+   },
+   "window shown": {
+    "median": 560.0,
+    "lowest": 550.0,
+    "highest": 610.0,
+    "runs": 7
+   },
+   "sound output open": {
+    "median": 590.0,
+    "lowest": 580.0,
+    "highest": 640.0,
+    "runs": 7
+   },
+   "first sound": {
+    "median": 620.0,
+    "lowest": 610.0,
+    "highest": 690.0,
+    "runs": 7
+   }
+  }
+ },
+ "start, cold (a new copy, from the disk)": {
+  "unit": "ms",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "this app, packaged: window shown": {
+    "median": 1039.5,
+    "lowest": 984.34,
+    "highest": 1061.27,
+    "runs": 5
+   },
+   "this app, packaged: window answers": {
+    "median": 1040.19,
+    "lowest": 1010.27,
+    "highest": 1087.92,
+    "runs": 5
+   },
+   "sister app, packaged: window shown": {
+    "median": 963.31,
+    "lowest": 919.91,
+    "highest": 1055.52,
+    "runs": 5
+   },
+   "sister app, packaged: window answers": {
+    "median": 963.48,
+    "lowest": 920.22,
+    "highest": 1055.88,
+    "runs": 5
+   }
+  }
+ },
+ "handing a file to the open app": {
+  "unit": "ms",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "this app, source": {
+    "median": 78.91,
+    "lowest": 69.3,
+    "highest": 93.5,
+    "runs": 10
+   },
+   "this app, packaged": {
+    "median": 171.6,
+    "lowest": 155.44,
+    "highest": 290.49,
+    "runs": 10
+   },
+   "sister app, source": {
+    "median": 38.53,
+    "lowest": 36.12,
+    "highest": 50.69,
+    "runs": 10
+   },
+   "sister app, packaged": {
+    "median": 35.8,
+    "lowest": 33.87,
+    "highest": 40.62,
+    "runs": 10
+   }
+  }
+ },
+ "opening a video, app closed": {
+  "unit": "ms",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "python_up": {
+    "median": 37.19,
+    "lowest": 29.92,
+    "highest": 41.27,
+    "runs": 7
+   },
+   "window_shown": {
+    "median": 639.77,
+    "lowest": 603.15,
+    "highest": 694.13,
+    "runs": 7
+   },
+   "arrived": {
+    "median": 640.38,
+    "lowest": 603.58,
+    "highest": 694.63,
+    "runs": 7
+   },
+   "handed": {
+    "median": 640.85,
+    "lowest": 603.95,
+    "highest": 695.05,
+    "runs": 7
+   },
+   "read_start": {
+    "median": 818.43,
+    "lowest": 755.01,
+    "highest": 867.29,
+    "runs": 7
+   },
+   "read_end": {
+    "median": 895.87,
+    "lowest": 820.1,
+    "highest": 946.41,
+    "runs": 7
+   },
+   "player_open": {
+    "median": 916.81,
+    "lowest": 853.31,
+    "highest": 962.42,
+    "runs": 7
+   },
+   "multimedia_start": {
+    "median": 917.75,
+    "lowest": 853.9,
+    "highest": 963.04,
+    "runs": 7
+   },
+   "multimedia_loaded": {
+    "median": 922.07,
+    "lowest": 858.0,
+    "highest": 968.16,
+    "runs": 7
+   },
+   "player_open_done": {
+    "median": 940.39,
+    "lowest": 875.79,
+    "highest": 986.13,
+    "runs": 7
+   },
+   "play_called": {
+    "median": 941.04,
+    "lowest": 876.11,
+    "highest": 986.43,
+    "runs": 7
+   },
+   "qt_has_loaded": {
+    "median": 1004.95,
+    "lowest": 935.01,
+    "highest": 1054.98,
+    "runs": 7
+   },
+   "first_frame": {
+    "median": 1175.98,
+    "lowest": 1100.8,
+    "highest": 1247.58,
+    "runs": 7
+   },
+   "first_picture": {
+    "median": 1233.55,
+    "lowest": 1164.76,
+    "highest": 1295.85,
+    "runs": 7
+   }
+  }
+ },
+ "opening a video, app open: the first one": {
+  "unit": "ms",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "python_up": {
+    "median": 28.29,
+    "lowest": 28.29,
+    "highest": 28.29,
+    "runs": 1
+   },
+   "arrived": {
+    "median": 61.6,
+    "lowest": 61.6,
+    "highest": 61.6,
+    "runs": 1
+   },
+   "handed": {
+    "median": 62.03,
+    "lowest": 62.03,
+    "highest": 62.03,
+    "runs": 1
+   },
+   "second_copy_ended": {
+    "median": 73.91,
+    "lowest": 73.91,
+    "highest": 73.91,
+    "runs": 1
+   },
+   "window_shown": {
+    "median": 74.82,
+    "lowest": 74.82,
+    "highest": 74.82,
+    "runs": 1
+   },
+   "read_start": {
+    "median": 95.12,
+    "lowest": 95.12,
+    "highest": 95.12,
+    "runs": 1
+   },
+   "read_end": {
+    "median": 146.48,
+    "lowest": 146.48,
+    "highest": 146.48,
+    "runs": 1
+   },
+   "player_open": {
+    "median": 149.69,
+    "lowest": 149.69,
+    "highest": 149.69,
+    "runs": 1
+   },
+   "multimedia_start": {
+    "median": 150.37,
+    "lowest": 150.37,
+    "highest": 150.37,
+    "runs": 1
+   },
+   "multimedia_loaded": {
+    "median": 154.82,
+    "lowest": 154.82,
+    "highest": 154.82,
+    "runs": 1
+   },
+   "player_open_done": {
+    "median": 171.58,
+    "lowest": 171.58,
+    "highest": 171.58,
+    "runs": 1
+   },
+   "play_called": {
+    "median": 171.85,
+    "lowest": 171.85,
+    "highest": 171.85,
+    "runs": 1
+   },
+   "qt_has_loaded": {
+    "median": 182.3,
+    "lowest": 182.3,
+    "highest": 182.3,
+    "runs": 1
+   },
+   "first_frame": {
+    "median": 331.2,
+    "lowest": 331.2,
+    "highest": 331.2,
+    "runs": 1
+   },
+   "first_picture": {
+    "median": 368.25,
+    "lowest": 368.25,
+    "highest": 368.25,
+    "runs": 1
+   }
+  }
+ },
+ "opening a video, app open: the next ones": {
+  "unit": "ms",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "python_up": {
+    "median": 26.15,
+    "lowest": 25.11,
+    "highest": 28.04,
+    "runs": 7
+   },
+   "arrived": {
+    "median": 60.27,
+    "lowest": 57.47,
+    "highest": 63.02,
+    "runs": 7
+   },
+   "handed": {
+    "median": 60.54,
+    "lowest": 57.75,
+    "highest": 63.34,
+    "runs": 7
+   },
+   "window_shown": {
+    "median": 64.68,
+    "lowest": 61.9,
+    "highest": 67.57,
+    "runs": 7
+   },
+   "second_copy_ended": {
+    "median": 71.63,
+    "lowest": 69.09,
+    "highest": 74.65,
+    "runs": 7
+   },
+   "read_start": {
+    "median": 98.6,
+    "lowest": 94.22,
+    "highest": 104.78,
+    "runs": 7
+   },
+   "read_end": {
+    "median": 144.79,
+    "lowest": 140.88,
+    "highest": 157.49,
+    "runs": 7
+   },
+   "player_open": {
+    "median": 146.54,
+    "lowest": 141.48,
+    "highest": 162.53,
+    "runs": 7
+   },
+   "player_open_done": {
+    "median": 147.27,
+    "lowest": 141.92,
+    "highest": 163.02,
+    "runs": 7
+   },
+   "play_called": {
+    "median": 147.47,
+    "lowest": 142.11,
+    "highest": 163.2,
+    "runs": 7
+   },
+   "qt_has_loaded": {
+    "median": 161.83,
+    "lowest": 152.73,
+    "highest": 183.37,
+    "runs": 7
+   },
+   "first_frame": {
+    "median": 240.9,
+    "lowest": 199.62,
+    "highest": 268.5,
+    "runs": 7
+   },
+   "first_picture": {
+    "median": 256.85,
+    "lowest": 207.6,
+    "highest": 293.71,
+    "runs": 7
+   }
+  }
+ },
+ "in use": {
+  "unit": "ms",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "show a page for the first time (each page once)": {
+    "median": 9.24,
+    "lowest": 6.26,
+    "highest": 98.47,
+    "runs": 15
+   },
+   "open page convert": {
+    "median": 4.81,
+    "lowest": 4.36,
+    "highest": 5.94,
+    "runs": 5
+   },
+   "open page qr": {
+    "median": 4.53,
+    "lowest": 4.27,
+    "highest": 5.33,
+    "runs": 5
+   },
+   "open page images": {
+    "median": 5.11,
+    "lowest": 4.67,
+    "highest": 5.95,
+    "runs": 5
+   },
+   "open page trim": {
+    "median": 3.66,
+    "lowest": 3.55,
+    "highest": 4.72,
+    "runs": 5
+   },
+   "open page private_info": {
+    "median": 3.84,
+    "lowest": 3.53,
+    "highest": 4.63,
+    "runs": 5
+   },
+   "open page song_video": {
+    "median": 4.31,
+    "lowest": 3.85,
+    "highest": 4.62,
+    "runs": 5
+   },
+   "open page gifs": {
+    "median": 3.9,
+    "lowest": 3.35,
+    "highest": 4.02,
+    "runs": 5
+   },
+   "open page palette": {
+    "median": 4.45,
+    "lowest": 3.72,
+    "highest": 4.85,
+    "runs": 5
+   },
+   "open page player": {
+    "median": 4.0,
+    "lowest": 3.44,
+    "highest": 4.24,
+    "runs": 5
+   },
+   "open page size_calc": {
+    "median": 5.22,
+    "lowest": 4.94,
+    "highest": 5.43,
+    "runs": 5
+   },
+   "open page library": {
+    "median": 3.83,
+    "lowest": 3.54,
+    "highest": 3.96,
+    "runs": 5
+   },
+   "open page adjust": {
+    "median": 3.91,
+    "lowest": 3.37,
+    "highest": 4.25,
+    "runs": 5
+   },
+   "open page join": {
+    "median": 3.92,
+    "lowest": 3.42,
+    "highest": 4.35,
+    "runs": 5
+   },
+   "open page subtitles": {
+    "median": 4.18,
+    "lowest": 3.95,
+    "highest": 4.36,
+    "runs": 5
+   },
+   "open page settings": {
+    "median": 7.44,
+    "lowest": 6.68,
+    "highest": 7.87,
+    "runs": 5
+   },
+   "change to light": {
+    "median": 237.02,
+    "lowest": 236.57,
+    "highest": 247.05,
+    "runs": 5
+   },
+   "change to dark": {
+    "median": 236.25,
+    "lowest": 234.62,
+    "highest": 237.69,
+    "runs": 5
+   },
+   "change to light, 200 videos in Convert": {
+    "median": 562.97,
+    "lowest": 562.94,
+    "highest": 577.79,
+    "runs": 3
+   },
+   "change to dark, 200 videos in Convert": {
+    "median": 566.5,
+    "lowest": 538.33,
+    "highest": 574.44,
+    "runs": 3
+   },
+   "open page convert, 200 videos in it": {
+    "median": 19.1,
+    "lowest": 18.35,
+    "highest": 19.54,
+    "runs": 5
+   }
+  }
+ },
+ "processor while nothing is done": {
+  "unit": "% of one processor",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "window open, nothing in it": {
+    "median": 0.04,
+    "lowest": 0.03,
+    "highest": 0.04,
+    "runs": 3
+   },
+   "a video plays (1920x1080)": {
+    "median": 36.05,
+    "lowest": 34.97,
+    "highest": 37.7,
+    "runs": 3
+   },
+   "the video is paused": {
+    "median": 0.98,
+    "lowest": 0.98,
+    "highest": 1.06,
+    "runs": 3
+   },
+   "put away, as in the tray, with the paused video": {
+    "median": 1.19,
+    "lowest": 0.99,
+    "highest": 1.2,
+    "runs": 3
+   },
+   "put away, nothing in it": {
+    "median": 0.12,
+    "lowest": 0.12,
+    "highest": 0.13,
+    "runs": 3
+   }
+  }
+ },
+ "memory": {
+  "unit": "MB",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "window open, nothing in it": {
+    "median": 103.9,
+    "lowest": 103.9,
+    "highest": 103.9,
+    "runs": 1
+   },
+   "a video plays (1920x1080)": {
+    "median": 402.2,
+    "lowest": 402.2,
+    "highest": 402.2,
+    "runs": 1
+   },
+   "the video is paused": {
+    "median": 401.7,
+    "lowest": 401.7,
+    "highest": 401.7,
+    "runs": 1
+   },
+   "put away, as in the tray, with the paused video": {
+    "median": 401.7,
+    "lowest": 401.7,
+    "highest": 401.7,
+    "runs": 1
+   },
+   "put away, nothing in it": {
+    "median": 246.2,
+    "lowest": 246.2,
+    "highest": 246.2,
+    "runs": 1
+   }
+  }
+ },
+ "2000 files in library": {
+  "unit": "ms, MB",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "memory before (MB)": {
+    "median": 106.8,
+    "lowest": 106.8,
+    "highest": 120.9,
+    "runs": 3
+   },
+   "adding: the page takes them": {
+    "median": 8.04,
+    "lowest": 7.0,
+    "highest": 8.28,
+    "runs": 3
+   },
+   "adding: all in the list": {
+    "median": 115.64,
+    "lowest": 113.11,
+    "highest": 357.8,
+    "runs": 3
+   },
+   "adding: all read": {
+    "median": 30168.77,
+    "lowest": 30132.75,
+    "highest": 31838.3,
+    "runs": 3
+   },
+   "adding: longest standstill": {
+    "median": 134.8,
+    "lowest": 134.1,
+    "highest": 187.4,
+    "runs": 3
+   },
+   "adding: own work in one go": {
+    "median": 98.8,
+    "lowest": 94.5,
+    "highest": 106.3,
+    "runs": 3
+   },
+   "adding: standstills over 100 ms": {
+    "median": 9.0,
+    "lowest": 5.0,
+    "highest": 10.0,
+    "runs": 3
+   },
+   "memory with the files (MB)": {
+    "median": 126.0,
+    "lowest": 124.0,
+    "highest": 138.7,
+    "runs": 3
+   },
+   "opening the page with the files": {
+    "median": 41.68,
+    "lowest": 28.09,
+    "highest": 44.71,
+    "runs": 3
+   },
+   "clearing: empty": {
+    "median": 35.24,
+    "lowest": 34.48,
+    "highest": 44.5,
+    "runs": 3
+   },
+   "clearing: longest standstill": {
+    "median": 14.8,
+    "lowest": 14.2,
+    "highest": 17.2,
+    "runs": 3
+   },
+   "clearing: own work in one go": {
+    "median": 14.5,
+    "lowest": 14.2,
+    "highest": 16.5,
+    "runs": 3
+   },
+   "memory after clearing (MB)": {
+    "median": 126.0,
+    "lowest": 124.0,
+    "highest": 138.7,
+    "runs": 3
+   },
+   "memory at most (MB)": {
+    "median": 199.3,
+    "lowest": 197.2,
+    "highest": 230.3,
+    "runs": 3
+   }
+  }
+ },
+ "2000 files in player": {
+  "unit": "ms, MB",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "memory before (MB)": {
+    "median": 106.2,
+    "lowest": 105.4,
+    "highest": 106.5,
+    "runs": 3
+   },
+   "adding: the page takes them": {
+    "median": 2.52,
+    "lowest": 2.42,
+    "highest": 2.65,
+    "runs": 3
+   },
+   "adding: all in the list": {
+    "median": 73.66,
+    "lowest": 70.22,
+    "highest": 106.31,
+    "runs": 3
+   },
+   "adding: all read": {
+    "median": 1229.9,
+    "lowest": 1203.56,
+    "highest": 1331.0,
+    "runs": 3
+   },
+   "adding: longest standstill": {
+    "median": 143.0,
+    "lowest": 132.8,
+    "highest": 180.6,
+    "runs": 3
+   },
+   "adding: own work in one go": {
+    "median": 35.8,
+    "lowest": 32.0,
+    "highest": 41.4,
+    "runs": 3
+   },
+   "adding: standstills over 100 ms": {
+    "median": 1.0,
+    "lowest": 1.0,
+    "highest": 1.0,
+    "runs": 3
+   },
+   "memory with the files (MB)": {
+    "median": 246.7,
+    "lowest": 245.1,
+    "highest": 246.9,
+    "runs": 3
+   },
+   "opening the page with the files": {
+    "median": 23.86,
+    "lowest": 22.14,
+    "highest": 23.99,
+    "runs": 3
+   },
+   "clearing: empty": {
+    "median": 67.38,
+    "lowest": 45.13,
+    "highest": 128.31,
+    "runs": 3
+   },
+   "clearing: longest standstill": {
+    "median": 37.3,
+    "lowest": 27.6,
+    "highest": 86.0,
+    "runs": 3
+   },
+   "clearing: own work in one go": {
+    "median": 18.9,
+    "lowest": 16.1,
+    "highest": 19.3,
+    "runs": 3
+   },
+   "memory after clearing (MB)": {
+    "median": 198.7,
+    "lowest": 198.5,
+    "highest": 198.8,
+    "runs": 3
+   },
+   "memory at most (MB)": {
+    "median": 258.7,
+    "lowest": 258.5,
+    "highest": 260.0,
+    "runs": 3
+   }
+  }
+ },
+ "2000 files in images": {
+  "unit": "ms, MB",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "memory before (MB)": {
+    "median": 107.0,
+    "lowest": 106.4,
+    "highest": 107.0,
+    "runs": 3
+   },
+   "adding: the page takes them": {
+    "median": 2.21,
+    "lowest": 2.19,
+    "highest": 2.92,
+    "runs": 3
+   },
+   "adding: all in the list": {
+    "median": 158.13,
+    "lowest": 115.88,
+    "highest": 319.61,
+    "runs": 3
+   },
+   "adding: all read": {
+    "median": 11547.85,
+    "lowest": 11053.61,
+    "highest": 14959.35,
+    "runs": 3
+   },
+   "adding: longest standstill": {
+    "median": 4596.7,
+    "lowest": 416.5,
+    "highest": 6222.6,
+    "runs": 3
+   },
+   "adding: own work in one go": {
+    "median": 4476.6,
+    "lowest": 412.2,
+    "highest": 6145.0,
+    "runs": 3
+   },
+   "adding: standstills over 100 ms": {
+    "median": 6.0,
+    "lowest": 6.0,
+    "highest": 38.0,
+    "runs": 3
+   },
+   "memory with the files (MB)": {
+    "median": 121.3,
+    "lowest": 120.1,
+    "highest": 121.9,
+    "runs": 3
+   },
+   "opening the page with the files": {
+    "median": 35.65,
+    "lowest": 21.32,
+    "highest": 38.37,
+    "runs": 3
+   },
+   "clearing: empty": {
+    "median": 28.85,
+    "lowest": 25.58,
+    "highest": 31.17,
+    "runs": 3
+   },
+   "clearing: longest standstill": {
+    "median": 6.6,
+    "lowest": 6.2,
+    "highest": 6.9,
+    "runs": 3
+   },
+   "clearing: own work in one go": {
+    "median": 8.6,
+    "lowest": 8.0,
+    "highest": 8.8,
+    "runs": 3
+   },
+   "memory after clearing (MB)": {
+    "median": 121.6,
+    "lowest": 121.5,
+    "highest": 122.5,
+    "runs": 3
+   },
+   "memory at most (MB)": {
+    "median": 188.3,
+    "lowest": 186.9,
+    "highest": 189.0,
+    "runs": 3
+   }
+  }
+ },
+ "2000 files in convert": {
+  "unit": "ms, MB",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "memory before (MB)": {
+    "median": 104.1,
+    "lowest": 103.9,
+    "highest": 104.2,
+    "runs": 3
+   },
+   "adding: the page takes them": {
+    "median": 2.12,
+    "lowest": 2.08,
+    "highest": 2.46,
+    "runs": 3
+   },
+   "adding: all in the list": {
+    "median": 28873.59,
+    "lowest": 26970.76,
+    "highest": 29034.75,
+    "runs": 3
+   },
+   "adding: all read": {
+    "median": 34806.84,
+    "lowest": 32676.57,
+    "highest": 34910.42,
+    "runs": 3
+   },
+   "adding: longest standstill": {
+    "median": 107.4,
+    "lowest": 103.3,
+    "highest": 109.8,
+    "runs": 3
+   },
+   "adding: own work in one go": {
+    "median": 108.1,
+    "lowest": 104.2,
+    "highest": 109.3,
+    "runs": 3
+   },
+   "adding: standstills over 100 ms": {
+    "median": 1.0,
+    "lowest": 1.0,
+    "highest": 1.0,
+    "runs": 3
+   },
+   "memory with the files (MB)": {
+    "median": 752.1,
+    "lowest": 749.7,
+    "highest": 753.4,
+    "runs": 3
+   },
+   "opening the page with the files": {
+    "median": 384.16,
+    "lowest": 375.2,
+    "highest": 412.41,
+    "runs": 3
+   },
+   "clearing: empty": {
+    "median": 123584.44,
+    "lowest": 121856.68,
+    "highest": 126731.04,
+    "runs": 3
+   },
+   "clearing: longest standstill": {
+    "median": 123045.5,
+    "lowest": 121319.2,
+    "highest": 126089.4,
+    "runs": 3
+   },
+   "clearing: own work in one go": {
+    "median": 119542.6,
+    "lowest": 119334.8,
+    "highest": 123229.0,
+    "runs": 3
+   },
+   "memory after clearing (MB)": {
+    "median": 375.9,
+    "lowest": 370.9,
+    "highest": 377.2,
+    "runs": 3
+   },
+   "memory at most (MB)": {
+    "median": 813.8,
+    "lowest": 812.5,
+    "highest": 814.4,
+    "runs": 3
+   }
+  }
+ }
+}

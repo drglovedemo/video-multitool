@@ -13,7 +13,7 @@
   Motion or the Animations setting (``core.motion``).
 - **Rounded tooltips.** Qt's tooltip window gets a see-through background, like the menus.
 - **List cells and message boxes.** The words of a list's cells stand under their header's words, and message
-  boxes show the app's own signs.
+  boxes show the app's own signs and make no Windows sound.
 
 Installed once by ``app.main`` (``app.setStyle(AppStyle())``); the style sheet (``core.theme.QSS``) sits on top and
 leaves these parts to it because its ``::indicator`` rules only give a size. Without this style (tests that only set the style
@@ -26,7 +26,7 @@ from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPen
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import (QAbstractButton, QAbstractScrollArea, QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QLabel, QLineEdit,
-                               QMenu, QPushButton, QProxyStyle, QStyle, QStyledItemDelegate, QStyleOptionButton,
+                               QMenu, QMessageBox, QPushButton, QProxyStyle, QStyle, QStyledItemDelegate, QStyleOptionButton,
                                QStyleOptionViewItem, QStylePainter, QTabBar, QTableView, QToolButton, QTreeView)
 
 from . import icons, motion, theme, wheel
@@ -101,6 +101,13 @@ class ComboItems(QStyledItemDelegate):
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             draw_mark(painter, box, theme.PALETTE['text'], 1.0, 2.0)
             painter.restore()
+
+
+def hush(box: QMessageBox):
+    """A message box that is about to show makes no Windows alert sound. Qt picks the sound by the box's kind (information, question, error); with
+    the same sign set as a plain picture it has no kind."""
+    if box.icon() != QMessageBox.Icon.NoIcon:
+        box.setIconPixmap(box.iconPixmap())
 
 
 class AppStyle(QProxyStyle):
@@ -186,6 +193,8 @@ class AppStyle(QProxyStyle):
 
     def polish(self, target):
         result = super().polish(target)
+        if isinstance(target, QMessageBox):
+            hush(target)
         if isinstance(target, QApplication):        # Qt installs this style (also inside every style sheet change):
             theme.hold_font()                       # the body font stays the app's font (theme.app_font)
         elif isinstance(target, QComboBox) and not target.property('round_popup'):

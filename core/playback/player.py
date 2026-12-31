@@ -20,7 +20,7 @@ from collections import deque
 from PySide6.QtCore import QCoreApplication, QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QGuiApplication, QImage
 
-from core import frames, media
+from core import frames, media, startlog
 from core.strip import image
 
 from . import card, equalizer, sound, texts
@@ -44,6 +44,7 @@ def _multimedia():
     from PySide6 import QtMultimedia
     if first:
         _silence()
+        startlog.note('multimedia loaded')
     return QtMultimedia
 
 

@@ -1,5 +1,6 @@
-"""Start-up timing log. Notes how long each step of a start took, up to the window being ready, and adds one line to ``startup-times.log`` next to settings.json (the last
-30 starts are kept). After a slow start, that line says which step was slow. Thread-safe. Never raises: a log that cannot be written is skipped."""
+"""Start-up timing log of a start with a video. Notes how long each step took, up to the video's first picture in the window (or ``LIMIT_S``, when none
+comes: a song has none), and adds one line to ``startup-times.log`` next to settings.json (the last 30 starts are kept). After a slow start, that
+line says which step was slow. Thread-safe. Never raises: a log that cannot be written is skipped."""
 from __future__ import annotations
 
 import threading
@@ -8,6 +9,7 @@ import time
 from . import system
 
 KEEP = 30                   # lines kept in the log
+LIMIT_S = 60                # after the window is up: then the line is written without a picture
 FILE_NAME = 'startup-times.log'
 
 _lock = threading.Lock()
@@ -35,14 +37,20 @@ def line() -> str:
     return time.strftime('%Y-%m-%d %H:%M') + '  ' + ' | '.join(f'{name} {seconds:.2f} s' for name, seconds in steps)
 
 
-def finish(step: str):
-    """Note the last step and write the line. Only the first call does anything."""
+def finish(step: str) -> threading.Thread | None:
+    """Note the last step and write the line, on a thread of its own: this is called while the window is painted. Only the first call does anything."""
     global _done
     if _started is None or _done:
-        return
+        return None
     note(step)
     with _lock:
         _done = True
+    writer = threading.Thread(target=_write, name='startlog')
+    writer.start()
+    return writer
+
+
+def _write():
     try:
         from .settings import config_path
         path = config_path().parent / FILE_NAME

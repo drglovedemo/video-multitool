@@ -8,7 +8,7 @@ from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from pathlib import Path
 
-from . import proc, texts
+from . import proc, startlog, texts
 from .errors import MediaError
 from .folders import natural_key
 from .identity import HIDDEN_PREFIXES
@@ -126,6 +126,7 @@ def _probe(path, chapters: bool, cancel, level: str) -> tuple[dict, str]:
     if chapters:
         args.append('-show_chapters')
     result = proc.run(args + ['-of', 'json', str(path)], cancel=cancel, check=False)
+    startlog.note('ffprobe ready')              # its first answer after the start
     if result.returncode:
         if not path.stat().st_size:
             raise MediaError(texts.MEDIA_EMPTY.format(name=path.name))
