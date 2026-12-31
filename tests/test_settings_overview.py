@@ -269,3 +269,13 @@ def test_a_section_goes_over_as_a_page_does(qtbot, window, view, monkeypatch):
     assert id(view.scroll) in moves._sheets and view.open_key == 'look'
     qtbot.waitUntil(lambda: motion.at_rest() and not moves._sheets, timeout=5000)
     assert window.settings_page.look.appearance.isVisible()
+
+
+def test_every_row_has_search_words_in_both_languages(window, view):
+    from app.settings import page as settings_page
+    assert all(section.words.get(row, '').strip() for section in view.sections.values() for group in section.groups for row in group.rows)
+    import importlib
+    for section in view.sections:
+        for code in ('texts', 'texts_es_mx'):
+            module = importlib.import_module(f'{settings_page.__package__}.{section}.{code}')
+            assert all(value.strip() for name, value in vars(module).items() if name.endswith('_WORDS'))
