@@ -27,6 +27,10 @@ class PlayerSection(Section):
         return self.settings.section(PLAYER).get(MEDIA_KEYS) is not False
 
     def setting_changed(self, key: str):
+        if key == REOPEN_LIST:              # setup's options step changes it too
+            self.reopen_list.blockSignals(True)
+            self.reopen_list.setChecked(self.settings.get(REOPEN_LIST) is not False)
+            self.reopen_list.blockSignals(False)
         if key == PLAYER and self.media_keys.isChecked() != self._keys_on():
             self.media_keys.blockSignals(True)
             self.media_keys.setChecked(self._keys_on())

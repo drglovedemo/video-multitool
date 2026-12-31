@@ -21,6 +21,23 @@ APPEARANCE_CHOICES = {'system': 'Same as this computer', 'light': 'Light', 'dark
 LOOK_LATER = 'You can change it later in Settings › Look.'
 BUTTON_BACK = 'Back'
 
+# ----- the third step: options -----
+OPTIONS_TITLE = 'Options'
+OPTION_START_MENU = 'Show in the Start menu and Windows search'
+OPTION_TRAY = 'Close button keeps the app running in the tray'
+OPTION_START = 'Start with Windows'
+OPTION_OPEN_WITH = 'Open video files with Video Multitool'
+OPEN_WITH_THEN = 'Then choose it once: right-click a video › Open with.'
+OPEN_WITH_THEN_MAC = 'Then choose it once: select a video in Finder, press ⌘I, “Open with”.'
+OPTION_RIGHT_CLICK = '“Add to queue” in Explorer’s right-click menu'
+RIGHT_CLICK_LABEL = 'Add to Video Multitool’s queue'          # the line in Explorer's menu
+OPTION_REOPEN = 'Reopen the last list in the Player'
+OPTIONS_LATER = 'You can change these later in Settings.'
+OPTIONS_WORKING = 'Setting up…'
+OPTIONS_JOB = 'Setup options'
+OPTIONS_FAILED = 'Not done: {what}. Try again in Settings.'
+NOT_DONE = {'start_menu': 'Start menu', 'start': 'start with Windows', 'open_with': 'opening video files', 'right_click': 'Explorer’s menu'}
+
 # ----- the setup window -----
 WINDOW_TITLE = 'Get the app ready'
 INTRO = 'To work with videos, the app needs a free helper program. It goes into the app\'s own folder; nothing else changes.'
