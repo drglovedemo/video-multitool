@@ -51,6 +51,12 @@ window's business: `app/handover.py` sends them, `app/single.py` receives them (
 queue), `turn_off()` removes everything. The setting `right_click_group`: True or False as it was chosen, at any number of entries; nothing chosen: one submenu from three
 on. `order(specs)` alone decides the order, that of the app's tabs; `follow(settings)` writes the menu anew when that order (`ORDER`) changes.
 
+**When the open copy does not answer** (`app/handover.py`, `app/frozen/`): it says "ok" from its window's own thread, within milliseconds, also while a video is made. A start that
+hears nothing waits, with its message on the way, so a copy that was only busy still takes it, once. After 8 seconds, and only if Windows too says that its windows do not react
+(without a window to go by, and on a Mac: after 20 seconds), the person is asked. Until then, and while the question stands there, an answer ends it. Of many starts one asks; the
+others wait without Qt. After the yes the copy is ended as by a crash, and this start opens its own files. An update's helper that waited a minute in vain starts the app with
+`--not-closed <number>`: it brings the open copy forward, or asks.
+
 ## A start with files
 
 `MainWindow(lazy=True, files=..., queue=...)`: the page the files go to is the first and only one before the window appears. `open_before_shown()` lets that

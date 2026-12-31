@@ -90,6 +90,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | `frames.py`, `strip.py` | pictures out of a video; the strip of frames |
 | `playback/` | `Player`, `Picture`; `equalizer`, `limiter`, `sound`, `stretch` the Player's sound; `outputs` which sound output is used; `surface` its large pictures; `shrink` makes large pictures small before they become colours; `errands` small background jobs of which only the newest counts; `card` keeps Windows' graphics driver loaded; `ahead` makes a playing video's pictures on its own thread while it moves |
 | `jobs.py`, `parallel.py` | background jobs with progress and Cancel (`heavy=True`: one video is made at a time, the next job waits in line; every page that makes a video uses it); one step for many files |
+| `heic.py` | saving HEIC; on a Mac in a program of its own, because the encoder lowers the priority of the program it works in for good |
 | `volume.py`, `loudness.py` | how loud the app is heard: one volume and mute for all pages (`Listening`), the speaker and line beside the play buttons (`PageVolume`), its keys; `loudness` the numbers and how it is saved (no Qt). Never used for a saved file |
 | `latest.py`, `ingroups.py`, `history.py` | slow work of which only the newest answer counts; many rows put in a few at a time; undo |
 | `awake.py`, `running.py`, `unfinished.py` | keeps the computer (and its screen) awake while someone needs it; which copies of the app run and the temporary folders of each (`running/` beside the settings); work a crash cut off (`unfinished/`, holds file names, gone after the answer) |
@@ -121,6 +122,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | `settings/` | Settings ([`docs/contracts/settings.md`](docs/contracts/settings.md)): `page.py`, `overview.py` the overview and the search, `section.py`; a folder per section with its rows and texts: `general`, `look`, `player`, `files`, `computer` (Windows or Mac), `advanced` |
 | `selftest.py`, `keys_window.py`, `parts.py` | Run tests; the list of shortcuts; small parts |
 | `single.py`, `handover.py`, `focus.py`, `launch.py`, `latefiles.py` | one running copy; files handed to it; what starts it; files that came while a restart was being asked about |
+| `frozen/` | an open copy that does not answer: `silent` tells busy from frozen and ends it after a yes (no Qt), `ask` the question ([`docs/contracts/window.md`](docs/contracts/window.md)) |
 | `taborder.py` | where Tab goes in the main window: as the window is read |
 | `tray.py`, `autostart.py`, `fileassoc.py`, `shortcut.py`, `placement.py` | tray (with the Player's small window), start with Windows, "Open with", shortcut, window place |
 | `moving/` | the downloaded app moves itself to Programs or Applications: `place`, `files`, `work`, `arrive`, `entries`, `note`, `meet` without Qt, `mover`, `panel`, `ask` for the window ([`docs/packaging.md`](docs/packaging.md), 5) |

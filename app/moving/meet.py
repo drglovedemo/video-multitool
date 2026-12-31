@@ -68,7 +68,7 @@ def _listener() -> int:
         import ctypes
         from ctypes import wintypes
         handle = handover._open_pipe(rf'\\.\pipe\{name}')
-        if handle is None:
+        if handle is None or handle is handover.BUSY:
             return 0
         try:
             pid = wintypes.ULONG()
@@ -84,9 +84,17 @@ def _listener() -> int:
         connection.settimeout(handover.CONNECT_S)
         try:
             connection.connect(path)
-            return int.from_bytes(connection.getsockopt(0, 2, 4), sys.byteorder)        # SOL_LOCAL, LOCAL_PEERPID
+            return peer(connection)
         except OSError:
             return 0
+
+
+def peer(connection) -> int:
+    """A Mac: the number of the program at the other end of a local socket; 0: not known."""
+    try:
+        return int.from_bytes(connection.getsockopt(0, 2, 4), sys.byteorder)            # SOL_LOCAL, LOCAL_PEERPID
+    except OSError:
+        return 0
 
 
 def older_one(version: str) -> Other | None:
@@ -117,19 +125,19 @@ def _same(one: str, other: str) -> bool:
 
 # ----- closing it, the way the person would -----
 
-def ask_to_leave(other: Other) -> bool:
-    """The other copy closes as Quit does, with its own questions about work that is not saved. False: it said no, it makes a video."""
+def ask_to_leave(other: Other) -> str:
+    """The other copy closes as Quit does, with its own questions about work that is not saved. 'ok', 'busy' (it makes a video), '' (no answer)."""
     from app import handover
     if _numbers(other.version) >= SAYS_LEAVE:
-        return handover.ask_to_leave() != 'busy'
+        return handover.ask_to_leave()
     if system.IS_WINDOWS:
         _close_windows(other.pid)
-        return True
+        return 'ok'
     from core import objc
     with objc.pool():
         objc.framework('AppKit')
         objc.send(objc.send(objc.cls('NSRunningApplication'), 'runningApplicationWithProcessIdentifier:', other.pid), 'terminate')
-    return True
+    return 'ok'
 
 
 def _windows_of(pid: int) -> list[int]:

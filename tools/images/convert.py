@@ -14,7 +14,7 @@ from pathlib import Path
 
 from PIL import Image, ImageCms, ImageOps
 
-from core import media
+from core import heic, media
 from core.errors import MultitoolError, any_file_problem
 
 from . import colours, shapes, texts
@@ -240,9 +240,11 @@ def _shrink(picture: Image.Image, side: int) -> Image.Image:
     return picture.resize(size, Image.Resampling.LANCZOS)
 
 
-def encode(picture: Image.Image, format_: str, quality: int, profile, details) -> bytes:
+def encode(picture: Image.Image, format_: str, quality: int, profile, details, check=lambda: None) -> bytes:
     picture = picture.copy()
     picture.info = {}                   # nothing travels but what is handed over here
+    if format_ == 'heic':
+        return heic.save(picture, quality, profile, details, check)
     extra = {}
     if profile:
         extra['icc_profile'] = profile
@@ -254,8 +256,6 @@ def encode(picture: Image.Image, format_: str, quality: int, profile, details) -
         extra.update(quality=quality, method=4)
     elif format_ == 'avif':
         extra.update(quality=quality, speed=6)
-    elif format_ == 'heic':
-        extra.update(quality=quality)
     out = io.BytesIO()
     picture.save(out, FORMATS[format_][1], **extra)
     return out.getvalue()
@@ -264,18 +264,18 @@ def encode(picture: Image.Image, format_: str, quality: int, profile, details) -
 def _fitted(picture, options: Options, profile, details, notes: list, check, name: str) -> tuple[bytes, Image.Image]:
     lossy = options.format != 'png'
     quality = QUALITY[options.format][options.level] if lossy else 0
-    data = encode(picture, options.format, quality, profile, details)
+    data = encode(picture, options.format, quality, profile, details, check)
     if not options.limit or len(data) <= options.limit:
         return data, picture
     if lossy:
         check()
-        low = encode(picture, options.format, LOWEST, profile, details)
+        low = encode(picture, options.format, LOWEST, profile, details, check)
         if len(low) <= options.limit:                       # the best quality that fits
             least, most, best = LOWEST, quality, low
             while most - least > 3:
                 check()
                 middle = (least + most) // 2
-                tried = encode(picture, options.format, middle, profile, details)
+                tried = encode(picture, options.format, middle, profile, details, check)
                 if len(tried) <= options.limit:
                     least, best = middle, tried
                 else:
@@ -283,7 +283,7 @@ def _fitted(picture, options: Options, profile, details, notes: list, check, nam
             notes.append('lower_quality')
             return best, picture
         quality = min(quality, SHRUNK_QUALITY)
-        data = encode(picture, options.format, quality, profile, details)
+        data = encode(picture, options.format, quality, profile, details, check)
     small = picture
     while len(data) > options.limit:
         check()
@@ -291,7 +291,7 @@ def _fitted(picture, options: Options, profile, details, notes: list, check, nam
             raise ImageError(texts.CANNOT_FIT.format(name=name))
         side = int(max(small.size) * min(0.9, math.sqrt(options.limit / len(data)) * 0.95))
         small = _shrink(picture, max(SMALLEST_SIDE, side))
-        data = encode(small, options.format, quality, profile, details)
+        data = encode(small, options.format, quality, profile, details, check)
     notes.append('shrunk')
     return data, small
 

@@ -89,17 +89,29 @@ def wait_while_moving(files, queue: bool, page: str = '') -> bool:
 
 
 def may_go_on(app, other) -> bool:
-    """An older copy of the app is open (``app.moving.meet``): the person says whether it closes. In the app's look and language."""
+    """An older copy of the app is open (``app.moving.meet``): the person says whether it closes."""
+    from .moving import ask
+    dress(app)
+    return ask.go_on(other)
+
+
+def may_start_over(app, other) -> bool:
+    """The copy that is open does not answer (``app.frozen``): the person says whether it is ended. False: it answered after all, and has the files."""
+    from .frozen import ask
+    dress(app)
+    return ask.settle(other)
+
+
+def dress(app):
+    """The app's look and language for a question that comes before the window."""
     from core import fonts, settings, theme
     from core.style import AppStyle
-    from .moving import ask
     use_language(app)
     if (icon := theme.dock_icon()) is not None:
         app.setWindowIcon(icon)
     fonts.load()
     app.setStyle(AppStyle())
     theme.apply(settings.current().get('appearance') or 'system')
-    return ask.go_on(other)
 
 
 def main(argv=None) -> int:
@@ -112,8 +124,12 @@ def main(argv=None) -> int:
         return 0
     files, queue = handover.files_in(args[1:]), handover.QUEUE in args[1:]      # --queue: they only join the Player's queue
     page = handover.page_in(args[1:])                                           # --to trim: they go to that page
-    if wait_while_moving(files, queue, page):
+    if handover.silent is None and wait_while_moving(files, queue, page):
         return 0
+    if handover.silent is None and (number := handover.not_closed(args[1:])):       # an update waited for it in vain
+        from .frozen.silent import Silent
+        other = Silent(number)
+        handover.silent = other if other.is_the_app() and not other.ended() else None
     if os.name == 'nt':
         # Own taskbar icon instead of Python's.
         import ctypes
@@ -132,6 +148,8 @@ def main(argv=None) -> int:
     app = QApplication.instance() or QApplication(args)
     startlog.note('Qt loaded')
     if handover.older is not None and not may_go_on(app, handover.older):
+        return 0
+    if handover.silent is not None and not may_start_over(app, handover.silent):
         return 0
     # One running copy: under a lock, hand over (if a copy started listening meanwhile) or start listening.
     # Done before the window is built.

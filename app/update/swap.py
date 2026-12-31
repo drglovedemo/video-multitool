@@ -128,6 +128,8 @@ try {
     if ($closing -and -not $closing.WaitForExit($CloseSeconds * 1000)) {
         Note 'it did not close'
         Finish 'not-closed' ''
+        $StartArgs += @('--not-closed', "$OldPid")      # it brings that one forward, or asks what to do when it does not react
+        Start-App | Out-Null
         exit 1
     }
     if ($Own.Count) {           # put there while the app was closing: the old folder is deleted whole in the end
@@ -243,10 +245,10 @@ move() {
     return 1
 }
 
-start_app() {
+start_app() {           # "$@": more for its command line
     # Started from a subshell that ends at once, so the app is not this script's child (its end is then seen), with
     # nothing of the subshell's output kept open (else the subshell would wait for the app to end).
-    APP_PID=$( (cd / && exec __START__) >/dev/null 2>&1 </dev/null & echo $! )
+    APP_PID=$( (cd / && exec __START__ "$@") >/dev/null 2>&1 </dev/null & echo $! )
     note "started $INSTALL (process $APP_PID)"
 }
 
@@ -260,6 +262,7 @@ while alive "$OLD_PID"; do
     if [ "$tries" -ge $((CLOSE_S * 4)) ]; then
         note 'it did not close'
         finish not-closed ''
+        start_app --not-closed "$OLD_PID"
         exit 1
     fi
     sleep 0.25

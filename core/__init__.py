@@ -4,7 +4,7 @@ Pages import only from ``core`` (never from each other). Modules here that have 
 safety, media, encode) can also be used from the command line and from tests without a window.
 """
 
-__version__ = '0.15.0'
+__version__ = '0.15.1'
 
 
 def shown_version(version: str = __version__) -> str:

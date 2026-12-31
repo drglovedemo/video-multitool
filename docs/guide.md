@@ -426,6 +426,7 @@ Your videos, and everything in your output folder, stay.
 - **Look in Activity** (bottom right). Every job is there with its messages. The **Log** tab can be copied and sent to whoever helps you. It holds no file names.
 - **Downloaded app:** **Settings → Advanced → Check the app** says in a few seconds what does not work, as text you can copy. From source, use **Run tests**.
 - **Video engine missing or not starting:** install it again in **Settings → Advanced**.
+- **"Video Multitool is open, but it does not answer":** the open copy no longer reacts to a new start. **Keep waiting** if it may only be busy; the question goes by itself once it answers. **Close it and start again** ends it as a crash would: what it was making stops, and the app offers unfinished work at the start.
 - **The app does not start:** it shows a message with the reason and where the log is.
 - **A page could not be loaded:** the other pages still work. Download the app again, or, from source, install the requirements again.
 - **"Windows protected your PC":** the app is not signed. Choose **More info → Run anyway**.

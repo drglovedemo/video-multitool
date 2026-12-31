@@ -532,10 +532,10 @@ def test_the_helper_puts_the_old_copy_back_when_the_new_one_does_not_start(tmp_p
 
 
 def test_the_helper_changes_nothing_when_the_app_does_not_close(tmp_path):
-    install, work, result, started = run_helper(tmp_path, starts=0, old_lives_s=30, close_s=2)
+    install, work, result, started = run_helper(tmp_path, starts=1, old_lives_s=30, close_s=2)
     assert result.code == 'not-closed'
     assert (install / 'version.txt').read_text() == '1.0' and (work / 'new' / prepare.NAME).is_dir()
-    assert started == []
+    assert started == ['started 1.0']                           # which brings the open one forward, or asks about it (--not-closed)
 
 
 @pytest.mark.skipif(not system.IS_WINDOWS, reason='only Windows refuses to rename a folder with an open file')

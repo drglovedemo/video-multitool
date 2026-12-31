@@ -25,13 +25,24 @@ def go_on(other: meet.Other) -> bool:
     if box.clickedButton() is not close:
         handover.send([])
         return False
-    if not meet.ask_to_leave(other):
+    said = meet.ask_to_leave(other)
+    if said == 'busy':
         _tell(texts.OLDER_BUSY.format(old=other.version))
         return False
-    if _wait(other):
+    if said and _wait(other):
         return True
+    if (silent := _does_not_react()) is not None:
+        from ..frozen import ask
+        return ask.settle(silent)
     _tell(texts.OLDER_STAYS.format(old=other.version))
     return False
+
+
+def _does_not_react():
+    """It has not closed: does it wait for an answer of the person's (then it still talks to others), or does it not react at all?"""
+    from ..frozen.silent import Silent
+    said = handover.offer([])
+    return said if isinstance(said, Silent) and said.wait() == 'frozen' else None
 
 
 def _wait(other: meet.Other) -> bool:

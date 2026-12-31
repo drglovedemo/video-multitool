@@ -4,6 +4,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+if '--save-heic' in sys.argv[1:]:           # a Mac: this program only saves one picture for the app (core/heic.py)
+    from core import heic
+    sys.exit(heic.child())
+
 from app import startfail  # noqa: E402
 
 

@@ -113,6 +113,20 @@ def _all_good(files: list[Path], loads) -> int:
     return len(files)
 
 
+def heic_saver() -> int:
+    """A HEIC picture is saved; on a Mac by a program of its own, so that this one keeps its priority (core/heic.py). It must be that one, not the
+    slow way for when it cannot be started."""
+    from PIL import Image
+
+    from core import heic, system
+    picture = Image.new('RGB', (64, 48), 'white')
+    before = os.getpriority(os.PRIO_PROCESS, 0) if system.IS_MAC else 0
+    made = heic._elsewhere(picture, 60, None, None, lambda: None) if system.IS_MAC else heic.save(picture, 60)
+    if made[4:8] != b'ftyp' or system.IS_MAC and os.getpriority(os.PRIO_PROCESS, 0) != before:
+        raise OSError('the picture was not saved as it should be')
+    return len(made)
+
+
 def https_certificates() -> int:
     """How many trusted web certificates there are: the setup window and the updates download over https."""
     from core import system
@@ -173,7 +187,7 @@ def report(window) -> dict:
         return rows
 
     work = {}
-    for part in (media_backend, picture_kinds, equalizer, large_pictures, fonts, icons, https_certificates, setup_rows):
+    for part in (media_backend, picture_kinds, equalizer, large_pictures, fonts, icons, https_certificates, heic_saver, setup_rows):
         try:
             work[part.__name__] = part()
         except Exception:

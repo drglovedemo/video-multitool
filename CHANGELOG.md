@@ -3,6 +3,12 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.15.1 — 2026-12-31
+
+- **An open copy that no longer reacts does not hold up a new start.** After a short while the app asks: keep waiting, or close it and start again. Nothing is
+  closed without your yes, and the files you opened are not lost.
+- **Mac: saving a HEIC picture no longer slows the whole app** until you close it. Only the saving itself gives way to other programs.
+
 ## v.0.15.0 — 2026-12-31
 
 - **The tabs stand as you like them.** Pull a tab to its place, or right-click it to move it, put it under Extras or bring it back. Ctrl+1 to Ctrl+9, "Send to"
