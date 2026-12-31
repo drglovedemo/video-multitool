@@ -131,6 +131,7 @@ def test_with_animations_off_the_page_is_there_at_once(window, qtbot, monkeypatc
 def test_scrolling_the_new_page_is_seen_at_once(window, qtbot):
     window.show_tool('convert')
     at_rest(qtbot)
+    window.settings_page.overview.box.setText('a')          # most settings under each other: a page to scroll
     window.show_tool('settings')
     moves._sheets[id(window.page_area)].go()
     bar = next(area.verticalScrollBar() for area in window.settings_page.findChildren(QAbstractScrollArea)
