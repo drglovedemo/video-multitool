@@ -31,6 +31,9 @@ Nothing runs on GitHub's own machines, and nothing runs by itself, neither for a
 - **The Mac, on GetMac** (getmac.io, a rented Apple silicon Mac, label `getmac`; the free plan has about 100 minutes a month):
   `gh workflow run Mac --ref <branch> -f what=build`. The app is under the run's Artifacts for 30 days. If no machine takes the job, look on
   cloud.getmac.io whether this repository is chosen under "Connect GitHub".
+- **Before PyInstaller's own preparations (Windows):** `packager/hooks/first_hand_over.py` gives a double-clicked file to the copy that is open and ends, before
+  Qt is loaded. It, `app/handover.py`, `app/focus.py` and `core/system.py` import nothing slow at the top (`tests/test_open_files.py`). PyInstaller's step for
+  `multiprocessing` is left out (`recipe.NEEDLESS_HOOKS`): the app uses none, and a test keeps it so.
 - **By hand on either system:** `python -m pip install -r packager/requirements-build.txt`, then `python packager/build.py` (on a Mac first
   `python packager/whisper_mac.py`). The result is in `dist/`.
 - **Check any copy:** `python packager/check.py` (the source version) or with the path of a built app.

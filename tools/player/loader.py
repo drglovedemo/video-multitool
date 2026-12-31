@@ -15,6 +15,7 @@ from core.errors import Cancelled, MultitoolError, file_problem
 from core.proc import CancelToken
 from core.subtitles import cues
 from core.subtitles.files import beside
+from core import early
 
 from . import incoming, texts
 
@@ -160,7 +161,7 @@ class Loader(QObject):
             if gone:
                 why = texts.GONE.format(name=entry.name)
             else:
-                clip = media.read(entry.path, cancel=cancel)
+                clip = early.take(entry.path, cancel) or media.read(entry.path, cancel=cancel)
                 if words and clip.video is not None:
                     found = beside(entry.path)
                     entry.words = [path for path in entry.words if path not in found and path.is_file()] + found

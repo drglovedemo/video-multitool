@@ -14,6 +14,9 @@ One player engine for Trim, Player, Adjust, Join and Subtitles: `from core.playb
   something lies over (subtitles stay above that; `update()` after changing it). `pauses=False`: hiding it does
   not pause the player (for a page with several pictures of one player, which then sees to that itself).
 
+- `get_ready(video=True)`: loads the engine before there is a clip, without holding the window up (the Player's page asks for it soon after the start).
+  `loading`: a clip was handed over and Qt has not opened it yet.
+
 For the Player, usable by all:
 
 - Sound tracks: `sound_track` (which of `clip.audio` is heard), `set_sound_track(number)`.

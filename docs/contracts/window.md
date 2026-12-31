@@ -17,14 +17,29 @@ For one line that can wait ("Restart to finish the update"). `app.parts.QuietStr
 | Call | What it does | Who calls it |
 |---|---|---|
 | `open_paths(paths, more=False)` | opens them in the Player; the first one plays at once (a setting), the window comes forward (a setting) | a double-click, "Open with", `run.pyw file` |
-| `queue_paths(paths)` | **only adds them to the Player's queue.** What plays or is open, also paused, stays; no page changes; the window stays where it is, also in the tray. The bottom bar says how many were added. If the queue was empty, the first one stands ready, paused | nobody yet (an entry in Explorer's menu) |
+| `queue_paths(paths)` | **only adds them to the Player's queue.** What plays or is open, also paused, stays; no page changes; the window stays where it is, also in the tray. The bottom bar says how many were added. If the queue was empty, the first one stands ready, paused | `--queue` on the command line |
 
 `queue_paths` calls the page's `queue_files(paths) -> str | None` (why not, or None): [pages.md](pages.md). How the files get to the running copy is not the
 window's business: `app/handover.py` sends them, `app/single.py` receives them (`Incoming.ready(paths, more)`), `app/main.py` connects the two.
 
-## Settings comes later
+**On the command line** (`app/handover.py`, `files_in`; paths that are not there are left out, relative ones are completed):
+
+- `"Video Multitool.exe" <paths>` (from source `pythonw run.pyw <paths>`): `open_paths`. A selection of several files, one copy each, comes as one.
+- `"Video Multitool.exe" --queue <paths>` (`pythonw run.pyw --queue <paths>`): `queue_paths`, for files and folders. For an entry in Explorer's menu, which starts
+  one copy per file: all that come within half a second of each other are added together, in name order. If no copy runs, the app starts with the Player open
+  and the files in its queue; the others, started at the same moment, wait for that one and hand theirs over.
+
+## A start with files
+
+`MainWindow(lazy=True, files=..., queue=...)`: the page the files go to is the first and only one before the window appears. `open_before_shown()` lets that
+page open its file first (0.06 s to read it, 0.3 s in all, at most), so the window appears with the picture. The other pages follow after the first picture, or
+after 3 s. What a page can do for this: `warm_up`, `expect_files`, `opening_first` ([pages.md](pages.md)).
+
+## Pages come later, Settings too
 
 - In a real start (`MainWindow(lazy=True)`) only the first page is built before the window is seen. The other pages follow one by one, then Settings.
+  Those under Extras are built when somebody opens them or sends them files, so `window.tool_widgets` may never hold them: ask `window.tool_widget(id)`, which
+  builds the page, or `window.takes_files(id)`, which does not.
 - `window.settings_page` is always right to ask: it builds the page if it is not there yet. So do not ask for it before the window is shown, or from
   something that happens at every start: that costs a tenth of a second there. `window._settings_page is None` means that nobody needed it yet.
 - `window.start_updates()`: the updates' work at the start, now or as soon as Settings is there.

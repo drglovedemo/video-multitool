@@ -14,6 +14,7 @@ def reset(monkeypatch):
     monkeypatch.setattr(startlog, '_started', None)
     monkeypatch.setattr(startlog, '_steps', [])
     monkeypatch.setattr(startlog, '_done', False)
+    monkeypatch.setattr(startlog, '_waiting', [])
 
 
 def test_nothing_is_written_unless_begun(monkeypatch):
@@ -41,6 +42,17 @@ def test_one_line_per_start_in_order_and_kept_short(monkeypatch):
     assert 'no picture' not in last and 'late' not in last
     assert last.index('Python running') < last.index('Qt loaded') < last.index('first picture')
     assert b'\r\n' not in log.read_bytes()
+
+
+def test_who_waits_for_the_first_picture_is_told_once(monkeypatch):
+    reset(monkeypatch)
+    told = []
+    assert not startlog.when_finished(lambda: told.append('never'))         # nothing is being noted
+    startlog.begin()
+    assert startlog.when_finished(lambda: told.append(1)) and startlog.when_finished(lambda: told.append(2))
+    startlog.finish('first picture').join()
+    startlog.finish('again')
+    assert told == [1, 2] and not startlog.when_finished(lambda: told.append('late'))
 
 
 @pytest.mark.gui

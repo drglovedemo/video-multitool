@@ -30,6 +30,12 @@ PACKAGES = ('app', 'core', 'tools')
 EXCLUDES = ['tkinter', '_tkinter', 'pytest', '_pytest', 'pytestqt', 'packager', 'design', 'conftest',
             'setuptools', '_distutils_hack', 'pkg_resources']
 
+# The packaged Windows program's own first step: hand a file to the running copy (app/handover.py).
+FIRST_HOOK = ROOT / 'packager' / 'hooks' / 'first_hand_over.py'
+# PyInstaller's preparations the app has no use for: this one is for programs that start themselves again as ``multiprocessing`` workers (and say
+# so with ``freeze_support()``). The app uses threads and other programs instead (tests/test_packaging.py keeps it so).
+NEEDLESS_HOOKS = ('pyi_rth_multiprocessing',)
+
 # Licence texts shipped inside the app (GPL: the licence travels with every copy); checked by tests/test_packaging.py.
 # LGPL-2.1: Qt's FFmpeg libraries. LGPL-3.0: the HEIC libraries. MESA-LLVM: Qt's opengl32sw.dll on Windows.
 LICENCE_FILES = ('LICENSE', 'THIRD-PARTY-NOTICES.md', 'licenses/LGPL-2.1.txt', 'licenses/LGPL-3.0.txt', 'licenses/MESA-LLVM.txt')
@@ -174,6 +180,16 @@ def app_modules() -> list[str]:
                 continue
             names.add('.'.join(parts[:-1] if parts[-1] == '__init__' else parts))
     return sorted(names)
+
+
+def first_hooks(windows: bool = os.name == 'nt') -> list[str]:
+    """Scripts of our own that run before PyInstaller's. Windows only: a Mac opens files in the running copy itself, without starting a second one."""
+    return [str(FIRST_HOOK)] if windows else []
+
+
+def needed_scripts(scripts: list[tuple], windows: bool = os.name == 'nt') -> list[tuple]:
+    """The start-up scripts PyInstaller found, without ``NEEDLESS_HOOKS`` (Windows only: not timed on a Mac)."""
+    return [entry for entry in scripts if not (windows and entry[0] in NEEDLESS_HOOKS)]
 
 
 def info_plist() -> dict:

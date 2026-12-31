@@ -20,13 +20,16 @@ import re
 
 from PySide6.QtCore import QEvent, QPoint, Qt, Signal
 from PySide6.QtGui import QFontMetrics, QFontMetricsF
-from PySide6.QtWidgets import QApplication, QLineEdit, QPushButton, QToolTip, QWidget
+from PySide6.QtWidgets import QLineEdit, QPushButton, QToolTip, QWidget
+
+from shiboken6 import isValid
 
 from . import motion, moves, theme, timefield_texts as texts, words
 from .widgets import on_keyboard, set_role, tab_focus
 
 LINE = 20               # px: as high as the words beside it
 _AROUND = 26            # px: the field's edge and the space beside its figures
+_BEFORE = 9             # px: its edge and the space before its figures, which then stand where the words stood
 _NEARLY = 0.05          # s: "4:05" for a video that ends at 4:04.98 is its end
 _TIME = re.compile(r'(?:(?:([0-9]{1,3}):)?([0-9]{0,4}):)?([0-9]{0,6}(?:[.,][0-9]{0,6})?)')
 
@@ -52,8 +55,10 @@ def unsettled(page: QWidget) -> str:
 
 
 class TimeMark(QPushButton):
-    """``typed(seconds)``: another time was typed. ``digits``: how many the seconds have behind the point."""
+    """``typed(seconds)``: another time was typed. ``digits``: how many the seconds have behind the point. The field is wider than the
+    words: ``before``: px it may reach over what stands on their left; ``after``: the same on the right (None: as far as it needs)."""
     typed = Signal(float)
+    opened = Signal(bool)           # its field is there, or gone again: for a page that writes something close beside it
 
     def __init__(self, name: str = '', parent: QWidget | None = None, *, digits: int = 2):
         super().__init__(parent)
@@ -64,6 +69,7 @@ class TimeMark(QPushButton):
         self.digits, self.seconds, self.most = digits, 0.0, None
         self.name = name
         self.check = lambda _seconds: ''
+        self.before, self.after = _BEFORE, None
         self.setToolTip(texts.TIP)
         self.field: _Field | None = None            # made when it is first needed
         self.clicked.connect(self.edit)
@@ -131,6 +137,7 @@ class _Field(QLineEdit):
         super().__init__()
         self.mark = mark
         self._keys = False                      # it was opened with the keyboard
+        self._watched = None                    # the system's window it is in, while it is open
         self.is_open = False
         self.setProperty('role', 'figures')
         self.setMaxLength(16)
@@ -148,20 +155,26 @@ class _Field(QLineEdit):
         self.raise_()
         self.setFocus(Qt.FocusReason.OtherFocusReason)
         self.selectAll()
-        QApplication.instance().installEventFilter(self)
+        self._watched = self.window().windowHandle()        # only this window, never the whole app: docs/speed.md
+        if self._watched is not None:
+            self._watched.installEventFilter(self)
+        self.mark.opened.emit(True)
 
     def place(self):
         """Over the words it stands for."""
         around, mark = self.parentWidget(), self.mark
         corner = mark.mapTo(around, QPoint(0, 0)) if around is not mark else QPoint(0, 0)
-        self.move(max(0, min(corner.x() - 9, around.width() - self.width())),
+        left = corner.x() - mark.before
+        if mark.after is not None:
+            left = min(left, corner.x() + mark.width() + mark.after - self.width())
+        self.move(max(0, min(left, around.width() - self.width())),
                   max(0, min(corner.y() - (self.height() - mark.height()) // 2, around.height() - self.height())))
 
     def eventFilter(self, watched, event):      # noqa: N802 (Qt's name)
-        """A click elsewhere takes what was typed before it does its own work: buttons and pictures never take the keyboard from here, and
-        Save would save the time from before."""
-        if (event.type() == QEvent.Type.MouseButtonPress and self.is_open and isinstance(watched, QWidget) and watched is not self
-                and watched.window() is self.window()):
+        """A click elsewhere in the window takes what was typed before it does its own work: buttons and pictures never take the keyboard from
+        here, and Save would save the time from before."""
+        if (event.type() == QEvent.Type.MouseButtonPress and self.is_open
+                and not self.rect().contains(self.mapFromGlobal(event.globalPosition().toPoint()))):
             self.take()
         return False
 
@@ -202,7 +215,10 @@ class _Field(QLineEdit):
         if not self.is_open:
             return
         self.is_open = False
-        QApplication.instance().removeEventFilter(self)
+        if self._watched is not None and isValid(self._watched):
+            self._watched.removeEventFilter(self)
+        self._watched = None
+        self.mark.opened.emit(False)
         seen = moves.picture_alone(self) if motion.enabled() else None      # with its frame, which goes with the focus
         QToolTip.hideText()
         if self.hasFocus():

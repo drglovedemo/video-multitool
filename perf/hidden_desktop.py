@@ -61,8 +61,8 @@ class Program:
         return self.poll()
 
     def terminate(self):
-        if self.poll() is None:
-            _kernel.TerminateProcess(wintypes.HANDLE(self.handle), 1)
+        """Also one that has an exit code already: a graphics driver can keep a program from ending, and its window would stay."""
+        _kernel.TerminateProcess(wintypes.HANDLE(self.handle), 1)
 
     def times(self) -> tuple[float, float, float]:
         """(when it was created, when it ended, processor time) in seconds, by Windows' own clock."""
@@ -109,9 +109,9 @@ def _title(window) -> str:
     return text.value
 
 
-def first_window(title: str, timeout: float = 60) -> tuple[float, float]:
-    """(when a window whose title begins so was shown, when it first answered), in seconds since 1970. It answers once the app has done
-    what it does at its start and listens to the mouse."""
+def first_window(title: str, program: Program, timeout: float = 60) -> tuple[float, float]:
+    """(when a window of this program whose title begins so was shown, when it first answered), in seconds since 1970. It answers once the
+    app has done what it does at its start and listens to the mouse."""
     found, place = [], desktop()
 
     def look():
@@ -120,7 +120,9 @@ def first_window(title: str, timeout: float = 60) -> tuple[float, float]:
 
         @_EACH
         def each(window, _):
-            if _user.IsWindowVisible(window) and _title(window).startswith(title):
+            owner = wintypes.DWORD()
+            _user.GetWindowThreadProcessId(wintypes.HWND(window), ctypes.byref(owner))
+            if owner.value == program.pid and _user.IsWindowVisible(window) and _title(window).startswith(title):
                 there.append(window)
             return True
         while time.time() < end and not there:

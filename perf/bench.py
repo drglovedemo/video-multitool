@@ -41,7 +41,7 @@ def lists(page, name: str) -> tuple:
 
 def measure(stage, name: str, count: int) -> dict:
     window = stage.window
-    stage.until(lambda: not window._waiting)
+    stage.until(lambda: window._settings_page is not None)
     window.show_tool(name)
     stage.rest(1.5)
     page, found = window.tool_widgets[name], {}

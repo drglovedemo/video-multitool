@@ -98,6 +98,26 @@ def test_the_start_check_loads_the_ffmpeg_engine(qapp, monkeypatch, tmp_path):
         startcheck.media_backend()
 
 
+def test_the_windows_build_hands_files_over_before_pyinstallers_own_preparations():
+    """Those load Qt, which a second copy that only passes a file on does not need."""
+    [hook] = recipe.first_hooks(windows=True)
+    assert Path(hook).is_file() and recipe.first_hooks(windows=False) == []
+    found = [(name, 'x.py', 'PYSOURCE') for name in ('first_hand_over', 'pyi_rth_pyside6', 'pyi_rth_multiprocessing', 'run')]
+    assert [name for name, *_ in recipe.needed_scripts(found, windows=True)] == ['first_hand_over', 'pyi_rth_pyside6', 'run']
+    assert recipe.needed_scripts(found, windows=False) == found
+    spec = (ROOT / 'packager' / 'video_multitool.spec').read_text('utf-8')
+    assert 'runtime_hooks=recipe.first_hooks()' in spec and 'recipe.needed_scripts(a.scripts)' in spec
+
+
+def test_the_app_starts_no_multiprocessing_workers():
+    """Why ``recipe.NEEDLESS_HOOKS`` may leave PyInstaller's preparation for them out."""
+    for package in recipe.PACKAGES:
+        for path in (ROOT / package).rglob('*.py'):
+            if 'tests' not in path.parts:
+                text = path.read_text('utf-8')
+                assert not any(words in text for words in ('import multiprocessing', 'from multiprocessing', 'ProcessPoolExecutor')), path
+
+
 def test_the_version_comes_from_the_app():
     assert recipe.version() == __version__
     assert recipe.version_numbers('0.1.0') == (0, 1, 0, 0) and recipe.version_numbers('8.12.1') == (8, 12, 1, 0)

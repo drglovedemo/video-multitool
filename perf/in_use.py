@@ -35,8 +35,10 @@ def measure(stage) -> dict:
         for _ in range(ROUNDS):
             for mode in ('light', 'dark'):
                 timed(f'change to {mode}{when}', lambda: stage.theme.apply(mode))
-    stage.until(lambda: not window._waiting)            # the other pages are built one by one after the start
+    stage.until(lambda: window._settings_page is not None)        # the other pages are built one by one after the start, Settings last
     stage.rest(1)
+    for name in [spec.id for spec in window.bus.tools if spec.id not in window.tool_widgets]:
+        timed('open a page under Extras for the first time (it is built then)', lambda: window.show_tool(name))
     names = [*window.tool_widgets, 'settings']
     for name in names:
         timed('show a page for the first time (each page once)', lambda: window.show_tool(name))
