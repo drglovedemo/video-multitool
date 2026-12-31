@@ -10,6 +10,7 @@ from app.window import MainWindow
 from core import texts as core_texts
 from core.toolkit import VIDEO
 from core.widgets import CELL_PAD, add_shortcut, shortcut_text
+from tests.pages import need, using
 
 pytestmark = pytest.mark.gui
 SPECS = [loaded.spec for loaded in registry.discover()]
@@ -37,7 +38,10 @@ def test_every_shortcut_of_the_window_has_words(window):
 
 def test_the_list_goes_page_by_page(window):
     found = listed(window)
-    with_keys = [spec.title for spec in SPECS if window.tool_widgets[spec.id].findChildren(QShortcut)]
+    with_keys = []
+    for spec in SPECS:
+        page = window.tool_widgets[spec.id]
+        with_keys += [spec.title] * bool(page.findChildren(QShortcut)) + [name for name, _keys in getattr(page, 'other_keys', list)()]
     assert list(found) == [window_texts.SHORTCUTS_EVERYWHERE, *with_keys, window_texts.SETTINGS, window_texts.ACTIVITY]
     everywhere = found[window_texts.SHORTCUTS_EVERYWHERE]
     videos = [spec.title for spec in SPECS if spec.section == VIDEO][:9]
@@ -102,3 +106,17 @@ def test_the_longest_key_name_is_not_cut(qtbot, app_look, keys):
     tree = dialog.tree
     room = tree.header().sectionSize(1) - 2 * (CELL_PAD + 3)            # 3: Qt's own
     assert room >= tree.fontMetrics().horizontalAdvance(keys)
+
+
+@using('player')
+def test_the_keys_of_the_players_other_windows_are_listed_too(window):
+    """They are only there while the full screen or the small window is open, so they are told by the page."""
+    texts, windows = need('player.texts'), need('player.windows')
+    found = listed(window)[texts.OTHER_WINDOWS]
+    assert found[texts.LEAVE_FULL_SCREEN] == ' / '.join(map(shortcut_text, ('Esc', 'F')))
+    assert found[texts.LEAVE_SMALL] == ' / '.join(map(shortcut_text, ('Esc', 'I'))) and found[texts.KEY_LOUDER] == shortcut_text('Up')
+    page = window.tool_widgets['player']
+    for made in (windows.BigView(page.session), windows.SmallWindow(page.session, None)):
+        real = {key.whatsThis() for key in made.findChildren(QShortcut)}
+        assert real <= set(found)
+        made.deleteLater()

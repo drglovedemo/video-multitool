@@ -5,9 +5,10 @@
   applied to the sound's spectrum, block by block, so every frequency keeps its timing (linear phase).
 - The Fourier transform is the one in ffmpeg's own library, which comes with QtMultimedia (``libavutil``, its public ``av_tx``
   functions). In Python alone it would cost a third of a processor core.
-- Nothing can get too loud: everything is lowered by the highest point of the curve, and what still sticks out is bent
-  softly under full scale.
-- A change of the curve is blended over one block, so it does not click.
+- The volume is applied here too, because it says how much room a louder band has: at half the volume 6 dB are free, and a band
+  raised by 6 dB is simply louder. Only what does not fit is taken off the whole sound (``lowered``), and the last ``SQUEEZE`` dB
+  are left to the limiter (``limiter.py``), which turns loud moments down for as long as they last.
+- A change of the curve or the volume is blended over one block, so it does not click.
 """
 from __future__ import annotations
 
@@ -15,11 +16,13 @@ import ctypes
 import math
 import os
 from array import array
-from functools import cache
+from functools import cache, lru_cache
 from importlib import util
 from itertools import chain, pairwise, repeat
 from operator import add, mul
 from pathlib import Path
+
+from .limiter import Limiter
 
 BANDS = (31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)      # Hz
 MAX_GAIN = 12.0                 # dB, up and down
@@ -29,7 +32,9 @@ _FINE = 4 * _SIZE               # the curve is drawn finer than that: the lowest
 _LOW = _FINE // 16              # up to here (3 kHz) every point is worked out, above it every fourth
 _HALF = 1536                    # half the filter's length: how much later the sound comes out
 BLOCK = _SIZE - 2 * _HALF       # new samples per transform
-_KNEE, _CEILING = 0.89, 0.99    # the limiter leaves samples up to the first alone and stays below the second
+SQUEEZE = 3.0                   # dB of a boost left to the limiter before the whole sound is lowered: more would be heard
+_BEND = 5.0                     # how gradually the last part of the volume slider flattens out where the room ends
+WILD = 8.0                      # a damaged file can hold samples a billion times too loud: none counts for more than this
 _FLOAT_FFT, _UNALIGNED = 0, 2   # libavutil/tx.h
 
 
@@ -90,7 +95,7 @@ def clean(gains) -> tuple[float, ...]:
 
 
 def curve(gains, frequencies, rate: int) -> list[float]:
-    """How much the bands together raise each frequency, in dB, before everything is lowered."""
+    """How much the bands together raise each frequency, in dB."""
     squares = [math.sin(math.pi * frequency / rate) ** 2 for frequency in frequencies]
     total = [0.0] * len(squares)
     for band, gain in zip(BANDS, gains):
@@ -110,40 +115,85 @@ def _response(first: float, second: float, third: float):
     return lambda square: max(1e-20, whole + square * (side + square * ends))
 
 
+@lru_cache(maxsize=64)
+def boost_of(gains: tuple, rate: int = 48000) -> float:
+    """The highest point of the curve in dB; 0 when nothing is raised."""
+    if max(gains) <= 0:
+        return 0.0
+    top = min(20000.0, 0.49 * rate)
+    places = [20 * (top / 20) ** (number / 300) for number in range(301)] + [float(band) for band in BANDS if band <= top]
+    return max(0.0, *curve(gains, places, rate))
+
+
+def lowered(boost: float, volume: float) -> float:
+    """How many dB the whole sound is lowered for a curve that raises something by ``boost`` dB, at this volume (0 to 1). It comes on
+    gradually, so that the last part of the volume slider still does a little."""
+    most = max(0.0, boost - SQUEEZE)
+    if not most or volume <= 0:
+        return 0.0
+    now, soft = 20 * math.log10(volume), most / _BEND
+    high, low = max(-now, most) / soft, min(-now, most) / soft
+    return max(0.0, now + soft * (high + math.log1p(math.exp(low - high))))
+
+
+def without_damage(sound: array) -> array:
+    """The same sound; where a damaged file has no numbers or absurd ones, silence, or loud sound at most. One such sample would otherwise
+    spoil everything that is worked out with it."""
+    if math.isfinite(sum(sound)) and max(max(sound, default=0.0), -min(sound, default=0.0)) <= WILD:
+        return sound
+    return array('f', [min(WILD, max(-WILD, value)) if math.isfinite(value) else 0.0 for value in sound])
+
+
 class Equalizer:
     """For one stream of stereo sound; from one thread."""
 
-    delay = _HALF               # samples the sound comes out later
+    delay = _HALF + Limiter.held                # samples the sound comes out later
 
-    def __init__(self, rate: int, gains=()):
+    def __init__(self, rate: int, gains=(), volume: float = 1.0, fade: float = 1.0):
         self.rate = rate
-        self._gains = clean(gains)
-        self._table = self._design(self._gains)
-        self._old: array | None = None          # the curve before the newest change, until the next block
+        self._gains, self._volume, self._fade = clean(gains), volume, fade
+        self._shape = self._design(self._gains)
+        self._table = self._at_level()
+        self._limiter = Limiter(rate)
         self.reset()
 
     def reset(self):
-        """Another place in the file: forget the sound before it."""
+        """Another place in the file: forget the sound before it, and how loud that was."""
         self._waiting = array('f', bytes(8 * _HALF))        # begins with silence, so that the first sample can come out
+        self._old: array | None = None          # the table before the newest change, until the next block
+        self._limiter.reset()
 
     @property
     def inside(self) -> int:
         """Samples taken in that have not come out yet."""
-        return len(self._waiting) // 2 - _HALF
+        return len(self._waiting) // 2 - _HALF + self._limiter.inside
 
     def set_gains(self, gains):
         gains = clean(gains)
         if gains != self._gains:
             self._gains = gains
-            self._old = self._old or self._table
-            self._table = self._design(gains)
+            self._shape = self._design(gains)
+            self._change()
+
+    def set_volume(self, volume: float, fade: float = 1.0):
+        """``fade`` comes on top and leaves no room for a boost: the sleep timer makes everything softer alike."""
+        if (volume, fade) != (self._volume, self._fade):
+            self._volume, self._fade = volume, fade
+            self._change()
+
+    def _change(self):
+        self._old = self._old or self._table
+        self._table = self._at_level()
+
+    def _at_level(self) -> array:
+        level = self._volume * self._fade * 10 ** (lowered(boost_of(self._gains, self.rate), self._volume) / -20)
+        return array('f', map(mul, self._shape, repeat(level)))
 
     def _design(self, gains) -> array:
-        """A factor for every number of a spectrum."""
+        """A factor for every number of a spectrum, before the volume."""
         places = [*range(_LOW), *range(_LOW, _FINE // 2 + 1, 4)]
         decibels = curve(gains, [place * self.rate / _FINE for place in places], self.rate)
-        lower = max(0.0, max(decibels))
-        points = [10 ** ((decibel - lower) / 20) for decibel in decibels]
+        points = [10 ** (decibel / 20) for decibel in decibels]
         rising = points[:_LOW]
         for this, following in pairwise(points[_LOW:]):
             rising += (this, (3 * this + following) / 4, (this + following) / 2, (this + 3 * following) / 4)
@@ -158,7 +208,7 @@ class Equalizer:
         return array('f', [factor / (_FINE * _SIZE) for factor in factors for _ in range(2)])
 
     def process(self, sound: array) -> array:
-        """Takes in any amount; gives back whole blocks, ``delay`` samples late."""
+        """Takes in any amount; gives back what is ready, ``delay`` samples late."""
         self._waiting.extend(sound)
         made, waiting, spot = array('f'), self._waiting, 0
         while len(waiting) - spot >= 2 * _SIZE:
@@ -177,7 +227,7 @@ class Equalizer:
             before = back(array('f', map(mul, spectrum, self._old)))[2 * _HALF:2 * (_HALF + BLOCK)]
             self._old = None
             made = blend(before, made)
-        return limit(made)
+        return self._limiter.process(made)
 
 
 def blend(before: array, after: array) -> array:
@@ -185,12 +235,3 @@ def blend(before: array, after: array) -> array:
     frames = len(after) // 2
     rising = [number / frames for number in range(frames) for _ in range(2)]
     return array('f', map(add, map(mul, after, rising), map(mul, before, reversed(rising))))
-
-
-def limit(sound: array) -> array:
-    """Bends what is too loud softly under full scale; everything else stays as it is."""
-    if not sound or max(max(sound), -min(sound)) <= _KNEE:
-        return sound
-    room = _CEILING - _KNEE
-    return array('f', [value if -_KNEE <= value <= _KNEE else
-                       math.copysign(_KNEE + room * math.tanh((abs(value) - _KNEE) / room), value) for value in sound])

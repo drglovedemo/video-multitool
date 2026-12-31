@@ -3,12 +3,16 @@ from __future__ import annotations
 
 import math
 import random
+import unicodedata
 from dataclasses import dataclass, field
+from functools import cached_property
 from itertools import count
 from pathlib import Path
+from typing import NamedTuple
 
 from core import media
 from core.folders import natural_key
+from core.settings import COMPACT, ROOMY  # noqa: F401 (the Player's parts take them from here)
 from core.subtitles.files import language_of, short
 
 OFF, ALL, ONE = REPEATS = ('off', 'all', 'one')
@@ -23,7 +27,8 @@ VOLUME_SCALE = 1                    # how a saved volume is meant; a file withou
 
 DEFAULTS = {'volume': 100, 'muted': False, 'repeat': OFF, 'shuffle': False, 'queue': [], 'current': -1, 'position': 0.0,
             'volume_scale': 0, 'speed': 1.0, 'language': {}, 'folder': False, 'media_keys': True, 'equalizer': False, 'gains': [0.0] * 10,
-            'own': {}, 'small': []}
+            'own': {}, 'small': [], 'row_height': ROOMY, 'folders': [], 'output': []}
+MOST_FOLDERS = 5                    # recently opened ones in the menu
 
 # Gains in dB for core.playback.equalizer.BANDS.
 PRESETS = {'flat': (0,) * 10, 'voices': (-4, -3, -2, 0, 3, 4, 4, 2, 0, -2), 'bass': (6, 5, 4, 2, 0, 0, 0, 0, 0, 0),
@@ -45,11 +50,50 @@ class Entry:
     words: list = field(default_factory=list)       # subtitle files: those beside it, and those somebody chose for it
     chosen_words: Path | None = None    # the one of them somebody chose
     after: tuple = ()                   # the videos that follow it in its folder
+    title: str | None = None            # of a song, as the file says it; '': it does not; None: not read yet
+    artist: str = ''
+    asked: bool = False                 # its length was asked for since the app started
     number: int = field(default_factory=lambda: next(_numbers))
 
     @property
     def name(self) -> str:
         return self.path.name
+
+    @cached_property
+    def sound(self) -> bool:
+        return self.path.suffix.lower() in media.suffixes_of(('audio',))
+
+    @property
+    def shown(self) -> str:
+        """What the list calls it: a song by its title."""
+        return self.title or self.path.name
+
+    @property
+    def whole_name(self) -> str:
+        return ' – '.join(filter(None, (self.title, self.artist))) if self.title else self.path.name
+
+    @property
+    def unread(self) -> bool:
+        """Its length, or a song's title, is not known yet."""
+        return not self.asked and not self.bad and (self.seconds is None or self.sound and self.title is None)
+
+    @property
+    def bad(self) -> bool:
+        return self.gone or bool(self.problem)
+
+    def call(self, title: str, artist: str):
+        self.title, self.artist = title, artist
+        self.__dict__.pop('sought', None)
+
+    @cached_property
+    def sought(self) -> str:
+        """What the search looks through."""
+        return folded(f'{self.path.name}\n{self.title or ""}\n{self.artist}')
+
+
+def folded(text: str) -> str:
+    """Without capitals and accents: "Canción" is found with "cancion"."""
+    return ''.join(letter for letter in unicodedata.normalize('NFKD', text.casefold()) if not unicodedata.combining(letter))
 
 
 class Queue:
@@ -137,16 +181,36 @@ class Queue:
         if by_itself and self.repeat == ONE and self.current is not None:
             return self.current
         if self.shuffle:
-            left = [entry for entry in self.entries if entry not in self._played and not self._bad(entry)]
+            played = set(self._played)
+            left = [entry for entry in self.entries if entry not in played and not entry.bad]
             if not left and (self.repeat == ALL or not by_itself):
                 self._played = [self.current] if self.current is not None else []
-                left = [entry for entry in self.entries if entry is not self.current and not self._bad(entry)]
-                if not left and self.repeat == ALL and self.current is not None and not self._bad(self.current):
+                left = [entry for entry in self.entries if entry is not self.current and not entry.bad]
+                if not left and self.repeat == ALL and self.current is not None and not self.current.bad:
                     return self.current         # the only one there is
+            if len(left) > 1 and self.current is not None:         # the very next one would not look like chance
+                beside = next((entry for entry in self.entries[self.place + 1:] if not entry.bad), None)
+                left = [entry for entry in left if entry is not beside]
             return self._random.choice(left) if left else None
         place = self.place + 1 if self.current is not None else self._next_place
         order = self.entries[place:] + (self.entries[:place] if self.repeat == ALL else [])
-        return next((entry for entry in order if not self._bad(entry)), None)
+        return next((entry for entry in order if not entry.bad), None)
+
+    def times(self) -> Times:
+        """How long all of it is, and what comes after the current file. One walk through the queue."""
+        whole = after = 0.0
+        complete, still = True, self.current is not None and self.repeat == OFF
+        played, passed = set(self._played) if self.shuffle else (), False
+        for entry in self.entries:
+            if entry is self.current:
+                passed = True
+            if entry.bad:
+                continue
+            whole += entry.seconds or 0.0
+            complete = complete and entry.seconds is not None
+            if entry is not self.current and (entry not in played if self.shuffle else passed):
+                after += entry.seconds or 0.0
+        return Times(whole, complete, after if still else None)
 
     def before(self) -> Entry | None:
         if self.shuffle:
@@ -157,11 +221,7 @@ class Queue:
             return earlier[-1]
         place = self.place if self.current is not None else self._next_place
         order = list(reversed(self.entries[:place])) + (list(reversed(self.entries[place:])) if self.repeat == ALL else [])
-        return next((entry for entry in order if not self._bad(entry)), None)
-
-    @staticmethod
-    def _bad(entry: Entry) -> bool:
-        return entry.gone or bool(entry.problem)
+        return next((entry for entry in order if not entry.bad), None)
 
     # ----- between two starts -----
 
@@ -170,22 +230,30 @@ class Queue:
         if len(self.entries) > MOST_REMEMBERED and self.current is not None:       # those around the one that is open
             start = min(max(0, self.place - MOST_REMEMBERED // 2), len(self.entries) - MOST_REMEMBERED)
         kept = self.entries[start:start + MOST_REMEMBERED]
-        return {'queue': [[str(entry.path), entry.seconds] for entry in kept],
+        return {'queue': [[str(entry.path), entry.seconds, entry.title, entry.artist] for entry in kept],
                 'current': kept.index(self.current) if self.current in kept else -1,
                 'repeat': self.repeat, 'shuffle': self.shuffle}
 
     def restore(self, saved: dict):
-        """From the settings, which somebody may have edited: what does not fit is left out."""
+        """From files somebody may have edited: what does not fit is left out."""
         self.clear()
         lines, current = saved.get('queue'), saved.get('current')
         for place, line in enumerate(lines if isinstance(lines, list) else []):
-            if isinstance(line, list) and len(line) == 2 and isinstance(line[0], str) and line[0]:
+            if isinstance(line, list) and len(line) in (2, 4) and isinstance(line[0], str) and line[0]:
                 entry = Entry(Path(line[0]), seconds_of(line[1]))
+                if len(line) == 4 and isinstance(line[2], str) and isinstance(line[3], str):
+                    entry.title, entry.artist = line[2], line[3]
                 self.entries.append(entry)
                 if place == current and type(current) is int:
                     self.choose(entry)
         self.repeat = saved.get('repeat') if saved.get('repeat') in REPEATS else OFF
         self.shuffle = saved.get('shuffle') is True
+
+
+class Times(NamedTuple):
+    whole: float                # seconds of all files that can be played
+    complete: bool              # every length is known
+    after: float | None         # seconds that come after the current file; None: it never ends, or nothing is open
 
 
 class History:
@@ -206,6 +274,30 @@ class History:
         here, there = (self._before, self._after) if way < 0 else (self._after, self._before)
         there.append(now)
         return here.pop()
+
+
+def names_of(clip) -> tuple[str, str]:
+    """(title, artist) of a song as its file says them, '' where it does not."""
+    said = {}
+    for tags in (*(stream.get('tags') or {} for stream in clip.info.get('streams', []) if stream.get('codec_type') == 'audio'), clip.tags):
+        said.update((str(key).lower(), ' '.join(str(value).split())[:300]) for key, value in tags.items())
+    title = said.get('title', '')
+    return title, (said.get('artist') or said.get('album_artist') or '') if title else ''
+
+
+def long(seconds: float) -> str:
+    """How long a queue is: "33 h", "2 h 45 min", "12 min", "40 s"."""
+    if seconds < 59.5:
+        return f'{round(seconds)} s'
+    hours, minutes = divmod(round(seconds / 60), 60)
+    if hours >= 10:
+        return f'{round(seconds / 3600):,} h'
+    return f'{hours} h {minutes} min' if hours and minutes else f'{hours} h' if hours else f'{minutes} min'
+
+
+def folders_of(saved) -> list[str]:
+    """The folders opened lately, from the settings."""
+    return [folder for folder in saved if isinstance(folder, str) and folder][:MOST_FOLDERS] if isinstance(saved, list) else []
 
 
 def seconds_of(value) -> float | None:

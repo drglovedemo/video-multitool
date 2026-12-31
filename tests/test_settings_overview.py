@@ -14,7 +14,7 @@ from app.settings.look import texts as look_texts
 from app.settings.overview import WORD, plain
 from app.window import MainWindow
 from core import language, motion, moves, settings, system, widgets
-from core.settings import MEDIA_KEYS, PLAYER, REOPEN_LIST
+from core.settings import COMPACT, MEDIA_KEYS, PLAYER, REOPEN_LIST, ROOMY
 from tests.pages import using
 
 pytestmark = pytest.mark.gui
@@ -76,7 +76,7 @@ def test_every_setting_is_in_the_overview_and_found_by_the_search(qtbot, isolate
     view = page.overview
     before = json.dumps(settings.current()._data, sort_keys=True)
     rows = every_row(view)
-    assert len(rows) == 20 - (0 if system.IS_WINDOWS else 2) and len({id(row) for _, row in rows}) == len(rows)
+    assert len(rows) == 21 - (0 if system.IS_WINDOWS else 2) and len({id(row) for _, row in rows}) == len(rows)
     for key, row in rows:
         view.home()
         view.rows[key].go.click()
@@ -246,6 +246,32 @@ def test_the_last_list_is_reopened_unless_that_is_switched_off(qtbot, isolated_s
     assert (queue.current is not None) == on
     assert queue.shuffle and window.tool_widget('player').session.volume == 40        # all else is as it was
     assert window.settings_page.player.reopen_list.isChecked() == on
+
+
+@using('player')
+def test_compact_rows_are_switched_here_and_in_the_players_menu(window):
+    session, switch = window.tool_widget('player').session, window.settings_page.player.compact
+    switch.click()
+    assert session.row_height == COMPACT and window.tool_widget('player').queue.compact.isChecked()
+    session.set_row_height(ROOMY)
+    assert not switch.isChecked() and session.row_height == ROOMY
+
+
+@using('player')
+def test_files_that_only_join_the_queue_are_kept_in_its_own_file(qtbot, window, isolated_settings, tmp_path):
+    """``window.queue_paths``: nothing opens or plays, and they are there at the next start."""
+    import json
+    from conftest import make_clip
+    first, second = (make_clip(tmp_path / f'{name}.mp4', seconds=1) for name in 'ab')
+    session = window.tool_widget('player').session
+    window.queue_paths([str(first)])
+    qtbot.waitUntil(lambda: session.clip is not None, timeout=20000)
+    window.queue_paths([str(second)])
+    qtbot.waitUntil(lambda: len(session.queue) == 2, timeout=20000)
+    assert session.current.name == 'a.mp4' and not session.playing
+    session.save(wait=True)
+    kept = json.loads(isolated_settings.path.with_name('player-list.json').read_text('utf-8'))
+    assert [line[0].rpartition(name)[1] for line, name in zip(kept['files'], ('a.mp4', 'b.mp4'))] == ['a.mp4', 'b.mp4'] and kept['current'] == 0
 
 
 def test_what_this_computer_does_not_have_is_never_found(qtbot, app_look, monkeypatch):

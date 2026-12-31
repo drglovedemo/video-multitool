@@ -8,8 +8,11 @@ MEDIA_KEYS_NOTE = 'Also while you use another app.'
 MEDIA_KEYS_WORDS = 'play pause next previous multimedia headphones'
 REOPEN_LIST = 'Reopen the last list when the app starts'
 REOPEN_LIST_WORDS = 'queue remember resume continue playlist last videos'
+COMPACT = 'Compact rows in the list'
+COMPACT_WORDS = 'small dense height queue lines pictures roomy size'
 NOW_PLAY_OPENED = 'plays at once'
 NOW_MEDIA_KEYS = 'media keys'
 NOW_REOPEN_LIST = 'reopens the last list'
+NOW_COMPACT = 'compact rows'
 
 language.register(__name__)

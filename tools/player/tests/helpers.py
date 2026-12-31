@@ -1,4 +1,5 @@
 """Small films and helpers the Player's tests share."""
+import json
 import math
 import time
 from array import array
@@ -79,6 +80,11 @@ def playing(page, qtbot, name: str | None = None, beyond: float = 0.0):
 
 def stay(qtbot, ms=400):
     qtbot.wait(ms)
+
+
+def kept_list(page) -> dict:
+    """The queue as it is on the disk."""
+    return json.loads(page.ctx.settings.path.with_name('player-list.json').read_text('utf-8'))
 
 
 def let_go(qtbot, action):

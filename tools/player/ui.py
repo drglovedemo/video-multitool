@@ -3,15 +3,15 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QAbstractItemView, QApplication, QFileDialog, QFrame, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
-from core import fullscreen, media, motion, moves, theme, words
+from core import fullscreen, media, motion, moves, playlist, theme, words
 from core.emptypage import EmptyPage
 from core.folders import in_order
 from core.shortlabel import ShortLabel
 from core.widgets import button, label, page
 
-from . import incoming, keys, texts
+from . import fileinfo, incoming, keys, texts
 from .equalizer_panel import EqualizerPanel
 from .parts import Clock, Keys, Screen, SeekStrip, Speed, Tracks, Volume
 from .queue_list import QueuePanel
@@ -37,14 +37,19 @@ class PlayerPage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.stack)
-        keys.add(self, self.session, keys_of=keys.PAGE, full=self.toggle_big, small=self.toggle_small,
-                 equalizer=lambda: self.show_equalizer(self.side.currentIndex() == 0), remove=self.remove_chosen,
-                 choose=self.choose_files, find=self.find,
-                 shown_on={'play': self.keys.play, 'before': self.keys.before, 'next': self.keys.next, 'full': self.full_key,
-                           'small': self.small_key, 'equalizer': self.equalizer_key, 'speaker': self.volume.speaker})
+        made = keys.add(self, self.session, keys_of=keys.PAGE, full=self.toggle_big, small=self.toggle_small,
+                        equalizer=lambda: self.show_equalizer(self.side.currentIndex() == 0), remove=self.remove_chosen,
+                        choose=self.choose_files, find=self.find, locate=self.locate, info=self.show_info,
+                        shown_on={'play': self.keys.play, 'before': self.keys.before, 'next': self.keys.next, 'full': self.full_key,
+                                  'small': self.small_key, 'equalizer': self.equalizer_key, 'speaker': self.volume.speaker,
+                                  'locate': self.queue.locate})
+        self._info_key = made[fileinfo.KEYS]
+        QApplication.instance().focusChanged.connect(self._focus_moved)
         self.session.changed.connect(self._refresh)
+        self.session.entry_changed.connect(lambda entry: self._refresh() if entry is self.session.current else None)
         self.session.queue_changed.connect(self._refresh)
         self.session.copied.connect(self._copied)
+        self.session.informed.connect(self._informed)
         self._refresh()
 
     # ----- the parts of the page -----
@@ -139,7 +144,7 @@ class PlayerPage(QWidget):
 
     # ----- files -----
     def choose_files(self):
-        kinds = ' '.join(f'*{suffix}' for suffix in sorted({*media.suffixes_of(incoming.KINDS), *incoming.PLAYLISTS}))
+        kinds = ' '.join(f'*{suffix}' for suffix in sorted({*media.suffixes_of(incoming.KINDS), *playlist.SUFFIXES}))
         chosen, _ = QFileDialog.getOpenFileNames(self, texts.CHOOSE_TITLE, '',
                                                  f'{texts.MEDIA_FILES} ({kinds});;{texts.ALL_FILES} (*)')
         if chosen:
@@ -165,6 +170,29 @@ class PlayerPage(QWidget):
         if len(self.session.queue):
             self.show_equalizer(False)
             self.queue.open_find()
+
+    def locate(self):
+        """To the playing file in the list."""
+        self.show_equalizer(False)
+        self.queue.go_to_playing()
+
+    def show_info(self):
+        """About the file chosen in the list, while that has the keyboard, else about the one that plays."""
+        chosen = self.queue.list.chosen() if self.queue.list.hasFocus() else []
+        entry = chosen[0] if chosen else self.session.current
+        if entry is not None:
+            self.session.inform(entry)
+
+    def _focus_moved(self, _was, now):
+        """A list outside the page (Activity) has the same key for its own details, and two for one key do nothing."""
+        self._info_key.setEnabled(not isinstance(now, QAbstractItemView) or self.isAncestorOf(now))
+
+    def _informed(self, entry, clip, why):
+        fileinfo.show(self.big or self.window(), entry, clip, why)
+
+    def other_keys(self) -> list[tuple[str, list[tuple[str, str]]]]:
+        """For the list of all keys: those of windows that are not open now."""
+        return [(texts.OTHER_WINDOWS, keys.elsewhere(self.session))]
 
     def _copied(self, picture):
         if picture is not None:
@@ -249,7 +277,7 @@ class PlayerPage(QWidget):
         session, entry, clip = self.session, self.session.current, self.session.clip
         self.stack.setCurrentIndex(1 if len(session.queue) else 0)
         self.bring_back.setVisible(session.can_undo())
-        self.name.setText(entry.name if entry is not None else '')
+        self.name.setText(entry.whole_name if entry is not None else '')
         self.from_start.setVisible(bool(session.resumed))
         self.from_start.setToolTip(texts.FROM_START_TIP.format(time=words.clock(session.resumed)))
         video = clip.video if clip is not None else None

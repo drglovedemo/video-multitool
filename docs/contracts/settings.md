@@ -48,5 +48,5 @@ A new row: add it in the section's `build`, its texts in both files, its title t
 
 ## The settings themselves
 
-`core/settings.py`, one JSON file. A key that sections and other code both use is a constant there. `PLAYER`/`MEDIA_KEYS` is the only value in a page's
-own section that Settings changes too: both write it with `update_section`, and both follow `on_change`.
+`core/settings.py`, one JSON file. A key that sections and other code both use is a constant there. `PLAYER`/`MEDIA_KEYS` and
+`PLAYER`/`ROW_HEIGHT` are the only values in a page's own section that Settings changes too: both write them with `update_section`, and both follow `on_change`.

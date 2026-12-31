@@ -1,130 +1,21 @@
 """The queue: one row per file with a small picture, its name, its length and what is going on with it."""
 from __future__ import annotations
 
-from PySide6.QtCore import QAbstractListModel, QEvent, QItemSelection, QItemSelectionModel, QModelIndex, QRect, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QFontMetrics, QKeySequence, QPainter, QPen
-from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QListView, QMenu, QStyle, QStyledItemDelegate, QVBoxLayout,
-                               QWidget)
+from pathlib import Path
 
-from core import icons, motion, moves, sendto, strip, theme, words
-from core.widgets import MenuButton, label, show_file
+from PySide6.QtCore import QEvent, QItemSelection, QItemSelectionModel, Qt
+from PySide6.QtGui import QKeySequence
+from PySide6.QtWidgets import QAbstractItemView, QHBoxLayout, QListView, QMenu, QVBoxLayout, QWidget
 
-from . import logic, sleep, texts
+from core import motion, moves, sendto
+from core.widgets import MenuButton, button, label, show_file
+
+from . import logic, rows, sleep, texts
+from .follow import Follower
+from .listhead import Times
 from .parts import Line, key_button
+from .rowbuttons import RowButtons
 from .session import Session
-
-HIGH = 58                               # px: a row
-PICTURE = QSize(76, 43)
-LEFT = 8                                # px beside the picture, both sides
-
-
-def state_of(session: Session, entry) -> str:
-    """What the row says after its length."""
-    if entry.gone:
-        return texts.ROW_GONE
-    if entry.problem:
-        return texts.ROW_PROBLEM
-    if entry is session.current:
-        if session.opening:
-            return texts.OPENING
-        return texts.PLAYING if session.playing else texts.PAUSED
-    return ''
-
-
-class Entries(QAbstractListModel):
-    def __init__(self, session: Session, parent=None):
-        super().__init__(parent)
-        self.session = session
-        self.looked_for = ''
-        self.shown = list(session.queue.entries)        # what the list shows: the queue, until it has moved to its new order
-
-    def fresh(self) -> list:
-        """The queue as it is now, or those of it whose name has all the words looked for."""
-        sought = self.looked_for.casefold().split()
-        return [entry for entry in self.session.queue.entries if all(word in entry.name.casefold() for word in sought)]
-
-    def rowCount(self, parent=QModelIndex()) -> int:       # noqa: N802, B008 (Qt's name and default)
-        return 0 if parent.isValid() else len(self.shown)
-
-    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
-        if not index.isValid() or index.row() >= len(self.shown):
-            return None
-        entry = self.shown[index.row()]
-        if role == Qt.ItemDataRole.DisplayRole:
-            return entry.name
-        if role == Qt.ItemDataRole.ToolTipRole:
-            return entry.problem or (texts.GONE.format(name=entry.name) if entry.gone else entry.name)
-        if role == Qt.ItemDataRole.AccessibleTextRole:
-            state = state_of(self.session, entry)
-            return texts.ROW_NAME.format(name=entry.name, state=state) if state else entry.name
-        return None
-
-    def flags(self, index):
-        usual = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsDragEnabled
-        return usual if index.isValid() else Qt.ItemFlag.ItemIsDropEnabled
-
-    def supportedDropActions(self):         # noqa: N802
-        return Qt.DropAction.MoveAction
-
-
-class Row(QStyledItemDelegate):
-    def __init__(self, session: Session, parent=None):
-        super().__init__(parent)
-        self.session = session
-
-    def sizeHint(self, _option, _index) -> QSize:      # noqa: N802
-        return QSize(200, HIGH)
-
-    def paint(self, painter: QPainter, option, index):
-        entry = index.model().shown[index.row()]
-        self.session.look_at(entry)                     # only rows in sight are painted
-        colours, rect = theme.PALETTE, option.rect
-        selected = option.state & QStyle.StateFlag.State_Selected
-        hovered = option.state & QStyle.StateFlag.State_MouseOver
-        if selected or hovered:
-            theme.fill(painter, rect, colours['selection' if selected else 'hover'])
-        place = QRect(rect.x() + LEFT, rect.y() + (HIGH - PICTURE.height()) // 2, PICTURE.width(), PICTURE.height())
-        picture = self.session.pictures.get(entry)
-        if picture is None:
-            painter.fillRect(place, QColor(colours['raised']))
-            sound = entry.path.suffix.lower() in _sound_suffixes()
-            icon = icons.line_icon('speaker-high' if sound else 'video', colours['muted'], theme.ICON)
-            painter.drawPixmap(place.center().x() - theme.ICON // 2 + 1, place.center().y() - theme.ICON // 2 + 1, icon)
-        else:
-            strip.draw_frame(painter, picture, QRectF(place))
-        current = entry is self.session.current
-        if current:
-            pen = QPen(QColor(colours['live' if self.session.playing else 'text']), theme.FRAME)
-            pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
-            painter.setPen(pen)
-            painter.drawRect(QRectF(place).adjusted(-1, -1, 1, 1))
-        bad = entry.gone or bool(entry.problem)
-        left = place.right() + 1 + 10
-        wide = rect.right() - 10 - left
-        self._line(painter, QRect(left, rect.y() + 9, wide, 20), entry.name, theme.font(theme.BODY, 600 if current else 500),
-                   colours['muted' if entry.gone else 'text'], Qt.TextElideMode.ElideMiddle)
-        below = QRect(left, rect.y() + 30, wide, 18)
-        length = words.clock(entry.seconds) if entry.seconds else ''
-        if length and not bad:
-            font = theme.font(theme.SMALL, mono=True)
-            self._line(painter, below, length, font, colours['muted'])
-            below.setLeft(below.left() + QFontMetrics(font).horizontalAdvance(length) + 10)
-        if bad:
-            painter.drawPixmap(below.x(), below.y() + 2, icons.line_icon('warning', colours['warning'], 14))
-            below.setLeft(below.left() + 20)
-        self._line(painter, below, state_of(self.session, entry), theme.font(theme.SMALL),
-                   colours['warning' if bad else 'text'])
-        if option.state & QStyle.StateFlag.State_HasFocus and self.parent().shows_focus():
-            painter.setPen(QPen(QColor(colours['text']), 1))
-            theme.box(painter, rect.adjusted(0, 0, -1, -1))
-
-    @staticmethod
-    def _line(painter, place: QRect, text: str, font, colour: str, cut=Qt.TextElideMode.ElideRight):
-        painter.setFont(font)
-        painter.setPen(QColor(colour))
-        painter.drawText(place, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                         QFontMetrics(font).elidedText(text, cut, place.width()))
-
 
 def blocks(model, rows) -> QItemSelection:
     """These rows, neighbours as one piece: Qt takes one piece at once, but minutes for thousands of single rows."""
@@ -137,11 +28,6 @@ def blocks(model, rows) -> QItemSelection:
     return chosen
 
 
-def _sound_suffixes():
-    from core import media
-    return media.suffixes_of(('audio',))
-
-
 _THROUGH = (Qt.Key.Key_Home, Qt.Key.Key_End, Qt.Key.Key_PageUp, Qt.Key.Key_PageDown)
 
 
@@ -151,9 +37,9 @@ class List(QListView):
     def __init__(self, session: Session):
         super().__init__()
         self.session = session
-        self.entries = Entries(session, self)
+        self.entries = rows.Entries(session, self)
         self.setModel(self.entries)
-        self.setItemDelegate(Row(session, self))
+        self.setItemDelegate(rows.Row(session, self))
         self.setAccessibleName(texts.QUEUE)
         self.setAccessibleDescription(texts.QUEUE_HELP)
         self.setUniformItemSizes(True)
@@ -166,39 +52,55 @@ class List(QListView):
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self.open_menu)
         self.doubleClicked.connect(lambda index: session.play_entry(self.entries.shown[index.row()]))
-        self._current = session.current
+        self.follower = Follower(self, session)
+        self.keys = RowButtons(self)
         session.queue_changed.connect(self._new_order)
-        session.changed.connect(self._changed)
+        session.rows_changed.connect(self._other_rows)
+        session.changed.connect(self.viewport().update)
         for news in (session.entry_changed, session.pictured):
             news.connect(self._entry_changed)
+
+    @property
+    def high(self) -> int:
+        """px: a row."""
+        return rows.HIGH[self.session.row_height]
 
     def shows_focus(self) -> bool:
         return self.hasFocus() and self.window().testAttribute(Qt.WidgetAttribute.WA_KeyboardFocusChange)
 
     # ----- what is chosen -----
     def chosen(self) -> list:
-        rows = sorted(index.row() for index in self.selectedIndexes())
-        return [self.entries.shown[row] for row in rows if row < len(self.entries.shown)]
+        places = sorted(index.row() for index in self.selectedIndexes())
+        return [self.entries.shown[row] for row in places if row < len(self.entries.shown)]
 
     def choose(self, entries):
-        entries = set(entries)
-        rows = [row for row, entry in enumerate(self.entries.shown) if entry in entries]
+        places = sorted(self.entries.place[entry] for entry in set(entries) if entry in self.entries.place)
         self.selectionModel().clear()
-        if rows:
-            self.selectionModel().select(blocks(self.entries, rows), QItemSelectionModel.SelectionFlag.ClearAndSelect)
-            self.selectionModel().setCurrentIndex(self.entries.index(rows[0]), QItemSelectionModel.SelectionFlag.NoUpdate)
+        if places:
+            self.selectionModel().select(blocks(self.entries, places), QItemSelectionModel.SelectionFlag.ClearAndSelect)
+            self.selectionModel().setCurrentIndex(self.entries.index(places[0]), QItemSelectionModel.SelectionFlag.NoUpdate)
 
     def _new_order(self):
-        chosen, where = self._before, self.verticalScrollBar().value()
-        with moves.change(self, lambda: moves.rows_in_sight(self, lambda row: id(self.entries.shown[row]))):
+        self._show_anew(lambda: self.verticalScrollBar().value())
+
+    def _other_rows(self):
+        """Compact or roomy: the same file stays at the top."""
+        top = max(0, self.indexAt(self.viewport().rect().topLeft()).row())
+        self._show_anew(lambda: top * self.high)
+
+    def _show_anew(self, where):
+        chosen, where = self._before, where()
+        with self.follower.own(), moves.change(self, lambda: moves.rows_in_sight(self, lambda row: id(self.entries.shown[row]))):
             self.entries.beginResetModel()
-            self.entries.shown = self.entries.fresh()
+            self.entries.show(self.entries.fresh())
             self.entries.endResetModel()
+            self.executeDelayedItemsLayout()                    # else the bar still ends where the list ended before
             self.choose(chosen)
             self.verticalScrollBar().setValue(where)
+        self.follower.look()
 
     def look_for(self, words: str):
-        """Only the files with these words in their names; all of them without any."""
+        """Only the files with these words in their names, titles or artists; all of them without any."""
         self.entries.looked_for = words
         self.setDragEnabled(not words.strip())      # between which files something is dropped cannot be seen now
         self._new_order()
@@ -209,16 +111,9 @@ class List(QListView):
 
     _before: set = set()
 
-    def _changed(self):
-        if self.session.current is not self._current:
-            self._current = self.session.current
-            if self._current in self.entries.shown:
-                moves.scroll_to_row(self, self.entries.index(self.entries.shown.index(self._current)))
-        self.viewport().update()
-
     def _entry_changed(self, entry):
-        if entry in self.entries.shown:
-            self.update(self.entries.index(self.entries.shown.index(entry)))
+        if entry in self.entries.place:
+            self.update(self.entries.index(self.entries.place[entry]))
 
     # ----- keys and dragging -----
     def event(self, event):
@@ -243,7 +138,7 @@ class List(QListView):
 
     def place_at(self, y: int) -> int:
         """Before which file something dropped here goes."""
-        return min(len(self.session.queue), max(0, (y + self.verticalScrollBar().value() + HIGH // 2) // HIGH))
+        return min(len(self.session.queue), max(0, (y + self.verticalScrollBar().value() + self.high // 2) // self.high))
 
     def dropEvent(self, event):             # noqa: N802
         if event.source() is not self:
@@ -269,7 +164,8 @@ class List(QListView):
         menu.addAction(texts.MOVE_DOWN, lambda: session.move(chosen, last + 2)).setEnabled(last + 1 < len(order) and not self.entries.looked_for)
         menu.addSeparator()
         menu.addAction(texts.SHOW_FILE, lambda: show_file(chosen[0].path, self))
-        kind = 'audio' if chosen[0].path.suffix.lower() in _sound_suffixes() else 'video'
+        menu.addAction(texts.FILE_INFO, lambda: session.inform(chosen[0]))
+        kind = 'audio' if chosen[0].sound else 'video'
         sendto.add_send_menu(menu, session.ctx.bus, 'player', lambda target: self._send(target, chosen), kind=kind)
         menu.addSeparator()
         menu.addAction(texts.REMOVE, lambda: session.remove(chosen))
@@ -282,15 +178,18 @@ class List(QListView):
 
 
 class QueuePanel(QWidget):
-    """The list with its line above: how many, add, and a menu with what is needed less often."""
+    """The list with the lines above it: add, a menu with what is needed less often, and how long the queue is."""
 
     def __init__(self, session: Session, choose_files, choose_folder):
         super().__init__()
         self.session = session
-        self.title, self.count = label(texts.QUEUE, 'name'), label('', 'data')
+        self.title, self.times = label(texts.QUEUE, 'name'), Times(session)
         self.add = MenuButton(texts.ADD, None, align='right')
         self.add.add_action(texts.CHOOSE_FILES, choose_files)
         self.add.add_action(texts.CHOOSE_FOLDER, choose_folder)
+        self.add.menu.addSeparator()
+        self._usual = len(self.add.menu.actions())
+        self.add.menu.aboutToShow.connect(self.fill_folders)
         self.more = key_button('dots-three', texts.MORE, self.show_more, width=30)
         self.menu = QMenu(self)
         self.shuffle = self._choice(texts.SHUFFLE, session.set_shuffle)
@@ -303,6 +202,9 @@ class QueuePanel(QWidget):
         self.undo = self.menu.addAction(texts.UNDO, lambda: session.undo())
         self.redo = self.menu.addAction(texts.REDO, lambda: session.undo(1))
         self.menu.addAction(texts.CLEAR, session.clear)
+        self.keep_list = self.menu.addAction(texts.SAVE_LIST, self.ask_name)
+        self.menu.addSeparator()
+        self.compact = self._choice(texts.COMPACT, lambda on: session.set_row_height(logic.COMPACT if on else logic.ROOMY))
         self.menu.addSeparator()
         self.sleep = self.menu.addMenu(texts.SLEEP)
         self.sleeps = {choice: self._choice(text, lambda _on, choice=choice: session.sleep.choose(choice), menu=self.sleep) for choice, text in (
@@ -311,7 +213,15 @@ class QueuePanel(QWidget):
         self.media_keys.setVisible(session.has_media_keys)
         self.menu.setToolTipsVisible(True)
         self.list = List(session)
+        self.locate = key_button('crosshair', texts.LOCATE, self.go_to_playing, width=30)
+        self.locate.hide()
+        self.list.follower.away.connect(lambda away: moves.show(self.locate, away))
         self.find = Line(texts.FIND)
+        self.found = label('', 'data')
+        inside = QHBoxLayout(self.find)
+        inside.setContentsMargins(0, 0, 10, 0)
+        inside.addStretch(1)
+        inside.addWidget(self.found)
         self.find.hide()
         self.find.textChanged.connect(self._look_for)
         self.find.over.connect(self.close_find)
@@ -321,8 +231,8 @@ class QueuePanel(QWidget):
         line = QHBoxLayout()
         line.setSpacing(8)
         line.addWidget(self.title)
-        line.addWidget(self.count)
         line.addStretch(1)
+        line.addWidget(self.locate)
         line.addWidget(self.add)
         line.addWidget(self.more)
         self.order = label('', 'dim', wrap=True)
@@ -330,12 +240,52 @@ class QueuePanel(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
         layout.addLayout(line)
+        layout.addWidget(self.times)
+        layout.addWidget(self._name_line())
         layout.addWidget(self.find)
         layout.addWidget(self.list, 1)
         layout.addWidget(self.order)
         session.queue_changed.connect(self.refresh)
         session.changed.connect(self.refresh)
+        session.rows_changed.connect(self.refresh)
         self.refresh()
+
+    # ----- the menus -----
+    def fill_folders(self):
+        """The folders opened lately, under the two ways to add something."""
+        menu = self.add.menu
+        for action in menu.actions()[self._usual:]:
+            menu.removeAction(action)
+        names = [Path(folder).name or folder for folder in self.session.folders]
+        for folder, name in zip(self.session.folders, names):
+            twice = names.count(name) > 1 and Path(folder).parent.name
+            self.add.add_action(f'{name} ({Path(folder).parent.name})' if twice else name,
+                                lambda _checked=False, folder=folder: self.session.add([folder]), folder)
+
+    def _name_line(self) -> QWidget:
+        """Where the name of a playlist is written; there only while it is."""
+        self.naming, self.name = QWidget(), Line(texts.LIST_NAME)
+        self.name.over.connect(lambda: self._show(self.naming, False))
+        self.name.returnPressed.connect(self._keep_list)
+        line = QHBoxLayout(self.naming)
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(8)
+        line.addWidget(self.name, 1)
+        line.addWidget(button(texts.SAVE, self._keep_list, 'outlined'))
+        self.naming.hide()
+        return self.naming
+
+    def ask_name(self):
+        current = self.session.current or self.session.queue.entries[0]
+        self.name.setText(current.path.parent.name)
+        self.name.selectAll()
+        self._show(self.naming, True)
+        self.name.setFocus()
+
+    def _keep_list(self):
+        if self.name.text().strip() and len(self.session.queue):
+            self.session.save_list(self.name.text())
+            self._show(self.naming, False)
 
     def _choice(self, text: str, slot, tip: str = '', menu=None):
         action = (menu or self.menu).addAction(text)
@@ -355,6 +305,13 @@ class QueuePanel(QWidget):
         self.find.clear()
         self._show(self.find, False)
         self.list.setFocus()
+
+    def go_to_playing(self):
+        """Out of a search that hides it, too."""
+        if self.session.current is not None:
+            if self.session.current not in self.list.entries.place:
+                self.find.clear()
+            self.list.follower.go()
 
     def _show(self, part, there: bool):
         if part.isHidden() is there:
@@ -384,7 +341,12 @@ class QueuePanel(QWidget):
         if not len(queue) and not self.find.isHidden():
             self.find.hide()
             self.find.clear()
-        self.count.setText(str(len(queue)))
+        if not len(queue):
+            self.naming.hide()
+        shown = self.list.entries
+        self.found.setText(texts.FOUND.format(count=f'{len(shown.shown):,}', total=f'{len(queue):,}') if shown.looked_for.strip() else '')
+        self.keep_list.setEnabled(len(queue) > 0)
+        self.compact.setChecked(self.session.row_height == logic.COMPACT)
         self.shuffle.setChecked(queue.shuffle)
         for repeat, action in self.repeat.items():
             action.setChecked(queue.repeat == repeat)

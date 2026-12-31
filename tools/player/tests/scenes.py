@@ -11,6 +11,9 @@ def _page(window):
         if other is not None:
             other.close()
     page.show_equalizer(False)
+    if page.queue.find.isVisible():
+        page.queue.close_find()
+    page.session.set_row_height('roomy')
     page.session.pause()
     return page
 
@@ -128,10 +131,73 @@ def equalizer(window, temp):
 
 def long_queue(window, temp):
     page = _show(_queued(window, temp), 1)
-    page.session.queue.add([temp / f'Holiday {number:03d}.mp4' for number in range(300)])
-    page.session.set_repeat('all')
+    new, _there = page.session.queue.add([temp / f'Holiday {number:03d}.mp4' for number in range(300)])
+    for number, entry in enumerate(new):                # they are only names: as if they had been read
+        entry.seconds, entry.looked, entry.asked = 65.0 + 7 * number % 400, True, True
+    page.session._new_queue()
     page.session.set_shuffle(True)
-    page.session.queue_changed.emit()
+
+
+def _songs(temp: Path) -> list[Path]:
+    from conftest import ffmpeg
+    from design import clips
+    made = []
+    for number, (title, artist) in enumerate((('Lanterns on the Water', 'The Tides'), ('Night Train to the Coast', 'Mira Sol'), ('Canción de cuna', 'Los Faros'))):
+        song = temp / 'film' / f'{number + 1:02d}.mp3'
+        song.parent.mkdir(exist_ok=True)
+        if not song.exists():
+            cover = song.with_suffix('.jpg')
+            ffmpeg('-i', clips.samples(temp)[number], '-frames:v', 1, '-vf', 'crop=min(iw\\,ih):min(iw\\,ih),scale=600:600', cover)
+            ffmpeg('-i', cover, '-f', 'lavfi', '-i', f'sine=440:d={200 + 31 * number}', '-map', 0, '-map', 1, '-c:v', 'copy', '-c:a', 'libmp3lame', '-b:a', '64k',
+                   '-metadata', f'title={title}', '-metadata', f'artist={artist}', '-disposition:v', 'attached_pic', song)
+        made.append(song)
+    return made
+
+
+def songs(window, temp):
+    from design import clips
+    page = _page(window)
+    page.session.clear()
+    files = [*_songs(temp), _film(temp)]
+    page.accept_files(files)
+    clips.wait_for(lambda: len(page.session.queue) == len(files))
+    _show(page, 0, play=True)
+    clips.wait_for(lambda: page.session.cover is not None and page.session.times.complete and len(page.session.pictures) == len(files))
+    page.session.pause()
+
+
+def compact(window, temp):
+    from design import clips
+    page = _queued(window, temp)
+    page.session.set_row_height('compact')
+    _show(page, 1)
+    clips.wait_for(lambda: page.session.loader._thread is None)
+
+
+def row_buttons(window, temp):
+    """The buttons on the row under the mouse, and the way back to the playing file."""
+    long_queue(window, temp)
+    page = window.tool_widgets['player']
+    listed = page.queue.list
+    listed.verticalScrollBar().setValue(180)
+    listed.keys.over(listed.visualRect(listed.indexAt(listed.viewport().rect().center())).center())
+
+
+def boost(window, temp):
+    from tools.player import logic
+    page = _show(_queued(window, temp), 3)
+    page.session.set_volume(100)
+    page.session.set_equalizer(True, logic.PRESETS['bass'])
+    page.show_equalizer(True)
+
+
+def file_info(window, temp):
+    from core.details import DetailsDialog
+    from design import clips
+    page = _show(_queued(window, temp), 0)
+    page.session.inform(page.session.current)
+    clips.wait_for(lambda: window.findChild(DetailsDialog) is not None)
+    return window.findChild(DetailsDialog)
 
 
 def small_is_open(window, temp):
@@ -222,4 +288,5 @@ SCENES = {'player-empty': empty, 'player-paused': paused, 'player-playing': play
           'player-gone': gone, 'player-equalizer': equalizer, 'player-small-open': small_is_open, 'player-small': small,
           'player-big': big, 'player-search': search, 'player-search-empty': search_empty, 'player-went-on': went_on, 'player-chapters': chapters,
           'player-big-sign': big_sign, 'player-cover': cover, 'player-equalizer-own': own_settings, 'player-long-queue': long_queue,
-          'player-cleared': cleared}
+          'player-cleared': cleared, 'player-row-buttons': row_buttons, 'player-compact': compact, 'player-songs': songs, 'player-boost': boost,
+          'player-file-info': file_info}

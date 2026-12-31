@@ -155,7 +155,7 @@ class BigView(_View):
         self._say_name()
 
     def _say_name(self):
-        self.name.setText(self.session.current.name if self.session.current and self.width() >= NAME_FROM else '')
+        self.name.setText(self.session.current.whole_name if self.session.current and self.width() >= NAME_FROM else '')
 
     def resizeEvent(self, event):       # noqa: N802
         self.line.setSpacing(16 if self.width() >= NAME_FROM else 6)

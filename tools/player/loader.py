@@ -1,14 +1,16 @@
 """Reads files for the Player in the background: the one to be opened at once, those in sight in the queue one after the
-other (their length and one small picture). What takes longer than opening may last comes after it: the files that follow in the
-folder, a song's cover."""
+other (their length and one small picture), and quietly, on a thread of its own, the lengths of all the others. What takes longer than
+opening may last comes after it: the files that follow in the folder, a song's cover."""
 from __future__ import annotations
 
 import threading
+import time
+from collections import deque
 
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QImage
 
-from core import frames, media, proc, strip
+from core import frames, media, motion, proc, strip
 from core.errors import Cancelled, MultitoolError, file_problem
 from core.proc import CancelToken
 from core.subtitles import cues
@@ -20,14 +22,16 @@ PICTURE_HEIGHT = 80             # pixels: a row's picture on a sharp screen
 MOST_WAITING = 40
 AT = 0.2                        # which part of a video stands for it
 COVER = 1200                    # pixels: a song's cover, at most
+REST_S = 0.05                   # between two lengths: thousands of them must not be noticed
 
 
 class Loader(QObject):
     """From the window's thread. The signals arrive there too."""
     opened = Signal(object, object, str, bool)      # entry, its clip or None, why not, whether the file is gone
     looked = Signal(object, object, str, bool)      # the same for a file in sight
+    informed = Signal(object, object, str, bool)    # the same for a file somebody wants to know all about
     pictured = Signal(object, QImage)               # entry, its picture
-    covered = Signal(object, QImage)                # the open entry, its song's cover
+    covered = Signal(object, object)                # the open entry, its song's cover (QImage), or None: it could not be read
     followed = Signal(object, object)               # the open entry, the files after it in its folder
     worded = Signal(object, object, object, str)    # entry, a subtitle file, its lines (core.subtitles.cues) or None, why not
     copied = Signal(object)                         # a whole picture, or None
@@ -37,6 +41,8 @@ class Loader(QObject):
         self._lock = threading.Lock()
         self._wanted: list = []
         self._thread: threading.Thread | None = None
+        self._unread: deque = deque()                   # files whose length is not known, in the queue's order
+        self._measuring: threading.Thread | None = None
         self._cancel, self._opening = CancelToken(), CancelToken()
         self._closed = False
 
@@ -51,8 +57,37 @@ class Loader(QObject):
         if clip is None or cancel.cancelled:
             return
         self._tell(self.followed, entry, incoming.following(entry.path))
-        if clip.video is None and clip.covers and (cover := cover_of(clip, COVER, cancel)) is not None and not cancel.cancelled:
-            self._tell(self.covered, entry, cover)
+        if clip.video is None and clip.covers:
+            cover = cover_of(clip, COVER, cancel)
+            if not cancel.cancelled:
+                self._tell(self.covered, entry, cover)
+
+    def inform(self, entry):
+        """All about this file."""
+        threading.Thread(target=self._read, args=(entry, self._cancel, self.informed), name='frames-inform', daemon=True).start()
+
+    def measure(self, entries):
+        """Find out how long these are, one after the other; those asked for before and not in it are left alone. A file on a disk that
+        does not answer holds up only the others here, never one that is in sight."""
+        with self._lock:
+            self._unread = deque(entries)
+            if self._unread and self._measuring is None and not self._closed:
+                self._measuring = threading.Thread(target=self._measure, name='frames-lengths', daemon=True)
+                self._measuring.start()
+
+    def _measure(self):
+        while True:
+            with self._lock:
+                entry = next(iter(self._unread), None) if not self._closed else None
+                if entry is None:
+                    self._measuring = None
+                    return
+                self._unread.popleft()
+            if entry.unread:                        # else it was seen or opened meanwhile
+                entry.asked = True
+                motion.let_pass()
+                self._read(entry, self._cancel, self.looked)
+                time.sleep(REST_S)
 
     def read_words(self, entry, path):
         """A subtitle file, for this video."""

@@ -15,7 +15,7 @@ The packaged app (the zip on GitHub's Releases page) contains these programs and
 | OpenSSL 3 | secure downloads | Apache-2.0 (Copyright (c) The OpenSSL Project Authors; the licence text is in the `zxing_cpp-*.dist-info` folder) |
 | Spline Sans, Spline Sans Mono (fonts, in `assets/fonts`) | every word and figure of the app | SIL Open Font License 1.1 (texts beside the fonts) |
 | Noto Sans, seven fonts for different scripts (in `tools/subtitles/fonts`) | the letters of subtitles that are burned into a video | SIL Open Font License 1.1 (text beside the fonts) |
-| Phosphor Icons, weights regular and fill (in `assets/icons/regular` and `assets/icons/fill`) | every icon but eight: `qr-code`, `image`, `eye-slash`, `palette`, `calculator`, `monitor`, `terminal` and `circle-half` were drawn for this app in the same style | MIT License (Copyright (c) 2023 Phosphor Icons; text in `assets/icons/PHOSPHOR-LICENSE.txt`) |
+| Phosphor Icons, weights regular and fill (in `assets/icons/regular` and `assets/icons/fill`) | every icon but ten: `qr-code`, `image`, `eye-slash`, `palette`, `calculator`, `monitor`, `terminal`, `circle-half`, `crosshair` and `play-next` were drawn for this app in the same style | MIT License (Copyright (c) 2023 Phosphor Icons; text in `assets/icons/PHOSPHOR-LICENSE.txt`) |
 | PyInstaller (build tool, its small start-up program is in the app) | makes the packaged app | GPL-2.0-or-later with an exception that allows any licence for the app |
 | segno | draws QR codes | BSD-3-Clause (Copyright (c) 2016-2025 Lars Heuer) |
 | zxing-cpp | reads every QR code back before it is saved | Apache-2.0; the parts compiled into it are listed below |

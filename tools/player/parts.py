@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QFontMetrics, QPainter
-from PySide6.QtWidgets import QApplication, QFileDialog, QHBoxLayout, QLineEdit, QMenu, QSizePolicy, QSlider, QToolTip, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QApplication, QFileDialog, QHBoxLayout, QLineEdit, QMenu, QSizePolicy, QSlider, QStyle, QStyleOptionSlider, QToolTip,
+                               QVBoxLayout, QWidget)
 
 from core import motion, moves, strip, theme, words
 from core.playback import Picture
@@ -18,6 +19,7 @@ WAITS = 220                 # ms after a click on the picture: the second one of
 SLOW = 300                  # ms a file may take to open before the page says that it does
 NOTCH = 120                 # what one step of a mouse wheel turns; a touchpad sends many small parts of it
 LINE = 22                   # px: the height of the plain seek line
+COVER_STAYS = 800           # ms the cover of the song before waits for the next one
 
 
 def choose_words(session: Session, parent):
@@ -57,25 +59,58 @@ class Screen(Picture):
         self._turned = 0                        # of the wheel, since the last step
         self._clicked = False                   # the click before did something that a double click takes back
         self._click = QTimer(self, singleShot=True, interval=min(WAITS, QApplication.doubleClickInterval()), timeout=self._was_click)
-        self._cover = None, None, None          # the song's cover, the room it has, and how it looks there
-        self._slow = QTimer(self, singleShot=True, interval=SLOW, timeout=lambda: self.hint.setText(texts.OPENING))
+        self._cover = self._cover_before = None, None, None     # the song's cover, the room it has, how it looks there; that of the song before
+        self._cover_part = 1.0                  # how far the one has gone over into the other
+        self._cover_waits = QTimer(self, singleShot=True, interval=COVER_STAYS, timeout=self._cover_leaves)
+        self._slow = QTimer(self, singleShot=True, interval=SLOW, timeout=self._say_opening)
         session.changed.connect(self._say)
         self._say()
 
     def _say(self):
         clip = self.session.clip
-        if self.session.cover is not self._cover[0]:
-            self._cover = self.session.cover, None, None
-            self.update()
+        cover = self.session.cover
+        waits = cover is None and self._cover[0] is not None and (self.session.opening or self.session.cover_coming)
+        if waits and not self._cover_waits.isActive():
+            self._cover_waits.start()
+        elif not waits:
+            self._cover_waits.stop()
+            self._next_cover(cover)
         if self.session.opening:                # over the picture of the video before it would only flash up
             if not self._slow.isActive() and self.hint.text() != texts.OPENING:
                 self.hint.setText('')
                 self._slow.start()
             return
         self._slow.stop()
-        self.hint.setText('' if self.session.cover is not None else
+        self.hint.setText('' if self.session.cover is not None or self.session.cover_coming else
                           texts.ONLY_SOUND if clip is not None and clip.video is None else
                           texts.CHOOSE_ONE if clip is None and not self.session.notice else '')
+
+    def _say_opening(self):
+        if self._cover[0] is None:              # never across a cover that is still seen
+            self.hint.setText(texts.OPENING)
+
+    def _cover_leaves(self):
+        """The next one has not come: it goes alone."""
+        self._next_cover(None)
+        if self.session.opening:
+            self._say_opening()
+
+    def _next_cover(self, cover):
+        """The cover that is seen goes softly over into this one (None: there is none)."""
+        if cover is self._cover[0]:
+            return
+        self._cover_before, self._cover = self._cover, (cover, None, None)
+        if self.isVisible() and motion.enabled():
+            motion.tween(self, 'cover', 0.0, 1.0, self._cover_goes, duration=motion.NORMAL, done=lambda: self._cover_goes(1.0))
+        else:
+            motion.stop(self, 'cover')
+            self._cover_goes(1.0)
+
+    def _cover_goes(self, part: float):
+        self._cover_part = part
+        if part >= 1.0:
+            self._cover_before = None, None, None
+        self.update()
 
     def mousePressEvent(self, event):           # noqa: N802
         self._pressed = event.button() == Qt.MouseButton.LeftButton
@@ -108,16 +143,23 @@ class Screen(Picture):
 
     def _paint(self, painter):
         super()._paint(painter)
-        cover = self._cover[0]
-        if cover is None or self.session.clip is None:
-            return
+        self._cover_before = self._draw_cover(painter, self._cover_before, 1 - self._cover_part)
+        self._cover = self._draw_cover(painter, self._cover, self._cover_part)
+
+    def _draw_cover(self, painter, cover: tuple, opacity: float) -> tuple:
+        """Fitted, never larger than it is. Gives back what it looks like in this room, for the next time."""
+        whole, room, picture = cover
+        if whole is None:
+            return cover
         ratio = self.devicePixelRatioF()
-        room = (self.size() * ratio).boundedTo(cover.size())
-        if self._cover[1] != room:
-            self._cover = cover, room, cover.scaled(room, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
-        picture = self._cover[2]
+        there = (self.size() * ratio).boundedTo(whole.size())
+        if room != there:
+            picture = whole.scaled(there, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
         wide, high = picture.width() / ratio, picture.height() / ratio
+        painter.setOpacity(opacity)
         painter.drawImage(QRectF((self.width() - wide) / 2, (self.height() - high) / 2, wide, high), picture)
+        painter.setOpacity(1.0)
+        return whole, there, picture
 
     def contextMenuEvent(self, event):          # noqa: N802
         self.open_menu(event.globalPos())
@@ -132,6 +174,7 @@ class Screen(Picture):
         if clip.video is not None:
             menu.addAction(texts.COPY_PICTURE, session.copy_picture)
             menu.addAction(texts.CHOOSE_WORDS, lambda: choose_words(session, self.window()))
+        menu.addAction(texts.FILE_INFO, lambda: session.inform(session.current))
         if session.chapters:
             chapters, now = menu.addMenu(texts.CHAPTERS), session.chapter_name(session.position)
             for start, _name in session.chapters:
@@ -289,12 +332,40 @@ class Keys(QWidget):
         self.next.setEnabled(self.session.can_go(1))
 
 
+class VolumeLine(QSlider):
+    """A click anywhere on it goes straight there, dragging follows the mouse, and the whole height takes clicks, not only the line."""
+
+    def __init__(self):
+        super().__init__(Qt.Orientation.Horizontal)
+        self.setFixedHeight(theme.KEY)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def value_at(self, x: float) -> int:
+        option = QStyleOptionSlider()
+        self.initStyleOption(option)
+        knob = self.style().subControlRect(QStyle.ComplexControl.CC_Slider, option, QStyle.SubControl.SC_SliderHandle, self).width()
+        return QStyle.sliderValueFromPosition(self.minimum(), self.maximum(), round(x - knob / 2), max(1, self.width() - knob))
+
+    def mousePressEvent(self, event):           # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.setSliderDown(True)
+            self.setValue(self.value_at(event.position().x()))
+
+    def mouseMoveEvent(self, event):            # noqa: N802
+        if self.isSliderDown():
+            self.setValue(self.value_at(event.position().x()))
+
+    def mouseReleaseEvent(self, event):         # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.setSliderDown(False)
+
+
 class Volume(QWidget):
     def __init__(self, session: Session):
         super().__init__()
         self.session = session
         self.speaker = key_button('speaker-high', texts.MUTE, lambda: session.set_muted(not session.muted))
-        self.slider = QSlider(Qt.Orientation.Horizontal)
+        self.slider = VolumeLine()
         self.slider.setRange(0, 100)
         self.slider.setPageStep(logic.LOUDER)
         self.slider.setFixedWidth(80)
@@ -359,7 +430,7 @@ class Speed(Choice):
 
 
 class Tracks(Choice):
-    """Which sound track is heard (``kind`` 'audio') or which subtitles are shown ('subtitles')."""
+    """Which sound track is heard (``kind`` 'audio'), and where, or which subtitles are shown ('subtitles')."""
 
     def __init__(self, session: Session, kind: str):
         self.kind = kind
@@ -367,12 +438,37 @@ class Tracks(Choice):
                                'subtitles': (texts.SUBTITLES_TIP, texts.NO_SUBTITLES)}[kind]
         super().__init__(texts.SOUND if kind == 'audio' else texts.SUBTITLES, self.tip)
         self.session, self._made = session, ()
+        if kind == 'audio':                                     # the button's own direction would put the submenu's arrow on its words
+            self.menu.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        self.places = QMenu(texts.OUTPUT, self.menu)            # where the sound goes
+        self.places.setToolTipsVisible(True)
         session.changed.connect(self.refresh)
+        session.outputs_changed.connect(self.refresh)
         self.refresh()
 
+    def _outputs(self) -> tuple:
+        """The outputs to choose from, when there is a choice: (key, name) of each, and the chosen one."""
+        outputs, clip = self.session.outputs, self.session.clip
+        if self.kind != 'audio' or clip is None or not clip.audio or not outputs.key and len(outputs.there) < 2:
+            return ()
+        return tuple((output.key, output.name) for output in outputs.there), outputs.key, outputs.name, outputs.missing
+
+    def _fill_places(self, outputs: tuple):
+        there, key, name, missing = outputs
+        used = self.session.outputs.used
+        self.places.clear()
+        rows = [('', texts.OUTPUT_OWN, not key), *((other, called, used is not None and other == used.key) for other, called in there)]
+        if key and used is None:
+            rows.append((key, texts.OUTPUT_MISSING.format(name=name) if missing else name, True))
+        for choice, called, chosen in rows:
+            action = self.places.addAction(called.replace('&', '&&'))
+            action.setCheckable(True)
+            action.setChecked(chosen)
+            action.triggered.connect(lambda _on, choice=choice, called=dict(there).get(choice, name): self.session.choose_output(choice, called))
+
     def refresh(self):
-        clip = self.session.clip
-        made = clip, self.session.track(self.kind), tuple(self.session.current.words) if clip is not None else ()
+        clip, outputs = self.session.clip, self._outputs()
+        made = clip, self.session.track(self.kind), tuple(self.session.current.words) if clip is not None else (), outputs
         if made == self._made:
             return
         self._made = made
@@ -385,9 +481,13 @@ class Tracks(Choice):
         if words_too:
             self.menu.addSeparator()
             self.add_action(texts.CHOOSE_WORDS, lambda: choose_words(self.session, self.window()))
-        self.setEnabled(words_too or len(choices) > 1)
+        if outputs:
+            self._fill_places(outputs)
+            self.menu.addSeparator()
+            self.menu.addMenu(self.places)
+        self.setEnabled(words_too or len(choices) > 1 or bool(outputs))
         self.setToolTip(texts.NOTHING_OPEN if clip is None else texts.SOUND_HAS_NONE if self.kind == 'subtitles' and clip.video is None
-                        else self.none if not there else texts.ONE_SOUND if len(choices) < 2 else self.tip)
+                        else self.none if not there else texts.ONE_SOUND if len(choices) < 2 and not outputs else self.tip)
 
 
 class Clock(QWidget):

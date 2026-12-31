@@ -17,7 +17,7 @@ from PySide6.QtGui import QColor, QImage
 
 from conftest import ROOT, ffmpeg, make_clip
 from core import hidden, media, theme
-from core.playback import Picture, Player, card, equalizer, errands, shrink, sound, stretch, surface, texts
+from core.playback import Picture, Player, card, equalizer, errands, limiter, shrink, sound, stretch, surface, texts
 
 pytestmark = pytest.mark.gui
 BARS = r"geq=lum='if(mod(floor(N/pow(2,floor(X/20))),2),235,16)':cb=128:cr=128"
@@ -414,7 +414,7 @@ def test_a_band_changes_its_own_part_of_the_sound(band, gain):
     for hertz in (60, 125, 1000, 8000):
         sounding = equalizer.Equalizer(RATE, gains).process(tone(hertz, 1))
         changed[hertz] = level(sounding, hertz) - level(tone(hertz, 1), hertz)
-    lowered = max(0, gain)                      # a louder band lowers all the others: nothing may get too loud
+    lowered = equalizer.lowered(max(0, gain), 1.0)      # at full volume there is little room: a louder band lowers all the others
     mine = equalizer.BANDS[band]
     assert changed[mine] + lowered == pytest.approx(gain, abs=0.5)
     far = 8000 if mine <= 1000 else 125
@@ -442,7 +442,7 @@ def test_the_size_of_the_pieces_makes_no_difference_and_left_and_right_stay_apar
 
 def test_nothing_gets_too_loud_and_a_change_does_not_click():
     loud = equalizer.Equalizer(RATE, [12] * 10)
-    assert max(map(abs, loud.process(tone(1000, 0.5, loud=1.0)))) < 1
+    assert max(map(abs, loud.process(tone(1000, 0.5, loud=1.0)))) <= limiter.CEILING + 1e-6
     changing = equalizer.Equalizer(RATE, [0] * 10)
     first = changing.process(tone(200, 0.5))
     changing.set_gains([12] * 10)
@@ -494,7 +494,7 @@ def test_the_player_sends_the_sound_through_the_equalizer(player, qtbot, two_ton
     qtbot.wait(50)
     heard = speaker.heard
     assert loudness(heard, 125, 0.5) - loudness(heard, 4000, 0.5) == pytest.approx(24, abs=2)
-    assert speaker.volume == 0.5 and len(corrections) == drifted
+    assert speaker.volume == 1 and len(corrections) == drifted          # the equalizer applies the volume: it has to know the room
     length = len(heard)
     qtbot.wait(200)
     assert len(speaker.heard) == length         # silent while paused

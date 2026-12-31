@@ -20,17 +20,21 @@ Rows = list[tuple[str, str]]            # (keys as written on this computer, wha
 
 
 def rows(shortcuts) -> Rows:
+    return together((shortcut.key(), shortcut.whatsThis()) for shortcut in shortcuts)
+
+
+def together(pairs) -> Rows:
     """One row per thing a key does: keys that do the same share it ("Return / Enter")."""
     keys: dict[str, list[str]] = {}
-    for shortcut in shortcuts:
-        what, text = shortcut.whatsThis(), shortcut_text(shortcut.key())
+    for key, what in pairs:
+        text = shortcut_text(key)
         if what and text not in keys.setdefault(what, []):
             keys[what].append(text)
     return [(' / '.join(texts_), what) for what, texts_ in keys.items()]
 
 
 def groups(window) -> list[tuple[str, Rows]]:
-    """(name, rows): what works everywhere, then each page, Activity."""
+    """(name, rows): what works everywhere, then each page (and the windows it can open: ``other_keys``), Activity."""
     window.build_all()
     everywhere, activity = [], []
     pages: dict[QWidget, list] = {window.stack.widget(i): [] for i in range(window.stack.count())}
@@ -40,7 +44,9 @@ def groups(window) -> list[tuple[str, Rows]]:
             place = place.parent()
         (everywhere if place is None else activity if place is window.drawer else pages[place]).append(shortcut)
     found = [(texts.SHORTCUTS_EVERYWHERE, rows(everywhere))]
-    found += [(window.tabs.title(i), rows(shortcuts)) for i, shortcuts in enumerate(pages.values())]
+    for i, (page, shortcuts) in enumerate(pages.items()):
+        found.append((window.tabs.title(i), rows(shortcuts)))
+        found += [(name, together(pairs)) for name, pairs in getattr(page, 'other_keys', list)()]
     found.append((texts.ACTIVITY, rows(activity)))
     return [(name, lines) for name, lines in found if lines]
 

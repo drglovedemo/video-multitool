@@ -2,32 +2,35 @@
 the small window all show and steer this one."""
 from __future__ import annotations
 
+import weakref
 from pathlib import Path
 
-import shiboken6
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from core import language, sendto, startlog, words
+from core import language, playlist, sendto, startlog, words
 from core.awake import Awake
 from core.bus import intake_note
+from core.errors import MultitoolError
 from core.folders import put_among
 from core.playback import Player, equalizer
-from core.settings import MEDIA_KEYS, PLAYER, REOPEN_LIST
+from core.settings import MEDIA_KEYS, PLAYER, REOPEN_LIST, ROOMY, ROW_HEIGHT, ROW_HEIGHTS
 from core.subtitles.files import language_of, short
 from core.widgets import shortcut_text
 
-from . import incoming, logic, texts
+from . import incoming, logic, remember, texts
 from .loader import Loader
 from .mediakeys import NEXT, PLAY, PREVIOUS, MediaKeys
 from .names import file_names, track_names
 from .places import Places
 from .sleep import Sleep
 
+PLAYLISTS = 'Playlists'     # the folder for saved queues, in the output folder
 MOST_PICTURES = 300         # small pictures kept; the oldest are made again when their row is seen again
 _SAVED_AFTER = 600          # ms: a slider that is dragged writes the settings once
 _HEARD_AFTER = 50           # ms between two changes of the equalizer while dragging
 _PLACE_EVERY = 30_000       # ms between two notes of where the film is, while it plays
 _RESUMED_FOR = 12_000       # ms the way back to the start is offered
+_MEASURED_AFTER = 800       # ms after the queue changed: first what somebody sees, then the lengths of all the others
 
 
 class Session(QObject):
@@ -38,15 +41,25 @@ class Session(QObject):
     moved = Signal(float)
     said = Signal(str)              # what a key or the wheel did, for a picture without its controls
     copied = Signal(object)         # a whole picture, or None
+    informed = Signal(object, object, str)      # a file, its clip or None, why not: for "File info"
+    rows_changed = Signal()         # other rows: compact or roomy
+    outputs_changed = Signal()      # which sound outputs there are, or which one is used
+    _settings_changed = Signal()    # by somebody, on any thread
 
     def __init__(self, ctx, parent=None):
         super().__init__(parent)
         self.ctx = ctx
         saved = ctx.settings.section('player', logic.DEFAULTS)
+        self._list = remember.ListFile(ctx.settings.path.with_name(remember.NAME), ctx.log)
+        listed = self._list.load(ctx.settings)
+        if ctx.settings.get(REOPEN_LIST) is False:      # (the list is saved all the same: switched on again, the last one is there)
+            listed = {}
         self.queue = logic.Queue()
-        if ctx.settings.get(REOPEN_LIST) is False:          # (the list is saved all the same: switched on again, the last one is there)
-            saved |= {'queue': [], 'current': -1, 'position': 0.0}
-        self.queue.restore(saved)
+        self.queue.restore({**saved, 'queue': [], 'current': -1, **listed})
+        self._list_changed = False
+        self._times: logic.Times | None = None
+        self.row_height = _row_height(saved)
+        self.folders = logic.folders_of(saved.get('folders'))       # opened lately, the newest first
         self.volume, self.muted = logic.percent_of(saved.get('volume')), saved.get('muted') is True
         if saved.get('volume_scale') != logic.VOLUME_SCALE:
             self.volume = logic.volume_from_before(self.volume)
@@ -67,6 +80,7 @@ class Session(QObject):
         self._words: Path | None = None         # the subtitle file that is shown, or being read
         self.chapters = []
         self.cover = None               # QImage: of a song
+        self.cover_coming = False       # it has one, which is still being read
         self.resumed = 0.0              # it went on here by itself, a moment ago
         self._says_speed = self.speed != 1
         self._history = logic.History()
@@ -82,6 +96,13 @@ class Session(QObject):
         self._closed = False
         self._awake = Awake()
         self.player = Player(self)
+        self.outputs = self.player.outputs
+        chosen = saved.get('output')
+        if isinstance(chosen, list) and len(chosen) == 2 and all(isinstance(part, str) for part in chosen):
+            self.outputs.key, self.outputs.name = chosen
+        self._output_away = False
+        self.outputs.listed.connect(self._outputs_changed)
+        self.outputs.moved.connect(self._outputs_changed)
         self._set_loudness()
         self.player.set_muted(self.muted)
         self.player.set_equalizer(self.gains if self.equalizing else None)
@@ -93,6 +114,7 @@ class Session(QObject):
         self.loader = Loader(self)
         self.loader.opened.connect(self._opened)
         self.loader.looked.connect(self._looked)
+        self.loader.informed.connect(self._informed)
         self.loader.pictured.connect(self._pictured)
         self.loader.covered.connect(self._covered)
         self.loader.followed.connect(self._followed)
@@ -102,7 +124,12 @@ class Session(QObject):
         self._equalize_soon = QTimer(self, singleShot=True, interval=_HEARD_AFTER, timeout=self._equalize)
         self._keep_soon = QTimer(self, interval=_PLACE_EVERY, timeout=self._keep_place)
         self._no_way_back = QTimer(self, singleShot=True, interval=_RESUMED_FOR, timeout=self._forget_resumed)
-        ctx.settings.on_change(self._setting_changed)
+        self._measure_soon = QTimer(self, singleShot=True, interval=_MEASURED_AFTER, timeout=self._measure)
+        self.queue_changed.connect(self._measure_soon.start)
+        if len(self.queue):
+            self._measure_soon.start()
+        self._settings_changed.connect(self._look_at_settings)
+        ctx.settings.on_change(_listener(self))
         self._start_at = logic.seconds_of(saved.get('position')) or 0.0
         if self.current is not None and (at := self._places.last(self.current.path)) is not None:      # newer after a power cut
             self._start_at = at
@@ -125,6 +152,13 @@ class Session(QObject):
     def position(self) -> float:
         return self._start_at if self.opening or self.clip is None else self.player.position
 
+    @property
+    def times(self) -> logic.Times:
+        """How long the queue is. Worked out once after each change."""
+        if self._times is None:
+            self._times = self.queue.times()
+        return self._times
+
     def can_go(self, way: int) -> bool:
         if self.queue.shuffle:
             return len(self.queue) > 1
@@ -145,8 +179,16 @@ class Session(QObject):
         queue; what is open stays open, also when it is paused."""
         if not rest:
             self._together = []
-        self.ctx.jobs.submit(texts.ADDING, texts.TITLE, lambda job: incoming.sort_out(paths, job.token),
+        self.ctx.jobs.submit(texts.ADDING, texts.TITLE, lambda job: incoming.sort_out(paths, job.token, self._own_playlist),
                              on_done=lambda result: self._found(result, play, rest, quiet), ask_before_close=False)
+
+    def _own_playlist(self, path) -> bool:
+        """In a job: this playlist was saved by the app and is as it was then."""
+        try:
+            guard = self.ctx.guard()
+            return guard.is_own(path) and guard.unchanged_since_recorded(path)
+        except (MultitoolError, OSError):
+            return False
 
     def _found(self, result, play: bool = False, rest: bool = False, quiet: bool = False):
         if result is None or self._closed:
@@ -159,9 +201,16 @@ class Session(QObject):
                 before_them = [entry for entry in self.queue.entries if entry not in new]
                 self.queue.entries = put_among(before_them, self._together, new, lambda entry: entry.path)
             self._together += new
-            self.queue_changed.emit()
+            self._new_queue()
+        self._keep_folders(result.folders)
         first = (new or already or [None])[0]
-        notes = [intake_note(len(new), len(already), result.skipped)] if result.files or result.skipped else []
+        gone = [folder for folder in map(str, result.lost) if folder in self.folders]
+        if gone:
+            self.folders = [folder for folder in self.folders if folder not in gone]
+            self.ctx.settings.update_section('player', folders=self.folders)
+        skipped = result.skipped - len(gone)
+        notes = [intake_note(len(new), len(already), skipped)] if result.files or skipped else []
+        notes += [texts.FOLDER_GONE.format(name=Path(folder).name or folder) for folder in gone]
         if result.photos:
             notes.append(texts.NO_PHOTOS)
         if result.elsewhere:
@@ -176,6 +225,20 @@ class Session(QObject):
         elif first is not None and not self.playing and first is not self.current and not (quiet and self.current is not None):
             self.open(first)
         self._remember()
+
+    def _keep_folders(self, folders):
+        if folders:
+            opened = [str(folder.absolute()) for folder in reversed(folders)]
+            known = {folder.casefold() for folder in opened}
+            self.folders = [*dict.fromkeys(opened), *(folder for folder in self.folders if folder.casefold() not in known)][:logic.MOST_FOLDERS]
+            self.ctx.settings.update_section('player', folders=self.folders)
+
+    def save_list(self, name: str):
+        """The queue as a playlist in the output folder."""
+        files = [(entry.path, ' - '.join(filter(None, (entry.artist, entry.title or entry.path.stem))), entry.seconds) for entry in self.queue.entries]
+        self.ctx.jobs.submit(texts.SAVING_LIST, texts.TITLE, lambda job: playlist.save(self.ctx.guard(), PLAYLISTS, name, files, job.token),
+                             on_done=lambda path: path is not None and self._say(texts.LIST_SAVED.format(name=path.name)),
+                             on_failed=lambda error: self._say(str(error)))
 
     def _say(self, sentence: str):
         self.ctx.bus.message.emit(sentence)
@@ -228,7 +291,22 @@ class Session(QObject):
         """The page is shown again: files that were missing may be back."""
         for entry in self.queue.entries:
             if entry.gone:
-                entry.looked = False
+                entry.looked = entry.asked = False
+
+    def _measure(self):
+        """The lengths of the files nobody has seen yet, quietly."""
+        self.loader.measure([entry for entry in self.queue.entries if entry.unread])
+
+    def inform(self, entry):
+        """All about a file, for ``informed``."""
+        if entry is self.current and self.clip is not None:
+            self.informed.emit(entry, self.clip, '')
+        else:
+            self.loader.inform(entry)
+
+    def _informed(self, entry, clip, why, gone):
+        self._looked(entry, clip, why, gone)
+        self.informed.emit(entry, clip, why)
 
     def _looked(self, entry, clip, why, gone):
         if entry is not self.current or not self.notice:        # opening it has found out more
@@ -239,7 +317,14 @@ class Session(QObject):
         entry.gone = gone
         entry.problem = '' if gone else why
         if clip is not None:
-            entry.seconds = clip.seconds
+            known = entry.seconds, entry.title, entry.artist
+            entry.seconds, entry.asked = clip.seconds, True
+            if clip.video is None:
+                entry.call(*logic.names_of(clip))
+            if known != (entry.seconds, entry.title, entry.artist):
+                self._list_changed = True
+                self._remember()
+        self._times = None
         self.entry_changed.emit(entry)
 
     def _pictured(self, entry, picture):
@@ -254,7 +339,7 @@ class Session(QObject):
 
     def _covered(self, entry, cover):
         if entry is self.current and self.clip is not None:
-            self.cover = cover
+            self.cover, self.cover_coming = cover, False
             self.changed.emit()
 
     def _followed(self, entry, after):
@@ -270,7 +355,8 @@ class Session(QObject):
         self.player.close(follows=True)
         self.queue.choose(entry)
         self.clip, self.notice, self.convertible = None, '', False
-        self.chapters, self.cover, self._words = [], None, None
+        self.chapters, self.cover, self.cover_coming, self._words = [], None, False, None
+        self._list_changed = True
         self.resumed = self._places.of(entry.path) if at is None else 0.0
         at = self.resumed if at is None else at
         self.opening, self._plays_then, self._by_itself, self._start_at = True, play, by_itself, at
@@ -292,6 +378,7 @@ class Session(QObject):
             self._stuck(why)
             return
         self.clip, self.opening = clip, False
+        self.cover_coming = clip.video is None and bool(clip.covers)
         startlog.note('file read')
         self.player.open(clip)
         if self.clip is not clip:                   # it cannot be played, and the next one is being opened already
@@ -381,7 +468,7 @@ class Session(QObject):
     def _open_from_folder(self, path: Path, *, play: bool, by_itself: bool = False):
         self._history.note(self._state())
         new, _already = self.queue.add([path])
-        self.queue_changed.emit()
+        self._new_queue()
         self.open(new[0], play=play, by_itself=by_itself)
 
     def from_start(self):
@@ -464,6 +551,7 @@ class Session(QObject):
         if self.queue.remove(entries):
             self._let_go()
         self._queue_edited()
+        self._say(texts.TAKEN_OUT.format(keys=shortcut_text('Ctrl+Z')))
 
     def clear(self):
         if not len(self.queue):
@@ -497,7 +585,7 @@ class Session(QObject):
     def _let_go(self):
         """The current file left the queue."""
         self._keep_place()
-        self.chapters, self.cover, self._words, self.resumed = [], None, None, 0.0
+        self.chapters, self.cover, self.cover_coming, self._words, self.resumed = [], None, False, None, 0.0
         self.clip, self.notice, self.opening, self._plays_then, self._start_at = None, '', False, False, 0.0
         self.player.close()
         self.moved.emit(0.0)
@@ -522,9 +610,13 @@ class Session(QObject):
         for entry in set(self.pictures) - set(self.queue.entries):
             del self.pictures[entry]
             entry.looked = False                    # it may come back
-        self.queue_changed.emit()
+        self._new_queue()
         self._tell()
         self._remember()
+
+    def _new_queue(self):
+        self._times, self._list_changed = None, True
+        self.queue_changed.emit()
 
     def set_repeat(self, repeat: str):
         self.queue.repeat = repeat
@@ -573,7 +665,7 @@ class Session(QObject):
         before = self.current
         self.go(way)
         if self.current is not None and self.current is not before:
-            self.said.emit(self.current.name)
+            self.said.emit(self.current.whole_name)
 
     # ----- sound, speed, tracks -----
     def set_volume(self, percent: int):
@@ -592,7 +684,28 @@ class Session(QObject):
         self._remember()
 
     def _set_loudness(self):
-        self.player.set_volume(logic.loudness(self.volume) * self.sleep.factor)
+        self.player.set_volume(logic.loudness(self.volume), self.sleep.factor)
+
+    @property
+    def lowered(self) -> int:
+        """How many dB the equalizer has to make everything softer for a raised band, because the volume leaves no room for it."""
+        if not self.equalizing:
+            return 0
+        return round(equalizer.lowered(equalizer.boost_of(equalizer.clean(self.gains)), logic.loudness(self.volume)))
+
+    def choose_output(self, key: str, name: str = ''):
+        """Where the sound goes; '': where the computer plays."""
+        self.outputs.choose(key, name)
+        self._output_away = self.outputs.missing
+        self.ctx.settings.update_section('player', output=[key, name] if key else [])
+        self.outputs_changed.emit()
+
+    def _outputs_changed(self):
+        away, before = self.outputs.missing, self._output_away
+        self._output_away = away
+        if away and not before:
+            self._say(texts.OUTPUT_AWAY.format(name=self.outputs.name))
+        self.outputs_changed.emit()
 
     def set_speed(self, speed: float):
         self.speed = speed
@@ -622,6 +735,19 @@ class Session(QObject):
             return False
         if name:
             self.own = {**{known: gains for known, gains in self.own.items() if known.casefold() != name.casefold()}, name: list(self.gains)}
+            self.changed.emit()
+            self._remember()
+        return True
+
+    def rename_preset(self, old: str, new: str) -> bool:
+        """False: that name is taken. The place in the menu stays."""
+        new = new.strip()[:logic.LONGEST_NAME]
+        others = {name.casefold() for name in (*texts.PRESETS.values(), *self.own) if name != old}
+        if new.casefold() in others:
+            self._say(texts.PRESET_TAKEN.format(name=new))
+            return False
+        if new and old in self.own:
+            self.own = {new if name == old else name: gains for name, gains in self.own.items()}
             self.changed.emit()
             self._remember()
         return True
@@ -727,10 +853,6 @@ class Session(QObject):
             self._hold_keys()
             self.changed.emit()
 
-    def _setting_changed(self, key: str):
-        if key == PLAYER and not self._closed and shiboken6.isValid(self):
-            self._use_media_keys(self.ctx.settings.section(PLAYER).get(MEDIA_KEYS) is not False)
-
     def _hold_keys(self):
         self._held.hold(self.media_keys and not self._closed and self.current is not None and (self.playing or self._in_sight))
 
@@ -739,7 +861,21 @@ class Session(QObject):
             self._places.keep(self.current.path, self.position, self.seconds, self.clip.video is not None)
             self._places.save()
 
+    def set_row_height(self, height: str):
+        """In the "…" menu. Settings → Player has the same choice."""
+        self.ctx.settings.update_section(PLAYER, **{ROW_HEIGHT: height})
+
+    def _look_at_settings(self):
+        """Somebody changed something of the Player's: here, or in the app's Settings."""
+        now = self.ctx.settings.section(PLAYER)
+        self._use_media_keys(now.get(MEDIA_KEYS) is not False)
+        height = _row_height(now)
+        if height != self.row_height:
+            self.row_height = height
+            self.rows_changed.emit()
+
     def _tell(self):
+        self._times = None
         self._hold_keys()
         self._awake.keep(self.player.playing and self.clip is not None and self.clip.video is not None)
         self.changed.emit()
@@ -748,20 +884,23 @@ class Session(QObject):
         if not self._closed:
             self._save_soon.start()
 
-    def save(self):
+    def save(self, wait: bool = False):
+        """``wait``: the app closes."""
         self._save_soon.stop()
         if self._closed:                            # what was saved then is right; now nothing is open any more
             return
-        self.ctx.settings.update_section('player', **self.queue.saved(), position=round(self.position, 3), volume=self.volume,
-                                         volume_scale=logic.VOLUME_SCALE, muted=self.muted, equalizer=self.equalizing, gains=self.gains,
-                                         own=self.own, speed=self.speed, language=self._language, folder=self.folder,
-                                         media_keys=self.media_keys)
+        self.ctx.settings.update_section('player', repeat=self.queue.repeat, shuffle=self.queue.shuffle, position=round(self.position, 3),
+                                         volume=self.volume, volume_scale=logic.VOLUME_SCALE, muted=self.muted, equalizer=self.equalizing,
+                                         gains=self.gains, own=self.own, speed=self.speed, language=self._language, folder=self.folder)
+        if self._list_changed:
+            self._list_changed = False
+            self._list.save(self.queue.saved(), wait=wait)
 
     def close(self):
         if self._closed:
             return
         self.pause()
-        self.save()
+        self.save(wait=True)
         self._keep_place()
         self._places.save(wait=True)
         self._closed = True
@@ -771,5 +910,24 @@ class Session(QObject):
         self._no_way_back.stop()
         self._awake.keep(False)
         self._equalize_soon.stop()
+        self._measure_soon.stop()
         self.loader.close()
         self.player.close()
+
+
+def _row_height(saved: dict) -> str:
+    return saved.get(ROW_HEIGHT) if saved.get(ROW_HEIGHT) in ROW_HEIGHTS else ROOMY
+
+
+def _listener(session: Session):
+    """Tells the session of changed settings, and does not keep it alive: whoever changes them never forgets a listener."""
+    known = weakref.ref(session)
+
+    def heard(key: str):
+        there = known()
+        if key == PLAYER and there is not None and not there._closed:
+            try:
+                there._settings_changed.emit()
+            except RuntimeError:                    # the window is gone
+                pass
+    return heard

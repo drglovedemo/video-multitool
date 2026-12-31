@@ -31,7 +31,8 @@ KEEP_DATE = 'keep_original_date'       # new files get the date of the file they
 TELL_WHEN_DONE = 'tell_when_done'     # a sign in the taskbar when long work is done and the window is not in front
 PLAY_OPENED = 'play_opened_files'       # files opened with the app (a double-click, "Open with") play at once in Player
 REOPEN_LIST = 'reopen_list'             # the Player begins with the list it had last
-PLAYER, MEDIA_KEYS = 'player', 'media_keys'     # the Player's own section, and the one value in it that Settings shows too
+PLAYER, MEDIA_KEYS, ROW_HEIGHT = 'player', 'media_keys', 'row_height'         # the Player's own section, and the values in it that Settings shows too
+COMPACT, ROOMY = ROW_HEIGHTS = 'compact', 'roomy'
 
 DEFAULTS = {
     'output_root': str(system.videos_dir() / APP_NAME),
