@@ -24,11 +24,11 @@ from .places import Places
 from .sleep import Sleep
 
 MOST_PICTURES = 300         # small pictures kept; the oldest are made again when their row is seen again
+_EXPECTED_FOR = 3000        # ms the file of the last time waits for files that are on their way
 _SAVED_AFTER = 600          # ms: a slider that is dragged writes the settings once
 _HEARD_AFTER = 50           # ms between two changes of the equalizer while dragging
 _PLACE_EVERY = 30_000       # ms between two notes of where the film is, while it plays
 _RESUMED_FOR = 12_000       # ms the way back to the start is offered
-_EXPECTED_FOR = 3000        # ms the file of the last time waits for files that are on their way
 
 
 class Session(QObject):
