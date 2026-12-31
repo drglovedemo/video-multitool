@@ -31,7 +31,8 @@ def test_settings_is_built_after_the_window_and_all_pages(qtbot, lazy):
     lazy.show()
     lazy.build_rest()
     qtbot.waitUntil(lambda: lazy._settings_page is not None, timeout=8000)
-    assert not lazy._waiting and lazy.stack.indexOf(lazy._settings_page) == len(lazy.tabs.pages) - 1 == lazy.stack.count() - 1
+    assert {spec.section for spec, _empty in lazy._waiting.values()} <= {'extras'}, 'those under Extras wait until somebody wants them'
+    assert lazy.stack.indexOf(lazy._settings_page) == len(lazy.tabs.pages) - 1 == lazy.stack.count() - 1
 
 
 @pytest.mark.parametrize('ask', [lambda window: window.tabs.pages[-1].button.click(), lambda window: window.show_tool('settings')])
