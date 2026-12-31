@@ -215,8 +215,7 @@ def ground_of(listed, row: int) -> QColor:
 
 @pytest.mark.parametrize('mode', ['light', 'dark'])
 def test_the_playing_row_has_a_light_tint(many, mode, the_look_goes_back):
-    from core import looks
-    theme.apply(mode, look=looks.MONOCHROME)
+    theme.apply(mode)
     listed = many.queue.list
     listed.clearSelection()
     plain, tinted = ground_of(listed, 1), ground_of(listed, 0)

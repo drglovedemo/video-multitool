@@ -45,7 +45,7 @@ class RowButtons(QWidget):
         return made
 
     def paintEvent(self, _event):       # noqa: N802 (Qt's name)
-        theme.fill(QPainter(self), self.rect(), theme.PALETTE['hover'], min(9, theme.look().corner))
+        theme.fill(QPainter(self), self.rect(), theme.PALETTE['hover'])
 
     def eventFilter(self, _port, event):        # noqa: N802
         kind = event.type()

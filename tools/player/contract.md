@@ -26,7 +26,7 @@
 follows the ear; a volume saved without it is taken over once), speed, repeat, shuffle, going on with the folder, the languages chosen last,
 equalizer with the user's own settings, media keys, the small window's place, `output` (`[key, name]`; empty: the system's own), `folders` (five opened
 lately), `row_height` (`'roomy'` or `'compact'`; obeyed at once, whoever changes it) and `reopen_list` (standard: true; false: the app starts with an empty
-queue. Read at the start; the app's Settings change it). `queue` and `current` there are from before `player-list.json` and move over once.
+queue; the same when `reopen_list` of the whole app is false. Read at the start; the app's Settings change it). Media keys changed there are obeyed at once. `queue` and `current` there are from before `player-list.json` and move over once.
 
 `player-list.json` beside the settings (`remember.py`): the queue (2000 files at most, those around the open one), one line per file: path, length, a song's
 title and artist; and which one is open. Written in the background, only when it changed. A damaged one is kept as `player-list.broken-<date>.json`.

@@ -113,16 +113,19 @@ def test_the_queue_is_not_in_the_settings_any_more(new_page, qtbot, videos, ctx)
     assert [entry.name for entry in again.session.queue.entries] == ['a.mp4', 'b.mp4', 'c.mp4'] and again.session.current.name == 'b.mp4'
 
 
-def test_with_reopening_switched_off_the_app_starts_empty(new_page, qtbot, videos, ctx):            # noqa: F811
+@pytest.mark.parametrize('switch', ['of the player', 'of the app'])
+def test_with_reopening_switched_off_the_app_starts_empty(new_page, qtbot, videos, ctx, switch):            # noqa: F811
+    def set_to(on: bool):
+        ctx.settings.update_section('player', reopen_list=on) if switch == 'of the player' else ctx.settings.set('reopen_list', on)
     first = new_page()
     add(first, qtbot, videos)
     first.shutdown()
-    ctx.settings.update_section('player', reopen_list=False)
+    set_to(False)
     again = new_page()
     assert len(again.session.queue) == 0 and again.session.current is None and again.stack.currentIndex() == 0
     again.shutdown()
-    assert ctx.settings.section('player')['reopen_list'] is False and len(kept_list(again)['files']) == 3
-    ctx.settings.update_section('player', reopen_list=True)
+    assert len(kept_list(again)['files']) == 3
+    set_to(True)
     third = new_page()
     assert len(third.session.queue) == 3
 

@@ -232,6 +232,12 @@ def test_media_keys_are_held_only_while_needed(page, qtbot, videos):            
     session.set_media_keys(False)
     assert keyboard.held == set()
     session.set_media_keys(True)
+    page.ctx.settings.update_section('player', media_keys=False)            # as the app's Settings do it
+    assert keyboard.held == set() and not page.queue.media_keys.isChecked()
+    session.save()
+    assert page.ctx.settings.section('player')['media_keys'] is False
+    page.ctx.settings.update_section('player', media_keys=True)
+    assert mediakeys.PLAY in keyboard.held
     page.shutdown()
     assert keyboard.held == set()
 

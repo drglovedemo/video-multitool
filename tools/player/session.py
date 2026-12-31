@@ -51,7 +51,7 @@ class Session(QObject):
         saved = ctx.settings.section('player', logic.DEFAULTS)
         self._list = remember.ListFile(ctx.settings.path.with_name(remember.NAME), ctx.log)
         listed = self._list.load(ctx.settings)
-        if saved.get('reopen_list') is False:           # the app starts with an empty queue
+        if False in (saved.get('reopen_list'), ctx.settings.get('reopen_list')):       # the app starts with an empty queue (its Settings keep it for the whole app)
             listed = {}
         self.queue = logic.Queue()
         self.queue.restore({**saved, 'queue': [], 'current': -1, **listed})
@@ -841,9 +841,14 @@ class Session(QObject):
         return self._held.keys is not None
 
     def set_media_keys(self, on: bool):
-        self.media_keys = on
-        self._hold_keys()
-        self._remember()
+        self.ctx.settings.update_section('player', media_keys=on)
+        self._use_media_keys(on)
+
+    def _use_media_keys(self, on: bool):
+        if on is not self.media_keys:
+            self.media_keys = on
+            self._hold_keys()
+            self.changed.emit()
 
     def _hold_keys(self):
         self._held.hold(self.media_keys and not self._closed and self.current is not None and (self.playing or self._in_sight))
@@ -858,7 +863,9 @@ class Session(QObject):
 
     def _look_at_settings(self):
         """Somebody changed something of the Player's: here, or in the app's Settings."""
-        height = _row_height(self.ctx.settings.get('player') or {})
+        now = self.ctx.settings.section('player')
+        self._use_media_keys(now.get('media_keys') is not False)
+        height = _row_height(now)
         if height != self.row_height:
             self.row_height = height
             self.rows_changed.emit()
@@ -880,8 +887,7 @@ class Session(QObject):
             return
         self.ctx.settings.update_section('player', repeat=self.queue.repeat, shuffle=self.queue.shuffle, position=round(self.position, 3),
                                          volume=self.volume, volume_scale=logic.VOLUME_SCALE, muted=self.muted, equalizer=self.equalizing,
-                                         gains=self.gains, own=self.own, speed=self.speed, language=self._language, folder=self.folder,
-                                         media_keys=self.media_keys)
+                                         gains=self.gains, own=self.own, speed=self.speed, language=self._language, folder=self.folder)
         if self._list_changed:
             self._list_changed = False
             self._list.save(self.queue.saved(), wait=wait)
