@@ -34,6 +34,37 @@ disk. Nothing else was at work, but the PC was not locked away: small difference
 | Put away, empty again | 0.12 % | 246 MB |
 | For comparison: a video of 1920x1080 plays | 36 % | 402 MB |
 
+**v.0.13.0 beside v.0.9.2** (31 December 2026, the same quiet PC, both versions in turns; from the source unless it says otherwise; ms, median). The packaged old
+one is v.0.9.0, the same in everything timed here.
+
+| What | v.0.9.2 | v.0.13.0 | Sister app |
+|---|---|---|---|
+| Start, packaged, until the window is there | 514 | **437** | 502 |
+| Start, from the source | 540 | **440** | 517 |
+| Start with a video until its first picture | 1080 | **630** (packaged 610) | 620 |
+| Video opened while the app is open: the first one | 359 | 336 | |
+| The same: the next ones | 248 | 191 | |
+| Handing the file to the open app, packaged | 157 | **33** | 36 |
+| Light / dark | 225 | **124** | |
+| Light / dark with 200 videos in Convert | 515 | **135** | |
+
+| 2,000 files, v.0.9.2 → v.0.13.0 | in the list | all read | longest standstill | clearing | memory with them |
+|---|---|---|---|---|---|
+| Convert | 24 s → 0.12 s | 29 → 25 s | 0.14 → 0.03 s | **101 s → 0.03 s** | 746 → 140 MB |
+| Library | 0.10 → 0.12 s | 24 → 26 s (24.5 to 26.8) | 0.10 → 0.09 s | 0.03 → 0.03 s | 120 → 117 MB |
+| Player | 0.07 → 0.07 s | 0.95 → 0.97 s | 0.12 → 0.11 s | 0.05 → 0.05 s | 243 → 236 MB |
+| Image converter | 0.15 → 0.56 s, the first rows at once | 9.7 → 0.9 s | **5.3 s → 0.02 s** | 0.04 → 0.03 s | 119 → 116 MB |
+
+| Doing nothing, v.0.9.2 → v.0.13.0 | Part of one processor | Memory |
+|---|---|---|
+| Window open, empty | 0.02 → 0.07 % | 102 → 96 MB |
+| Video paused | 2.2 → 2.0 % | 403 → 394 MB |
+| Put away with the paused video | 2.3 → 2.5 % | 402 → 393 MB |
+
+Two things cost more than before, on purpose: a page under Extras takes 26 to 42 ms the first time it is opened (it is built then), and the Player's page, open and empty,
+holds 47 MB more (the graphics driver, which the first video needs anyway). The 0.05 % more of an empty window is not the app's: its own thread does the same as before. It is
+probably Windows' text input service (`MsCtfMonitor.dll`), which runs inside the app only because the invisible desktop has none of its own.
+
 **Since then: v.0.12.0** (31 December 2026, the same PC, other small programs at work; start, light and dark with nothing else running). The tables above stay as the base.
 
 | What | v.0.9.2 | v.0.12.0 |
