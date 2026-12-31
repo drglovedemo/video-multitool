@@ -43,20 +43,23 @@ other and not with the table above):
 | Light / dark | 299 | 208 |
 | Light / dark with 200 videos in Convert | 746 | 573 |
 
-**Start and opening** (31 December 2026, after v.0.11.0; old and new in turns, 7 to 12 runs each):
+**Start and opening** (31 December 2026, after v.0.11.0; the old and the new app in turns, 9 to 12 runs each, a fairly quiet PC; the spread is in
+`perf/results-windows.json`):
 
-| What | v.0.11.0 | now | when |
-|---|---|---|---|
-| Start with a video until its first picture, from the source | 1120 | **690** | the PC nearly quiet, not in the same minutes |
-| The same, packaged | 1340 | **800** | in turns, five other programs at work |
-| The same, from the source | 1340 | **840** | in turns, five other programs at work |
-| Handing the file to the open app, packaged | 160 | **45** | the PC nearly quiet, not in the same minutes |
-| The same | 325 | **63** | in turns, five other programs at work |
-| Start without a file, from the source | 525 | 492 | in turns, the PC nearly quiet |
-| First video since the start, the Player's page open | 496 | about 400 | from the source, two comparisons put together |
-| 100 packaged copies with `--queue` at once, until all have handed over | – | 0.9 s; 1.1 s if no copy ran | one run |
-| A page under Extras, opened for the first time (it is built then) | 5–9 | 35 (31–77) | each page once |
-| Memory with the Player's page open and empty | 104 MB | 151 MB | |
+| What | v.0.11.0 | now |
+|---|---|---|
+| Start with a video until its first picture, packaged | 1150 | **650** |
+| The same, from the source | 1050 | **640** |
+| Handing the file to the open app, packaged | 186 | **39** |
+| The same, from the source | 115 | **43** |
+| Start without a file, packaged | 480 | 464 |
+| The same, from the source | 484 | 467 |
+| First video since the start, the Player's page open (from the source; two comparisons of 6 runs put together, a busier PC) | 496 | about 400 |
+| 100 packaged copies with `--queue` at once, until all have handed over (one run) | – | 0.9 s; 1.1 s if no copy ran |
+| A page under Extras, opened for the first time (it is built then; each page once) | 5–9 | 35 (31–77) |
+| Memory with the Player's page open and empty | 104 MB | 151 MB |
+
+With five other programs at work the same comparison gave 1340 and 800 ms to the first picture, 325 and 63 ms for the hand-over.
 
 What it is made of, for a start with a video: the file is read while Qt loads (`core/early.py`); only the Player's page is built; the graphics driver
 loads on the side; Qt opens the video before the window is shown (`MainWindow.open_before_shown`); the other pages and Settings wait for the first picture.

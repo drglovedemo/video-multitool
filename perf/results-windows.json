@@ -1415,27 +1415,27 @@
   "date": "2026-12-31",
   "rows": {
    "packaged, new": {
-    "median": 572.81,
-    "lowest": 541.18,
-    "highest": 623.44,
+    "median": 464.14,
+    "lowest": 446.1,
+    "highest": 518.61,
     "runs": 9
    },
    "packaged, v.0.11.0": {
-    "median": 598.6,
-    "lowest": 550.42,
-    "highest": 655.28,
+    "median": 479.94,
+    "lowest": 467.02,
+    "highest": 629.91,
     "runs": 9
    },
    "source, new": {
-    "median": 583.12,
-    "lowest": 535.46,
-    "highest": 599.98,
+    "median": 466.59,
+    "lowest": 443.11,
+    "highest": 615.37,
     "runs": 9
    },
    "source, v.0.11.0": {
-    "median": 577.21,
-    "lowest": 547.07,
-    "highest": 715.59,
+    "median": 483.76,
+    "lowest": 477.88,
+    "highest": 628.72,
     "runs": 9
    }
   }
@@ -1446,51 +1446,51 @@
   "date": "2026-12-31",
   "rows": {
    "packaged, new: window shown": {
-    "median": 750.0,
-    "lowest": 730.0,
-    "highest": 870.0,
+    "median": 610.0,
+    "lowest": 570.0,
+    "highest": 740.0,
     "runs": 9
    },
    "packaged, new: first picture": {
-    "median": 800.0,
-    "lowest": 770.0,
-    "highest": 1030.0,
+    "median": 650.0,
+    "lowest": 600.0,
+    "highest": 800.0,
     "runs": 9
    },
    "packaged, v.0.11.0: window shown": {
-    "median": 770.0,
-    "lowest": 750.0,
-    "highest": 870.0,
+    "median": 620.0,
+    "lowest": 600.0,
+    "highest": 760.0,
     "runs": 9
    },
    "packaged, v.0.11.0: first picture": {
-    "median": 1340.0,
-    "lowest": 1250.0,
-    "highest": 1640.0,
+    "median": 1150.0,
+    "lowest": 1010.0,
+    "highest": 1390.0,
     "runs": 9
    },
    "source, new: window shown": {
-    "median": 790.0,
-    "lowest": 710.0,
-    "highest": 890.0,
+    "median": 610.0,
+    "lowest": 580.0,
+    "highest": 820.0,
     "runs": 9
    },
    "source, new: first picture": {
-    "median": 840.0,
-    "lowest": 750.0,
-    "highest": 940.0,
+    "median": 640.0,
+    "lowest": 620.0,
+    "highest": 910.0,
     "runs": 9
    },
    "source, v.0.11.0: window shown": {
-    "median": 780.0,
-    "lowest": 760.0,
-    "highest": 970.0,
+    "median": 650.0,
+    "lowest": 630.0,
+    "highest": 860.0,
     "runs": 9
    },
    "source, v.0.11.0: first picture": {
-    "median": 1340.0,
-    "lowest": 1250.0,
-    "highest": 1630.0,
+    "median": 1050.0,
+    "lowest": 1010.0,
+    "highest": 1440.0,
     "runs": 9
    }
   }
@@ -1501,27 +1501,27 @@
   "date": "2026-12-31",
   "rows": {
    "packaged, new": {
-    "median": 63.22,
-    "lowest": 41.53,
-    "highest": 86.05,
+    "median": 38.98,
+    "lowest": 33.29,
+    "highest": 102.62,
     "runs": 12
    },
    "packaged, v.0.11.0": {
-    "median": 325.21,
-    "lowest": 229.94,
-    "highest": 426.25,
+    "median": 185.63,
+    "lowest": 172.55,
+    "highest": 299.6,
     "runs": 12
    },
    "source, new": {
-    "median": 62.76,
-    "lowest": 46.55,
-    "highest": 103.73,
+    "median": 43.37,
+    "lowest": 37.1,
+    "highest": 95.13,
     "runs": 12
    },
    "source, v.0.11.0": {
-    "median": 131.94,
-    "lowest": 95.47,
-    "highest": 172.95,
+    "median": 114.66,
+    "lowest": 75.49,
+    "highest": 160.04,
     "runs": 12
    }
   }
