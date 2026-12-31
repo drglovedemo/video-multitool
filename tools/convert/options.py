@@ -12,7 +12,7 @@ from core import encode, motion, moves, theme
 from core.encode import limits
 from core.errors import MultitoolError
 from core.flow import FlowRow
-from core.widgets import MenuButton, Segmented, Switch, button, chevron_icon, label, set_action
+from core.widgets import MenuButton, Segmented, Switch, button, chevron_icon, drop_menu, label, set_action
 
 from . import logic, texts
 
@@ -200,7 +200,7 @@ class CommandLine(QWidget):
             action = menu.addAction(texts.FIT_SIZES[key].format(size=logic.megabytes_words(number)),
                                     lambda number=number: self._set('megabytes', number))
             action.setToolTip(texts.FIT_TIPS.get(key, ''))
-        menu.popup(self.fit.mapToGlobal(self.fit.rect().bottomLeft()))
+        drop_menu(menu, self.fit)
         return menu
 
     def _draw_arrow(self):

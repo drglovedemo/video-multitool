@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QListView, QMenu,
                                QWidget)
 
 from core import icons, motion, moves, sendto, strip, theme, words
-from core.widgets import MenuButton, label, show_file
+from core.widgets import MenuButton, drop_menu, label, opens_menu, show_file
 
 from . import logic, sleep, texts
 from .parts import Line, key_button
@@ -291,7 +291,8 @@ class QueuePanel(QWidget):
         self.add = MenuButton(texts.ADD, None, align='right')
         self.add.add_action(texts.CHOOSE_FILES, choose_files)
         self.add.add_action(texts.CHOOSE_FOLDER, choose_folder)
-        self.more = key_button('dots-three', texts.MORE, self.show_more, width=30)
+        self.more = key_button('dots-three', texts.MORE, None, width=30)
+        opens_menu(self.more, self.show_more)
         self.menu = QMenu(self)
         self.shuffle = self._choice(texts.SHUFFLE, session.set_shuffle)
         self.repeat = {repeat: self._choice(text, lambda on, repeat=repeat: session.set_repeat(repeat if on else logic.OFF))
@@ -375,9 +376,7 @@ class QueuePanel(QWidget):
             self.session.play_entry(self.list.entries.shown[0])
 
     def show_more(self):
-        spot = self.more.rect().bottomRight()
-        spot.setX(spot.x() - self.menu.sizeHint().width())
-        self.menu.popup(self.more.mapToGlobal(spot))
+        drop_menu(self.menu, self.more, right=True)
 
     def refresh(self):
         queue = self.session.queue

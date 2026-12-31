@@ -88,3 +88,47 @@ def test_a_double_click_still_works_when_every_click_arrives_twice(qtbot, monkey
     qtbot.wait(700)
     _click_with_echoes(window, where, qtbot)
     assert doubled == ['two']                    # a click much later starts over
+
+
+def test_every_quick_click_on_a_button_counts_when_every_click_arrives_twice(qtbot, monkeypatch):
+    """The second of two quick clicks became a double-click, whose release Qt never gave to the button."""
+    from PySide6.QtWidgets import QPushButton
+    monkeypatch.setattr(widgets, '_guard', None)
+    button = QPushButton('Pause')
+    qtbot.addWidget(button)
+    button.resize(100, 40)
+    button.show()
+    qtbot.waitExposed(button)
+    widgets._key_guard()
+    clicks = []
+    button.clicked.connect(lambda: clicks.append(1))
+    for _ in range(6):
+        _click_with_echoes(button.windowHandle(), QPointF(button.rect().center()), qtbot)
+        qtbot.wait(60)
+    assert len(clicks) == 6
+
+
+def test_a_double_click_is_made_where_one_means_something(qtbot):
+    """On lists, texts and the app's own parts that listen to it; not on buttons, also not on those in a list."""
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QLabel, QLineEdit, QListWidget, QPushButton, QSlider, QWidget
+
+    class Film(QWidget):
+        def mouseDoubleClickEvent(self, _event):
+            pass
+    window = QWidget()
+    qtbot.addWidget(window)
+    window.resize(400, 500)
+    rows, film, word = QListWidget(window), Film(window), widgets.label('Words')
+    word.setParent(window)
+    parts = {rows: True, QLineEdit(window): True, film: True, word: True, QPushButton('Play', window): False, QSlider(window): False,
+             QLabel('Quiet', window): False, QPushButton('In the list', rows.viewport()): False, QWidget(film): True}
+    for number, part in enumerate(parts):
+        if part.parent() is window:
+            part.setGeometry(10, 10 + 60 * number, 200, 50)
+        else:
+            part.setGeometry(100, 5, 80, 30)
+    window.show()
+    qtbot.waitExposed(window)
+    for part, wanted in parts.items():
+        assert widgets._KeyGuard._takes_double(window.windowHandle(), part.mapTo(window, QPoint(6, 6))) is wanted, part

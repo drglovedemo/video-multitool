@@ -134,11 +134,26 @@ class Bar:
         _round(painter, box, corner, None, theme.PALETTE['text'], 2)
 
     def ground(self, painter, bar, pages):
+        """The line along the bar's lower edge, up and over the open page's tab. While the mark fades from one tab to another, the one bar
+        goes over into the other."""
+        marks = pages.marks()
+        self._line(painter, bar, pages, marks[-1][0] if marks else None)
+        if len(marks) > 1:
+            before = QPixmap(bar.size() * bar.devicePixelRatioF())
+            before.setDevicePixelRatio(bar.devicePixelRatioF())
+            before.fill(QColor(theme.PALETTE['raised']))
+            inside = QPainter(before)
+            self._line(inside, bar, pages, marks[0][0])
+            inside.end()
+            painter.setOpacity(marks[0][1])
+            painter.drawPixmap(0, 0, before)
+            painter.setOpacity(1)
+
+    def _line(self, painter, bar, pages, chosen):
         p = theme.PALETTE
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         low, wide = bar.height() - 0.5, bar.width()
         line = QPainterPath(QPointF(0, low))
-        chosen = pages.mark()
         if chosen is not None:
             box = chosen.translated(QPointF(pages.mapTo(bar, QPoint(0, 0))))
             left, right, top, r = box.left() + 0.5, box.right() - 0.5, box.top() - 3.5, self.corner

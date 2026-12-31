@@ -9,9 +9,9 @@ from pathlib import Path
 import shiboken6
 from PySide6.QtCore import QEvent, QModelIndex, QObject, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QShortcut, QWindow
-from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSlider, QAbstractSpinBox, QApplication, QComboBox, QFrame, QHeaderView, QLabel,
-                               QMessageBox, QPushButton, QSizePolicy, QStyledItemDelegate, QTabBar,
-                               QTreeView, QWidget)
+from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractScrollArea, QAbstractSlider, QAbstractSpinBox, QApplication,
+                               QComboBox, QFrame, QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSizePolicy,
+                               QStyledItemDelegate, QTabBar, QTreeView, QWidget)
 
 from . import hidden, system, texts
 
@@ -89,6 +89,43 @@ def tab_focus(widget: QWidget):
     ``core.theme``) appears only for people using the keyboard, never as a leftover after a click."""
     widget.setFocusPolicy(Qt.FocusPolicy.TabFocus)
     _key_guard()                                    # it puts the ring on a filled button (``_KeyGuard``)
+
+
+def opens_menu(widget: QAbstractButton, show):
+    """A button that opens a menu does so as the mouse button goes down, like Windows' own. A press while its menu is open closes the menu,
+    and only that."""
+    closed = [-1.0]
+
+    def press():
+        if time.monotonic() - closed[0] < 0.1:      # this very press closed it: Qt hands it on to the button
+            return
+        show()
+        menu = QApplication.activePopupWidget()
+        if menu is not None and hasattr(menu, 'aboutToHide'):
+            menu.aboutToHide.connect(lambda: closed.__setitem__(0, time.monotonic()), Qt.ConnectionType.SingleShotConnection)
+            widget.setDown(False)                   # the menu gets the release, not the button
+    on_press(widget, press)
+
+
+def on_press(widget: QAbstractButton, does):
+    """Do it as the button is pressed (mouse, Space, a screen reader), not as it is let go."""
+    _key_guard()
+    widget.setProperty('on_press', True)            # a release beside it is no click of its own (``_KeyGuard``)
+    widget.pressed.connect(does)
+
+
+def drop_menu(menu, button: QWidget, *, up: bool = False, right: bool = False, gap: int = 4):
+    """Open ``menu`` out of ``button``: under it, or over it (``up``, or when there is no room below), never on it. ``right``:
+    their right edges meet. ``gap``: px between the two."""
+    from PySide6.QtCore import QPoint
+    size, corner = menu.sizeHint(), button.mapToGlobal(QPoint(0, 0))
+    screen = button.screen().availableGeometry()
+    under, over = corner.y() + button.height() + gap, corner.y() - size.height() - gap
+    if up and over < screen.top():
+        up = False
+    elif not up and under + size.height() > screen.bottom() + 1 and over >= screen.top():
+        up = True
+    menu.popup(QPoint(corner.x() + (button.width() - size.width() if right else 0), over if up else under))
 
 
 def on_keyboard() -> bool:
@@ -208,13 +245,14 @@ def _paint_ring(button: QPushButton):
 
 
 class _KeyGuard(QObject):
-    """A filter that does four things.
+    """A filter that does five things.
     1. Qt offers a key to the window's shortcuts *before* the focused control sees it; here the control is asked first
        (``keeps_key``) by answering the "shortcut override" question for it.
     2. A mouse press ends "keyboard mode" (Qt sets ``WA_KeyboardFocusChange`` when Tab moves the focus, but never
        clears it when the mouse is used instead of moving the focus), so a button that is still focused from earlier
        does not keep Space once the person is back on the mouse.
     3. A click that reaches the window twice is let through once (``DoubleClickFilter``).
+    5. A quick click that is let go just beside its button counts (``_quick_click``).
     4. A filled button that has the focus gets a ring painted inside its edge (``_paint_ring``) while the person is on
        the keyboard, and not when the focus got there by itself after a click. The style sheet's line on the edge of the other
        buttons is left out in that case too.
@@ -229,6 +267,7 @@ class _KeyGuard(QObject):
         self._last_press = None                     # (when, where, button) of the last press let through
         self._echo_seen = -100.0                    # when an echo was last dropped (this computer sends them)
         self._made = None
+        self._held = None                           # (button, when) of the press that has no release yet
         self._focus = None                          # the focused control this filter is on
         self._had = None                            # the last control that had the focus
         self._stray = False                         # the focus came to its control by itself
@@ -299,11 +338,29 @@ class _KeyGuard(QObject):
                 return widget
         return None
 
+    @classmethod
+    def _takes_double(cls, handle: QWindow, where) -> bool:
+        """Does a double-click mean something at this place of the window: a list, a text, a part of the app's own that listens to it? For
+        buttons, sliders and the like every press is a click of its own."""
+        widget = window = cls._window_of(handle)
+        if window is not None:
+            widget = window.childAt(where) or window
+        while widget is not None:
+            if isinstance(widget, (QAbstractButton, QAbstractSlider, QComboBox)):
+                return False
+            if isinstance(widget, (QLineEdit, QAbstractScrollArea)) and not isinstance(widget, QScrollArea) or _listens(widget):
+                return True
+            if isinstance(widget, QLabel) and widget.textInteractionFlags() & Qt.TextInteractionFlag.TextSelectableByMouse:
+                return True
+            widget = None if widget is window else widget.parentWidget()
+        return False
+
     def _clicks(self, window, event, kind) -> bool:
         """True when this mouse event must not go on as it is. The echo of a click is dropped (``DoubleClickFilter``).
         Qt cannot see that two clicks make a double-click when the echoes carry times from two different clocks, so on
         a computer where echoes were seen, a press near the last one within the system's double-click time is sent on
-        as a double-click press instead (without this, a double-click in a list did nothing)."""
+        as a double-click press instead (without this, a double-click in a list did nothing). Only where a double-click means something:
+        Qt does not pass on the release after a double-click press made here, so every second quick click on a button would be lost."""
         now = time.monotonic()
         if kind == QEvent.Type.MouseButtonDblClick:
             self._last_press = None
@@ -318,7 +375,7 @@ class _KeyGuard(QObject):
         self._last_press = (now, where, event.button())
         if (last is not None and last[2] == event.button() and now - last[0] < QApplication.doubleClickInterval() / 1000
                 and (where - last[1]).manhattanLength() <= QApplication.startDragDistance()
-                and now - self._echo_seen < 10.0):
+                and now - self._echo_seen < 10.0 and self._takes_double(window, event.position().toPoint())):
             self._last_press = None
             from PySide6.QtGui import QGuiApplication, QMouseEvent
             self._made = QMouseEvent(QEvent.Type.MouseButtonDblClick, event.position(), event.scenePosition(),
@@ -327,12 +384,35 @@ class _KeyGuard(QObject):
             return True
         return False
 
+    NEAR, QUICK = 12, 0.35                          # px beside the button, seconds: still a click
+
+    def _quick_click(self, handle: QWindow, event, kind):
+        """A quick click whose release came a little beside the button, because the mouse was already moving on, counts. Pressing, moving
+        away slowly and letting go still does nothing."""
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        window, where = self._window_of(handle), event.position().toPoint()
+        held, self._held = self._held, None
+        if window is None or QApplication.activePopupWidget() is not None:
+            return
+        if kind != QEvent.Type.MouseButtonRelease:
+            widget = window.childAt(where)
+            while widget is not None and not isinstance(widget, QAbstractButton):
+                widget = None if widget.isWindow() else widget.parentWidget()
+            if widget is not None and widget.isEnabled() and not widget.property('on_press'):
+                self._held = (widget, time.monotonic())
+        elif held is not None and time.monotonic() - held[1] < self.QUICK and shiboken6.isValid(held[0]) and held[0].isVisible():
+            area, place = held[0].rect(), held[0].mapFrom(window, where)
+            if not area.contains(place) and area.adjusted(-self.NEAR, -self.NEAR, self.NEAR, self.NEAR).contains(place):
+                QTimer.singleShot(0, held[0], held[0].click)        # after Qt is done with the release
+
     def eventFilter(self, obj, event):
         kind = event.type()
         if kind in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease,
                     QEvent.Type.MouseButtonDblClick) and isinstance(obj, QWindow):
             if self._clicks(obj, event, kind):
                 return True                         # an echo, or a press turned into a double-click
+            self._quick_click(obj, event, kind)
         if kind == QEvent.Type.Paint and obj == self._focus and self._by_key and _is_filled(obj):
             obj.event(event)                        # the button as it is, then the ring over it
             _paint_ring(obj)
@@ -362,6 +442,11 @@ class _KeyGuard(QObject):
             if window is not None and window.testAttribute(Qt.WidgetAttribute.WA_KeyboardFocusChange):
                 window.setAttribute(Qt.WidgetAttribute.WA_KeyboardFocusChange, False)
         return False
+
+
+def _listens(widget: QWidget) -> bool:
+    """Does one of the app's own kinds of widget do something with a double-click?"""
+    return any('mouseDoubleClickEvent' in vars(kind) for kind in type(widget).__mro__ if not kind.__module__.startswith('PySide6'))
 
 
 _guard: _KeyGuard | None = None
@@ -971,7 +1056,7 @@ class MenuButton(QPushButton):
         self.up, self.align = up, align
         self.menu = QMenu(self)
         self.menu.setToolTipsVisible(True)
-        self.clicked.connect(self.show_menu)
+        opens_menu(self, self.show_menu)
 
     def _draw_arrow(self):
         """The arrow in the colour of the words."""
@@ -996,11 +1081,7 @@ class MenuButton(QPushButton):
         return action
 
     def show_menu(self):
-        from PySide6.QtCore import QPoint
-        size = self.menu.sizeHint()
-        x = self.width() - size.width() if self.align == 'right' else 0
-        y = -size.height() - 4 if self.up else self.height() + 4
-        self.menu.popup(self.mapToGlobal(QPoint(x, y)))
+        drop_menu(self.menu, self, up=self.up, right=self.align == 'right')
 
 
 class Pick(MenuButton):
