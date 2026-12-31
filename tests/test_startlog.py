@@ -7,6 +7,7 @@ import pytest
 from app import shortcut
 from conftest import make_clip
 from core import settings, startlog
+from tests.pages import need
 
 
 def reset(monkeypatch):
@@ -45,7 +46,7 @@ def test_one_line_per_start_in_order_and_kept_short(monkeypatch):
 @pytest.mark.gui
 def test_a_start_with_a_video_is_followed_to_its_first_picture(monkeypatch, qtbot, ctx, tmp_path):
     """What the app itself does on the way there notes every step."""
-    from tools.player.ui import PlayerPage
+    PlayerPage = need('player.ui').PlayerPage
     clip = make_clip(tmp_path / 'clip.mp4')
     page = PlayerPage(ctx)
     qtbot.addWidget(page)
