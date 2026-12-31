@@ -5,8 +5,9 @@ breaking change raises MINOR.
 
 ## v.0.9.2 — 2026-12-30
 
-Nothing you see changes. The app's speed was measured, as a base for making it faster (`docs/speed.md`).
-
+- **No more Windows alert sounds.** Windows played its alert sound for every message at the bottom of the window, such as "Saved 1 file", on computers
+  where a program listens as a screen reader does. Messages and question boxes are silent now; screen readers still read them out.
+- The app's speed was measured, as a base for making it faster (`docs/speed.md`).
 - After a start with a video, `startup-times.log` beside the settings now follows it to the first picture: when the video was read, when the player
   was loaded and when the picture was there. A slow start says which step was slow.
 

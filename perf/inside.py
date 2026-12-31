@@ -18,6 +18,8 @@ class Stage:
     """The app as ``app.main`` builds it, with new settings, and ways to wait and to measure."""
 
     def __init__(self, *, moves: bool):
+        from design import silent
+        silent.mute()               # whatever the app does: nobody hears it
         os.environ['VIDEO_MULTITOOL_MOTION'] = 'on' if moves else 'off'
         from PySide6.QtWidgets import QApplication
         self.app = QApplication(sys.argv[:1])
@@ -87,6 +89,9 @@ if __name__ == '__main__':
     module, name, out, moves, args = sys.argv[1:]
     try:
         found = getattr(importlib.import_module(module), name)(Stage(moves=moves == '1'), *json.loads(args))
+        from design import silent
+        if silent.muted_calls:
+            raise RuntimeError(f'the app asked Windows for {silent.muted_calls} sounds (tests/test_no_alert_sounds.py)')
     except BaseException:
         found = {'error': traceback.format_exc()}
     Path(out).write_text(json.dumps(found), 'utf-8')

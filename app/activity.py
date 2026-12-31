@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import (QAccessible, QAccessibleEvent, QColor, QDesktopServices, QGuiApplication, QIcon,
+from PySide6.QtGui import (QAccessible, QAccessibleAnnouncementEvent, QColor, QDesktopServices, QGuiApplication, QIcon,
                            QPainter)
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMenu, QPlainTextEdit,
                                QProgressBar, QPushButton, QSizePolicy, QTabWidget, QToolTip, QTreeWidget,
@@ -33,6 +33,13 @@ def _state(state: str) -> str:
 ACTIVITY_KEYS = 'Ctrl+J'        # opens and closes Activity anywhere in the window (Cmd+J on a Mac)
 KEY_WIDTH = 132                 # px: the column with Cancel and Show file
 STATE_ICONS = {jobs_module.DONE: ('check', 'text'), jobs_module.FAILED: ('warning', 'warning')}   # a job's state: icon + words
+
+
+def tell_reader(widget: QWidget, words: str):
+    """Have a screen reader say ``words``, without a sound. Never ``QAccessible.Event.Alert`` for this: with it Windows plays its alert
+    sound for every message ("Saved 1 file"), on each computer where some program listens as a screen reader does."""
+    if QAccessible.isActive():
+        QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(widget, words))
 
 
 class ActivityPanel(QWidget):
@@ -609,8 +616,7 @@ class BottomBar(QFrame):
         """Tell a screen reader about a finished job or a new message, once. Progress is never read out."""
         if key != self._announced and self.text.text():
             self._announced = key
-            if QAccessible.isActive():
-                QAccessible.updateAccessibility(QAccessibleEvent(self.text, QAccessible.Event.Alert))
+            tell_reader(self.text, self.text.text())
 
     def currentMessage(self) -> str:     # noqa: N802 (as QStatusBar's)
         return self.text.text()

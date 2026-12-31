@@ -5,8 +5,9 @@
 Several programs or folders take turns, so a busy moment on the computer hits all of them alike; the sister app's too. Three things:
   - without a file: from the start of the program to its window being shown, and to the window answering (looked at from outside)
   - with a video (the sister app: a song): every step the app itself notes in startup-times.log, up to the first picture (first sound)
-  - cold (``--cold``): the same first number when Windows has none of the app's files in memory, as after switching the computer on
-Settings, files and the one-copy name are temporary; the volume is 0. Milliseconds."""
+  - cold (``--cold``, packaged apps only): the same first number for a copy Windows has never read, so from the disk and past the virus scanner, as after
+    an update or, about, after switching the computer on
+A place can be ``folder@another\\pythonw.exe`` (see ``common.App``). Settings, files and the one-copy name are temporary; the volume is 0. Milliseconds."""
 from __future__ import annotations
 
 import argparse
@@ -75,16 +76,16 @@ def main():
         common.keep(f'start with a file, {name}', {step: [row[step] for row in rows if step in row] for step in order}, args.save)
     cold: dict[str, list] = {}
     for _ in range(args.cold):
-        for app in apps:
-            common.forget(app.folder if app.packaged else Path(sys.prefix))
-            if not app.packaged:
-                for part in ('app', 'core', 'tools', 'assets'):
-                    common.forget(app.folder / part)
-            shown, answered = without_a_file(app)
+        for app in (app for app in apps if app.packaged):
+            copy = common.fresh_copy(app)
+            time.sleep(2)
+            shown, answered = without_a_file(copy)
+            time.sleep(0.5)
+            common.throw_away(copy)
             cold.setdefault(f'{app.name}: window shown', []).append(shown)
             cold.setdefault(f'{app.name}: window answers', []).append(answered)
     if cold:
-        common.keep('start, cold (nothing of the app in memory)', cold, args.save)
+        common.keep('start, cold (a new copy, from the disk)', cold, args.save)
 
 
 if __name__ == '__main__':

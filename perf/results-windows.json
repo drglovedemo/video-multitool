@@ -1,0 +1,562 @@
+{
+ "start, warm": {
+  "unit": "ms",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "this app, source: window shown": {
+    "median": 599.75,
+    "lowest": 569.08,
+    "highest": 635.51,
+    "runs": 7
+   },
+   "this app, source: window answers": {
+    "median": 619.23,
+    "lowest": 587.02,
+    "highest": 640.62,
+    "runs": 7
+   },
+   "this app, packaged: window shown": {
+    "median": 567.58,
+    "lowest": 537.28,
+    "highest": 593.76,
+    "runs": 7
+   },
+   "this app, packaged: window answers": {
+    "median": 576.01,
+    "lowest": 554.5,
+    "highest": 611.06,
+    "runs": 7
+   },
+   "sister app, source: window shown": {
+    "median": 535.06,
+    "lowest": 521.64,
+    "highest": 642.2,
+    "runs": 7
+   },
+   "sister app, source: window answers": {
+    "median": 554.74,
+    "lowest": 526.38,
+    "highest": 643.15,
+    "runs": 7
+   },
+   "sister app, packaged: window shown": {
+    "median": 545.21,
+    "lowest": 507.95,
+    "highest": 580.28,
+    "runs": 7
+   },
+   "sister app, packaged: window answers": {
+    "median": 557.21,
+    "lowest": 508.21,
+    "highest": 600.07,
+    "runs": 7
+   }
+  }
+ },
+ "computer": "Windows 11, 24 processors, Python 3.15.1",
+ "start with a file, this app, source": {
+  "unit": "ms",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "Python running": {
+    "median": 60.0,
+    "lowest": 50.0,
+    "highest": 70.0,
+    "runs": 7
+   },
+   "Qt loaded": {
+    "median": 130.0,
+    "lowest": 120.0,
+    "highest": 160.0,
+    "runs": 7
+   },
+   "window code loaded": {
+    "median": 280.0,
+    "lowest": 260.0,
+    "highest": 340.0,
+    "runs": 7
+   },
+   "style set": {
+    "median": 280.0,
+    "lowest": 270.0,
+    "highest": 350.0,
+    "runs": 7
+   },
+   "window frame": {
+    "median": 340.0,
+    "lowest": 320.0,
+    "highest": 410.0,
+    "runs": 7
+   },
+   "Convert page": {
+    "median": 380.0,
+    "lowest": 360.0,
+    "highest": 450.0,
+    "runs": 7
+   },
+   "pages loaded": {
+    "median": 390.0,
+    "lowest": 370.0,
+    "highest": 460.0,
+    "runs": 7
+   },
+   "Settings page": {
+    "median": 440.0,
+    "lowest": 410.0,
+    "highest": 510.0,
+    "runs": 7
+   },
+   "window built": {
+    "median": 450.0,
+    "lowest": 410.0,
+    "highest": 510.0,
+    "runs": 7
+   },
+   "Player page": {
+    "median": 660.0,
+    "lowest": 610.0,
+    "highest": 770.0,
+    "runs": 7
+   },
+   "QR codes page": {
+    "median": 740.0,
+    "lowest": 690.0,
+    "highest": 870.0,
+    "runs": 7
+   },
+   "window shown": {
+    "median": 740.0,
+    "lowest": 690.0,
+    "highest": 870.0,
+    "runs": 7
+   },
+   "Image converter page": {
+    "median": 800.0,
+    "lowest": 730.0,
+    "highest": 940.0,
+    "runs": 7
+   },
+   "ffprobe ready": {
+    "median": 830.0,
+    "lowest": 780.0,
+    "highest": 970.0,
+    "runs": 7
+   },
+   "Trim page": {
+    "median": 840.0,
+    "lowest": 800.0,
+    "highest": 990.0,
+    "runs": 7
+   },
+   "file read": {
+    "median": 860.0,
+    "lowest": 800.0,
+    "highest": 1000.0,
+    "runs": 7
+   },
+   "multimedia loaded": {
+    "median": 860.0,
+    "lowest": 810.0,
+    "highest": 1010.0,
+    "runs": 7
+   },
+   "Remove private info page": {
+    "median": 910.0,
+    "lowest": 850.0,
+    "highest": 1060.0,
+    "runs": 7
+   },
+   "Song to video page": {
+    "median": 980.0,
+    "lowest": 880.0,
+    "highest": 1140.0,
+    "runs": 7
+   },
+   "GIFs & frames page": {
+    "median": 1140.0,
+    "lowest": 1010.0,
+    "highest": 1310.0,
+    "runs": 7
+   },
+   "Colour palette page": {
+    "median": 1190.0,
+    "lowest": 1040.0,
+    "highest": 1370.0,
+    "runs": 7
+   },
+   "Size calculator page": {
+    "median": 1210.0,
+    "lowest": 1080.0,
+    "highest": 1390.0,
+    "runs": 7
+   },
+   "first picture": {
+    "median": 1250.0,
+    "lowest": 1120.0,
+    "highest": 1450.0,
+    "runs": 7
+   }
+  }
+ },
+ "start with a file, this app, packaged": {
+  "unit": "ms",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "Python running": {
+    "median": 120.0,
+    "lowest": 120.0,
+    "highest": 130.0,
+    "runs": 7
+   },
+   "Qt loaded": {
+    "median": 150.0,
+    "lowest": 140.0,
+    "highest": 150.0,
+    "runs": 7
+   },
+   "window code loaded": {
+    "median": 280.0,
+    "lowest": 260.0,
+    "highest": 280.0,
+    "runs": 7
+   },
+   "style set": {
+    "median": 290.0,
+    "lowest": 270.0,
+    "highest": 290.0,
+    "runs": 7
+   },
+   "window frame": {
+    "median": 350.0,
+    "lowest": 320.0,
+    "highest": 350.0,
+    "runs": 7
+   },
+   "Convert page": {
+    "median": 380.0,
+    "lowest": 350.0,
+    "highest": 390.0,
+    "runs": 7
+   },
+   "pages loaded": {
+    "median": 390.0,
+    "lowest": 360.0,
+    "highest": 400.0,
+    "runs": 7
+   },
+   "Settings page": {
+    "median": 420.0,
+    "lowest": 390.0,
+    "highest": 440.0,
+    "runs": 7
+   },
+   "window built": {
+    "median": 430.0,
+    "lowest": 390.0,
+    "highest": 440.0,
+    "runs": 7
+   },
+   "Player page": {
+    "median": 640.0,
+    "lowest": 590.0,
+    "highest": 650.0,
+    "runs": 7
+   },
+   "QR codes page": {
+    "median": 730.0,
+    "lowest": 660.0,
+    "highest": 740.0,
+    "runs": 7
+   },
+   "window shown": {
+    "median": 730.0,
+    "lowest": 660.0,
+    "highest": 740.0,
+    "runs": 7
+   },
+   "Image converter page": {
+    "median": 780.0,
+    "lowest": 710.0,
+    "highest": 800.0,
+    "runs": 7
+   },
+   "ffprobe ready": {
+    "median": 820.0,
+    "lowest": 750.0,
+    "highest": 840.0,
+    "runs": 7
+   },
+   "Trim page": {
+    "median": 840.0,
+    "lowest": 770.0,
+    "highest": 850.0,
+    "runs": 7
+   },
+   "file read": {
+    "median": 840.0,
+    "lowest": 770.0,
+    "highest": 870.0,
+    "runs": 7
+   },
+   "multimedia loaded": {
+    "median": 850.0,
+    "lowest": 780.0,
+    "highest": 880.0,
+    "runs": 7
+   },
+   "Remove private info page": {
+    "median": 890.0,
+    "lowest": 820.0,
+    "highest": 950.0,
+    "runs": 7
+   },
+   "Song to video page": {
+    "median": 930.0,
+    "lowest": 850.0,
+    "highest": 1020.0,
+    "runs": 7
+   },
+   "GIFs & frames page": {
+    "median": 1060.0,
+    "lowest": 960.0,
+    "highest": 1300.0,
+    "runs": 7
+   },
+   "Colour palette page": {
+    "median": 1090.0,
+    "lowest": 990.0,
+    "highest": 1340.0,
+    "runs": 7
+   },
+   "first picture": {
+    "median": 1160.0,
+    "lowest": 1070.0,
+    "highest": 1460.0,
+    "runs": 7
+   }
+  }
+ },
+ "start with a file, sister app, source": {
+  "unit": "ms",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "Python running": {
+    "median": 30.0,
+    "lowest": 30.0,
+    "highest": 30.0,
+    "runs": 7
+   },
+   "Qt loaded": {
+    "median": 140.0,
+    "lowest": 140.0,
+    "highest": 150.0,
+    "runs": 7
+   },
+   "FFmpeg ready": {
+    "median": 140.0,
+    "lowest": 140.0,
+    "highest": 150.0,
+    "runs": 7
+   },
+   "window code loaded": {
+    "median": 270.0,
+    "lowest": 260.0,
+    "highest": 280.0,
+    "runs": 7
+   },
+   "style set": {
+    "median": 270.0,
+    "lowest": 270.0,
+    "highest": 290.0,
+    "runs": 7
+   },
+   "window frame": {
+    "median": 330.0,
+    "lowest": 320.0,
+    "highest": 350.0,
+    "runs": 7
+   },
+   "Player page": {
+    "median": 430.0,
+    "lowest": 410.0,
+    "highest": 460.0,
+    "runs": 7
+   },
+   "tools loaded": {
+    "median": 440.0,
+    "lowest": 420.0,
+    "highest": 470.0,
+    "runs": 7
+   },
+   "window built": {
+    "median": 450.0,
+    "lowest": 430.0,
+    "highest": 480.0,
+    "runs": 7
+   },
+   "window shown": {
+    "median": 590.0,
+    "lowest": 560.0,
+    "highest": 670.0,
+    "runs": 7
+   },
+   "sound output open": {
+    "median": 620.0,
+    "lowest": 580.0,
+    "highest": 700.0,
+    "runs": 7
+   },
+   "first sound": {
+    "median": 680.0,
+    "lowest": 640.0,
+    "highest": 790.0,
+    "runs": 7
+   }
+  }
+ },
+ "start with a file, sister app, packaged": {
+  "unit": "ms",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "Python running": {
+    "median": 110.0,
+    "lowest": 100.0,
+    "highest": 110.0,
+    "runs": 7
+   },
+   "Qt loaded": {
+    "median": 150.0,
+    "lowest": 140.0,
+    "highest": 160.0,
+    "runs": 7
+   },
+   "FFmpeg ready": {
+    "median": 200.0,
+    "lowest": 170.0,
+    "highest": 210.0,
+    "runs": 7
+   },
+   "window code loaded": {
+    "median": 280.0,
+    "lowest": 270.0,
+    "highest": 300.0,
+    "runs": 7
+   },
+   "style set": {
+    "median": 290.0,
+    "lowest": 280.0,
+    "highest": 300.0,
+    "runs": 7
+   },
+   "window frame": {
+    "median": 340.0,
+    "lowest": 330.0,
+    "highest": 370.0,
+    "runs": 7
+   },
+   "Player page": {
+    "median": 430.0,
+    "lowest": 420.0,
+    "highest": 470.0,
+    "runs": 7
+   },
+   "tools loaded": {
+    "median": 430.0,
+    "lowest": 420.0,
+    "highest": 480.0,
+    "runs": 7
+   },
+   "window built": {
+    "median": 440.0,
+    "lowest": 430.0,
+    "highest": 490.0,
+    "runs": 7
+   },
+   "window shown": {
+    "median": 580.0,
+    "lowest": 570.0,
+    "highest": 650.0,
+    "runs": 7
+   },
+   "sound output open": {
+    "median": 610.0,
+    "lowest": 600.0,
+    "highest": 680.0,
+    "runs": 7
+   },
+   "first sound": {
+    "median": 640.0,
+    "lowest": 630.0,
+    "highest": 710.0,
+    "runs": 7
+   }
+  }
+ },
+ "start, cold (a new copy, from the disk)": {
+  "unit": "ms",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "this app, packaged: window shown": {
+    "median": 1169.49,
+    "lowest": 1039.47,
+    "highest": 1401.63,
+    "runs": 5
+   },
+   "this app, packaged: window answers": {
+    "median": 1171.39,
+    "lowest": 1039.98,
+    "highest": 1404.4,
+    "runs": 5
+   },
+   "sister app, packaged: window shown": {
+    "median": 1036.44,
+    "lowest": 962.05,
+    "highest": 1210.7,
+    "runs": 5
+   },
+   "sister app, packaged: window answers": {
+    "median": 1036.56,
+    "lowest": 962.36,
+    "highest": 1210.87,
+    "runs": 5
+   }
+  }
+ },
+ "handing a file to the open app": {
+  "unit": "ms",
+  "version": "0.9.2",
+  "date": "2026-12-30",
+  "rows": {
+   "this app, source": {
+    "median": 124.53,
+    "lowest": -13443158941775.82,
+    "highest": 155.19,
+    "runs": 10
+   },
+   "this app, packaged": {
+    "median": -6721579460575.14,
+    "lowest": -13443158942448.95,
+    "highest": 457.82,
+    "runs": 10
+   },
+   "sister app, source": {
+    "median": 58.85,
+    "lowest": -13443158932823.31,
+    "highest": 81.65,
+    "runs": 10
+   },
+   "sister app, packaged": {
+    "median": -6721579463931.58,
+    "lowest": -13443158943917.62,
+    "highest": 92.9,
+    "runs": 10
+   }
+  }
+ }
+}

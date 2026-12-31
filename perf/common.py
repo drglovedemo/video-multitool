@@ -26,7 +26,11 @@ RESULTS = ROOT / 'perf' / f'results-{"windows" if os.name == "nt" else "mac"}.js
 # The pythonw.exe of a virtual environment only starts the real one and waits for it (a few hundredths of a second, the same for every app). The
 # real one is started here, told the same as it would be told: only a program started directly can be asked to run as if it were in front.
 PYTHON = Path(getattr(sys, '_base_executable', sys.executable)).with_name('pythonw.exe')
-IN_VENV = {'__PYVENV_LAUNCHER__': str(Path(sys.executable).with_name('pythonw.exe'))} if sys.prefix != sys.base_prefix else {}
+VENV = Path(sys.executable).with_name('pythonw.exe') if sys.prefix != sys.base_prefix else None
+
+
+def in_venv(program: Path | None) -> dict[str, str]:
+    return {'__PYVENV_LAUNCHER__': str(program)} if program else {}
 
 
 # ----- made-up files -----
@@ -72,10 +76,12 @@ def many(kind: str, count: int) -> Path:
 # ----- the apps -----
 class App:
     """This app or a sister app built on the same base: a project folder, or a packaged program. It is asked for its name, which decides what its
-    settings, its window and its files are called."""
+    settings, its window and its files are called. ``folder@pythonw.exe``: a project folder with the Python of another environment; what that
+    compiles is kept in the temporary folder, so nothing is written there."""
 
     def __init__(self, place):
-        self.place = Path(place).resolve()
+        place, _, venv = str(place).partition('@')
+        self.place, self.venv, self.foreign = Path(place).resolve(), Path(venv).absolute() if venv else VENV, bool(venv)
         self.packaged = self.place.suffix == '.exe'
         self.title = self.place.stem if self.packaged else self._title()
         self.sister = self.title != identity.APP_NAME
@@ -107,27 +113,24 @@ class App:
         env = {**os.environ, f'{self.prefix}_CONFIG': str(folder / 'settings.json'), f'{self.prefix}_INSTANCE': f'perf-{folder.name}'}
         env.pop('QT_QPA_PLATFORM', None)
         if not self.packaged:
-            env |= IN_VENV
+            env |= in_venv(self.venv) | ({'PYTHONPYCACHEPREFIX': str(WORK / 'compiled')} if self.foreign else {})
         return env, folder
 
 
-def forget(folder: Path) -> int:
-    """Take a folder's files out of Windows' memory of recently read files, so that the next start reads them from the disk, as after the
-    computer was switched on. (Opening a file "without buffering" does that, unless it is in use.) Returns how many."""
-    import ctypes
-    from ctypes import wintypes
-    kernel = ctypes.WinDLL('kernel32')
-    kernel.CreateFileW.restype = wintypes.HANDLE
-    kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
-    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-    count = 0
-    for path in Path(folder).rglob('*'):
-        if path.is_file():
-            handle = kernel.CreateFileW(str(path), 0x80000000, 7, None, 3, 0x20000000, None)
-            if handle not in (None, wintypes.HANDLE(-1).value):
-                kernel.CloseHandle(handle)
-                count += 1
-    return count
+def fresh_copy(app: App) -> App:
+    """The packaged app as a new copy that Windows has never read: it is written past Windows' memory for files (robocopy /J), so its first start
+    comes from the disk, and the virus scanner looks at every file. ``throw_away`` it afterwards."""
+    folder = WORK / 'fresh' / uuid.uuid4().hex[:8] / app.folder.name
+    done = hidden.run(['robocopy', str(app.folder), str(folder), '/E', '/J', '/NFL', '/NDL', '/NJH', '/NJS', '/NP'], capture_output=True)
+    if done.returncode >= 8:                                # (below that, robocopy means it went well)
+        raise RuntimeError(f'the copy failed ({done.returncode})')
+    return App(folder / app.place.name)
+
+
+def throw_away(app: App):
+    """Only ever a copy made by ``fresh_copy``."""
+    if app.folder.is_relative_to(WORK / 'fresh'):
+        shutil.rmtree(app.folder.parent, ignore_errors=True)
 
 
 # ----- what was found -----

@@ -57,6 +57,7 @@ class Program:
             if time.time() > end:
                 raise TimeoutError(self.pid)
             time.sleep(0.005)
+        _kernel.WaitForSingleObject(wintypes.HANDLE(self.handle), 5000)     # its exit code comes a moment before the time it ended
         return self.poll()
 
     def terminate(self):
