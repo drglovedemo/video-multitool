@@ -96,7 +96,8 @@ def working(window, _temp):
     page.saving = lambda: True          # nothing is really saved
     page._refresh()
     del page.saving
-    window.bus.status.emit('qr', 'Saving the QR code.')
+    from tools.qr import texts
+    window.bus.status.emit('qr', texts.STATUS_SAVING)
 
 
 def saved(window, temp):
