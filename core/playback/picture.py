@@ -7,7 +7,7 @@ from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPainterPath, QPen, QRegion
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
-from core import motion, theme
+from core import motion, startlog, theme
 
 from . import shrink, surface
 from .player import Player
@@ -91,6 +91,7 @@ class Picture(QWidget):
             if self._surface is None:
                 self._surface = surface.Surface(self)
             self._surface.show_frame(self.player.frame, self.place(), self.player.subtitle)
+            startlog.finish('first picture')
             return
         if self._surface is not None and self._surface.shown:
             self.repaint()                      # first what lies under it, so that nothing flashes
@@ -244,6 +245,7 @@ class Picture(QWidget):
             else:
                 painter.drawImage(place, picture)
             self._seen = picture, place
+            startlog.finish('first picture')        # (does something only once, after a start with a video)
         painter.setOpacity(1.0)
         if self.player.subtitle and not self.place().isEmpty():
             self._write(painter, self.player.subtitle)

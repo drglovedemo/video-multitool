@@ -15,6 +15,7 @@ STARTS = {'run', 'call', 'check_call', 'check_output', 'getoutput', 'getstatusou
 # What only one file may use, and for what.
 ALLOWED = {('core/hidden.py', 'subprocess.Popen'), ('core/hidden.py', 'subprocess.run'),
            ('core/winjob.py', 'CreateProcessW'),                    # Popen, but in a job from the first moment
+           ('perf/hidden_desktop.py', 'CreateProcessW'),            # on a desktop nobody sees, which Popen cannot do
            ('core/widgets.py', 'os.startfile')}                     # opens a folder in Explorer when the user asks for it
 
 

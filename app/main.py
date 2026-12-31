@@ -133,7 +133,9 @@ def open_window(app, incoming, files: list[str], *, hidden: bool) -> int:
     else:
         window.ask_language_when_shown()        # no language chosen yet: asked once the window is first shown
     QTimer.singleShot(0, window.build_rest)         # the other pages, one per turn of the event loop
-    QTimer.singleShot(0, lambda: startlog.finish('window shown'))
+    QTimer.singleShot(0, lambda: startlog.note('window shown'))
+    if files:                                       # core.playback.picture ends the log with the first picture
+        QTimer.singleShot(1000 * startlog.LIMIT_S, lambda: startlog.finish('no picture'))
     incoming.ready.connect(window.open_paths)
     incoming.wake.connect(window.bring_forward)
     incoming.add(files)                         # they go to window.OPENED_FILES_GO_TO

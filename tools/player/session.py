@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from core import language, sendto, words
+from core import language, sendto, startlog, words
 from core.awake import Awake
 from core.bus import intake_note
 from core.folders import put_among
@@ -286,6 +286,7 @@ class Session(QObject):
             self._stuck(why)
             return
         self.clip, self.opening = clip, False
+        startlog.note('file read')
         self.player.open(clip)
         if self.clip is not clip:                   # it cannot be played, and the next one is being opened already
             return

@@ -3,6 +3,13 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.9.2 — 2026-12-30
+
+Nothing you see changes. The app's speed was measured, as a base for making it faster (`docs/speed.md`).
+
+- After a start with a video, `startup-times.log` beside the settings now follows it to the first picture: when the video was read, when the player
+  was loaded and when the picture was there. A slow start says which step was slow.
+
 ## v.0.9.1 — 2026-12-30
 
 Nothing in the app itself changes. This is about how it is tested and built.
