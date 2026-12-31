@@ -151,7 +151,7 @@ class OptionsStep(QWidget):
             return
         self._busy(True)
         self.said.setText(texts.OPTIONS_WORKING)
-        self.ctx.jobs.submit(texts.OPTIONS_JOB, 'settings', lambda job: _carry_out(outside), on_done=self._done, ask_before_close=False)
+        self.ctx.jobs.submit(texts.OPTIONS_JOB, 'settings', lambda job: _carry_out(outside, lambda: job.token.cancelled), on_done=self._done, ask_before_close=False)
 
     # ----- moving -----
     def _move(self, others: dict):
@@ -197,19 +197,19 @@ class OptionsStep(QWidget):
         self.said.setText(texts.OPTIONS_FAILED.format(what=', '.join(texts.NOT_DONE[key] for key in failed)))
 
 
-def carry(settings, choices: dict) -> list[str]:
+def carry(settings, choices: dict, stop=lambda: False) -> list[str]:
     """In a job of the copy that has just moved: what was chosen before. The names of what could not be done, in words."""
     there = {option.key: option for option in options(settings, new=False)}
     changes = [(there[key], on) for key, on in choices.items() if key in there and isinstance(on, bool) and there[key].needs(on)]
-    return [texts.NOT_DONE[key] for key in _carry_out(changes)]
+    return [texts.NOT_DONE[key] for key in _carry_out(changes, stop)]
 
 
-def _carry_out(changes) -> list[str]:
-    """In a job. One that fails does not stop the others; the keys of those that failed come back."""
+def _carry_out(changes, stop=lambda: False) -> list[str]:
+    """In a job. ``stop()``: the app closes, so an answer of the person's is not waited for any more. One that fails does not stop the others; the keys of those that failed come back."""
     failed = []
     for option, on in changes:
         try:
-            option.change(on)
+            option.change(on, stop) if option.key == 'open_with' else option.change(on)
         except Exception as error:      # any of them: it is said in the step, the technician's words go to the log
             applog.write(f'Setup could not change "{option.key}": {type(error).__name__}: {error}')
             failed.append(option.key)

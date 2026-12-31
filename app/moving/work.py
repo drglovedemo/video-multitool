@@ -195,27 +195,25 @@ def _runs_from(folder: Path) -> bool:
 
 
 def finish(work: Path) -> None:
-    """The new copy runs: the older one that waited in ``work`` goes to the Recycle Bin. Where that is refused it stays beside the app, in sight."""
+    """The new copy runs: the older one that waited in ``work`` goes to the Recycle Bin. In one step it first stands beside the app under its version, in
+    sight: there it stays when the bin is refused or the power goes. Only what this code put into ``work`` is ever deleted for good."""
     from .arrive import to_the_bin
     old = work / OLD
     if os.path.lexists(old):
-        shown = work / old_name(old)
-        name, ending = (shown.stem, '.app') if shown.suffix == '.app' else (shown.name, '')
+        beside = _free(work.parent / old_name(old))
+        os.rename(old, beside)
         with contextlib.suppress(OSError):
-            os.rename(old, shown)
-            old = shown
-        try:
-            gone = to_the_bin(old)
-        except OSError:
-            gone = False
-        if not gone and os.path.lexists(old):
-            for number in range(1, 100):
-                beside = work.parent / f'{name} ({number}){ending}'
-                if not os.path.lexists(beside):
-                    os.rename(old, beside)
-                    break
-    if not any(os.path.lexists(path) for path in (old, work / OLD)):
-        updating.remove_tree(work)
+            to_the_bin(beside)
+    updating.remove_tree(work)
+
+
+def _free(path: Path) -> Path:
+    """This name, or the next one that nothing has."""
+    name, ending = (path.stem, '.app') if path.suffix == '.app' else (path.name, '')
+    number = 1
+    while os.path.lexists(path):
+        path, number = path.with_name(f'{name} ({number}){ending}'), number + 1
+    return path
 
 
 def old_name(old: Path) -> str:

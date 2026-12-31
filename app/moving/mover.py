@@ -186,9 +186,10 @@ class Mover(QObject):
             applog.write(f'The start could not be confirmed: {type(error).__name__}')
         copy, not_done = self.copy, []
 
-        def carry(options: dict):
+        def settle(job):
             from ..setup import options_step
-            not_done.extend(options_step.carry(self.ctx.settings, options))
+            return arrive.settle(said, copy, lambda options: not_done.extend(
+                options_step.carry(self.ctx.settings, options, lambda: job.token.cancelled)))
 
         def done(result):
             if not_done:
@@ -196,7 +197,7 @@ class Mover(QObject):
             if result is not None:
                 self.tell.emit('opened' if said.step == note.OPENED else 'arrived', result if said.step != note.OPENED else Path(said.source or '.'))
             self.changed.emit()
-        self.ctx.jobs.submit(texts.JOB_ARRIVED, TOOL, lambda job: arrive.settle(said, copy, carry), on_done=done, quiet=True)
+        self.ctx.jobs.submit(texts.JOB_ARRIVED, TOOL, settle, on_done=done, quiet=True)
 
     # ----- a copy that is not needed any more -----
     def other_started(self, program: str):

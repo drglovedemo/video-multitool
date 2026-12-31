@@ -350,7 +350,7 @@ def test_an_older_copy_the_bin_refuses_stays_in_sight(downloaded, monkeypatch):
     said = move(downloaded)
     monkeypatch.setattr(arrive, 'to_the_bin', lambda folder: False)
     arrived(said)
-    assert leftovers() == [f'{NAME} 0.2.0 (1)'] and files.version_of(programs() / leftovers()[0]) == '0.2.0'
+    assert leftovers() == [f'{NAME} 0.2.0'] and files.version_of(programs() / leftovers()[0]) == '0.2.0'
 
 
 def test_what_cannot_be_put_back_now_is_put_back_at_the_next_start(downloaded, monkeypatch):
@@ -489,7 +489,8 @@ def cut_after(monkeypatch, number: int) -> list:
     return done
 
 
-@pytest.mark.parametrize('older, then_starts', [(False, 'downloads'), (True, 'downloads'), (False, 'programs'), (True, 'programs')])
+@pytest.mark.parametrize('older, then_starts', [(False, 'downloads'), ('with a list', 'downloads'), (False, 'programs'), ('with a list', 'programs'),
+                                                 *(pytest.param('without a list', starts, marks=windows) for starts in ('downloads', 'programs'))])
 def test_a_power_cut_at_any_step_leaves_a_working_copy(tmp_path, monkeypatch, older, then_starts):
     number, ways = 0, set()
     while True:
@@ -497,8 +498,14 @@ def test_a_power_cut_at_any_step_leaves_a_working_copy(tmp_path, monkeypatch, ol
         monkeypatch.setenv('VIDEO_MULTITOOL_TRIAL', str(base))
         monkeypatch.setenv('VIDEO_MULTITOOL_CONFIG', str(base / 'settings' / 'settings.json'))
         copy = make_app(base / 'Downloads' / NAME)
-        if older:
-            make_app(there().folder, '0.2.0')
+        if older:                                       # one that has no list yet, with somebody's file deep in it: nobody can tell
+            make_app(there().folder, '0.2.0', listed=older != 'without a list')
+            if older == 'without a list':
+                monkeypatch.setattr('app.moving.meet.version_of', lambda program: Path(program).read_text().split()[-1])
+                (there().folder / '_internal' / 'mine.txt').write_text('mine')
+
+        def nothing_lost():
+            assert older != 'without a list' or len(list(base.rglob('mine.txt'))) == 1, (number, done)
         with monkeypatch.context() as power:
             starts(power)
             done = cut_after(power, number)
@@ -508,8 +515,10 @@ def test_a_power_cut_at_any_step_leaves_a_working_copy(tmp_path, monkeypatch, ol
             except Dead:
                 finished = False
         whole = [folder for folder in (copy.folder, there().folder) if folder.exists() and files.whole(folder)]
-        assert whole, (number, done)
+        assert whole or (older == 'without a list' and there().folder.exists()), (number, done)
+        nothing_lost()
         if finished:
+            nothing_lost()
             assert result.old == arrive.GONE
             break
         # The person starts what is there: the one in Downloads as long as it exists, else the new one.
@@ -528,13 +537,13 @@ def test_a_power_cut_at_any_step_leaves_a_working_copy(tmp_path, monkeypatch, ol
             else:
                 work.recover(there().folder)
                 assert version == __version__ or files.whole(copy.folder), (number, done)       # an older one never takes the newer one away
-            assert files.whole(there().folder)
+            nothing_lost()
         if copy.folder.exists():
             words = work.recover(copy.folder)
             ways.add(words)
             assert files.whole(copy.folder)
             if older:
-                assert files.whole(there().folder), (number, done)                              # the older one is back, or the new one is there
+                assert files.version_of(there().folder) in ('0.2.0', __version__), (number, done)       # the older one is back, or the new one is there
             assert note.read() is None
             with monkeypatch.context() as again:        # and the next try works
                 starts(again)
@@ -547,6 +556,7 @@ def test_a_power_cut_at_any_step_leaves_a_working_copy(tmp_path, monkeypatch, ol
             if said is not None:
                 arrive.settle(said, there())
         assert files.whole(there().folder) and files.version_of(there().folder) == __version__ and not copy.folder.exists(), (number, done)
+        nothing_lost()
         number += 1
         assert number < 200
     assert number > 15 and '' in ways
