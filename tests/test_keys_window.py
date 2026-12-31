@@ -120,3 +120,31 @@ def test_the_keys_of_the_players_other_windows_are_listed_too(window):
         real = {key.whatsThis() for key in made.findChildren(QShortcut)}
         assert real <= set(found)
         made.deleteLater()
+
+
+@using('convert', 'images', 'library', 'player', 'subtitles', 'song_video', 'join')
+@pytest.mark.parametrize('pages, keys', [(('convert', 'images', 'library', 'player', 'subtitles', 'song_video', 'join'), ('Ctrl+Z', 'Ctrl+Y')),
+                                         (('convert', 'images', 'library', 'player'), ('Ctrl+A',))])
+def test_the_same_key_does_the_same_on_every_page_and_is_listed(window, pages, keys):
+    found = {name: set(' / '.join(lines.values()).split(' / ')) for name, lines in listed(window).items()}
+    for page in pages:
+        title = window.tool_widgets[page] and next(spec.title for spec in SPECS if spec.id == page)
+        assert {shortcut_text(key) for key in keys} <= found[title], page
+
+
+@using('player')
+def test_ctrl_a_selects_the_whole_queue_wherever_the_keyboard_is(qtbot, window, tmp_path):
+    window.show_tool('player')
+    page = window.tool_widgets['player']
+    page.session.queue.add([tmp_path / f'{number}.mp4' for number in range(5)])
+    page.session._new_queue()
+    page._refresh()
+    window.activateWindow()
+    page.keys.play.setFocus()
+    qtbot.keyClick(page.keys.play, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+    assert len(page.queue.list.chosen()) == 5
+    page.queue.open_find()
+    page.queue.find.setText('mp4')
+    page.queue.list.clearSelection()
+    qtbot.keyClick(page.queue.find, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+    assert page.queue.find.selectedText() == 'mp4' and page.queue.list.chosen() == []

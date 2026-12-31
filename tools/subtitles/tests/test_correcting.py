@@ -52,6 +52,14 @@ def test_other_words_in_a_line(opened, qtbot):
     page.correcting.undo.click()
     assert page.lines.cues[1].text == 'Good <i>bye</i>' and not page.entry.unsaved and page.encoding.isEnabled()
     assert not page.correcting.undo.isEnabled()
+    page._redo()
+    assert page.lines.cues[1].text == 'So long\nand thanks' and page.entry.unsaved and page.correcting.undo.isEnabled()
+    page._redo()                                            # there is nothing more
+    page._undo()
+    page.lines.setData(index, 'Another way')
+    qtbot.waitUntil(lambda: page.lines.cues[1].text == 'Another way', timeout=5000)
+    page._redo()                                            # a new correction ends what could come back
+    assert page.lines.cues[1].text == 'Another way'
 
 
 def test_moving_dividing_and_deleting(opened, qtbot):

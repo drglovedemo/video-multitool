@@ -15,7 +15,7 @@ from core.bus import intake_note
 from core.emptypage import EmptyPage
 from core.errors import Cancelled, MultitoolError
 from core.proof import Unproven
-from core.widgets import EmptyHint, MenuButton, add_shortcut, add_undo_keys, button, confirm, label, page, show_file
+from core.widgets import EmptyHint, MenuButton, add_select_all_key, add_shortcut, add_undo_keys, button, confirm, label, page, show_file
 
 from . import copies, logic, pasted, table, texts, work
 from .background import Background
@@ -153,6 +153,7 @@ class LibraryPage(SavingPart, QWidget):
         add_shortcut(self, 'F5', self.look_again, self.again, texts.LOOK_AGAIN)
         add_shortcut(self, EDIT_KEY, self.edit, what=texts.EDIT)
         add_undo_keys(self, self.undo, self.redo)
+        add_select_all_key(self, self.list)
 
     def _tools(self) -> QWidget:
         self.tools = QWidget()

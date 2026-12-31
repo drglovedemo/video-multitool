@@ -34,6 +34,7 @@ class Entry(QWidget):
                          back.language if back else languages.short(heard or ''))
         self.state, self.taken, self.problem, self.open = READING, None, '', False
         self.before: list = []                      # what was there before each correction, for "Undo"
+        self.after: list = []                       # what was undone, for Ctrl+Y
         self.unsaved = False                        # corrected, or written by the computer, and in no file yet
         self.encoding: str | None = None            # the one the user chose
         self.setFixedHeight(HEIGHT)
@@ -92,7 +93,7 @@ class Entry(QWidget):
         return self.track is not None and not self.track.text
 
     def set_taken(self, taken):
-        self.state, self.taken, self.problem = READY, taken, ''
+        self.state, self.taken, self.problem, self.after = READY, taken, '', []
         self.show_state()
 
     def correct(self, words):
@@ -100,12 +101,18 @@ class Entry(QWidget):
         if words is self.taken.words:
             return
         self.before = [*self.before[-(KEPT - 1):], (self.taken, self.unsaved)]
-        self.taken, self.unsaved = replace(self.taken, words=words), True
+        self.taken, self.unsaved, self.after = replace(self.taken, words=words), True, []
         self.show_state()
 
     def undo(self):
+        self.after.append((self.taken, self.unsaved))
         self.taken, unsaved = self.before.pop()
         self.unsaved = unsaved or self.unsaved and self.heard
+        self.show_state()
+
+    def redo(self):
+        self.before.append((self.taken, self.unsaved))
+        self.taken, self.unsaved = self.after.pop()
         self.show_state()
 
     def set_problem(self, problem: str):

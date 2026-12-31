@@ -9,7 +9,7 @@ from core import fullscreen, media, motion, moves, playlist, theme, words
 from core.emptypage import EmptyPage
 from core.folders import in_order
 from core.shortlabel import ShortLabel
-from core.widgets import button, label, page
+from core.widgets import add_select_all_key, button, label, page
 
 from . import fileinfo, incoming, keys, texts
 from .equalizer_panel import EqualizerPanel
@@ -43,6 +43,7 @@ class PlayerPage(QWidget):
                         shown_on={'play': self.keys.play, 'before': self.keys.before, 'next': self.keys.next, 'full': self.full_key,
                                   'small': self.small_key, 'equalizer': self.equalizer_key, 'speaker': self.volume.speaker,
                                   'locate': self.queue.locate})
+        add_select_all_key(self, self.queue.list)
         self._info_key = made[fileinfo.KEYS]
         QApplication.instance().focusChanged.connect(self._focus_moved)
         self.session.changed.connect(self._refresh)

@@ -877,7 +877,7 @@ class SongVideoPage(Undoing, QWidget):
             words_ = [texts.SUMMARY.format(count=made), texts.THIS_FAILED.format(reason=warning)]
         else:
             words_ = [texts.SUMMARY_FAILED.format(done=made, failed=failed) if failed else texts.SUMMARY.format(count=made), warning]
-        self.note.say(' '.join(filter(None, words_)), videos, sign='warning' if failed or warning else None)
+        self.note.say(' '.join(filter(None, words_)), videos, sign='warning' if failed or warning else None, newest=videos[-1], means='all')
 
     def _show_main(self):
         working = self.working()

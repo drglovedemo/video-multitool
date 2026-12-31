@@ -134,6 +134,18 @@ _ARROWS = (Qt.Key.Key_Left, Qt.Key.Key_Right)
 _UP_DOWN = (Qt.Key.Key_Up, Qt.Key.Key_Down)
 
 
+def add_select_all_key(parent: QWidget, view: QWidget):
+    """Ctrl+A for the list of a page: everything in it is selected and it gets the keyboard, wherever that was. In a box one writes in it
+    keeps meaning the words."""
+    from . import page_texts
+
+    def select():
+        if view.isVisible() and view.model().rowCount():
+            view.setFocus(Qt.FocusReason.ShortcutFocusReason)
+            view.selectAll()
+    add_shortcut(parent, 'Ctrl+A', select, what=page_texts.SELECT_ALL)
+
+
 def keeps_key(widget, key) -> bool:
     """True when the focused ``widget`` uses this plain key itself, so a window shortcut must leave it alone:
     Space presses a button or opens a drop-down; Left/Right move a slider or a tab bar, move the focus from one

@@ -40,5 +40,6 @@ NOTHING_TO_PASTE = 'There is no file to paste. Copy one first, for example in {m
 # ----- undo and redo -----
 UNDO = 'Undo'
 REDO = 'Redo'
+SELECT_ALL = 'Select all in the list'
 
 language.register(__name__)

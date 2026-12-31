@@ -34,3 +34,4 @@ NOTHING_TO_PASTE = 'No hay ningún archivo para pegar. Primero copia uno, por ej
 
 UNDO = 'Deshacer'
 REDO = 'Rehacer'
+SELECT_ALL = 'Seleccionar todo en la lista'

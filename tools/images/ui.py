@@ -23,7 +23,7 @@ from core.latest import Latest
 from core.result import ResultRow, add_result_actions
 from core.shortlabel import ShortLabel
 from core.stepper import Stepper
-from core.widgets import (EmptyHint, MenuButton, Segmented, add_shortcut, add_undo_keys, button, label, page, set_action, shortcut_text,
+from core.widgets import (EmptyHint, MenuButton, Segmented, add_select_all_key, add_shortcut, add_undo_keys, button, label, page, set_action, shortcut_text,
                           show_file)
 
 from . import convert, crowd, shapes, texts
@@ -232,6 +232,7 @@ class ImagesPage(QWidget):
         EmptyHint(tree, texts.DROP, texts.DESCRIPTION)
         tree.itemSelectionChanged.connect(self._refresh)
         add_shortcut(tree, 'Delete', self.remove_selected, what=texts.REMOVE)
+        add_select_all_key(self, tree)
         tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         tree.customContextMenuRequested.connect(self._menu)
         return tree
@@ -749,11 +750,11 @@ class ImagesPage(QWidget):
         row = self._selected()
         if row is not None and row.problem:
             done = self.files if self.note and not self.converting else []       # what the others came to stays, with its buttons
-            self.state.say(f'{row.problem} {self._done()}' if done else row.problem, done, sign='warning')
+            self.state.say(f'{row.problem} {self._done()}' if done else row.problem, done, sign='warning', newest=done[-1] if done else None, means='all')
         elif row is not None and row.result is not None:
             self.state.say(row.result.path.name, [row.result.path])
         elif self.note and not self.converting:
-            self.state.say(self.note, self.files, sign='warning' if self.note_bad else 'check')
+            self.state.say(self.note, self.files, sign='warning' if self.note_bad else 'check', newest=self.files[-1] if self.files else None, means='all')
         else:
             self.state.say('')
 

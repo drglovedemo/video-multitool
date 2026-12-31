@@ -20,7 +20,7 @@ from core.result import ResultRow
 from core.shortlabel import ShortLabel
 from core.subtitles import cues, files, texts as file_texts
 from core.subtitles.cues import Words
-from core.widgets import Pick, Segmented, add_shortcut, button, confirm, keep_until_closed, label, page, set_action, set_role
+from core.widgets import Pick, Segmented, add_shortcut, add_undo_keys, button, confirm, keep_until_closed, label, page, set_action, set_role
 
 from . import drawn, edit, engine, entries, fonts, lines, maker, recovery, speech, texts
 from .correcting import Correcting
@@ -166,7 +166,7 @@ class SubtitlesPage(QWidget):
         self.correcting.undone.connect(self._undo)
         add_shortcut(self, 'N', self._add_line, self.correcting.add)
         add_shortcut(self, 'Del', self._delete, self.correcting.delete)
-        add_shortcut(self, 'Ctrl+Z', self._undo, self.correcting.undo)
+        add_undo_keys(self, self._undo, self._redo, self.correcting.undo)
         layout.addWidget(self.correcting)
         self.body = outer
         return outer
@@ -687,6 +687,13 @@ class SubtitlesPage(QWidget):
         if self.entry is not None and self.entry.before and not self.working():
             rows = self.chosen()
             self.entry.undo()
+            self._show_lines(rows)
+
+    def _redo(self):
+        self.table.finish()
+        if self.entry is not None and self.entry.after and not self.working():
+            rows = self.chosen()
+            self.entry.redo()
             self._show_lines(rows)
 
     def _show_correcting(self):
