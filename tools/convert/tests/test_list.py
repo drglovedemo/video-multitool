@@ -489,6 +489,7 @@ def test_a_double_click_and_enter_play_the_new_file_or_the_original(page, fill, 
     strip_ = seen(page, two).strip
     QTest.mouseClick(strip_, Qt.MouseButton.LeftButton)
     QTest.mouseDClick(strip_, Qt.MouseButton.LeftButton)
+    QTest.mouseRelease(strip_, Qt.MouseButton.LeftButton)       # (it leaves the button down)
     assert bus.sent == [('player', [str(two.path)], True)]
     QTest.keyClick(page.list, Qt.Key.Key_A, CTRL)
     QTest.keyClick(page.list, Qt.Key.Key_Return)

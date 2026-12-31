@@ -1,15 +1,21 @@
 """Only the sound of a video, as MP3, M4A, Opus, FLAC or WAV."""
 import json
+import shutil
 from dataclasses import replace
 
 import pytest
 
 from conftest import ffmpeg, make_clip
-from core import media
+from core import hidden, media
 from core.encode import Damaged, SoundOnly, make_sound, sound_only, texts
 from core.errors import ConversionError
 from tests.encode_help import first_loud, spoil
 from tests.test_encode_make import left_behind, noisy
+
+
+@pytest.fixture(scope='module')
+def long_clip(tmp_path_factory):
+    return noisy(tmp_path_factory.mktemp('sound') / 'clip.mp4', seconds=8)
 
 
 def save(path, kind, guard, **more):
@@ -46,7 +52,6 @@ def test_sound_that_begins_late_keeps_its_place(codec, kind, tmp_path, guard):
 
 
 def samples(path, kind='s32le') -> bytes:
-    from conftest import hidden, shutil
     done = hidden.run([shutil.which('ffmpeg'), '-v', 'error', '-i', str(path), '-map', '0:a:0', '-f', kind, '-'], capture_output=True)
     return done.stdout
 
@@ -158,8 +163,8 @@ def test_sound_that_is_over_before_the_picture_is_not_damage(tmp_path, guard):
 
 
 @pytest.mark.parametrize('kind', FORMATS)
-def test_one_bad_piece_of_sound_stops_neither(kind, tmp_path, guard):
-    source = spoil(noisy(tmp_path / 'clip.mp4', seconds=8), 'a', 4, 4.03)
+def test_one_bad_piece_of_sound_stops_neither(kind, long_clip, tmp_path, guard):
+    source = spoil(shutil.copy(long_clip, tmp_path / 'clip.mp4'), 'a', 4, 4.03)
     clip = media.read(source)
     made = make_sound(clip, SoundOnly(kind), guard, 'Convert', 'made')
     assert made.seconds == pytest.approx(8, abs=0.1)
@@ -167,8 +172,8 @@ def test_one_bad_piece_of_sound_stops_neither(kind, tmp_path, guard):
 
 
 @pytest.mark.parametrize('kind', FORMATS)
-def test_what_is_before_the_damage_can_be_saved(kind, tmp_path, guard):
-    source = spoil(noisy(tmp_path / 'clip.mp4', seconds=8), 'a', 4, 6)
+def test_what_is_before_the_damage_can_be_saved(kind, long_clip, tmp_path, guard):
+    source = spoil(shutil.copy(long_clip, tmp_path / 'clip.mp4'), 'a', 4, 6)
     with pytest.raises(Damaged) as stopped:
         save(source, 'mp3', guard)
     assert 3.5 < stopped.value.at < 4.2
