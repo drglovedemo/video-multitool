@@ -78,7 +78,8 @@ def test_lengths_out_of_sight_are_read_too(page, qtbot, videos):            # no
     qtbot.waitUntil(lambda: page.session.times.complete, timeout=20000)
     qtbot.waitUntil(lambda: '10 s' in page.queue.times.text(), timeout=5000)
     assert [round(entry.seconds) for entry in page.session.queue.entries] == [2, 2, 6]
-    assert page.session.loader._measuring is None and page.session.queue.entries[2] not in page.session.pictures
+    qtbot.waitUntil(lambda: page.session.loader._measuring is None, timeout=5000)
+    assert page.session.queue.entries[2] not in page.session.pictures
 
 
 # ----- following -----
