@@ -433,6 +433,8 @@ class Tracks(Choice):
                                'subtitles': (texts.SUBTITLES_TIP, texts.NO_SUBTITLES)}[kind]
         super().__init__(texts.SOUND if kind == 'audio' else texts.SUBTITLES, self.tip)
         self.session, self._made = session, ()
+        if kind == 'audio':                                     # the button's own direction would put the submenu's arrow on its words
+            self.menu.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         self.places = QMenu(texts.OUTPUT, self.menu)            # where the sound goes
         self.places.setToolTipsVisible(True)
         session.changed.connect(self.refresh)
