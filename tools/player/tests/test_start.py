@@ -24,8 +24,8 @@ def last_time(new_page, qtbot, videos):            # noqa: F811
     page = new_page()               # noqa: F811
     add(page, qtbot, videos[:1])
     ready(page, qtbot)
-    page.session.save()
     page.hide()
+    page.shutdown()                 # as the app does when it closes: everything is written then
 
 
 @pytest.fixture
