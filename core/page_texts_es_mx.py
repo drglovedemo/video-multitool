@@ -26,6 +26,8 @@ COPIED = 'Copiado'
 COPIED_SAID = Plural('El archivo está copiado. Pégalo en un chat, un correo o una carpeta con {keys}.',
                      'Hay {count} archivos copiados. Pégalos en un chat, un correo o una carpeta con {keys}.')
 SEND_TO = 'Enviar a'
+SEND_ALL = 'Enviar todo a… ({count})'
+SEND_CHOSEN = 'Enviar lo elegido a… ({count})'
 
 PASTE = 'Pegar archivos copiados en otra ventana'
 NOTHING_TO_PASTE = 'No hay ningún archivo para pegar. Primero copia uno, por ejemplo en {manager}.'

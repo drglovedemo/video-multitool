@@ -36,7 +36,8 @@ self.result = ResultRow(ctx.bus, 'trim')                    # the page's own id:
 self.result.say(words, [path, ...])                         # check mark, words, Show file, Play, Copy, Send to
 self.result.say(problem, sign='warning')                    # amber, no buttons
 self.result.say('Mark a part first.', role='dim'); self.result.say()        # quiet words; nothing
-add_result_actions(menu, bus, 'convert', paths, parent)     # the same in the right-click menu of a finished row
+self.result.say(words, paths, newest=path, means='all')     # under a list: "Send all to… (3)"; Open folder shows the newest. 'chosen': the selected rows'
+add_result_actions(menu, bus, 'convert', paths, parent)     # the same in the right-click menu of a finished row, or of several (newest=path)
 ```
 
 `ResultRow(..., room=theme.KEY)` keeps that height while it says nothing, so a list above it does not move. `text()` is what it says, whole;

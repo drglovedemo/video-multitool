@@ -4,6 +4,7 @@
     self.result.say('Saved beach.mp4.', [path])                     # check mark, words, Show file, Play, Copy, Send to
     self.result.say(problem, sign='warning')                        # no buttons without files
     self.result.say('Mark a part first.', role='dim')
+    self.result.say('3 videos done.', paths, newest=path, means='all')   # under a list: "Send all to… (3)", the newest one's folder
 
 With room the buttons stand beside the words, else under them, in as many lines as they need. ``add_result_actions`` offers the same in
 the right-click menu of a finished row.
@@ -106,6 +107,8 @@ class ResultRow(QWidget):
         self.setMinimumHeight(room)
         self.bus, self.here = bus, here
         self.paths: list[Path] = []
+        self._newest: Path | None = None
+        self._means: str | None = None
         self._sign = self._said = self._tip = ''
         self._names = texts.SHOW_FILE, texts.SHOW_SHORT
         self.sign = QLabel()
@@ -145,16 +148,19 @@ class ResultRow(QWidget):
         self.say()
 
     # ----- what it says -----
-    def say(self, words: str = '', paths=(), *, sign: str | None = None, role: str | None = None, tip: str = ''):
-        """``paths``: the files that were made; with them comes a check mark, unless ``sign`` names another ('warning', '')."""
-        paths = [Path(path) for path in paths]
+    def say(self, words: str = '', paths=(), *, sign: str | None = None, role: str | None = None, tip: str = '',
+            newest=None, means: str | None = None):
+        """``paths``: the files that were made; with them comes a check mark, unless ``sign`` names another ('warning', ''). Under a list:
+        ``newest``: the one whose folder is opened (else the first one's); ``means``: 'all' or 'chosen': "Send to" says that it hands on all
+        results of the list, or those of the selected rows, and how many."""
+        paths, self._newest = [Path(path) for path in paths], Path(newest) if newest is not None else None
         self._sign = sign if sign is not None else 'check' if paths else ''
         self._said, self._tip = words, tip
         self.words.setVisible(bool(words))
         set_role(self.words, 'warning' if self._sign == 'warning' and role is None else role)
         self._draw_sign()
-        if paths != self.paths:
-            self.paths = paths
+        if paths != self.paths or means != self._means:
+            self.paths, self._means = paths, means
             self._offer()
         self.keys.setVisible(bool(paths))
         self._arrange()
@@ -182,6 +188,9 @@ class ResultRow(QWidget):
         for spec in others:
             self.send_button.add_action(spec.title, lambda _checked=False, target=spec.id: self.send(target))
         self.send_button.setVisible(bool(others))
+        several = {'all': texts.SEND_ALL, 'chosen': texts.SEND_CHOSEN}.get(self._means) if len(self.paths) > 1 else None
+        self.send_button.setText(several.format(count=len(self.paths)) if several else texts.SEND_TO)
+        self.send_button.setAccessibleName(self.send_button.text())
 
     def _draw_sign(self):
         self.sign.setVisible(bool(self._sign))
@@ -260,7 +269,7 @@ class ResultRow(QWidget):
 
     def show_made(self):
         if self.paths:
-            show_file(self.paths[0], self)      # (in its folder: with several, the first of them is marked there)
+            show_file(self._newest or self.paths[0], self)      # (in its folder: with several, one of them is marked there)
 
     def play(self):
         self._tell(sendto.play_files(self.bus, self.paths))
@@ -282,14 +291,14 @@ def copy_and_say(paths) -> str:
     return texts.COPIED_SAID.format(count=count, keys=clipboard.keys()) if count else missing_note([str(path) for path in paths])
 
 
-def add_result_actions(menu, bus, here: str, paths, parent: QWidget):
-    """Show file, Play, Copy and "Send to ▸" in the right-click menu of a finished row."""
+def add_result_actions(menu, bus, here: str, paths, parent: QWidget, *, newest=None):
+    """Show file, Play, Copy and "Send to ▸" in the right-click menu of a finished row, or of several (``newest``: as in ``say``)."""
     paths = list(paths)
 
     def tell(words: str):
         if words:
             bus.message.emit(words)
-    menu.addAction(texts.SHOW_FILE if len(paths) < 2 else texts.OPEN_FOLDER, lambda: show_file(paths[0], parent))
+    menu.addAction(texts.SHOW_FILE if len(paths) < 2 else texts.OPEN_FOLDER, lambda: show_file(newest or paths[0], parent))
     if sendto.can_play(bus, here, paths):
         menu.addAction(texts.PLAY, lambda: tell(sendto.play_files(bus, paths)))
     menu.addAction(texts.COPY, lambda: tell(copy_and_say(paths)))
