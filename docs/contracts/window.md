@@ -13,6 +13,18 @@ For one line that can wait ("Version … is ready"). `app.parts.QuietStrip`:
   fill it (`app.update.panel.RestartLine`), and only when it is free. So does the offer to move the app (`app.moving.panel.Line`); what became of a move
   is said there in any case.
 
+## The order of the tabs
+
+- A page has a **number** (its place in `tabs.pages` and in the stack) that never changes. Where it stands is `window.tabs.line`: the numbers of the pages in the
+  bar from left to right, those in More last. `tabs.pages[n].section` says whether it stands in the bar (`VIDEO`) or under Extras (`EXTRAS`) now; its `button` is
+  None under Extras. So never take "the third page" for `tabs.pages[2]`.
+- The person changes it by pulling a tab (`app/tabdrag.py`), with a right-click on a tab or on a line of More and Extras, and with "Standard order" in
+  Settings, Look. All of them end in one setting, `core.settings.TAB_ORDER`; the window follows it (`_use_order`), whoever sets it.
+- The setting is None while the order is the standard one, else `{'bar': [ids], 'extras': [ids]}` with every page (`app/pageorder.py`). A new page
+  stands behind the page that comes before it as standard; one that is gone is left out; what cannot be read counts as None.
+- What goes by it: `bus.tools` ("Send to", and which page gets dropped files the open one does not take), Ctrl+1 to Ctrl+9 with tooltips and F1's list
+  (`_number_pages`), `pages_in_order()`, the order the waiting pages are built in, the first page of a start without a last one.
+
 ## Files handed in from outside
 
 | Call | What it does | Who calls it |

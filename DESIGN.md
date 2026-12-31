@@ -66,8 +66,8 @@ out behind "More options". There is no page title: the chosen name in the top ba
 
 ## Window
 
-- **Top bar** (48 px, `app/bars.py`): the pages are tabs with their pictures, in the menu's order; at the right end Extras, Settings
-  (only its picture) and the window buttons. The open tab has the window's own ground and is open towards its page; one line runs
+- **Top bar** (48 px, `app/bars.py`): the pages are tabs with their pictures, in the order the person gives them (a tab is pulled, or moved from
+  its right-click menu); at the right end, always there, Extras, Settings (only its picture) and the window buttons. The open tab has the window's own ground and is open towards its page; one line runs
   along the bar and over that tab. When the room ends, the pictures go first, then the last pages move into "More". A menu that
   holds the open page shows that page's name and picture as chosen; the lines of both menus have their page's picture too.
 - **Bottom bar** (34 px): what is happening (with a thin line that fills while something is made), where results are saved with
@@ -105,6 +105,7 @@ Things move only where something would otherwise jump: it appears, goes, changes
 | One notch of the mouse wheel | 130 ms | the page goes as far as it would have jumped; notches add up |
 | Other words in the bottom bar, the line round the page | 120 ms | the words go over into the new ones; news of the same job are there at once |
 | Small things: a message, a picture that arrives, a row that changes | 150 ms | fades, or glides to its new place |
+| A tab that is pulled | 150 ms | the tab is where the hand is, the others glide out of its way; the line round the open tab comes along; nobody's letters are seen through it |
 | Another step of setup, Jobs and Log | 160 ms | as another page |
 | Another page | 160 ms | the page that is seen goes over straight into the new one, never through an empty ground (in the dark that is a black flash); the mark under its name slides there at the same time, and fades over the empty gap to Extras and Settings |
 | A panel, a list, rows that come and go | 200 ms | the parts glide, new ones fade in, what goes is gone after 60 % of the time |

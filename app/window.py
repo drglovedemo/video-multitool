@@ -23,13 +23,14 @@ from core.folders import in_order
 from core.jobs import DONE, FAILED, JobManager
 from core.subtitles import cues
 from core.theme import app_icon
-from core.toolkit import EXTRAS, VIDEO, Context
-from core.widgets import add_shortcut, label, page
+from core.settings import TAB_ORDER
+from core.toolkit import EXTRAS, Context
+from core.widgets import add_shortcut, label, page, shortcut_tip
 
-from . import focus, keys_window, launch, lostfiles, made, navigator, placement, registry, taborder, titlebar, tray
+from . import focus, keys_window, launch, lostfiles, made, navigator, pageorder, placement, registry, taborder, titlebar, tray
 from . import texts as app_texts
 from . import window_texts as texts
-from .activity import ACTIVITY_KEYS, ActivityDrawer, BottomBar, LogView
+from .activity import ACTIVITY_KEYS, ActivityDrawer, BottomBar, LogView, tell_reader
 from .dropframe import DropFrame
 from .parts import ProblemBlock, QuietStrip, ask as confirm, tell_error as error_box
 from .setup import sources as setup_sources
@@ -188,6 +189,8 @@ class MainWindow(QMainWindow):
         self.tabs.changed.connect(self._page_opened)
         startlog.note('window frame')
         self.tabs.before_open = self._build_at
+        self._places: list[pageorder.Place] = []        # the pages by their numbers, as they stand without anybody's wishes
+        self._page_keys: list = []                      # Ctrl+1 to Ctrl+9
         self.load_tools()
         startlog.note('pages loaded')
         # Settings waits too in a lazy start: nobody sees it yet, and it is the largest page (``settings_page``)
@@ -202,7 +205,7 @@ class MainWindow(QMainWindow):
         first = self.tool_widgets.get(self._first) if self._first else None
         if first is not None and self._files and not self._queueing:
             self._tell(first, 'expect_files')
-        self.tabs.open(self.stack.indexOf(first) if first is not None else 0)
+        self.tabs.open(self.stack.indexOf(first) if first is not None else self.tabs.line[0] if self.tabs.line else 0)
         self._add_shortcuts()
         self._add_mac_menu()
         self.bus.show_tool.connect(self.show_tool)
@@ -233,6 +236,9 @@ class MainWindow(QMainWindow):
         self.ctx.settings.on_change(lambda key: self.update_tray() if key == tray.SETTING else None)
         self.update_tray()
         self.ctx.settings.on_change(lambda key: self.show_output() if key == 'output_root' else None)
+        self.tabs.ordered.connect(self._save_order)
+        self.tabs.standard_wanted.connect(lambda: self.settings.set(TAB_ORDER, None))
+        self.ctx.settings.on_change(lambda key: self._use_order() if key == TAB_ORDER else None)
         if not lazy:
             self._build_settings()
         # Without this Qt gives the opening focus to the first button it finds (Activity), whose keyboard ring would
@@ -245,6 +251,7 @@ class MainWindow(QMainWindow):
             spec = loaded.spec
             if spec is None:
                 self.tabs.add_page(ToolError(loaded.name, loaded.error, self.stack), loaded.name, icon='warning-circle')
+                self._places.append(pageorder.Place(loaded.name))
                 self.sink.write(f'The page {loaded.name} failed to load:\n{loaded.error}')
                 continue
             self.bus.tools.append(spec)
@@ -255,8 +262,41 @@ class MainWindow(QMainWindow):
             else:
                 widget = self._make_tool(spec)
             self.tabs.add_page(widget, spec.title, spec.section, spec.description, spec.icon)
+            self._places.append(pageorder.Place(spec.id, spec.section != EXTRAS))
+        self._use_order()
+        if self.settings.get(TAB_ORDER) is not None and self._to_save() is None:        # damaged, or no longer another one
+            self.settings.set(TAB_ORDER, None)
         if self._lazy and self._waiting:
             self._build_waiting(self._first_page())
+
+    # ----- the order of the tabs (app/pageorder.py) -----
+    def _use_order(self):
+        """Put the pages where the settings say, and everything that goes by their order with them."""
+        order = pageorder.from_saved(self._places, self.settings.get(TAB_ORDER))
+        numbers = {place.id: number for number, place in enumerate(self._places)}
+        self.tabs.arrange([numbers[page] for page in order.bar])
+        row = {page: at for at, page in enumerate(pageorder.everywhere(self._places, order))}
+        self.bus.tools.sort(key=lambda spec: row[spec.id])
+        self._waiting = {page: self._waiting[page] for page in (*order.bar, *order.extras) if page in self._waiting}
+        if self._page_keys:
+            self._number_pages()
+
+    def _to_save(self) -> dict | None:
+        ids = [place.id for place in self._places]
+        return pageorder.to_save(self._places, pageorder.arranged(self._places, [ids[number] for number in self.tabs.line]))
+
+    def _save_order(self, moved: int):
+        """The person moved this page. (The settings then say that the order changed: ``_use_order``.)"""
+        self.settings.set(TAB_ORDER, self._to_save())
+        line, title = self.tabs.line, self.tabs.title(moved)
+        tell_reader(self.tabs, texts.TAB_PLACE.format(page=title, place=line.index(moved) + 1, count=len(line)) if moved in line else
+                    texts.TAB_IN_EXTRAS.format(page=title))
+
+    def pages_in_order(self) -> list[int]:
+        """The numbers of all pages, Settings last, for a list of them."""
+        numbers = {place.id: number for number, place in enumerate(self._places)}
+        order = pageorder.arranged(self._places, [self._places[number].id for number in self.tabs.line])
+        return [numbers[page] for page in pageorder.everywhere(self._places, order)] + [len(self._places)]
 
     def _first_page(self) -> str:
         """In a lazy start, the one page that does not wait: the one the files go to, else the one of last time, else the first in the menu."""
@@ -371,8 +411,8 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(BETWEEN_PAGES_MS if self._files else 0, self, self._build_next)
 
     def _build_next(self):
-        extras = {spec.id for spec in self.bus.tools if spec.section == EXTRAS}
-        waiting = next((tool_id for tool_id in self._waiting if tool_id not in extras), None)
+        in_bar = {self._places[number].id for number in self.tabs.line}
+        waiting = next((tool_id for tool_id in self._waiting if tool_id in in_bar), None)
         if waiting is not None:
             self._build_waiting(waiting)
             QTimer.singleShot(BETWEEN_PAGES_MS if self._files else 0, self, self._build_next)
@@ -432,20 +472,33 @@ class MainWindow(QMainWindow):
         self.bottom_bar.show_output(str(safety.output_folder()))
 
     def _add_shortcuts(self):
-        """Ctrl+1 to Ctrl+9: the pages in the menu's order; Ctrl+comma: Settings; Ctrl+J: Activity (Cmd on a Mac);
+        """Ctrl+1 to Ctrl+9: the pages as they stand in the bar; Ctrl+comma: Settings; Ctrl+J: Activity (Cmd on a Mac);
         F1: the list of all shortcuts."""
-        videos = [number for number, shown in enumerate(self.tabs.pages) if shown.section == VIDEO]
         settings_index = len(self.tabs.pages) - 1
-        for keys, index in [*((f'Ctrl+{place}', number) for place, number in enumerate(videos[:9], 1)),
-                            ('Ctrl+,', settings_index)]:
-            add_shortcut(self, keys, lambda index=index: self.tabs.open(index), shown_on=self.tabs.pages[index].button,
-                         what=self.tabs.title(index))
+        self._number_pages()
+        add_shortcut(self, 'Ctrl+,', lambda: self.tabs.open(settings_index), shown_on=self.tabs.pages[settings_index].button,
+                     what=self.tabs.title(settings_index))
         add_shortcut(self, ACTIVITY_KEYS, self.toggle_drawer, shown_on=self.bottom_bar.button,
                      what=texts.ACTIVITY)
         if titlebar.IS_WINDOWS:
             add_shortcut(self, 'F11', self.title_bar.toggle_fullscreen, what=texts.FULLSCREEN).setAutoRepeat(False)
         clipboard.paste_key(self, self.take_files, self.bottom_bar.show_message)
         add_shortcut(self, keys_window.KEY, self.show_shortcuts, what=texts.SHORTCUTS).setAutoRepeat(False)
+
+    def _number_pages(self):
+        """Ctrl+1 is the first tab, whichever that is: the keys, what their tooltips say, and the words in the list of shortcuts."""
+        line = self.tabs.line
+        while len(self._page_keys) > min(9, len(line)):
+            shiboken6.delete(self._page_keys.pop())
+        while len(self._page_keys) < min(9, len(line)):
+            place = len(self._page_keys)
+            self._page_keys.append(add_shortcut(self, f'Ctrl+{place + 1}', lambda place=place: self.tabs.open(self.tabs.line[place])))
+        for place, number in enumerate(line):
+            shown = self.tabs.pages[number]
+            key = self._page_keys[place] if place < len(self._page_keys) else None
+            shown.button.setToolTip(shortcut_tip(shown.tip, key.key()) if key else shown.tip)
+            if key:
+                key.setWhatsThis(shown.title)
 
     def _add_mac_menu(self):
         if titlebar.IS_MAC:
@@ -646,6 +699,7 @@ class MainWindow(QMainWindow):
             return super().focusNextPrevChild(forward)
         if self.tabs.turning:                   # the old page had it, and the stack gives it to the new one: nothing to look for
             return True
+        self.tabs.drag.settle()                 # it goes by where the tabs stand
         areas = (self.page_area, self.drawer, self.strip, self.bottom_bar)
         return taborder.move(self, forward, self.title_bar, areas) or super().focusNextPrevChild(forward)
 

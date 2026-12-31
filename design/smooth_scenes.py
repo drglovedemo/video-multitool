@@ -68,6 +68,35 @@ def pages(bench):
         bench.rest(0.3)
 
 
+def tabs(bench):
+    """A tab pulled along the whole bar and back, with a mouse that says where it is every 4 ms."""
+    from PySide6.QtCore import QTimer
+
+    from tests.tab_hand import Hand
+    bench.page('convert')
+    bar, hand = bench.window.tabs, Hand(bench.window.tabs)
+    for words, page in (('the last', -1), ('one in the middle', 4)):
+        button = bar.pages[bar.line[page]].button
+        hand.press(button)
+        bench.rest(0.4)
+        start, timer = button.x() + 20, QTimer(interval=4)
+        began = []
+
+        def step(start=start, began=began):
+            began = began or began.append(time.perf_counter()) or began
+            part = min(1.0, (time.perf_counter() - began[0]) / 0.6)
+            hand.to(round(start + (10 - start) * part), 20)
+        timer.timeout.connect(step)
+        yield bench.measure(f'tab: {words} is pulled to the front', timer.start, 0.7, 600)
+        timer.stop()
+        yield bench.measure('tab: Esc, all go back', lambda: hand.key(), 0.3)
+        hand.let_go()
+        bench.rest(0.3)
+    yield bench.measure('tab: moved by its menu', lambda: bar.move_page(bar.line[-1], 0), 0.3)
+    bench.window.settings.set('tab_order', None)
+    bench.rest(0.3)
+
+
 def activity(bench):
     bench.page('convert')
     yield bench.measure('Activity opens', bench.window.toggle_drawer)
@@ -173,5 +202,5 @@ def songs(bench):
     yield bench.measure('Song to video: one is taken off', lambda: page.take_off(list(page.rows.values())[1]))
 
 
-SCENES = {'pages': pages, 'activity': activity, 'rows': rows, 'join': join, 'songs': songs, 'opening': opening, 'player': player,
+SCENES = {'pages': pages, 'tabs': tabs, 'activity': activity, 'rows': rows, 'join': join, 'songs': songs, 'opening': opening, 'player': player,
           'player4k': player4k}

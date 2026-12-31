@@ -80,7 +80,7 @@ def test_every_setting_is_in_the_overview_and_found_by_the_search(qtbot, isolate
     view = page.overview
     before = json.dumps(settings.current()._data, sort_keys=True)
     rows = every_row(view)
-    assert len(rows) == 26 - (0 if system.IS_WINDOWS else 4) and len({id(row) for _, row in rows}) == len(rows)
+    assert len(rows) == 27 - (0 if system.IS_WINDOWS else 4) and len({id(row) for _, row in rows}) == len(rows)
     for key, row in rows:
         view.home()
         view.rows[key].go.click()

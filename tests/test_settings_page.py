@@ -38,7 +38,7 @@ def test_settings_are_grouped_rows_with_switches_not_boxes(window):
     rows = {key: [row.title.text() for group in section.groups for row in group.rows] for key, section in page.sections.items()}
     assert rows == {
         'general': ['Language', 'Updates', update_texts.EVERY, update_texts.THEN, window_texts.SHORTCUTS, general_texts.SETUP],
-        'look': [look_texts.APPEARANCE, look_texts.ANIMATIONS],
+        'look': [look_texts.APPEARANCE, look_texts.TABS, look_texts.ANIMATIONS],
         'player': [player_texts.PLAY_OPENED, player_texts.MEDIA_KEYS, player_texts.REOPEN_LIST, player_texts.COMPACT],
         'files': [files_texts.OUTPUT_FOLDER, files_texts.KEEP_DATE, files_texts.CREATED],
         'computer': ['Move the app to ' + ('Applications' if system.IS_MAC else 'Programs'), computer_texts.OPEN_WITH, computer_texts.RIGHT_CLICK, computer_texts.START_MENU, computer_texts.BRING_FORWARD, computer_texts.TRAY, computer_texts.START_WITH_WINDOWS,
