@@ -145,6 +145,8 @@ def _wait_for(other) -> str:
         return outcome
     while not _asks_first():
         time.sleep(0.1)
+        if _given_up():                                 # the one that asked could not end it, and has said so: once is enough
+            return 'answered'
         if other.answered():
             return 'answered'
         if other.ended():
@@ -202,6 +204,29 @@ def _asks_first() -> bool:
         except (ImportError, AttributeError, OSError):
             return True
     return _asking is not None
+
+
+def give_up():
+    """Windows: the copy that does not react could not be ended. The other starts that wait for it end too, without asking again."""
+    try:
+        mark = _mark('given-up')
+    except (ImportError, AttributeError, OSError):
+        return
+    time.sleep(1)
+    if mark is not None:
+        import _winapi
+        _winapi.CloseHandle(mark)
+
+
+def _given_up() -> bool:
+    try:
+        import _winapi
+        there = _winapi.OpenMutexW(0x00100000, False, rf'Local\{server_name()}-given-up')
+    except (ImportError, AttributeError, OSError):
+        return False
+    if there:
+        _winapi.CloseHandle(there)
+    return bool(there)
 
 
 def listening():
@@ -292,22 +317,34 @@ def _offer_unix(path: str, data: bytes):
         return False
     try:
         connection.settimeout(REPLY_S)
-        connection.recv(16)                  # its "ok"
+        said = connection.recv(16)           # its "ok"; nothing: it closed the line without having read
     except TimeoutError:
         from .frozen.silent import Silent
         from .moving.meet import peer
         connection.setblocking(False)
 
+        class Line:
+            gone = False
+
+            def server(self) -> int:
+                return peer(connection)
+
+        line = Line()
+
         def answered() -> bool:
             try:
-                return bool(connection.recv(16))
-            except OSError:
+                found = connection.recv(16)
+            except BlockingIOError:
                 return False
-        return Silent(peer(connection), answered, begun)
-    except OSError:                          # it closed the line: the files were read all the same
-        pass
+            except OSError:
+                found = b''
+            line.gone = not found
+            return bool(found)
+        return Silent(peer(connection), answered, begun, line)
+    except OSError:
+        said = b''
     connection.close()
-    return True
+    return bool(said)
 
 
 BUSY = object()                              # there is a copy, and all its lines are taken
@@ -339,6 +376,7 @@ class _Message:
 
     def __init__(self, pipe: str, data: bytes):
         self.pipe, self.data, self.handle, self.writing = pipe, data, None, None
+        self.gone = False                    # nobody listens there any more
 
     def begin(self, patience: float | None = None):
         """True: it is on its way. None: there is no running copy. ``BUSY``: see ``_open_pipe``."""
@@ -357,21 +395,26 @@ class _Message:
     def answered(self) -> bool:
         """It says "ok" once it has the files. True as well when it took them all and closed the line."""
         import _winapi
-        if self.handle is None and self.begin(0) is not True:
-            return False
+        if self.handle is None:
+            begun = self.begin(0)
+            self.gone = begun is None
+            if begun is not True:
+                return False
         try:
             return bool(_winapi.PeekNamedPipe(self.handle, 0)[0])
-        except OSError:
+        except OSError:                      # the line is closed
             try:
-                return self.writing.GetOverlappedResult(False) == (len(self.data), 0)
+                if self.writing.GetOverlappedResult(False) == (len(self.data), 0):
+                    return True
             except OSError:
-                return False
+                pass
+            self.close()                     # and nobody had read it: once more, or it listens no longer (``gone``)
+            return False
 
     def server(self) -> int:
         """The number of the program at the other end; 0: not known."""
         if self.handle is None:
-            from .frozen.silent import find
-            return find()
+            return 0
         import ctypes
         pid = ctypes.c_ulong()
         ctypes.WinDLL('kernel32').GetNamedPipeServerProcessId(ctypes.c_void_p(self.handle), ctypes.byref(pid))
@@ -399,4 +442,4 @@ def _offer_pipe(pipe: str, data: bytes):
             return True
         time.sleep(0.001)
     from .frozen.silent import Silent
-    return Silent(given.server(), given.answered, begun)
+    return Silent(given.server(), given.answered, begun, given)

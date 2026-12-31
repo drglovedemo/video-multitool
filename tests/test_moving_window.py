@@ -386,7 +386,7 @@ def test_the_question_about_an_older_copy(qtbot, app_look, monkeypatch, answer, 
     monkeypatch.setattr(handover, 'send', lambda files: sent.append(files))
     monkeypatch.setattr(meet, 'ask_to_leave', lambda other: 'busy' if answer == 'busy' else 'ok')
     monkeypatch.setattr(meet, 'wait_until_gone', lambda other, between: between() and answer != 'stays')
-    monkeypatch.setattr(ask, '_does_not_react', lambda: None)           # it still talks (else: test_frozen.py)
+    monkeypatch.setattr(ask, '_does_it_react', lambda: ('answered', None))           # it still talks (else: test_frozen.py)
     assert ask.go_on(meet.Other(1, 'x', '0.13.0')) == goes_on
     assert shown[0] == f'Video Multitool 0.13.0 is open. Close it and go on with {__version__}?'
     assert sent == ([[]] if answer == 'keep' else [])

@@ -53,9 +53,10 @@ on. `order(specs)` alone decides the order, that of the app's tabs; `follow(sett
 
 **When the open copy does not answer** (`app/handover.py`, `app/frozen/`): it says "ok" from its window's own thread, within milliseconds, also while a video is made. A start that
 hears nothing waits, with its message on the way, so a copy that was only busy still takes it, once. After 8 seconds, and only if its window then takes no message for another 4
-(without a window to ask, and on a Mac: after 20 seconds in all), the person is asked. Until then, and while the question stands there, an answer ends it. Of many starts one asks; the
-others wait without Qt. After the yes the copy is ended as by a crash, and this start opens its own files. An update's helper that waited a minute in vain starts the app with
-`--not-closed <number>`: it brings the open copy forward, or asks.
+(without a window to ask, and on a Mac: after 20 seconds in all; with one that reacts: after a minute), the person is asked. Until then, and while the question stands there, an answer ends it. Of many starts one asks (Windows;
+on a Mac only the command line makes a second start); the others wait without Qt. After the yes the copy is ended as by a crash, and this start opens its own files. An update's helper that waited a minute in vain starts the app with
+`--not-closed <number>`: it brings the open copy forward, or gives it another minute to finish, and then asks. A copy whose number cannot be asked for, because all its
+lines are taken, is never ended.
 
 ## A start with files
 

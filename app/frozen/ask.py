@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from core import applog
 
+from .. import handover
 from . import texts
 from .silent import Silent
 
@@ -30,6 +31,7 @@ def settle(other: Silent) -> bool:
                 applog.write('A copy that did not answer was closed, as asked.')
                 return True
             _tell(texts.NOT_CLOSED)
+            handover.give_up()
             return False
         said = _quietly(other, time.monotonic() + AGAIN_S) or other.wait()
         if said != 'frozen':

@@ -16,38 +16,24 @@ from core import system
 
 LATE_S, VERY_LATE_S = 8.0, 20.0
 REACTS_S, AGAIN_S = 4.0, 2.0            # how long its window may take, and how long after one that reacted it is asked again
+STUCK_S = 60.0                          # its window reacts, and still it takes nothing: nobody may wait unseen for ever
+CLOSES_S = 60.0                         # one that is closing for an update may have to finish replacing a file first; its helper waited as long already
 ENDS_S = 10.0                           # until a program that was ended is gone
 LOOK_S = 0.05
 
 
-def find() -> int:
-    """Windows: the open copy when it cannot be asked for its number, because all its lines are taken: by its window. 0: none."""
-    import ctypes
-    from ctypes import wintypes
-
-    from core.identity import APP_NAME
-    user, found = ctypes.WinDLL('user32'), []
-    kind = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-    user.EnumWindows.argtypes = [kind, wintypes.LPARAM]
-
-    def each(window, _):
-        title, owner = ctypes.create_unicode_buffer(64), wintypes.DWORD()
-        user.InternalGetWindowText(wintypes.HWND(window), title, 64)             # (asks Windows, not the program)
-        user.GetWindowThreadProcessId(wintypes.HWND(window), ctypes.byref(owner))
-        if title.value.startswith(f'{APP_NAME} v') and owner.value != os.getpid():
-            found.append(owner.value)
-        return True
-    user.EnumWindows(kind(each), 0)
-    return found[0] if found else 0
-
-
 class Silent:
-    """``pid``: the copy. ``takes()``: has it answered by now? (None: it never got the message, as when it is only waited for.)"""
+    """``pid``: the copy; 0: not known, because all its lines are taken (then it is never ended). ``takes()``: has it answered by now? None: it was
+    never asked, it only does not close. ``line``: its message (``handover._Message``), which may learn the number, or that nobody listens any more."""
 
-    def __init__(self, pid: int, takes=None, since: float | None = None):
-        self.pid, self._takes, self._handle = pid, takes, None
+    def __init__(self, pid: int, takes=None, since: float | None = None, line=None):
+        self.pid, self._takes, self._handle, self._line = 0, takes, None, line
         self.since = time.monotonic() if since is None else since
         self._reacted = float('-inf')               # when its window was last seen to react
+        self._is(pid)
+
+    def _is(self, pid: int):
+        self.pid = pid
         if system.IS_WINDOWS and pid:
             import _winapi
             try:            # held from now on: its number cannot become another program's
@@ -59,9 +45,17 @@ class Silent:
                     pass
 
     def answered(self) -> bool:
-        return self._takes is not None and self._takes()
+        said = self._takes is not None and self._takes()
+        if not self.pid and self._line is not None and (pid := self._line.server()):
+            self._is(pid)                           # a line became free
+        return said
 
     def ended(self) -> bool:
+        """It is gone, or listens no more (it closes): this start goes on by itself."""
+        if self._line is not None and self._line.gone:
+            return True
+        if not self.pid:
+            return False
         if system.IS_WINDOWS:
             import _winapi
             if self._handle is None:
@@ -73,9 +67,9 @@ class Silent:
 
     def frozen(self) -> bool:
         """Late enough to ask the person. Never the last word: that is theirs."""
-        if self._takes is None:                         # an update waited a whole minute for it already
-            return True
         waited = time.monotonic() - self.since
+        if self._takes is None:                         # its window may well be blocked while it closes: only time counts
+            return waited >= CLOSES_S
         if waited < LATE_S:
             return False
         if not system.IS_WINDOWS:
@@ -85,7 +79,8 @@ class Silent:
         said = self._reacts()
         if said:
             self._reacted = time.monotonic()
-        return waited >= VERY_LATE_S if said is None else not said
+            return waited >= STUCK_S
+        return waited >= VERY_LATE_S if said is None else True
 
     def wait(self, enough=lambda: False) -> str:
         """'answered', 'ended', 'frozen' or, when ``enough()``, ''."""

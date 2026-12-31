@@ -180,7 +180,7 @@ def test_enter_esc_and_the_x_all_keep_waiting(qtbot, monkeypatch, app_look):
 # ----- when is it more than busy? -----
 
 def test_time_alone_is_not_enough_on_windows(monkeypatch):
-    """One whose window reacts is never asked about, however long the answer takes."""
+    """One whose window reacts is not asked about for a whole minute."""
     now = [0.0]
     monkeypatch.setattr(silent.time, 'monotonic', lambda: now[0])
     monkeypatch.setattr(system, 'IS_WINDOWS', False)
@@ -189,7 +189,7 @@ def test_time_alone_is_not_enough_on_windows(monkeypatch):
     monkeypatch.setattr(silent.Silent, '_reacts', lambda self: said['windows'])
     monkeypatch.setattr(system, 'IS_WINDOWS', True)
     assert not copy.frozen()
-    for waited, reacts, frozen in ((7.9, False, False), (8.1, False, True), (300, True, False), (301, False, False), (303, False, True), (400, None, True)):
+    for waited, reacts, frozen in ((7.9, False, False), (8.1, False, True), (50, True, False), (51, False, False), (53, False, True), (59, True, False), (61.1, True, True), (400, None, True)):
         now[0], said['windows'] = waited, reacts
         assert copy.frozen() is frozen, waited
     monkeypatch.setattr(system, 'IS_WINDOWS', False)
@@ -208,7 +208,6 @@ def test_its_window_is_asked_for_real(other):
     said = handover.offer([__file__])
     assert isinstance(said, silent.Silent) and said.pid and said._window()
     assert said.wait() == 'frozen' and 11.5 < time.monotonic() - begun < 18
-    assert silent.find() == said.pid
     assert said.is_the_app() and said.end() and program.wait(5) is not None
 
 
@@ -226,7 +225,7 @@ def test_only_the_app_itself_is_ever_ended(monkeypatch):
 def test_a_window_that_reacts_is_seen_to_react(other):
     from app.moving import meet
     other(0, window=True)
-    copy = silent.Silent(meet._listener(), lambda: False, since=-1000)          # (its own number: Python in a .venv starts another one)
+    copy = silent.Silent(meet._listener(), lambda: False, since=time.monotonic() - 30)          # (its own number: Python in a .venv starts another one)
     begun = time.monotonic()
     assert copy._window() and copy._reacts() is True and not copy.frozen() and time.monotonic() - begun < 2
 
@@ -247,7 +246,6 @@ from app import handover
 from app.frozen import silent
 handover.REPLY_S, handover.BUSY_S, silent.LATE_S, silent.VERY_LATE_S = 0.3, 0.5, 1.0, 1.5
 silent.Silent._reacts = lambda self: None
-silent.find = lambda: {program.pid}
 if handover.first(sys.argv[1:]):
     print("GIVEN"); sys.exit()
 if handover.silent is None:
@@ -286,10 +284,11 @@ def test_what_an_updates_helper_says_is_read_and_is_no_file(tmp_path, monkeypatc
 
 
 def test_a_copy_that_did_not_close_for_an_update_is_asked_about(other, quick, qapp, monkeypatch):
-    """It listens no more; only its number is known."""
+    """It listens no more; only its number is known. It may still be putting a file in its place: so it gets a minute more, however its window behaves."""
     program = other(60)
+    monkeypatch.setattr(silent, 'CLOSES_S', 1.0)
     copy = silent.Silent(program.pid)
-    assert copy.frozen() and not copy.answered() and copy.is_the_app()
+    assert not copy.frozen() and copy.wait() == 'frozen' and not copy.answered() and copy.is_the_app()
     asked = answers(monkeypatch, texts.BUTTON_WAIT, texts.BUTTON_CLOSE)
     assert ask.settle(copy) is True and len(asked) == 2 and program.wait(5) is not None
 
@@ -312,3 +311,78 @@ def test_the_question_is_short_and_fits(qtbot, app_look, monkeypatch, code):
     ask._ask(silent.Silent(os.getpid(), lambda: False))
     language.use('en')
     assert sizes[0][0] < 700 and sizes[0][1] < 260 and sizes[0][2] == []
+
+
+# ----- what the review found -----
+
+@windows
+def test_with_all_lines_taken_nobody_is_guessed_and_nobody_ended(other, quick, qapp, monkeypatch):
+    """Fifty messages and more at a copy that does not react. The number of the program cannot be asked for then."""
+    import _winapi
+    monkeypatch.setattr(handover, 'BUSY_S', 0.2)
+    program = other(60)
+    pipe, taken = rf'\\.\pipe\{handover.server_name()}', []
+    while (line := handover._open_pipe(pipe, 0, 0)) is not handover.BUSY:
+        assert line is not None and len(taken) < 300
+        taken.append(line)
+    said = handover.offer([__file__])
+    assert isinstance(said, silent.Silent) and said.pid == 0 and not said.ended() and said.wait() == 'frozen'
+    assert not said.is_the_app() and not said.end() and program.poll() is None
+    told = answers(monkeypatch, texts.BUTTON_CLOSE, None)
+    monkeypatch.setattr(ask, '_tell', told.append)
+    monkeypatch.setattr(handover, 'give_up', lambda: told.append('given up'))
+    assert ask.settle(said) is False and told == [texts.QUESTION, texts.NOT_CLOSED, 'given up'] and program.poll() is None
+    program.kill()                                      # now the lines go, and nobody listens any more
+    end = time.monotonic() + 10
+    while not said.ended() and time.monotonic() < end:
+        said.answered()
+        time.sleep(0.05)
+    assert said.ended()
+    for line in taken:
+        _winapi.CloseHandle(line)
+
+
+def test_one_that_closes_its_line_without_reading_is_nobody(tmp_path, monkeypatch):
+    """It is closing: this start opens the files itself."""
+    from app import single
+    monkeypatch.setenv(handover.NAME_ENV, f'vm-frozen-{uuid.uuid4().hex[:10]}')
+    monkeypatch.setattr(handover, 'REPLY_S', 0.3)
+    _gone, server = single.claim([])
+    said, outcome = [], []
+    asks = threading.Thread(target=lambda: said.append(handover.offer([__file__])))
+    asks.start()
+    asks.join(10)                                       # (nobody reads: this thread is the other copy's)
+    assert isinstance(said[0], silent.Silent)
+    server.close()
+    del server
+    waits = threading.Thread(target=lambda: outcome.append(said[0].wait()))
+    waits.start()
+    waits.join(15)
+    assert outcome == ['ended']
+
+
+@windows
+def test_when_it_cannot_be_ended_the_others_do_not_ask_again(monkeypatch):
+    monkeypatch.setenv(handover.NAME_ENV, f'vm-frozen-{uuid.uuid4().hex[:10]}')
+    monkeypatch.setattr(handover, '_asks_first', lambda: False)
+    copy = silent.Silent(os.getpid(), lambda: False, since=-1000)
+    monkeypatch.setattr(copy, 'wait', lambda: 'frozen')
+    gives_up = threading.Timer(0.5, handover.give_up)
+    gives_up.start()
+    assert handover._wait_for(copy) == 'answered'       # it ends, without a word
+    gives_up.join()
+    assert not handover._given_up()
+
+
+@pytest.mark.parametrize('outcome, goes_on', [('ended', True), ('answered', False), ('frozen', True)])
+def test_an_older_copy_that_does_not_close_is_looked_at_once_more(monkeypatch, qapp, outcome, goes_on):
+    from app.moving import ask as older
+    from app.moving import meet
+    copy = silent.Silent(os.getpid(), lambda: False)
+    monkeypatch.setattr(older, '_does_it_react', lambda: (outcome, copy))
+    monkeypatch.setattr(older, '_tell', lambda words: None)
+    monkeypatch.setattr(ask, 'settle', lambda other: other is copy)
+    monkeypatch.setattr(meet, 'ask_to_leave', lambda other: '')
+    monkeypatch.setattr(QMessageBox, 'exec', lambda self: None)
+    monkeypatch.setattr(QMessageBox, 'clickedButton', lambda self: self.buttons()[0] if self.buttonRole(self.buttons()[0]) == QMessageBox.ButtonRole.AcceptRole else self.buttons()[1])
+    assert older.go_on(meet.Other(1, 'x', '0.15.0')) is goes_on

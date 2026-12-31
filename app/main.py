@@ -129,7 +129,7 @@ def main(argv=None) -> int:
     if handover.silent is None and (number := handover.not_closed(args[1:])):       # an update waited for it in vain
         from .frozen.silent import Silent
         other = Silent(number)
-        handover.silent = other if other.is_the_app() and not other.ended() else None
+        handover.silent = other if other.is_the_app() and other.wait() == 'frozen' else None          # (it may still end by itself)
     if os.name == 'nt':
         # Own taskbar icon instead of Python's.
         import ctypes
