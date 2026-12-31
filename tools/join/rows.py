@@ -1,6 +1,7 @@
 """The clips of Join: one row for each, a line of words above its own frames. A row is dragged to its place, or moved with its arrows."""
 from __future__ import annotations
 
+import itertools
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QRectF, Qt, QTimer, Signal
@@ -18,6 +19,7 @@ CAPTION = 26
 BELOW = 14              # px between two clips
 NUMBER = 30             # px: "200"
 _EDGE, _SPEED = 40, 12  # px from the list's edge where a dragged row makes it scroll, and how far each time
+new_number = itertools.count(1).__next__        # tells rows of the same file apart, also after one was taken out (Undo)
 
 
 class StripView(QWidget):
@@ -76,6 +78,7 @@ class Row(QWidget):
     def __init__(self, path: Path, parent=None):
         super().__init__(parent)
         self.path, self.look, self.error = Path(path), None, None
+        self.uid = 0
         self.number, self.change = 1, ''
         self._place = None                      # what ``set_place`` was told last
         self.place = label('', 'data')
@@ -207,8 +210,10 @@ class Rows(QScrollArea):
         self._scroller.setInterval(16)
         self._scroller.timeout.connect(self._scroll_on)
 
-    def add(self, path, at: int | None = None) -> Row:
+    def add(self, path, at: int | None = None, uid: int | None = None) -> Row:
+        """``uid``: of a row that comes back."""
         row = Row(path)
+        row.uid = new_number() if uid is None else uid
         row.moved.connect(self._step)
         row.off.connect(self.off)
         row.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)

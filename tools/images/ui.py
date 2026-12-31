@@ -1,25 +1,30 @@
 """The image converter page: a command line, the list of pictures, and the settings at the side.
 
-Reading the list and converting are jobs; the originals are only read.
+Reading the list and converting are jobs; the originals are only read. Thousands of pictures: rows go in by groups
+(core/ingroups.py), what was read is collected for ``SOON`` ms before the page is brought up to date, and whether a finished file is
+still there is looked up in the background.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QSignalBlocker, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QHBoxLayout, QHeaderView, QTreeWidget, QTreeWidgetItem,
+from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QHBoxLayout, QHeaderView, QMenu, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
-from core import intake, media, moves, parallel, safety, theme, words
+from core import intake, media, moves, page_texts, parallel, safety, sendto, theme, words
 from core.errors import Cancelled, MultitoolError
+from core.history import History
+from core.ingroups import InGroups
 from core.jobs import FAILED
 from core.latest import Latest
-from core.result import ResultRow
+from core.result import ResultRow, add_result_actions
 from core.shortlabel import ShortLabel
 from core.stepper import Stepper
-from core.widgets import EmptyHint, MenuButton, Segmented, add_shortcut, button, label, page, set_action
+from core.widgets import (EmptyHint, MenuButton, Segmented, add_shortcut, add_undo_keys, button, label, page, set_action, shortcut_text,
+                          show_file)
 
 from . import convert, crowd, shapes, texts
 from .framer import Framer
@@ -39,6 +44,8 @@ CELL = 24                                                   # px around the word
 ROW_HIGH = 26
 PREVIEW = 1200                                              # px: the longest side of the picture in the frame
 PREVIEWS = 8                                                # kept, so going back to a picture shows it at once
+SOON = 100                                                  # ms: what was read meanwhile is shown together
+MANY = 50                                                   # rows: taking more than this out at once rebuilds the list in one go
 
 
 def usable(saved: dict) -> dict:
@@ -145,6 +152,18 @@ class ImagesPage(QWidget):
         self.told.started.connect(self._started)
         self.told.made.connect(self._made)
         self.told.failed.connect(self._failed)
+        self.coming = InGroups(self, self._put_in, self._refresh)      # rows that are not in the list yet
+        self.pending_paths: set[Path] = set()       # the paths of those
+        self.early: dict[Path, object] = {}         # read before their row was there
+        self.known: dict[Path, Row] = {}            # every row there was, also those taken out (Undo brings them back)
+        self.history = History(())                  # the list as tuples of paths
+        self.gone: set[Path] = set()                # finished files that are no longer there
+        self.checker = Latest(lambda paths, _cancel: {path for path in paths if not path.exists()}, self._checked, self)
+        self.batch: list[Row] = []                  # what the job at work converts
+        self.soon = QTimer(self)
+        self.soon.setSingleShot(True)
+        self.soon.setInterval(SOON)
+        self.soon.timeout.connect(self._refresh)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
@@ -161,6 +180,8 @@ class ImagesPage(QWidget):
         body.addLayout(left, 1)
         body.addWidget(self._side(values))
         layout.addLayout(body, 1)
+        add_undo_keys(self, self.undo, self.redo)
+        theme.bind(self, self._recolour)
         self._refresh()
 
     # ----- the parts -----
@@ -211,6 +232,8 @@ class ImagesPage(QWidget):
         EmptyHint(tree, texts.DROP, texts.DESCRIPTION)
         tree.itemSelectionChanged.connect(self._refresh)
         add_shortcut(tree, 'Delete', self.remove_selected, what=texts.REMOVE)
+        tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        tree.customContextMenuRequested.connect(self._menu)
         return tree
 
     def _framing(self) -> QWidget:
@@ -289,7 +312,7 @@ class ImagesPage(QWidget):
 
     def accept_files(self, paths) -> None:
         """Pictures and folders for the list; also while it converts. They are looked at in the background."""
-        listed = set(self.rows)
+        listed = set(self.rows) | self.pending_paths
 
         def read(job):
             taken = intake.take(paths, ('image',))
@@ -312,33 +335,47 @@ class ImagesPage(QWidget):
         return moves.change(self.tree, lambda: moves.rows_in_sight(self.tree, lambda row: id(self.tree.topLevelItem(row))))
 
     def _found(self, paths: list):
-        with self._rows_moving():
-            self._put_in(paths)
-        self._refresh()
-
-    def _put_in(self, paths: list):
-        for path in paths:
-            if path in self.rows:
-                continue
-            item = QTreeWidgetItem([path.name, texts.READING, '', ''])
-            item.setToolTip(NAME, str(path))
-            item.setData(NAME, Qt.ItemDataRole.UserRole, str(path))
-            item.setSizeHint(NAME, QSize(0, ROW_HIGH))
-            for column in (PIXELS, SIZE):
-                item.setTextAlignment(column, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            self.tree.addTopLevelItem(item)
-            self.rows[path] = Row(path, item)
-
-    def _read(self, path, answer):
-        row = self.rows.get(path)
-        if row is None:
+        fresh = [path for path in paths if path not in self.rows and path not in self.pending_paths]
+        if not fresh:
             return
+        self.pending_paths.update(fresh)
+        with self._rows_moving():
+            self.coming.add(fresh)          # the first ones at once, the others in groups
+        self._note_step()
+        self._refresh_soon()
+
+    def _put_in(self, path):
+        self.pending_paths.discard(path)
+        item = QTreeWidgetItem([path.name, texts.READING, '', ''])
+        item.setToolTip(NAME, str(path))
+        item.setData(NAME, Qt.ItemDataRole.UserRole, str(path))
+        item.setSizeHint(NAME, QSize(0, ROW_HIGH))
+        for column in (PIXELS, SIZE):
+            item.setTextAlignment(column, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.tree.addTopLevelItem(item)
+        self.rows[path] = self.known[path] = row = Row(path, item)
+        if path in self.early:
+            self._answered(row, self.early.pop(path))
+
+    def _answered(self, row: Row, answer):
         if isinstance(answer, str):
             row.problem = answer
         else:
             row.info = answer
         self._show_row(row)
-        self._refresh()
+
+    def _read(self, path, answer):
+        if path in self.pending_paths:
+            self.early[path] = answer
+            return
+        row = self.known.get(path)          # (one that was taken out meanwhile keeps what was read, for Undo)
+        if row is not None:
+            self._answered(row, answer)
+            self._refresh_soon()
+
+    def _refresh_soon(self):
+        if not self.soon.isActive():
+            self.soon.start()
 
     def _all_read(self, said):
         self.reading -= 1
@@ -349,22 +386,96 @@ class ImagesPage(QWidget):
     def clear_list(self):
         if self.converting:
             return
+        self.coming.finish()
+        had = bool(self.rows)
         with self._rows_moving():
-            self.tree.clear()
-            self.rows.clear()
+            self._arrange(())
         self.previews.clear()
         self.note, self.files = '', []
+        self._note_step()
         self._refresh()
+        if had:
+            self.ctx.bus.message.emit(texts.CLEARED.format(keys=shortcut_text('Ctrl+Z')))
 
     def remove_selected(self):
         if self.converting:
             return
+        chosen = [path for path, row in self.rows.items() if row.item.isSelected()]
+        if not chosen:
+            return
         with self._rows_moving():
-            for item in self.tree.selectedItems():
-                self.rows.pop(Path(item.data(NAME, Qt.ItemDataRole.UserRole)), None)
-                self.tree.takeTopLevelItem(self.tree.indexOfTopLevelItem(item))
+            if len(chosen) > MANY:
+                gone = set(chosen)
+                self._arrange(tuple(path for path in self.rows if path not in gone))
+            else:
+                with QSignalBlocker(self.tree):
+                    for path in chosen:
+                        self.tree.takeTopLevelItem(self.tree.indexOfTopLevelItem(self.rows.pop(path).item))
         self.note = ''
+        self._note_step()
         self._refresh()
+
+    def _arrange(self, paths):
+        """The list is these pictures, in this order (all of them were in it at some time)."""
+        bar = self.tree.verticalScrollBar()
+        at = bar.value()
+        with QSignalBlocker(self.tree):
+            root = self.tree.invisibleRootItem()
+            root.takeChildren()
+            self.rows = {path: self.known[path] for path in paths}
+            root.addChildren([row.item for row in self.rows.values()])
+        bar.setValue(at)
+
+    # ----- Undo and Redo: the list only; files that were made stay -----
+    def _note_step(self):
+        self.history.change((*self.rows, *self.coming.left))
+
+    def undo(self):
+        self._step(self.history.undo)
+
+    def redo(self):
+        self._step(self.history.redo)
+
+    def _step(self, way):
+        if self.converting:
+            return
+        self.coming.finish()
+        paths = way()
+        if paths is None:
+            return
+        with self._rows_moving():
+            self._arrange(paths)
+        self.note, self.files = '', []
+        self._show_made()
+        self._refresh()
+
+    # ----- the right-click menu -----
+    def _menu(self, spot):
+        item = self.tree.itemAt(spot) or (self.tree.currentItem() if self.tree.hasFocus() else None)
+        if item is None:
+            return None
+        if not item.isSelected():
+            self.tree.setCurrentItem(item)
+        chosen = [row for row in self.rows.values() if row.item.isSelected()]
+        menu = QMenu(self)
+        menu.aboutToHide.connect(menu.deleteLater)
+        made = [row.result.path for row in chosen if row.result is not None and row.result.path not in self.gone]
+        if made:
+            add_result_actions(menu, self.ctx.bus, 'images', made, self)
+            menu.addSeparator()
+        if len(chosen) == 1:
+            menu.addAction(texts.SHOW_ORIGINAL if made else page_texts.SHOW_FILE, lambda: show_file(chosen[0].path, self))
+        if not made:
+            originals = [row.path for row in chosen]
+            sendto.add_send_menu(menu, self.ctx.bus, 'images', lambda target: self._send(target, originals), kind='image')
+        if not self.converting:
+            menu.addSeparator()
+            menu.addAction(texts.REMOVE, self.remove_selected)
+        menu.popup(self.tree.viewport().mapToGlobal(spot))
+        return menu
+
+    def _send(self, target: str, paths):
+        self.ctx.bus.message.emit(sendto.send_files(self.ctx.bus, target, paths))
 
     def _show_row(self, row: Row, waiting: bool = False):
         item = row.item
@@ -385,8 +496,19 @@ class ImagesPage(QWidget):
             said = texts.WAITING if waiting else ''
         item.setText(RESULT, said)
         item.setToolTip(RESULT, row.problem or said)
-        failed = bool(row.problem) and not row.working and row.result is None
-        item.setForeground(RESULT, QColor(theme.PALETTE['warning' if failed else 'text']))
+        self._colour(row)
+
+    def _colour(self, row: Row):
+        if row.problem and not row.working and row.result is None:
+            row.item.setForeground(RESULT, QColor(theme.PALETTE['warning']))
+        else:
+            row.item.setData(RESULT, Qt.ItemDataRole.ForegroundRole, None)      # the list's own, in light and dark
+
+    def _recolour(self):
+        """Light or dark changed: the amber words are drawn anew."""
+        for row in self.known.values():
+            if row.problem:
+                self._colour(row)
 
     # ----- choices -----
     def _chose(self, name: str, value):
@@ -395,11 +517,27 @@ class ImagesPage(QWidget):
         self._refresh()
 
     def _show_made(self):
+        base = self.options()
         for row in self.rows.values() if not self.converting else ():
-            options = self.options_of(row)
+            options = self.options_of(row, base)
             if options in row.made and row.made_with != options:        # made with these choices before: that one is shown again
                 row.result, row.problem, row.made_with = row.made[options], '', options
                 self._show_row(row)
+        self.check_files()
+
+    # ----- finished files that were moved away -----
+    def check_files(self):
+        """Look, beside the window, which finished files are still there."""
+        paths = tuple(result.path for row in self.rows.values() for result in row.made.values())
+        if paths:
+            self.checker.ask(paths)
+
+    def _checked(self, _paths, gone):
+        if isinstance(gone, Exception):
+            self.ctx.log(f'Looking for converted files failed: {type(gone).__name__}')
+        elif gone != self.gone:
+            self.gone = gone
+            self._refresh()
 
     def options(self) -> convert.Options:
         side = self.side.value()
@@ -409,9 +547,10 @@ class ImagesPage(QWidget):
                                side=self.other_side.value() if side == OTHER else side,
                                limit=1000 * (self.other_limit.value() if limit == OTHER else limit))
 
-    def options_of(self, row: Row) -> convert.Options:
-        """The choices for one picture: with its own frame, and without a shape when it has that one already."""
-        options = self.options()
+    def options_of(self, row: Row, base: convert.Options | None = None) -> convert.Options:
+        """The choices for one picture: with its own frame, and without a shape when it has that one already. ``base``:
+        the choices for all, when they were read already."""
+        options = base or self.options()
         if row.info is None or shapes.part((row.info.width, row.info.height), options.shape) is None:
             return replace(options, shape='')
         return replace(options, place=row.place)
@@ -470,9 +609,10 @@ class ImagesPage(QWidget):
 
     def pending(self) -> list[Row]:
         """What a press of the button makes: all but the pictures that are made with these very choices and still there."""
-        ready = [(row, self.options_of(row)) for row in self.ready()]
+        base = self.options()
+        ready = [(row, self.options_of(row, base)) for row in self.ready()]
         todo = [row for row, options in ready if options not in row.made]
-        return todo or [row for row, options in ready if not row.made[options].path.exists()]
+        return todo or [row for row, options in ready if row.made[options].path in self.gone]
 
     def press(self):
         if self.converting:
@@ -482,16 +622,17 @@ class ImagesPage(QWidget):
 
     def start(self):
         rows = self.pending()
-        if self.converting or self.reading or not rows:
+        if self.converting or self.reading or len(self.coming) or not rows:
             return
-        options, root = [self.options_of(row) for row in rows], safety.output_folder()
+        base = self.options()
+        options, root = [self.options_of(row, base) for row in rows], safety.output_folder()
         paths, pixels = [row.path for row in rows], [row.info.width * row.info.height for row in rows]
         for row, chosen in zip(rows, options):
             row.result, row.problem, row.made_with = None, '', chosen
             row.made.pop(chosen, None)
             self._show_row(row, waiting=True)
         self.failed = 0
-        self.files, self.note = [], ''
+        self.files, self.note, self.batch = [], '', rows
 
         def work(job):
             guard, many = self.ctx.guard(root), crowd.Crowd()
@@ -531,6 +672,7 @@ class ImagesPage(QWidget):
 
     def _made(self, path, result):
         self.files.append(result.path)
+        self.gone.discard(result.path)          # (a name that was free again)
         row = self.rows.get(path)
         if row is not None:
             row.working, row.result = False, result
@@ -547,9 +689,10 @@ class ImagesPage(QWidget):
     def _over(self, result):
         self.converting = False
         self.ctx.bus.status.emit('images', '')
-        for row in self.rows.values():
+        for row in self.batch:
             row.working = False
             self._show_row(row)
+        self.batch = []
         if result is None and self.job.state == FAILED:
             self.note, self.note_bad = self.job.error, True
         elif result is None:
@@ -558,6 +701,7 @@ class ImagesPage(QWidget):
             self.note, self.note_bad = texts.SOME_FAILED.format(count=len(self.files), failed=self.failed), True
         else:
             self.note, self.note_bad = self._done(), False
+        self.check_files()
         self._refresh()
 
     def _done(self) -> str:
@@ -566,8 +710,12 @@ class ImagesPage(QWidget):
     def changeEvent(self, event):               # noqa: N802 (Qt's name)
         """Back from another program: a converted file may be gone, and its picture can be converted again."""
         super().changeEvent(event)
-        if event.type() == QEvent.Type.ActivationChange and hasattr(self, 'state') and self.isActiveWindow() and self.rows:
-            self._refresh()
+        if event.type() == QEvent.Type.ActivationChange and hasattr(self, 'state') and self.isActiveWindow():
+            self.check_files()
+
+    def showEvent(self, event):                 # noqa: N802
+        super().showEvent(event)
+        self.check_files()
 
     def _selected(self) -> Row | None:
         items = self.tree.selectedItems()
@@ -595,7 +743,7 @@ class ImagesPage(QWidget):
         set_action(self.main, self.converting)
         self.main.setText(text)
         self.main.setAccessibleName(text)
-        self.main.setEnabled(self.converting or (count > 0 and not self.reading))
+        self.main.setEnabled(self.converting or (count > 0 and not self.reading and not len(self.coming)))
         self.main.setToolTip(texts.CONVERTED if ready and not count and not self.converting else '')
         self.clear.setEnabled(bool(self.rows) and not self.converting)
         row = self._selected()
@@ -611,4 +759,7 @@ class ImagesPage(QWidget):
 
     # ----- the page as a whole -----
     def shutdown(self):
+        self.coming.stop()
+        self.soon.stop()
         self.looker.stop()
+        self.checker.stop()

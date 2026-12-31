@@ -1,41 +1,41 @@
 """Colour palette, Spanish (Mexico)."""
 
 TITLE = 'Paleta de colores'
-DESCRIPTION = 'Los colores principales de una imagen o de un cuadro de video'
+DESCRIPTION = 'Colores principales de una imagen o video'
 
 # ----- the command line -----
 CHOOSE = 'Elegir archivo…'
-COUNT_NAME = 'Cuántos colores'
+COUNT_NAME = 'Colores'
 FORMATS = {'png': 'PNG', 'txt': 'Texto'}
-FORMAT_TIPS = {'png': 'La imagen con sus colores y sus códigos', 'txt': 'Solo los códigos, para pegarlos en otro lado'}
+FORMAT_TIPS = {'png': 'Imagen con sus colores y códigos', 'txt': 'Solo los códigos'}
 SAVE = 'Guardar paleta'
 SAVING = 'Guardando…'
-NOTHING_YET = 'Primero elige una imagen o un video'
+NOTHING_YET = 'Elige una imagen o un video'
 
 # ----- the picture -----
-DROP = 'Arrastra aquí una imagen o un video'
-CHOOSE_TITLE = 'Elegir una imagen o un video'
+DROP = 'Arrastra aquí una imagen o video'
+CHOOSE_TITLE = 'Elegir imagen o video'
 PICTURES_AND_VIDEOS = 'Imágenes y videos'
 ALL_FILES = 'Todos los archivos'
-MOMENT = 'Momento del video'
+MOMENT = 'Momento'
 READING = 'Leyendo…'
-ONE_AT_A_TIME = 'Paleta de colores trabaja con un archivo a la vez. Se abrió el primero.'
-STATUS_READING = 'Leyendo los colores.'
+ONE_AT_A_TIME = 'Un archivo a la vez: se abrió el primero.'
+STATUS_READING = 'Leyendo colores.'
 
 # ----- the colours -----
 SHARE = '{count} %'
 COPY_ONE = 'Copiar {code}'
 COPY_ALL = 'Copiar todos los códigos'
 COPIED = 'Copiaste {code}'
-COPIED_ALL = 'Copiaste todos los códigos'
+COPIED_ALL = 'Códigos copiados'
 SAVED = 'Guardado como {name}'
 
 # ----- what went wrong -----
 NOT_READABLE = '“{name}” no se pudo leer como imagen.'
-NOTHING_SEEN = '“{name}” es transparente por todos lados: no hay colores que leer.'
-NO_PICTURE = '“{name}” solo tiene sonido, así que no hay colores que leer.'
+NOTHING_SEEN = '“{name}” es totalmente transparente: sin colores.'
+NO_PICTURE = '“{name}” solo tiene sonido: sin colores.'
 
 # ----- saving -----
-JOB_SAVE = 'Guardar una paleta'
-STATUS_SAVING = 'Guardando la paleta.'
+JOB_SAVE = 'Guardar paleta'
+STATUS_SAVING = 'Guardando paleta.'
 FILE_NAME = '{name}, colores'

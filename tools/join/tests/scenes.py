@@ -121,4 +121,16 @@ def left(window, temp):
     page.before = None                  # (for the next picture)
 
 
-SCENES = {f'join-{scene.__name__}': scene for scene in (empty, reading, match, short_sound, differ, subtitles, unreadable, working, done, failed, left)}
+def gone(window, temp):
+    """A clip of the list of the last start is no longer there."""
+    from design import clips
+    page = _page(window)
+    paths = clips.samples(temp)[:2]
+    page._add_rows([*paths, temp / 'A clip that was moved away.mp4'])
+    clips.wait_for(lambda: len(page.list.rows) == 3 and all(row.ready or row.error for row in page.list.rows)
+                   and not page._soon.isActive())
+    clips.wait_for_frames()
+
+
+SCENES = {f'join-{scene.__name__}': scene
+          for scene in (empty, reading, match, short_sound, differ, subtitles, unreadable, gone, working, done, failed, left)}

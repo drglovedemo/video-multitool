@@ -31,7 +31,10 @@ Sound that goes on after a picture is kept, with the last picture standing.
 
 **Needs** `core.encode` (`check`, `run`, `picture`, `codecs`, `damage`, `cut.container_for`, `plan.counted_from_start`), `core.media`, `core.strip`.
 
-**Announces** its line in the bottom bar (`ctx.bus.status`) while it works. **Owns** the folder `Joined` in the output folder. It keeps no
-settings: the picture size belongs to one list of clips.
+**Keeps** its list (the clips in their order, and the chosen picture size) in the settings section `join`, and puts it back when the page
+is first shown or a file is added. A clip whose file is gone stays in the list and says so. A crash's offer (`leftover.py`) takes the place
+of that when it is about the same list. **Undo/Redo** (`core/history.py`): adding, taking out, clearing, moving.
+
+**Announces** its line in the bottom bar (`ctx.bus.status`) while it works. **Owns** the folder `Joined` in the output folder.
 
 **Rule** Says which clips are encoded and why before the work starts.

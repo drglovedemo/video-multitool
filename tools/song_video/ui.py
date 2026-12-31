@@ -1,6 +1,8 @@
 """The Song to video page: a command line, the picture as it will be saved beside the list of songs, and the open song's strip."""
 from __future__ import annotations
 
+from dataclasses import replace
+
 from PySide6.QtCore import QObject, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtWidgets import (QColorDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMenu, QScrollArea, QSizePolicy, QStackedWidget,
@@ -18,12 +20,13 @@ from core.playback import Player
 from core.result import ResultRow, add_result_actions
 from core.shortlabel import ShortLabel
 from core.timefield import TimeMark
-from core.widgets import Pick, Segmented, add_shortcut, button, label, page, set_action, set_icon, show_file
+from core.widgets import Pick, Segmented, add_shortcut, add_undo_keys, button, label, page, set_action, set_icon, show_file
 
-from . import leftover, logic, maker, pictures, rows, sound, texts
+from . import leftover, logic, maker, pictures, rows, sound, steps, texts
 from .drawer import Drawer
 from .preview import LARGEST_SHARE, Preview
 from .songstrip import SongStrip
+from .undoing import Undoing
 
 AT_ONCE = 2                 # songs listened through at the same time
 MANY = 20                   # songs: from here on what is read one by one is shown for several together
@@ -51,7 +54,7 @@ class _Teller:
         self._told.ended.emit(key, outcome)
 
 
-class SongVideoPage(QWidget):
+class SongVideoPage(Undoing, QWidget):
     def __init__(self, ctx, parent=None):
         super().__init__(parent)
         page(self)
@@ -63,8 +66,10 @@ class SongVideoPage(QWidget):
         self.notes = None                           # what the job at work still has to do (core/unfinished.py)
         self.before = leftover.found()              # what a crash left undone, until it is answered
         self._again: dict = {}                      # path -> how the song stood in the list before the crash
-        self._early: dict = {}                      # songs that were read before their row was there
-        self._coming = InGroups(self, self._put_in, self._refresh)
+        self._coming = InGroups(self, self._put_in, self._came_all)      # steps.Kept: songs that have no line yet
+        self._start_history()
+        self._making: tuple = ()                    # the keys of the videos that are made now
+        self._batch: tuple | None = None            # (made, failed) keys of the last batch, while the line below shows it
         self._soon = QTimer(self)                   # many are read at once: the page is brought up to date for several together
         self._soon.setSingleShot(True)
         self._soon.setInterval(40)
@@ -300,6 +305,7 @@ class SongVideoPage(QWidget):
                 ('Up', lambda: self._step_song(-1), texts.SONG_BEFORE, None),
                 ('Down', lambda: self._step_song(1), texts.SONG_AFTER, None)):
             add_shortcut(self, keys, slot, shown_on=shown_on, what=what)
+        add_undo_keys(self, self.undo, self.redo)
 
     # ----- choices for all songs -----
     def _choose(self, key: str, value):
@@ -370,28 +376,40 @@ class SongVideoPage(QWidget):
             mine.extend(songs)
             self.told.found.emit(songs, [path for path in taken.files if media.kind_of(path) == 'image'],
                                  taken.note() if taken.files else taken.nothing())
-
-            def one(_number, path):
-                job.token.check()
-                try:
-                    self.told.read.emit(path, sound.read_song(path, job.token))
-                except Cancelled:
-                    raise
-                except MultitoolError as error:
-                    self.told.read.emit(path, error)
-                except OSError as error:
-                    self.told.read.emit(path, any_file_problem(error))
-            parallel.run_all(one, songs, workers=AT_ONCE, cancel=job.token)
-            return True
+            return self._listen(job, songs)
         self.ctx.jobs.submit(texts.JOB_ADD, texts.TITLE, read, on_done=lambda done: self._all_read(done, mine), ask_before_close=False)
         return None
 
+    def _listen(self, job, songs: list) -> bool:
+        """In a job: each song is read from start to end."""
+        def one(_number, path):
+            job.token.check()
+            try:
+                self.told.read.emit(path, sound.read_song(path, job.token))
+            except Cancelled:
+                raise
+            except MultitoolError as error:
+                self.told.read.emit(path, error)
+            except OSError as error:
+                self.told.read.emit(path, any_file_problem(error))
+        parallel.run_all(one, songs, workers=AT_ONCE, cancel=job.token)
+        return True
+
+    def _read_again(self, paths: list):
+        """Songs that came back to the list, and whose reading had been stopped."""
+        self.ctx.jobs.submit(texts.JOB_ADD, texts.TITLE, lambda job: self._listen(job, paths),
+                             on_done=lambda done: self._all_read(done, paths), ask_before_close=False)
+
     @moves.gliding(lambda self: [self], duration=motion.NORMAL)
     def _found(self, songs: list, images: list, note: str):
-        listed = {row.song.path for row in self.rows.values()} | set(self._coming.left)
+        listed = {row.song.path for row in self.rows.values()} | {one.song.path for one in self._coming.left}
         fresh = [path for path in songs if path not in listed]
         before = self._next_key
-        self._coming.add(fresh)                     # the first ones at once, the others in groups below them
+        if fresh:
+            new = [self._new(path) for path in fresh]
+            self.history.change(steps.Songs(True, tuple(one.key for one in new)))
+            self._batch = None
+            self._coming.add(new)                   # the first ones at once, the others in groups below them
         if before in self.rows:
             self.open_row(self.rows[before])
         usable = [path for path in images if path.suffix.lower() in pictures.KINDS]
@@ -408,29 +426,43 @@ class SongVideoPage(QWidget):
             self.ctx.bus.message.emit(note)
         self._refresh()
 
-    def _put_in(self, path):
+    def _new(self, path) -> steps.Kept:
         song = logic.Song(path, fade_in=self.choice['fade_in'], fade_out=self.choice['fade_out'])
         if (again := self._again.get(path)) is not None:
             song.pictures = [logic.Source(one) for one in again.pictures]       # (one that is gone is taken out, and it is said)
             song.fade_in, song.fade_out = again.fade_in, again.fade_out
-        row = rows.Row(self._next_key, song)
-        row.opened.connect(self.open_row)
+        self._next_key += 1
+        return steps.Kept(self._next_key - 1, song, rows.READING)
+
+    def _put_in(self, kept: steps.Kept):
+        """Its line, at its place: a new song at the end, one that comes back where it was."""
+        row = rows.Row(kept.key, kept.song)
+        state = kept.state
+        if state in (rows.DONE, rows.STOPPED, rows.FAILED) and kept.song.clip is not None and kept.made_from != kept.song.order(self.look):
+            state = rows.READY                      # the choices were changed while it was off the list
+        row.set_state(state, made=kept.made, error=kept.error)
+        row.made_from = kept.made_from
+        row.opened.connect(self._clicked)
         row.action.connect(lambda row: show_file(row.made.path, self))
         row.off.connect(self.take_off)
         row.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         row.customContextMenuRequested.connect(lambda spot, row=row: self._menu(row, spot))
-        self.rows[self._next_key] = row
-        self._next_key += 1
-        self.column.insertWidget(self.column.count() - 1, row)
-        if path in self._early:
-            self._was_read(row, self._early.pop(path))
+        place = sum(1 for key in self.rows if key < kept.key)
+        later = place < len(self.rows)
+        self.rows[kept.key] = row
+        if later:
+            self.rows = dict(sorted(self.rows.items()))
+        self.column.insertWidget(place, row)
+        if kept.key == self._reopen:
+            self._reopen = None
+            self.open_row(row)
 
     def _read(self, path, outcome):
         waiting = [row for row in self.rows.values() if row.song.path == path and row.state == rows.READING]
-        for row in waiting:
-            self._was_read(row, outcome)
-        if not waiting and path in self._coming.left:
-            self._early[path] = outcome
+        unseen = [one for one in (*self._coming.left, *self._away.values()) if one.song.path == path and one.state == rows.READING]
+        for one in (*waiting, *unseen):
+            self._was_read(one, outcome)
+            self._away.pop(one.key, None)
         if self.row in waiting:
             self._open_song()
         if self.row in waiting or len(self.rows) < MANY:
@@ -438,28 +470,36 @@ class SongVideoPage(QWidget):
         elif not self._soon.isActive():
             self._soon.start()
 
-    def _was_read(self, row, outcome):
-        again = self._again.pop(row.song.path, None)
+    def _was_read(self, one, outcome):
+        """``one``: a line, or a song that has none at the moment."""
+        again = self._again.pop(one.song.path, None)
         if isinstance(outcome, Exception):
-            row.set_state(rows.FAILED, error=outcome)
+            one.set_state(rows.FAILED, error=outcome)
         else:                                       # what was given to it while it was read stays
-            outcome.pictures, outcome.fade_in, outcome.fade_out = row.song.pictures, row.song.fade_in, row.song.fade_out
+            song = replace(outcome, pictures=one.song.pictures, fade_in=one.song.fade_in, fade_out=one.song.fade_out)
             if again is not None:
-                again.onto(outcome)
-            row.song = outcome
-            row.set_state(rows.READY)
+                again.onto(song)
+            one.song = song
+            one.set_state(rows.READY)
 
     def _all_read(self, done, paths):
         if done is None:                            # stopped before their turn: off the list, so they can be added again
-            self._coming.drop(lambda path: path in paths)
-            self._take_out([row for row in self.rows.values() if row.state == rows.READING and row.song.path in paths])
+            for one in self._away.values():
+                one.unread = one.unread or one.song.path in paths
+            self._coming.drop(lambda one: one.state == rows.READING and one.song.path in paths)
+            self._take_out({row.key for row in self.rows.values() if row.state == rows.READING and row.song.path in paths})
 
     # ----- the list -----
+    def _clicked(self, row):
+        self._reopen = None                         # the person chose: nothing else is opened by itself
+        self.open_row(row)
+
     def open_row(self, row):
         if row is self.row or row.key not in self.rows:
             return
         with moves.change(self.work, duration=motion.QUICK, pressed=True):      # all of it is about another song now
             self.row = row
+            self._batch = None
             for other in self.rows.values():
                 other.set_open(other is row)
             self._open_song()
@@ -481,35 +521,7 @@ class SongVideoPage(QWidget):
     def _step_song(self, way: int):
         listed = list(self.rows.values())
         if self.row in listed:
-            self.open_row(listed[min(len(listed) - 1, max(0, listed.index(self.row) + way))])
-
-    def take_off(self, row):
-        self._take_out([row])
-
-    def clear_list(self):
-        self._coming.drop()
-        self._take_out(list(self.rows.values()))
-
-    @moves.gliding(lambda self: [self], duration=motion.NORMAL)
-    def _take_out(self, some: list):
-        some = [row for row in some if row.key in self.rows]
-        if self.working() or not some:
-            return
-        listed = list(self.rows.values())
-        at = listed.index(self.row) if self.row in some else 0
-        for row in some:
-            del self.rows[row.key]
-            self.column.removeWidget(row)
-            row.hide()
-            row.deleteLater()
-        if self.row in some:                        # the one below it is open now, else the last one
-            self.row = None
-            self.player.close()
-            after = [row for row in listed[at:] if row.key in self.rows] or list(self.rows.values())[-1:]
-            if after:
-                self.open_row(after[0])
-        self.drawer.forget({source for other in self.rows.values() for source in other.song.used})
-        self._refresh()
+            self._clicked(listed[min(len(listed) - 1, max(0, listed.index(self.row) + way))])
 
     def _details_of_open(self):
         if self.row is not None and self.row.state == rows.FAILED:
@@ -552,13 +564,17 @@ class SongVideoPage(QWidget):
             return
         listed, number = self.row.song.pictures, self._number()
         if 0 <= number + way < len(listed):
-            listed[number], listed[number + way] = listed[number + way], listed[number]
+            step = steps.Swapped(self.row.key, listed[number], listed[number + way])
+            step.apply(listed)
+            self.history.change(step)
             self._go_to_picture(number + way)
             self._changed()
 
     def _remove_picture(self):
         if self.row is not None and self.row.song.pictures and not self.working():
-            del self.row.song.pictures[self._number()]
+            listed, number = self.row.song.pictures, self._number()
+            self.history.change(steps.Taken(self.row.key, listed[number], number))
+            del listed[number]
             self._changed()
 
     def _picture_broken(self, source, reason: str):
@@ -686,6 +702,7 @@ class SongVideoPage(QWidget):
         for row in chosen:
             row.made_from = orders[row.key]
             row.set_state(rows.WAITING)
+        self._making, self._batch = tuple(orders), None
         self.notes = leftover.begin(orders.values(), self.look)
         tell, root = _Teller(self.told, orders, self.notes), safety.output_folder()
         self.job = self.ctx.jobs.submit(texts.JOB_MAKE.format(count=len(orders)), texts.TITLE,
@@ -738,7 +755,24 @@ class SongVideoPage(QWidget):
                     row.set_state(rows.FAILED, error=self.job.problem or MultitoolError(self.job.error))
                 else:
                     row.set_state(rows.STOPPED)
+        self._sum_up(self._making)
         self._refresh()
+
+    def _sum_up(self, keys):
+        """After a batch that made more than one video, the line below offers all of them."""
+        made, failed = (tuple(key for key in keys if key in self.rows and self.rows[key].state == state)
+                        for state in (rows.DONE, rows.FAILED))
+        self._batch = (made, failed) if len(made) > 1 else None
+
+    def _batch_videos(self) -> list:
+        """The videos of the last batch, while its lines still say what they said then; else none."""
+        if self._batch is None or self.working():
+            return []
+        for keys, state in zip(self._batch, (rows.DONE, rows.FAILED)):
+            if any(key not in self.rows or self.rows[key].state != state for key in keys):
+                self._batch = None
+                return []
+        return [self.rows[key].made.path for key in self._batch[0]]
 
     # ----- the look of it all -----
     def _changed(self):
@@ -760,10 +794,10 @@ class SongVideoPage(QWidget):
     def _show(self, every_row: bool = True):
         working, song = self.working(), self.row.song if self.row else None
         readable = song is not None and song.clip is not None
-        self.stack.setCurrentIndex(1 if self.rows else 0)
-        self.offer.setVisible(self.before is not None and not working)
         across, unseen = self.work.sizePolicy().horizontalPolicy(), QSizePolicy.Policy.Ignored
         self.work.setSizePolicy(across, QSizePolicy.Policy.Preferred if self.rows else unseen)      # (takes no height while empty)
+        self.stack.setCurrentIndex(1 if self.rows else 0)       # (after it: Qt does not look at the size of a hidden page again)
+        self.offer.setVisible(self.before is not None and not working)
         for item in (self.swatch, self.colour):
             item.setVisible(self.choice['fit'] == logic.PLAIN)
         self.count.setText(texts.COUNT.format(count=len(self.rows)))
@@ -829,10 +863,21 @@ class SongVideoPage(QWidget):
             tip = texts.HINT_TIP.format(date=limits.LOOKED_UP)
         if self._waits and self.working():
             self.note.say(self._waits, role='dim')
+        elif videos := self._batch_videos():
+            self._say_batch(videos, said if amber else '')
         elif row is not None and row.state == rows.DONE:
             self.note.say(row.made.path.name, [row.made.path])
         else:
             self.note.say(said, sign='warning' if amber else '', role=None if amber else 'dim', tip=tip)
+
+    def _say_batch(self, videos: list, warning: str):
+        """``warning``: what there is to say against the open song; it is not lost behind the news of all."""
+        made, failed = len(videos), len(self._batch[1])
+        if self.row is not None and self.row.state == rows.FAILED:
+            words_ = [texts.SUMMARY.format(count=made), texts.THIS_FAILED.format(reason=warning)]
+        else:
+            words_ = [texts.SUMMARY_FAILED.format(done=made, failed=failed) if failed else texts.SUMMARY.format(count=made), warning]
+        self.note.say(' '.join(filter(None, words_)), videos, sign='warning' if failed or warning else None)
 
     def _show_main(self):
         working = self.working()

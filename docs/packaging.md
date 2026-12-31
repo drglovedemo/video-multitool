@@ -60,7 +60,7 @@ plain words; the technical reason of a failure goes to the log (`SetupFailed.det
 
 Why "full": it is the one with SVT-AV1, the fast AV1 encoder. "Essentials" has only libaom for AV1, which is much
 slower. It is a fallback, because gyan.dev offers the full build only as `.7z`, which Python cannot unpack. Settings ->
-Programs -> Update later replaces an essentials copy with the full build, also when both have the same version number.
+Advanced -> Update later replaces an essentials copy with the full build, also when both have the same version number.
 
 An install (`app/setup/install.py`) follows the "latest" address to one exact version, reads that version's checksum,
 downloads into a hidden folder inside `programs`, compares, takes only the two programs out of the zip, checks the

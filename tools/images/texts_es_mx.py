@@ -1,21 +1,21 @@
 """Image converter, Spanish (Mexico)."""
 
 TITLE = 'Convertidor de imágenes'
-DESCRIPTION = 'HEIC, WebP, AVIF, JPG y PNG entre sí, o con otra forma, como un cuadrado'
+DESCRIPTION = 'Cambia formato, forma o tamaño'
 
 # ----- the command line -----
 ADD = 'Agregar imágenes…'
 CLEAR = 'Vaciar lista'
 FORMATS = {'jpg': 'JPG', 'png': 'PNG', 'webp': 'WebP', 'avif': 'AVIF', 'heic': 'HEIC'}
-FORMAT_TIPS = {'jpg': 'Se abre en todas partes. Sin partes transparentes.',
-               'png': 'Conserva cada píxel tal cual. Archivos pesados.',
-               'webp': 'Archivos ligeros para páginas web.',
-               'avif': 'Archivos muy ligeros. Los programas antiguos no lo abren.',
-               'heic': 'El que usan los iPhone. Archivos ligeros.'}
+FORMAT_TIPS = {'jpg': 'Se abre en todas partes. Sin transparencia.',
+               'png': 'Exacto. Archivos pesados.',
+               'webp': 'Archivos ligeros para la web.',
+               'avif': 'Muy ligeros. Programas antiguos no lo abren.',
+               'heic': 'El de los iPhone. Archivos ligeros.'}
 CONVERT_NONE = 'Convertir'
 CONVERT_ONE = 'Convertir 1 imagen'
 CONVERT_MANY = 'Convertir {count} imágenes'
-CONVERTED = 'Todas las imágenes ya están convertidas así. Cambia una opción para convertirlas otra vez.'
+CONVERTED = 'Ya están convertidas. Cambia una opción para repetir.'
 STOP = 'Detener'
 
 # ----- the list -----
@@ -32,20 +32,22 @@ DONE = '{size}'
 DONE_NOTES = '{size}, {notes}'
 FAILED = 'Falló'
 REMOVE = 'Quitar de la lista'
+SHOW_ORIGINAL = 'Ver el original'
+CLEARED = 'Lista vaciada. {keys} la recupera.'
 LIST_NAME = 'Imágenes por convertir'
 
 # ----- the settings at the side -----
 QUALITY = 'Calidad'
 LEVELS = {'small': 'Archivo ligero', 'good': 'Buena', 'high': 'Alta'}
-EXACT = 'PNG conserva cada píxel tal cual.'
+EXACT = 'PNG conserva cada píxel.'
 SHAPE = 'Forma'
 OWN_SHAPE = 'Como están'
-SHAPES = {'1:1': '1:1, cuadrada, portadas', '4:3': '4:3, ancha, foto clásica', '3:2': '3:2, ancha, foto de cámara',
-          '16:9': '16:9, ancha, pantallas y videos', '21:9': '21:9, muy ancha, cine', '4:5': '4:5, alta, publicaciones',
-          '3:4': '3:4, alta, foto clásica', '2:3': '2:3, alta, pósters', '9:16': '9:16, alta, celulares'}
+SHAPES = {'1:1': '1:1, cuadrada, portadas', '4:3': '4:3, foto clásica', '3:2': '3:2, foto de cámara',
+          '16:9': '16:9, pantallas', '21:9': '21:9, cine', '4:5': '4:5, publicaciones',
+          '3:4': '3:4, foto vertical', '2:3': '2:3, pósters', '9:16': '9:16, celulares'}
 FRAME = 'Marco de lo que se queda'
-FRAME_HELP = 'Arrastra el marco o muévelo con las flechas. Lo que queda fuera se recorta.'
-FRAME_DRAG = 'Arrastra el marco para elegir qué se queda'
+FRAME_HELP = 'Arrastra o usa las flechas. Lo de afuera se recorta.'
+FRAME_DRAG = 'Arrastra para elegir qué se queda'
 FRAME_FITS = 'Ya tiene esta forma'
 RESIZE = 'Tamaño de imagen'
 AS_IS = 'Como están'
@@ -56,7 +58,7 @@ LIMIT = 'Peso máximo'
 NO_LIMIT = 'Sin límite'
 OTHER_LIMIT = 'Otro límite'
 LIMIT_NAME = 'Peso máximo en KB'
-KEPT = 'Los datos de la cámara, como la fecha y el lugar, se quedan en los archivos nuevos.'
+KEPT = 'Datos de la cámara (fecha, lugar) se quedan en los archivos nuevos.'
 FLATTEN = 'Las partes transparentes quedan blancas en JPG.'
 
 # ----- notes on a converted picture -----
@@ -67,20 +69,20 @@ NOTES = {'cut': 'recortada a {width} × {height}', 'flattened': 'transparencia e
 
 # ----- what happened -----
 ADDED = 'Se agregaron {count} a la lista.'
-ADDED_NONE = 'No se encontraron imágenes nuevas en lo que elegiste.'
+ADDED_NONE = 'No hay imágenes nuevas.'
 ALL_DONE_ONE = '1 imagen convertida.'
 ALL_DONE = '{count} imágenes convertidas.'
-SOME_FAILED = '{count} convertidas, {failed} no. Haz clic en una imagen para ver por qué.'
+SOME_FAILED = '{count} convertidas, {failed} no. Haz clic en una para ver por qué.'
 STOPPED = 'Se detuvo. {count} convertidas.'
 
 # ----- what went wrong -----
 NOT_READABLE = '“{name}” no se pudo leer como imagen.'
 TOO_BIG = '“{name}” es demasiado grande para abrirla.'
-CANNOT_FIT = '“{name}” no se puede hacer tan ligera como pide este límite. Elige uno mayor.'
+CANNOT_FIT = '“{name}” no puede pesar tan poco. Sube el límite.'
 NOT_WRITTEN = '“{name}” no se pudo guardar en este formato.'
 UNEXPECTED = '“{name}” no se pudo convertir.'
 
 # ----- jobs -----
 JOB_ADD = 'Leer imágenes'
 JOB_CONVERT = 'Convertir imágenes'
-STATUS = 'Convirtiendo la imagen {number} de {count}.'
+STATUS = 'Convirtiendo {number} de {count}.'

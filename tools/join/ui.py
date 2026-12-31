@@ -11,17 +11,31 @@ from core import intake, media, moves, parallel, safety, sendto, theme, words
 from core.bus import missing_note
 from core.details import add_details_action, add_details_key
 from core.emptypage import EmptyPage
-from core.errors import Cancelled, MultitoolError, any_file_problem
+from core.errors import Cancelled, MediaError, MultitoolError, any_file_problem
 from core.folders import in_order
+from core.history import History
 from core.ingroups import InGroups
 from core.jobs import CANCELLED
 from core.result import ResultRow
-from core.widgets import MenuButton, add_shortcut, button, label, page, set_action, set_role, show_file
+from core.widgets import (MenuButton, add_shortcut, add_undo_keys, button, label, page, set_action, set_role, shortcut_text,
+                          show_file)
 
 from . import leftover, plan, texts, work
-from .rows import Row, Rows
+from .rows import Row, Rows, new_number
 
 AT_ONCE = 4             # files read at the same time when they are added
+
+
+class Gone(MediaError):
+    """A clip of the list is not where it was."""
+
+
+def remembered(saved: dict) -> tuple[list[str], tuple[int, int] | None]:
+    """The list of the last start, from the settings: what this version does not understand is left out."""
+    clips, size = saved.get('clips'), saved.get('size')
+    clips = [one for one in clips if isinstance(one, str) and one] if isinstance(clips, list) else []
+    good = isinstance(size, list) and len(size) == 2 and all(type(side) is int and side > 0 for side in size)
+    return clips, tuple(size) if good else None
 
 
 class _Told(QObject):
@@ -77,7 +91,11 @@ class JoinPage(QWidget):
         self._soon.setInterval(40)
         self._soon.timeout.connect(self._some_read)
         self._fresh: list[Row] = []             # new rows whose file nobody reads yet
-        self._coming = InGroups(self, self._put_in, self._look_at_fresh)
+        self._coming = InGroups(self, self._put_in, self._look_at_fresh)       # (number, path) of rows not there yet
+        self.history = History(())              # the list as (number, path) of each clip
+        self._looks: dict[int, plan.Look] = {}  # what was read of clips that were taken out, for Undo
+        self._dropped: set[int] = set()         # taken out because reading them was stopped: Undo leaves them out
+        self._restored = False                  # the list of the last start is put back when the page is first needed
         self.told = _Told(self)
         self.told.found.connect(self._add_rows)
         self.told.read.connect(self._read)
@@ -92,7 +110,7 @@ class JoinPage(QWidget):
         self.empty = EmptyPage(texts.DROP_HERE, texts.DROP_ORDER, choose, under_keys=True)
         layout.addWidget(self.empty, 1)
         self.list = Rows()
-        self.list.order_changed.connect(lambda: self._changed())
+        self.list.order_changed.connect(self._order_changed)
         self.list.off.connect(self.take_off)
         self.list.menu_wanted.connect(self._menu)
         layout.addWidget(self.list, 1)
@@ -101,6 +119,7 @@ class JoinPage(QWidget):
         remove = add_shortcut(self.list, 'Delete', self._take_off_focused, what=texts.REMOVE_KEY)
         remove.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         add_details_key(self.list, self._details_of_focused)
+        add_undo_keys(self, self.undo, self.redo)
         theme.bind(self, self._refresh)
 
     # ----- the parts -----
@@ -141,11 +160,14 @@ class JoinPage(QWidget):
 
     def _answer(self, wanted: bool):
         """To the offer. The question does not come again, whatever the answer is."""
+        self._restore()
         before, self.before = self.before, None
         before.forget()
         with moves.change(self):
             self._show()
         if not wanted:
+            if not self.list.rows and not len(self._coming):
+                self._remember()                # declined: it does not come back at the next start either
             return
         self._then = before.size
 
@@ -198,6 +220,7 @@ class JoinPage(QWidget):
         """Files and folders for the end of the list. A clip may be in it more than once."""
         if self.working():
             return texts.BUSY
+        self._restore()                         # what is new goes behind it
 
         def find(job):
             taken = intake.take(paths)
@@ -210,13 +233,18 @@ class JoinPage(QWidget):
         if self.working():                      # the joining began in the meantime
             self.ctx.bus.message.emit(texts.BUSY)
             return
+        if not paths:
+            return
         with self._moving(whole=not self.list.rows):
-            self._coming.add(paths)
+            self._coming.add((new_number(), path) for path in paths)
             if len(self._coming):               # the others follow in groups, below what is seen
                 self._changed()
+        self._note_step()
+        self._remember()
 
-    def _put_in(self, path):
-        row = self.list.add(path)
+    def _put_in(self, numbered):
+        uid, path = numbered
+        row = self.list.add(path, uid=uid)
         row.set_place(len(self.list.rows), len(self.list.rows) + 1, '', False)          # as if more came: ``_changed`` corrects the last one
         self._fresh.append(row)
 
@@ -237,6 +265,8 @@ class JoinPage(QWidget):
                 key, path = item
                 job.token.check()
                 try:
+                    if not path.is_file():
+                        raise Gone(texts.GONE)
                     self.told.read.emit(key, plan.look(path, cancel=job.token))
                 except Cancelled:
                     raise
@@ -250,7 +280,8 @@ class JoinPage(QWidget):
         def over(result):
             for key in todo:                    # stopped before their turn: off the list, so they can be added again
                 if (row := self._waiting.pop(key, None)) is not None and result is None and row in self.list.rows:
-                    self.take_off(row)
+                    self._dropped.add(row.uid)
+                    self._take(row)
         self.ctx.jobs.submit(texts.JOB_ADD, texts.TITLE, read, on_done=over, ask_before_close=False)
         self._changed(moving=len(rows) < 50)            # (what moves was seen when the first of them came)
 
@@ -278,25 +309,111 @@ class JoinPage(QWidget):
     def take_off(self, row):
         if self.working():
             return
+        self._take(row)
+        self._note_step()
+
+    def _take(self, row):
         with self._moving(whole=len(self.list.rows) < 2):
+            self._keep_look(row)
             self.list.take(row)
             self._changed()
+
+    def _keep_look(self, row):
+        if row.ready:
+            self._looks[row.uid] = row.look
 
     def clear_list(self):
         if self.working():
             return
+        had = bool(self.list.rows)
         self._coming.drop()
         with self._moving(whole=True):
             for row in list(self.list.rows):
+                self._keep_look(row)
                 self.list.take(row)
             self.size = self._then = None
             self._changed()
+        self._note_step()
+        if had:
+            self.ctx.bus.message.emit(texts.CLEARED.format(keys=shortcut_text('Ctrl+Z')))
 
     def add_again(self, row):
         with self._moving():
             fresh = self.list.add(row.path, self.list.rows.index(row) + 1)
             fresh.set_look(row.look)
             self._changed()
+        self._note_step()
+
+    def _order_changed(self):
+        self._changed()
+        self._note_step()
+
+    # ----- Undo and Redo of the list, and the list of the last start -----
+    def _state(self) -> tuple:
+        return (*((row.uid, row.path) for row in self.list.rows), *self._coming.left)
+
+    def _note_step(self):
+        self.history.change(self._state())
+
+    def undo(self):
+        self._step(self.history.undo)
+
+    def redo(self):
+        self._step(self.history.redo)
+
+    def _step(self, way):
+        if self.working():
+            return
+        self._coming.finish()
+        state = way()
+        if state is None:
+            return
+        self._put_back([(uid, path) for uid, path in state if uid not in self._dropped])
+
+    def _put_back(self, state: list):
+        """The list is these clips, in this order. What was read of one that comes back is not read again."""
+        wanted = {uid for uid, _path in state}
+        fresh = []
+        with self._moving(whole=not state or not self.list.rows):
+            for row in list(self.list.rows):
+                if row.uid not in wanted:
+                    self._keep_look(row)
+                    self.list.take(row)
+            there = {row.uid: row for row in self.list.rows}
+            for at, (uid, path) in enumerate(state):
+                if (row := there.get(uid)) is not None:
+                    self.list.move(row, at)
+                    continue
+                row = self.list.add(path, at, uid)
+                if (look := self._looks.get(uid)) is not None:
+                    row.set_look(look)
+                else:
+                    fresh.append(row)
+            self._changed()
+        if fresh:
+            self._look_at(fresh)
+
+    def _restore(self):
+        """The list as it was at the last start. Only the list: nothing is made. A crash's clips that are the same list are left
+        to its own offer."""
+        if self._restored:
+            return
+        self._restored = True
+        clips, size = remembered(self.ctx.settings.section('join', {}))
+        if not clips or self.before is not None and clips == self.before.files:
+            return
+        self._then = size
+        self._add_rows([Path(clip) for clip in clips])
+        self.history.start(self._state())       # there is no way back to the empty page it began with
+
+    def _remember(self):
+        clips = [str(row.path) for row in self.list.rows] + [str(path) for _uid, path in self._coming.left]
+        size = self.size or self._then
+        self.ctx.settings.update_section('join', clips=clips, size=list(size) if size else [])
+
+    def showEvent(self, event):                 # noqa: N802 (Qt's name)
+        super().showEvent(event)
+        self._restore()
 
     def _focused(self) -> Row | None:
         """The clip whose button the Tab key has reached."""
@@ -342,7 +459,7 @@ class JoinPage(QWidget):
 
     def choose_size(self, size):
         self.size = size
-        self._changed()
+        self._changed()                         # (no step of Undo: that is for the clips)
 
     # ----- joining -----
     def working(self) -> bool:
@@ -439,6 +556,8 @@ class JoinPage(QWidget):
             self._refresh()
         else:
             self._show()
+        if self._restored:
+            self._remember()
 
     @contextmanager
     def _moving(self, whole: bool = False):
@@ -460,7 +579,8 @@ class JoinPage(QWidget):
         rows = self.list.rows
         looks = [row.look for row in rows if row.ready]
         clips = [look.clip for look in looks]
-        complete = len(looks) == len(rows)
+        count = len(rows) + len(self._coming)           # also those that are still to come
+        complete = len(looks) == count
         if self.size is not None and self.size not in plan.sizes(clips):
             self.size = None
         self.decision = plan.decide(looks, self.size, may_copy=self.may_copy) if complete and len(rows) > 1 else None
@@ -469,7 +589,7 @@ class JoinPage(QWidget):
         self.tools.setVisible(bool(rows))
         self.list.setVisible(bool(rows))
         self.empty.setVisible(not rows)
-        self.whole.setText(texts.WHOLE.format(count=len(rows), length=words.clock(work.seconds_of(looks))) if rows else texts.JOIN_WORDS)
+        self.whole.setText(texts.WHOLE.format(count=count, length=words.clock(work.seconds_of(looks))) if rows else texts.JOIN_WORDS)
         set_role(self.whole, None if rows else 'dim')
         self._show_size(clips, working)
         self._show_main(working, stopping, complete)
@@ -492,9 +612,14 @@ class JoinPage(QWidget):
 
     def _show_main(self, working: bool, stopping: bool, complete: bool):
         rows = self.list.rows
-        why = (texts.ADD_TWO if len(rows) < 2 else '' if complete else
-               texts.NOT_READABLE if any(row.error for row in rows if not row.ready) else texts.STILL_READING)
-        self.main.setText(texts.STOPPING if stopping else texts.STOP if working else texts.JOIN)
+        count = len(rows) + len(self._coming)
+        unread = [row.error for row in rows if not row.ready and row.error]
+        why = (texts.ADD_TWO if count < 2 else '' if complete else
+               texts.SOME_GONE if any(isinstance(error, Gone) for error in unread) else
+               texts.NOT_READABLE if unread else texts.STILL_READING)
+        joins = texts.JOB_JOIN.format(count=count) if count > 1 else texts.JOIN
+        self.main.setText(texts.STOPPING if stopping else texts.STOP if working else joins)
+        self.main.setAccessibleName(self.main.text())
         set_action(self.main, working)
         self.main.setEnabled(not stopping if working else not why)
         self.main.setToolTip('' if working else why)
@@ -513,6 +638,7 @@ class JoinPage(QWidget):
         self.adders.setVisible(not working)
 
     def shutdown(self):
+        self._restored = False                  # nothing more is written down
         if self.notes is not None:
             self.notes.end()                    # closed by hand: nothing to offer
         self._coming.stop()
