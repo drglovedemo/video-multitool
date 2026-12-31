@@ -111,6 +111,30 @@ def activity(window, _temp):
     window.open_drawer()
 
 
+def tab_pulled(window, _temp):
+    """A tab in the hand, half-way to the front. (Whatever opens a page next puts it back.)"""
+    from tests.tab_hand import Hand
+    window.show_tool('convert')
+    bar, hand = window.tabs, Hand(window.tabs)
+    pulled = bar.seen_line()[-1]
+    hand.press(bar.pages[pulled].button)
+    hand.to(bar.pages[pulled].button.x() // 2)
+
+
+def tab_let_go(window, _temp):
+    """The same tab in its new place, the first."""
+    window.settings.set('tab_order', None)
+    window.tabs.open(window.tabs.seen_line()[-1])
+    window.tabs.move_page(window.tabs.current(), 0)
+
+
+def tab_menu(window, _temp):
+    """Its right-click menu."""
+    window.settings.set('tab_order', None)
+    bar = window.tabs
+    return bar.ask_about(bar.pages[bar.line[1]].button, None)
+
+
 def problem(window, _temp):
     """A page that could not be loaded."""
     from app.window import ToolError
@@ -315,5 +339,5 @@ def controls(window, _temp):
 SCENES = {'settings': settings_page, 'settings-section': settings_section,
           **{f'settings-{key}': _section(key) for key in ('general', 'look', 'player', 'files', 'computer', 'advanced')},
           'settings-find': settings_find, 'settings-find-many': settings_find_many, 'settings-find-nothing': settings_find_nothing,
-          'settings-missing': settings_missing, 'controls': controls, 'activity': activity, 'problem': problem, 'update-ready': update_ready,
+          'settings-missing': settings_missing, 'controls': controls, 'activity': activity, 'tab-pulled': tab_pulled, 'tab-let-go': tab_let_go, 'tab-menu': tab_menu, 'problem': problem, 'update-ready': update_ready,
           'setup': setup, 'setup-look': setup_look, 'setup-options': setup_options, 'setup-programs': setup_programs}

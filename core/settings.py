@@ -33,6 +33,7 @@ PLAY_OPENED = 'play_opened_files'       # files opened with the app (a double-cl
 PLAYER_LIST = 'player-list.json'            # the Player's list, a file beside the settings (tools/player/remember.py)
 REOPEN_LIST = 'reopen_list'             # the Player begins with the list it had last
 PLAYER, MEDIA_KEYS, ROW_HEIGHT = 'player', 'media_keys', 'row_height'         # the Player's own section, and the values in it that Settings shows too
+TAB_ORDER = 'tab_order'               # where the pages stand in the bar at the top, or None: the standard order (app/pageorder.py)
 COMPACT, ROOMY = ROW_HEIGHTS = 'compact', 'roomy'
 
 DEFAULTS = {
@@ -50,6 +51,7 @@ DEFAULTS = {
     TELL_WHEN_DONE: True,
     # Colours of the window (core.theme): 'system' (follow Windows/macOS), 'light' or 'dark'.
     'appearance': 'system',
+    TAB_ORDER: None,
     # Self-update of the packaged app (app/update): when GitHub was last asked (seconds since 1970; at most once
     # a day at start-up), and the newer release found then (None: none).
     'update_checked': 0,

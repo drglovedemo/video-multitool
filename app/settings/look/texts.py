@@ -7,6 +7,11 @@ APPEARANCE_WORDS = 'dark mode night mode theme colors colours black white appear
 ANIMATIONS = 'Animations'
 ANIMATIONS_WORDS = 'motion movement effects smooth'
 REDUCED_MOTION = 'Your computer is set to show fewer movements, so nothing moves.'
+TABS = 'Order of the tabs'
+TABS_NOTE = 'Drag a tab at the top to where you want it, or right-click it.'
+TABS_STANDARD = 'Standard order'
+TABS_IS_STANDARD = 'The tabs are in the standard order.'
+TABS_WORDS = 'order tabs move drag pages sort arrange first bar top reset'
 NOW_ANIMATIONS = {True: 'animations on', False: 'animations off'}
 
 language.register(__name__)

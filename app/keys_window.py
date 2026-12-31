@@ -44,8 +44,9 @@ def groups(window) -> list[tuple[str, Rows]]:
             place = place.parent()
         (everywhere if place is None else activity if place is window.drawer else pages[place]).append(shortcut)
     found = [(texts.SHORTCUTS_EVERYWHERE, rows(everywhere))]
-    for i, (page, shortcuts) in enumerate(pages.items()):
-        found.append((window.tabs.title(i), rows(shortcuts)))
+    for number in window.pages_in_order():
+        page = window.stack.widget(number)
+        found.append((window.tabs.title(number), rows(pages[page])))
         found += [(name, together(pairs)) for name, pairs in getattr(page, 'other_keys', list)()]
     found.append((texts.ACTIVITY, rows(activity)))
     return [(name, lines) for name, lines in found if lines]

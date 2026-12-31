@@ -1,6 +1,8 @@
 """The pages: their names in one line at the top, the Extras menu, Settings, and the stack that shows the open one.
 
-Pages come from ``app.registry``; this file knows none of them by name. What does not fit in a narrow window goes, from
+Pages come from ``app.registry``; this file knows none of them by name. A page keeps its number (its place in the stack) for good; where
+it stands is ``line``, the numbers in the bar from left to right, which the person can change: by pulling a tab (``app/tabdrag.py``) or with
+its right-click menu. What does not fit in a narrow window goes, from
 the right, into a "More" menu; the pages' pictures go first. An open page that stands in a menu lends the menu's button its name,
 so the bar always says where you are.
 """
@@ -8,8 +10,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QCursor, QPainter
+from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QContextMenuEvent, QCursor, QPainter, QRegion
 from PySide6.QtWidgets import QApplication, QMenu, QPushButton, QScrollArea, QStackedWidget, QWidget
 
 from core import motion, moves, theme
@@ -17,7 +19,7 @@ from core.live import between
 from core.toolkit import EXTRAS, VIDEO
 from core.widgets import SteadyButton, drop_menu, on_keyboard, on_press, opens_menu, tab_focus
 
-from . import bars
+from . import bars, tabdrag
 from . import window_texts as texts
 
 SETTINGS = 'settings'           # the third place a page can stand: at the end of the line
@@ -59,10 +61,11 @@ class PageArea(QScrollArea):
 @dataclass
 class _Page:
     title: str
-    section: str
+    section: str                            # where it stands now
     tip: str = ''
     icon: str = ''
-    button: QPushButton | None = None       # pages in the Extras menu have none
+    button: PageButton | None = None        # pages in the Extras menu have none
+    home: str = ''                          # where it stands as standard
 
 
 class PageButton(SteadyButton):
@@ -72,6 +75,8 @@ class PageButton(SteadyButton):
         super().__init__(text, parent)
         self.icon_key, self.opens_menu = icon_key, opens_menu
         self.with_icon = False              # there is room for the pages' pictures
+        self.can_move = False               # a tab that the person can put somewhere else
+        self.strength = 1.0                 # less while it fades in
 
     def words(self) -> str:
         return self.text().replace('&&', '&')
@@ -89,22 +94,76 @@ class PageButton(SteadyButton):
     def sizeHint(self) -> QSize:        # noqa: N802 (Qt's name)
         return QSize(bars.BAR.width(self, self.with_icon), bars.BAR.key)
 
+    def mousePressEvent(self, event):       # noqa: N802
+        if self.can_move and event.button() == Qt.MouseButton.LeftButton:
+            self.parentWidget().drag.press(self, event)
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):        # noqa: N802 (never Qt's own: it would take each move over a tab for a new press)
+        if self.can_move:
+            self.parentWidget().drag.move(event)
+
+    def mouseReleaseEvent(self, event):     # noqa: N802
+        super().mouseReleaseEvent(event)
+        if self.can_move and event.button() == Qt.MouseButton.LeftButton:
+            self.parentWidget().drag.release()
+
+    def contextMenuEvent(self, event):      # noqa: N802
+        by_mouse = event.reason() == QContextMenuEvent.Reason.Mouse
+        if self.parentWidget().ask_about(self, event.globalPos() if by_mouse else None) is None:
+            super().contextMenuEvent(event)
+
     def paintEvent(self, _event):       # noqa: N802
-        painter = QPainter(self)
+        painter, front = QPainter(self), self.parentWidget().drag.front
+        if front is not None and front is not self:         # a tab on its way over this one hides it
+            painter.setClipRegion(QRegion(self.rect()) - QRegion(front.geometry().translated(-self.pos())))
+        painter.setOpacity(self.strength)
         painter.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
         bars.BAR.page(painter, self, self.with_icon)
         painter.end()
 
 
+class PagesMenu(QMenu):
+    """What More and Extras open. A right-click on a line, or the menu key, asks what can be done with that page."""
+
+    def __init__(self, button: PageButton, ask):
+        super().__init__(button)
+        self._ask = ask                     # (number, where on the screen)
+
+    def _about(self, action, spot: QPoint):
+        if action is not None:
+            self.setActiveAction(action)
+            self._ask(action.data(), spot)
+
+    def mousePressEvent(self, event):       # noqa: N802
+        if event.button() != Qt.MouseButton.RightButton or not self.rect().contains(event.position().toPoint()):
+            super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):     # noqa: N802 (Qt would open the page with the right button too)
+        if event.button() != Qt.MouseButton.RightButton:
+            super().mouseReleaseEvent(event)
+            return
+        self._about(self.actionAt(event.position().toPoint()), event.globalPosition().toPoint())
+
+    def contextMenuEvent(self, event):      # noqa: N802
+        if event.reason() != QContextMenuEvent.Reason.Mouse and self.activeAction() is not None:
+            line = self.actionGeometry(self.activeAction())
+            self._about(self.activeAction(), self.mapToGlobal(line.center()))
+
+
 class Navigator(QWidget):
     """``before_open`` (optional) is called with a page's number before it shows (the window builds waiting pages there)."""
     changed = Signal(int)
+    ordered = Signal(int)               # the person put this page somewhere else: ``line`` is the new order
+    standard_wanted = Signal()          # ... or wants the standard order back
     clicked_again = Signal(int)         # the name of the page that is open already was clicked
 
     def __init__(self, stack: QStackedWidget, parent=None):
         super().__init__(parent)
         self.stack = stack
         self.pages: list[_Page] = []
+        self.line: list[int] = []           # the pages in the bar, from left to right; the last ones may stand in More
+        self.drag = tabdrag.TabDrag(self)
         self.before_open = None
         self.turning = False                # one page is just going over into another
         self.more = self._menu_button(texts.MORE, texts.MORE_TIP, 'dots-three')
@@ -130,15 +189,88 @@ class Navigator(QWidget):
     # ----- pages -----
     def add_page(self, widget: QWidget, title: str, section: str = VIDEO, tip: str = '', icon: str = '') -> int:
         index = self.stack.addWidget(widget)
-        page = _Page(title, section, tip, icon)
+        self.pages.append(_Page(title, section, tip, icon, home=section))
         if section != EXTRAS:
-            page.button = self._button(title, tip, icon)
-            on_press(page.button, lambda: self._pressed(index))
-            page.button.clicked.connect(self._mark)
-            page.button.show()
-        self.pages.append(page)
+            self._give_button(index)
+        if section == VIDEO:
+            self.line.append(index)
         self._mark()
         return index
+
+    def _give_button(self, index: int):
+        page = self.pages[index]
+        page.button = self._button(page.title, page.tip, page.icon)
+        page.button.can_move = page.section == VIDEO
+        on_press(page.button, lambda: self._pressed(index))
+        page.button.clicked.connect(self._mark)
+        page.button.show()
+
+    # ----- the order -----
+    def standard_line(self) -> list[int]:
+        return [number for number, page in enumerate(self.pages) if page.home == VIDEO]
+
+    def number_of(self, button: PageButton) -> int:
+        return next(number for number, page in enumerate(self.pages) if page.button is button)
+
+    def seen_line(self) -> list[int]:
+        """The pages whose tabs are seen now: all but those in More."""
+        return [number for number in self.line if not self.pages[number].button.isHidden()]
+
+    def set_line(self, line: list[int]):
+        """These pages stand in the bar, in this order; all others under Extras."""
+        self.line = list(line)
+        for number, page in enumerate(self.pages):
+            if page.section == SETTINGS:
+                continue
+            page.section = VIDEO if number in self.line else EXTRAS
+            if page.section == VIDEO and page.button is None:
+                self._give_button(number)
+            elif page.section == EXTRAS and page.button is not None:
+                self._take_button(page)
+        self._mark()
+
+    def _take_button(self, page: _Page):
+        button, page.button = page.button, None
+        self.drag.forget(button)
+        if button.hasFocus():
+            self.extras.show()
+            self.extras.setFocus(Qt.FocusReason.OtherFocusReason)
+        button.hide()
+        button.deleteLater()
+
+    def arrange(self, line: list[int], moved: int | None = None, seen: bool = False):
+        """``set_line``, seen as a movement. ``moved``: the page all this is about; it lies over the others on its way. ``seen``: it was not in
+        the bar before and must not land in More: it stands as far right as it can be seen."""
+        if line == self.line:
+            return
+        self.drag.stop()
+        marked, lit = self.mark(), self.lit()
+        with self.drag.gliding(self.pages[moved].button if moved is not None else None):
+            self.set_line(line)
+            while seen and self.pages[moved].button.isHidden() and (place := self.line.index(moved)):
+                self.set_line([*self.line[:place - 1], moved, self.line[place - 1], *self.line[place + 1:]])
+        if marked is not None and self.lit() is not lit and self.isVisible():
+            self._slide_mark(marked)
+        self._clear_stale_hover()
+
+    def move_page(self, number: int, place: int):
+        """Put a page of the bar at this place of it, from its menu."""
+        rest = [other for other in self.line if other != number]
+        self.arrange([*rest[:place], number, *rest[place:]], number)
+        self.ordered.emit(number)
+
+    def show_in_bar(self, number: int):
+        self.arrange([*self.line, number], number, seen=True)
+        self.ordered.emit(number)
+
+    def put_under_extras(self, number: int):
+        self.arrange([other for other in self.line if other != number])
+        self.ordered.emit(number)
+
+    def was_moved(self, button: PageButton):
+        """A tab was pulled to another place."""
+        self._clear_stale_hover()
+        self.ordered.emit(self.number_of(button))
 
     def title(self, index: int) -> str:
         return self.pages[index].title
@@ -158,6 +290,8 @@ class Navigator(QWidget):
         """Show a page. The buttons are set in any case: a click may have switched one over. ``pressed``: the mouse button is still down."""
         if not 0 <= index < len(self.pages):
             return
+        if self.drag.busy() and self.drag.carried is not self.pages[index].button:
+            self.drag.stop()
         if self.before_open is not None:
             self.before_open(index)
         switched, marked = index != self.stack.currentIndex(), self.mark()
@@ -227,12 +361,16 @@ class Navigator(QWidget):
 
     def _mark_at(self, part: float):
         self._mark_part = part
-        (self.parentWidget() or self).update()
+        self.under().update()
+
+    def under(self) -> QWidget:
+        """What the mark is painted on: the whole bar."""
+        return self.parentWidget() or self
 
     def _mark_rests(self):
         motion.stop(self, 'mark')
         self._mark_from = None
-        (self.parentWidget() or self).update()
+        self.under().update()
 
     def _clear_stale_hover(self):
         """A button the mouse is no longer on must not keep its hover look: when the page changes fast, Windows can drop
@@ -247,13 +385,14 @@ class Navigator(QWidget):
     # ----- the menus -----
     def menu_pages(self, button: QPushButton) -> list[int]:
         """The numbers of the pages in the Extras or the More menu now."""
-        if button is self.extras:
-            return [number for number, page in enumerate(self.pages) if page.section == EXTRAS]
-        return [number for number, page in enumerate(self.pages) if page.section == VIDEO and page.button.isHidden()]
+        if button is self.extras:           # first those that belong there
+            return sorted((number for number, page in enumerate(self.pages) if page.section == EXTRAS),
+                          key=lambda number: self.pages[number].home != EXTRAS)
+        return [number for number in self.line if self.pages[number].button.isHidden()]
 
     def open_menu(self, button: QPushButton) -> QMenu:
         self._mark()
-        menu = QMenu(button)
+        menu = PagesMenu(button, lambda number, spot: self.page_menu(number, spot).triggered.connect(menu.close))
         menu.setToolTipsVisible(True)
         menu.setProperty('pictures', True)
         menu.aboutToHide.connect(menu.deleteLater)
@@ -261,12 +400,76 @@ class Navigator(QWidget):
             page = self.pages[number]
             action = menu.addAction(page.title.replace('&', '&&'))
             action.setToolTip(page.tip)
+            action.setData(number)
             if page.icon:
                 action.setIcon(bars.menu_icon(page.icon, filled=number == self.current()))
                 action.setIconVisibleInMenu(True)           # (a Mac leaves them out otherwise)
             action.triggered.connect(lambda _checked=False, number=number: self.open(number))
         drop_menu(menu, button, gap=theme.MENU_GAP)
         return menu
+
+    def ask_about(self, button: PageButton, spot: QPoint | None) -> QMenu | None:
+        """The right-click menu of a tab, or of the page whose name More or Extras shows. ``spot``: where the mouse is; None: asked for with
+        the keyboard, it opens under the button."""
+        if self.drag.busy():
+            return None
+        number = next((number for number, page in enumerate(self.pages) if page.button is button), None)
+        if number is None and button.isChecked():
+            number = self.current()
+        if number is not None and self.pages[number].section == SETTINGS:
+            return None
+        return self.page_menu(number, spot, button)
+
+    def page_menu(self, number: int | None, spot: QPoint | None, button: PageButton | None = None) -> QMenu:
+        """What can be done with where a page stands; without a page only "Standard order"."""
+        menu = QMenu(self)
+        menu.aboutToHide.connect(menu.deleteLater)
+
+        def line(words: str, does, on: bool = True):
+            action = menu.addAction(words)
+            action.setEnabled(on)
+            action.triggered.connect(lambda _checked=False: does())
+        if number is not None and self.pages[number].section == VIDEO:
+            place, last = self.line.index(number), len(self.line) - 1
+            line(texts.TAB_LEFT, lambda: self.move_page(number, place - 1), place > 0)
+            line(texts.TAB_RIGHT, lambda: self.move_page(number, place + 1), place < last)
+            line(texts.TAB_FIRST, lambda: self.move_page(number, 0), place > 0)
+            menu.addSeparator()
+            line(texts.TAB_TO_EXTRAS, lambda: self.put_under_extras(number), last > 0)
+        elif number is not None:
+            line(texts.TAB_TO_BAR, lambda: self.show_in_bar(number))
+        menu.addSeparator()
+        line(texts.TAB_STANDARD, self.standard_wanted.emit, self.line != self.standard_line())
+        if number is not None:
+            menu.setAccessibleName(self.pages[number].title)
+        if spot is None:
+            drop_menu(menu, button, gap=theme.MENU_GAP)
+        else:
+            menu.popup(spot)
+        return menu
+
+    # ----- the keyboard, while a tab is in the hand -----
+    def event(self, event) -> bool:
+        if event.type() == QEvent.Type.ShortcutOverride and self.keyboardGrabber() is self:
+            event.accept()                      # no shortcut meanwhile
+            return True
+        return super().event(event)
+
+    def keyPressEvent(self, event):         # noqa: N802
+        if self.drag.busy():
+            if event.key() == Qt.Key.Key_Escape:
+                self.drag.cancel()
+        elif self.keyboardGrabber() is not self:
+            super().keyPressEvent(event)
+
+    def keyReleaseEvent(self, event):       # noqa: N802
+        if not self.drag.busy() and not event.isAutoRepeat():
+            self.releaseKeyboard()
+        super().keyReleaseEvent(event)
+
+    def hideEvent(self, event):             # noqa: N802
+        super().hideEvent(event)
+        self.drag.stop()
 
     # ----- where everything stands -----
     def _say(self, button: PageButton, usual: str, inside: list[int], picture: str):
@@ -284,14 +487,14 @@ class Navigator(QWidget):
 
     def groups(self) -> tuple[list, list]:
         """The buttons in the bar now: the pages (and More), then Extras and Settings."""
-        pages = [page.button for page in self.pages if page.section == VIDEO and not page.button.isHidden()]
+        pages = [self.pages[number].button for number in self.seen_line()]
         return (pages + ([] if self.more.isHidden() else [self.more]),
                 ([] if self.extras.isHidden() else [self.extras]) + [page.button for page in self.pages if page.section == SETTINGS])
 
     def _place(self):
         """Put the names side by side. What gives way when the room ends: the pages' pictures, then the last pages, which go into More."""
         bar = bars.BAR
-        videos = [page for page in self.pages if page.section == VIDEO]
+        videos = [self.pages[number] for number in self.line]
         settings = [page.button for page in self.pages if page.section == SETTINGS]
         self._say(self.extras, texts.EXTRAS, self.menu_pages(self.extras), 'toolbox')
         has_extras = bool(self.menu_pages(self.extras))
@@ -325,18 +528,19 @@ class Navigator(QWidget):
         self._say(self.more, texts.MORE, inside, 'dots-three')
         self.more.setVisible(fits < len(videos))
         self.extras.setVisible(has_extras)
-        top = bar.top(self.height())
+        top, slots = bar.top(self.height()), {}
 
         def stand(buttons, x: int, gap: int):
             for button in buttons:
                 button.with_icon = pictures
-                button.setGeometry(x, top, bar.width(button, pictures), bar.key)
+                slots[button] = QRect(x, top, bar.width(button, pictures), bar.key)
                 button.update()
-                x += button.width() + gap
+                x += slots[button].width() + gap
         stand(names[:fits] + ([self.more] if fits < len(videos) else []), bar.left, bar.gap)
         stand(ends, self.width() - bar.end - wide(ends, bar.ends_gap), bar.ends_gap)
-        if self.parentWidget() is not None:
-            self.parentWidget().update()            # the bar under the names is painted by where they stand
+        self.drag.slots = slots
+        self.drag.put()
+        self.under().update()           # the bar under the names is painted by where they stand
 
     @staticmethod
     def _menu_width(button: PageButton, title: str, pictures: bool) -> int:
@@ -349,11 +553,15 @@ class Navigator(QWidget):
 
     def resizeEvent(self, event):       # noqa: N802 (Qt's name)
         super().resizeEvent(event)
+        self.drag.stop()
+        self.drag.settle()
         self._mark_rests()
         self._place()
 
     def changeEvent(self, event):       # noqa: N802
         super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and not self.isActiveWindow():
+            self.drag.stop()
         if event.type() in (QEvent.Type.StyleChange, QEvent.Type.FontChange) and self.pages:
             self._place()
 

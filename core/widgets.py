@@ -154,10 +154,14 @@ def add_shortcut(parent: QWidget, keys: str, slot, shown_on: QWidget | None = No
     if QKeySequence(keys)[0].keyboardModifiers() == Qt.KeyboardModifier.NoModifier:
         _key_guard()                        # a plain key (Space, Left…) must not take over a control that uses it
     if shown_on is not None:
-        tip = shown_on.toolTip()
-        text = texts.SHORTCUT.format(keys=shortcut_text(keys))
-        shown_on.setToolTip(f'{tip}\n{text}' if tip else text)
+        shown_on.setToolTip(shortcut_tip(shown_on.toolTip(), keys))
     return shortcut
+
+
+def shortcut_tip(tip: str, keys: str | QKeySequence) -> str:
+    """A tooltip with its shortcut in a line of its own."""
+    text = texts.SHORTCUT.format(keys=shortcut_text(keys))
+    return f'{tip}\n{text}' if tip else text
 
 
 def add_undo_keys(parent: QWidget, undo, redo, undo_shown_on: QWidget | None = None, redo_shown_on: QWidget | None = None):
