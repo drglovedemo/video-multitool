@@ -23,3 +23,4 @@ ENV_MOTION = 'VIDEO_MULTITOOL_MOTION'           # 'off' or 'on'
 ENV_INSTANCE = 'VIDEO_MULTITOOL_INSTANCE'       # another name for the single-copy socket
 ENV_CHECK = 'VIDEO_MULTITOOL_CHECK'             # start, write a report to this file, end
 ENV_UPDATE_SOURCE = 'VIDEO_MULTITOOL_UPDATE_SOURCE'     # a folder with test releases instead of GitHub
+ENV_TRIAL = 'VIDEO_MULTITOOL_TRIAL'                 # a folder that stands in for this account's Programs, Start menu, registry and Recycle Bin

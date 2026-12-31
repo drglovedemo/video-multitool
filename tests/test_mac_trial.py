@@ -6,7 +6,9 @@ from core import hidden, media, objc
 pytestmark = pytest.mark.skipif(sys.platform != 'darwin' or not os.environ.get('GITHUB_ACTIONS'), reason='the rented Mac only')
 
 def sh(*a):
-    d = hidden.run([str(x) for x in a], capture_output=True, text=True, timeout=60); return f'{d.returncode} {(d.stdout + d.stderr).strip()}'
+  try:
+    d = hidden.run([str(x) for x in a], capture_output=True, text=True, timeout=6); return f'{d.returncode} {(d.stdout + d.stderr).strip()}'
+  except subprocess.TimeoutExpired: return 'HANGS'
 
 def little_app(folder, log, name='Trial', ident='local.trial.little'):
     app = folder / f'{name}.app'; macos = app / 'Contents' / 'MacOS'; macos.mkdir(parents=True)
@@ -32,8 +34,8 @@ def original(path):
 def test_translocation(tmp_path):
     print(sh('sw_vers')); print(sh('id')); print(sh('ls', '-ldO', '/Applications')); print(sh('spctl', '--status'))
     log = tmp_path / 'log.txt'; home = Path.home() / 'Downloads' / 'trial'; home.mkdir(parents=True, exist_ok=True)
-    for n, flags in enumerate(('0083', '00c3', '01c3', '0183', None)):
-        d = home / f'f{n}'; d.mkdir(); app = little_app(d, log)
+    for n, flags in enumerate(('00c3', '01c3', None, '0083')):
+        d = home / f'f{n}'; d.mkdir(exist_ok=True); app = little_app(d, log)
         if flags: print('xattr', sh('xattr', '-w', 'com.apple.quarantine', f'{flags};66000000;Safari;', app), sh('xattr', '-w', 'com.apple.quarantine', f'{flags};66000000;Safari;', app / 'Contents/MacOS/main'))
         try: print('open', flags, sh('open', '-g', app))
         except subprocess.TimeoutExpired: print('open hangs')
@@ -51,19 +53,25 @@ def test_translocation(tmp_path):
             print('exec copy'); subprocess.Popen([str(to / 'Contents/MacOS/main')]); print('EXEC RAN', flags, seen(log)); time.sleep(3)
 
 def test_standard(tmp_path):
+    import ctypes, shutil
     from app import shortcut, fileassoc
     from app.openwith import mac
-    from PySide6.QtGui import QGuiApplication
-    app = shortcut.create_mac(tmp_path); print(sh(*fileassoc.lsregister_command(app)))
-    types = sorted(media.VIDEO)
-    for e in types:
-        with objc.pool(): print(e, objc.text(objc.send(mac._type(e), 'identifier')), mac.opens_with(e))
-    t = time.time(); before = mac.set_all(types, app); print('took', time.time() - t, len(before), before)
-    for e in types: print(e, mac.opens_with(e))
-    changed = {}
-    for e, was in before.items():
-        if was: mac.make_standard(e, was)
-    time.sleep(3)
-    for e in types: print('back', e, mac.opens_with(e))
-    film = tmp_path / 'a.mp4'; film.write_bytes(b'x')
+    made = shortcut.create_mac(tmp_path); app = Path('/Applications/Video Multitool.app'); shutil.copytree(made, app, symlinks=True)
+    print('version', sh('sw_vers', '-productVersion'), 'sign', sh('codesign', '-s', '-', '--force', '--deep', app)); print('register', sh(*fileassoc.lsregister_command(app)))
+    said = []
+    def tell(name):
+        def got(error): said.append((name, objc.text(objc.send(error, 'description')) if error else 'fine'))
+        return got
+    for e in ('.mp4', '.mkv', '.avi'):
+        with objc.pool():
+            objc.send(mac._workspace(), 'setDefaultApplicationAtURL:toOpenContentType:completionHandler:', objc.file_url(app), mac._type(e), objc.block(tell(e)))
+    end = time.time() + 10
+    while time.time() < end and len(said) < 3: time.sleep(.1)
+    print('NSWorkspace', said, [mac.opens_with(e) for e in ('.mp4', '.mkv', '.avi')])
+    ls = ctypes.CDLL('/System/Library/Frameworks/CoreServices.framework/CoreServices')
+    f = ls.LSSetDefaultRoleHandlerForContentType; f.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p]; f.restype = ctypes.c_int32
+    for e in ('.mov', '.mkv', '.webm'):
+        with objc.pool(): print('LS', e, f(objc.send(mac._type(e), 'identifier'), 0xffffffff, objc.string('local.video-multitool')))
+    time.sleep(2); print('LaunchServices', [mac.opens_with(e) for e in ('.mov', '.mkv', '.webm')])
+    print('windows', sh('osascript', '-e', 'tell application "System Events" to get name of every process whose visible is true'))
     assert 0

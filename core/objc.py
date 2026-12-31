@@ -69,3 +69,29 @@ def file_url(path):
 
 def path_of(url) -> str:
     return text(send(url, 'path'))
+
+
+# ----- a block: what Apple's calls take for "tell me when it is done" -----
+
+class _Descriptor(ctypes.Structure):
+    _fields_ = [('reserved', ctypes.c_ulong), ('size', ctypes.c_ulong)]
+
+
+class _Block(ctypes.Structure):
+    _fields_ = [('isa', Pointer), ('flags', ctypes.c_int), ('reserved', ctypes.c_int), ('invoke', Pointer), ('descriptor', ctypes.POINTER(_Descriptor))]
+
+
+_Answer = ctypes.CFUNCTYPE(None, Pointer, Pointer)
+_kept: list = []            # macOS may answer long after nobody waits any more: these stay for as long as the app runs
+
+
+def block(call) -> int:
+    """``call(error)`` with an ``NSError`` or None, on a thread of macOS' own."""
+    def answered(_block, error):
+        call(error)
+    function = _Answer(answered)
+    descriptor = _Descriptor(0, ctypes.sizeof(_Block))
+    kind = ctypes.addressof(Pointer.in_dll(ctypes.CDLL(None), '_NSConcreteGlobalBlock'))
+    made = _Block(kind, 1 << 28, 0, ctypes.cast(function, Pointer), ctypes.pointer(descriptor))
+    _kept.append((function, descriptor, made))
+    return ctypes.addressof(made)
