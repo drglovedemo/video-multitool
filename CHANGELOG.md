@@ -3,6 +3,17 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.15.0 — 2026-12-31
+
+- **The tabs stand as you like them.** Pull a tab to its place, or right-click it to move it, put it under Extras or bring it back. Ctrl+1 to Ctrl+9, "Send to"
+  and Explorer's menu follow. "Standard order" is in Settings → Look.
+- **One volume on every page that plays something:** Trim, Song to video, GIFs & frames, Adjust and Subtitles have the speaker and the line beside the play
+  buttons too. Set it anywhere and it holds everywhere. It is only for listening: a saved file never changes with it. **M** switches the sound off and on.
+- **Explorer's right-click menu sends files straight to a page:** Convert, Trim, Join and nine more. Settings → Windows → Right-click menu has a switch for each;
+  from three on they stand together under "Video Multitool".
+- **Mac:** the app's icon is made in layers, in the style of macOS 26.
+- In Adjust, "Louder or quieter" above 100 % is heard in the preview when the volume is below 100 %.
+
 ## v.0.14.0 — 2026-12-31
 
 - **The app moves itself to its place.** Unpack it anywhere and start it: setup moves it to Programs (on a Mac to Applications) and goes on there. The old

@@ -30,6 +30,7 @@ One app for everyday video jobs, open source, without ads or accounts.
 
 - **Your originals stay as they are:** results are new files, and nothing is overwritten.
 - **Everything runs on this computer:** your files are never sent anywhere.
+- **Straight from Explorer** (Windows): right-click a file and send it to the page you want.
 - **No video downloading:** it works on files you already have. In English and Spanish (Mexico), light and dark.
 
 ## What it looks like

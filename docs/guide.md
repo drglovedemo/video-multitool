@@ -35,7 +35,7 @@ How every part of Video Multitool works. To install it, see the [front page](../
 
 **Finding your way**
 
-- The pages are named along the top. The last five are in the **Extras** menu. In a narrow window, pages that do not fit are under **More**. The gear opens Settings.
+- The pages are named along the top. The last five are in the **Extras** menu. Pull a tab to give it another place; a right-click on it can also put it under Extras. **Settings → Look → Standard order** puts all back. In a narrow window, pages that do not fit are under **More**. The gear opens Settings.
 - **Add files** by dropping them on the window, with the page's buttons, or by copying them in Explorer or Finder and pressing Ctrl+V (⌘V on a Mac).
 - **After saving**, a line under the result offers **Show file**, **Play**, **Copy** and **Send to** another page. **Copy** lets you paste the file into a chat or an e-mail.
 - **Send to** is also in the right-click menu of the lists.
@@ -144,6 +144,7 @@ Watch videos and listen to music.
 - **Subtitles:** those in the video, or a file with the same name next to it, are shown by themselves. **Subtitle file…** chooses another, and you can drop one on the player.
 - **Play on** chooses the speakers or headphones for the Player only. If that device is not connected, the computer's own output is used.
 - **Equalizer:** ready-made settings such as **Clear voices**, **More bass** and **Quiet night**, or your own, saved under a name. If a boost needs the volume lower so the sound does not distort, the app says by how much.
+- **One volume for the whole app:** the speaker and the line beside the play buttons, here and in Trim, Song to video, GIFs & frames, Adjust and Subtitles. Set it once and it holds everywhere. It is only for listening: a file you save never gets louder or quieter by it. In a very low window Trim shows only the speaker; point at it and the line opens.
 - **Full screen** (F), **Small window** (I), which stays on top of other windows, and **Copy picture** (Ctrl+C).
 - **Use media keys** (Windows): Play, Next and Previous on the keyboard work while you use another app.
 - **Compact rows** fits more of the queue on screen.
@@ -182,7 +183,7 @@ Change one video in one go: **Turn**, **Mirror**, **Crop** (drag the frame), **S
 | Sound | What it does |
 |---|---|
 | **As it is** | Leaves the sound alone |
-| **Louder or quieter** | Changes the volume |
+| **Louder or quieter** | Changes the volume of the saved video (the speaker under the play buttons only changes what you hear) |
 | **Even out loudness** | Brings it to a usual loudness (heard in the saved file) |
 | **Add music** | Puts a song under the video's own sound |
 | **No sound** | Removes the sound |
@@ -269,7 +270,7 @@ The gear opens six sections, each with a line saying how things stand. Type in *
 | Section | What is there |
 |---|---|
 | **General** | **Language** (English or Spanish (Mexico), used after a restart) · **Updates** · **Keyboard shortcuts** · **Run setup again** |
-| **Look** | **Light or dark** (or same as this computer) · **Animations** |
+| **Look** | **Light or dark** (or same as this computer) · the order of the tabs · **Animations** |
 | **Player** | **Play at once when I double-click a video** · **Use the keyboard's media keys** (Windows) · **Reopen the last list when the app starts** · **Compact rows in the list** |
 | **Files** | **Output folder** · **Give new files the original's date** · **Files created in this output folder** |
 | **Windows** (on a Mac: **Mac**) | How the app fits into your computer, see below |
@@ -281,7 +282,7 @@ The gear opens six sections, each with a line saying how things stand. Type in *
 |---|---|
 | **Move the app to Programs** (Mac: Applications) | Only while the app is somewhere else, see [First start and updates](#first-start-and-updates) |
 | **Open video files with Video Multitool** | Makes it the app that opens your videos, see below. The line under it says which types it opens now. |
-| **"Add to queue" in Explorer's right-click menu** (Windows) | Adds **Add to Video Multitool's queue** for videos, music and folders. What is playing goes on. |
+| **Right-click menu** (Windows) | A switch for each line the app can have in Explorer's right-click menu, see below |
 | **Show in the Start menu and Windows search** (Windows) | A Start menu shortcut |
 | **Bring the window forward when I open files** | Shows the window when files are handed to the running app |
 | **Close button keeps the app running in the tray** | Quit is in the menu of the tray icon, which also has **Small window** while the Player has a queue |
@@ -289,6 +290,14 @@ The gear opens six sections, each with a line saying how things stand. Type in *
 | **Show a sign when long work is done** | After more than 30 seconds of work, while you use another app: the taskbar or Dock button asks for attention, without a sound |
 
 If you move the app's folder by hand, switch these off and on again; the section tells you which. When the app moves itself, they follow.
+
+**Sending files from Explorer** (Windows)
+
+1. In **Settings → Windows → Right-click menu**, switch on the pages you use. **Add to queue** is one of them: what is playing goes on.
+2. Right-click one or more files (up to 100) and choose, for example, "Trim with Video Multitool". In Windows 11 choose **Show more options** first, or hold Shift while you right-click.
+
+- Each line shows only on files its page can use; pages that work on many files show on folders too. A page for one video opens the first and says so.
+- They stand in the order of your tabs. From three on they are together under "Video Multitool"; **Group them in one submenu** turns that on or off.
 
 **Opening all your videos with the app**
 
@@ -306,7 +315,7 @@ F1 shows the full list in the app. On a Mac, press ⌘ instead of Ctrl. A page's
 
 | Keys | What they do |
 |---|---|
-| Ctrl+1 … Ctrl+9 | The video pages, in the order of the top bar |
+| Ctrl+1 … Ctrl+9 | The pages in the top bar, in your order |
 | Ctrl+, | Settings |
 | Ctrl+J | Activity |
 | Ctrl+V | Add files you copied in Explorer or Finder |
@@ -327,6 +336,8 @@ F1 shows the full list in the app. On a Mac, press ⌘ instead of Ctrl. A page's
 | Up, Down | Previous or next mark (Trim, GIFs) · song above or below (Song to video) |
 | Home, End | Start or end (Adjust; Song to video: Home, start of the part) |
 | Delete | Remove the part you are in (Trim) |
+| M | Sound off and on, only for listening |
+| Up, Down | Louder or quieter, only for listening (Adjust) |
 
 **Player**
 
@@ -345,7 +356,7 @@ F1 shows the full list in the app. On a Mac, press ⌘ instead of Ctrl. A page's
 | Ctrl+F, Ctrl+L | Search the queue, go to the playing file |
 | Ctrl+C | Copy the picture |
 
-**Subtitles:** Space play, pause · P play this line · N new line · Delete remove lines.
+**Subtitles:** Space play, pause · P play this line · N new line · Delete remove lines · M sound off and on · Up, Down louder or quieter (outside the list).
 
 **Library:** Ctrl+F search · F5 look again · F2 edit details · Ctrl+Up, Ctrl+Down the same box of the video before or after.
 

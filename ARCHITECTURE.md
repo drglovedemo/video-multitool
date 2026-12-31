@@ -32,7 +32,7 @@ Join, Subtitles and, in the menu Extras, QR codes, Image converter, Remove priva
 
 ## 3. How a start goes
 
-`run.pyw` → `app/handover.py` (a second start only hands its files to the running copy, before Qt; in the packaged app even before that,
+`run.pyw` → `app/handover.py` (a second start only hands its files to the running copy, with `--queue` into the Player's queue, with `--to trim` to that page; before Qt; in the packaged app even before that,
 `packager/hooks/first_hand_over.py`) → `app/main.py` (language, fonts, style, window) → `app/window.py`. `core/early.py` reads the first file while Qt loads.
 `app/registry.py` finds the pages in `tools/`; `app/navigator.py` builds the bar at the top from them. Only the first page is built before the window is seen:
 the one the files go to, else the one of last time. After the window is up, or after the first picture when files were opened:
@@ -64,7 +64,7 @@ place: `encode/limits.py`, with `read_size` for a size somebody types.
 `core/frames.py` asks ffmpeg for small pictures or for the exact frame at a moment. `core/strip.py` keeps a clip's small pictures in memory
 (`Frames.of(clip)`, shared by all pages, 256 MB at most) and draws the row of frames that stands for a video. Painting is what loads them,
 so rows out of sight cost nothing. `core/playback/` plays with Qt and takes the exact still from ffmpeg when paused, so that stepping
-and marks are right to the frame.
+and marks are right to the frame. Each page's `Player` follows the app's one volume (`player.follow`), multiplied with what the page does to the sound itself.
 A bare picture stream (`.m2v`; `Clip.jumps` is false) cannot be jumped in: everything reads it from its start.
 
 `python tests/video_types.py table.md` tries every video type the app takes with every action, on made-up clips, and writes
@@ -90,6 +90,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | `frames.py`, `strip.py` | pictures out of a video; the strip of frames |
 | `playback/` | `Player`, `Picture`; `equalizer`, `limiter`, `sound`, `stretch` the Player's sound; `outputs` which sound output is used; `surface` its large pictures; `shrink` makes large pictures small before they become colours; `errands` small background jobs of which only the newest counts; `card` keeps Windows' graphics driver loaded; `ahead` makes a playing video's pictures on its own thread while it moves |
 | `jobs.py`, `parallel.py` | background jobs with progress and Cancel (`heavy=True`: one video is made at a time, the next job waits in line; every page that makes a video uses it); one step for many files |
+| `volume.py`, `loudness.py` | how loud the app is heard: one volume and mute for all pages (`Listening`), the speaker and line beside the play buttons (`PageVolume`), its keys; `loudness` the numbers and how it is saved (no Qt). Never used for a saved file |
 | `latest.py`, `ingroups.py`, `history.py` | slow work of which only the newest answer counts; many rows put in a few at a time; undo |
 | `awake.py`, `running.py`, `unfinished.py` | keeps the computer (and its screen) awake while someone needs it; which copies of the app run and the temporary folders of each (`running/` beside the settings); work a crash cut off (`unfinished/`, holds file names, gone after the answer) |
 | `subtitles/` | subtitle files without Qt: finding them beside a video, reading and writing them, their letters |
@@ -112,6 +113,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 |---|---|
 | `main.py`, `window.py` | start; the main window (`middle` holds the page and Activity; a picture over both must lie on it; `strip`, a place for a quiet line; `queue_paths`: [`docs/contracts/window.md`](docs/contracts/window.md)) |
 | `navigator.py`, `titlebar.py`, `activity.py` | the pages' names at the top; the window's own top bar; the bottom bar and Activity |
+| `pageorder.py`, `tabdrag.py` | the person's own order of the tabs: the rules (no Qt), and a tab that is pulled ([`docs/contracts/window.md`](docs/contracts/window.md)) |
 | `bars.py` | how the bar at the top is measured and painted; the open page's tab slides to the next one |
 | `registry.py` | finds the pages |
 | `made.py` | which files a job made, for Show file in Activity. Pages get its guard (`ctx.guard`); a new way of `OutputGuard` to put a file in place needs its method there too |
@@ -123,7 +125,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | `tray.py`, `autostart.py`, `fileassoc.py`, `shortcut.py`, `placement.py` | tray (with the Player's small window), start with Windows, "Open with", shortcut, window place |
 | `moving/` | the downloaded app moves itself to Programs or Applications: `place`, `files`, `work`, `arrive`, `entries`, `note`, `meet` without Qt, `mover`, `panel`, `ask` for the window ([`docs/packaging.md`](docs/packaging.md), 5) |
 | `openwith/`, `trial.py` | which types open with the app, the window beside Windows' own page, the Mac's call for it; a folder that stands in for Programs, registry and Recycle Bin when a build is tried out |
-| `rightclick.py`, `startmenu.py` | Explorer's "Add to queue" (starts the app with `--queue`) and the Start menu's shortcut; both take away only what the app made |
+| `rightclick.py`, `startmenu.py` | Explorer's right-click menu: the queue (`--queue`) and a line for each page that takes files (`--to <id>`), from what the pages declare (`explorer`, `folders` in `ToolSpec`), on their own or in one submenu, in the order of the tabs (`order`); the Start menu's shortcut. Both take away only what the app made |
 | `dialogbar.py` | the title bar of every window that opens from the app (Windows); the style puts it there, no window asks for it |
 | `lostfiles.py`, `startcheck.py`, `startfail.py` | originals left out of place; the packaged app's own check; a start that failed |
 | `setup/`, `update/` | the first start in four steps: language, light or dark (`look_step.py`), options (`options_step.py`), installing ffmpeg and what pages offer to download (`core.toolkit.Extra`); the app's own updates, made ready in the background ([`docs/packaging.md`](docs/packaging.md)) |
@@ -166,7 +168,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 `preview.py` makes the pictures of the app in README.md (`docs/screenshots/`), with footage it draws itself (`drawn.py`).
 **`perf/`** (what it measured and how to use it: [`docs/speed.md`](docs/speed.md)): `cold_start.py`, `warm_open.py`, `open_timing/` (`drive.py`, and the probe it puts into the app) starts and opening a video; `in_use.py` pages, light and dark; `bench.py` 2,000 files on
 the four pages with a list; `idle_cpu.py` doing nothing. `common.py` made-up files and saving, `hidden_desktop.py` an invisible desktop, `inside.py` measuring inside the real window, `memory.py`. `results-windows.json`: the numbers.
-**`packager/`:** the packaged app, its release and how all tests are run ([`docs/packaging.md`](docs/packaging.md)): `run_tests.py` in parts, `share.py` on half of a PC; `build.py`, `recipe.py`, `check.py` the build and its start check; `hooks/` what the packaged program does first; `windows_build.py` the Windows app on a PC, `whisper_mac.py` whisper.cpp for the Mac app; `release.py` publishes. **`.github/workflows/mac.yml`:** the only workflow: tests and the app on a rented Mac, on request. **`tests/`:** tests of `core/` and `app/`, and what all pages have in common (`tests/pages.py`: pages that may be deleted). **`assets/`:** fonts, icons (`regular`; `fill` for the open page), the app icon.
+**`packager/`:** the packaged app, its release and how all tests are run ([`docs/packaging.md`](docs/packaging.md)): `run_tests.py` in parts, `share.py` on half of a PC; `build.py`, `recipe.py`, `check.py` the build and its start check; `hooks/` what the packaged program does first; `windows_build.py` the Windows app on a PC, `whisper_mac.py` whisper.cpp for the Mac app; `mac_icon.py` the Mac icon in layers (made on the rented Mac, kept in `assets/mac-icon/`); `release.py` publishes. **`.github/workflows/mac.yml`:** the only workflow: tests and the app on a rented Mac, on request. **`tests/`:** tests of `core/` and `app/`, and what all pages have in common (`tests/pages.py`: pages that may be deleted). **`assets/`:** fonts, icons (`regular`; `fill` for the open page), the app icon.
 
 ## 7. Where data is kept
 
@@ -203,4 +205,4 @@ them on request (`gh workflow run Mac`, [`docs/packaging.md`](docs/packaging.md)
 ## 9. Adding a page
 
 Read [`docs/contracts/pages.md`](docs/contracts/pages.md) and [`DESIGN.md`](DESIGN.md), then fill the folder: `__init__.py`, `tool.py`, `logic.py`, `ui.py`, both `texts` files, `tests/`
-with its scenes. It appears in the menu, "Send to", "Open with" and the shared tests by itself.
+with its scenes. It appears in the menu, "Send to", "Open with" and the shared tests by itself; one that takes files also gets its switch for Explorer's menu.
