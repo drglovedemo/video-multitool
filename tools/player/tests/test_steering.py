@@ -187,12 +187,12 @@ def test_stopping_after_this_file(page, qtbot, videos):            # noqa: F811
 
 def test_the_sleep_timer_leaves_the_slider_alone(page, monkeypatch):            # noqa: F811
     sent = []
-    monkeypatch.setattr(page.player, 'set_volume', sent.append)
+    monkeypatch.setattr(page.player, 'set_volume', lambda volume, fade: sent.append((volume, fade)))
     page.session.set_volume(100)
     page.session.sleep._fade(0.25)
-    assert sent[-1] == 0.25 and page.session.volume == 100
+    assert sent[-1] == (1, 0.25) and page.session.volume == 100         # apart: it leaves the equalizer no room
     page.session.sleep.choose(None)
-    assert sent[-1] == 1
+    assert sent[-1] == (1, 1)
 
 
 # ----- media keys -----

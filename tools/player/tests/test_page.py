@@ -6,10 +6,11 @@ from PySide6.QtCore import QPoint, Qt
 
 from conftest import make_clip, snapshot
 from core import theme
+from core.playback import equalizer
 from tools.player import logic, texts
-from tools.player.queue_list import state_of
+from tools.player.rows import state_of
 from tools.player.names import track_names
-from tools.player.tests.helpers import (Speaker, add, film, let_go, loudness, new_page, offer_convert, page, playing, read, ready,  # noqa: F401
+from tools.player.tests.helpers import (Speaker, add, film, kept_list, let_go, loudness, new_page, offer_convert, page, playing, read, ready,  # noqa: F401
                                         stay, videos)
 
 pytestmark = pytest.mark.gui
@@ -222,8 +223,8 @@ def test_the_queue_is_kept_when_a_drive_is_away_at_the_start(new_page, qtbot, vi
     again = new_page()
     qtbot.waitUntil(lambda: bool(again.session.notice), timeout=10000)
     again.shutdown()
-    kept = again.ctx.settings.section('player')
-    assert len(kept['queue']) == 3 and kept['current'] == 1 and kept['position'] == pytest.approx(1.0, abs=0.1)
+    kept = {**again.ctx.settings.section('player'), **kept_list(again)}
+    assert len(kept['files']) == 3 and kept['current'] == 1 and kept['position'] == pytest.approx(1.0, abs=0.1)
 
 
 def test_the_files_stay_as_they_were_and_nothing_is_written_beside_them(page, qtbot, videos):
@@ -361,7 +362,7 @@ def test_moving_a_band_changes_the_sound(page, qtbot, film):
         playing(page, qtbot, beyond=1.6)
         page.session.pause()
         heard[gain] = loudness(speakers[0].heard)
-    assert heard[6] - heard[-12] == pytest.approx(9.6, abs=1)       # not 18: raising a band lowers the whole by as much
+    assert heard[6] - heard[-12] == pytest.approx(15.6 - equalizer.lowered(6, 1), abs=1)       # not 18: at full volume a raised band lowers the whole
     page.equalizer.switch.click()
     qtbot.waitUntil(lambda: page.player._gains is None, timeout=5000)
 
@@ -383,7 +384,7 @@ def test_the_right_click_menu(page, qtbot, videos):
     page.queue.list.choose(page.session.queue.entries[1:2])
     menu = page.queue.list.open_menu(page.queue.list.rect().center())
     actions = {action.text(): action for action in menu.actions() if action.text()}
-    assert list(actions) == [texts.PLAY_NOW, texts.PLAY_NEXT, texts.MOVE_UP, texts.MOVE_DOWN, texts.SHOW_FILE, 'Send to', texts.REMOVE]
+    assert list(actions) == [texts.PLAY_NOW, texts.PLAY_NEXT, texts.MOVE_UP, texts.MOVE_DOWN, texts.SHOW_FILE, texts.FILE_INFO, 'Send to', texts.REMOVE]
     actions[texts.MOVE_UP].trigger()
     assert [entry.name for entry in page.session.queue.entries] == ['b.mp4', 'a.mp4', 'c.mp4']
     assert [entry.name for entry in page.queue.list.chosen()] == ['b.mp4']      # it stays chosen
@@ -438,8 +439,8 @@ def test_a_long_queue_reads_only_what_is_in_sight(page, qtbot, tmp_path):
     entries = page.session.queue.entries
     assert sum(entry.looked for entry in entries) < 60
     assert entries[-1].path == video.resolve()
-    page.session.save()
-    assert len(page.ctx.settings.section('player')['queue']) == logic.MOST_REMEMBERED
+    page.session.save(wait=True)
+    assert len(kept_list(page)['files']) == logic.MOST_REMEMBERED
 
 
 def test_rows_scrolled_past_are_read_when_they_are_seen_again(page, monkeypatch):

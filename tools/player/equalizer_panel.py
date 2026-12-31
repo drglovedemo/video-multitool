@@ -79,6 +79,7 @@ class EqualizerPanel(QWidget):
         self.preset = MenuButton('', 'menu', texts.PRESET)
         self.preset.setProperty('words', True)
         self._own = None                        # the own settings that are in the menu
+        self._renames = ''                      # the one that gets another name
         self.bands, self.values = [], []
         row = QHBoxLayout()
         row.setSpacing(2)
@@ -96,7 +97,8 @@ class EqualizerPanel(QWidget):
             band.valueChanged.connect(lambda gain, number=number: self._moved(number, gain))
             self.bands.append(band)
             self.values.append(value)
-        note = label(texts.EQUALIZER_NOTE if there else texts.NO_EQUALIZER, 'dim', wrap=True)
+        self.note = label('' if there else texts.NO_EQUALIZER, 'dim', wrap=True)
+        self.note.setMinimumHeight(self.note.fontMetrics().height() + 4)        # the sliders stay where they are when it comes and goes
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
@@ -109,7 +111,7 @@ class EqualizerPanel(QWidget):
         layout.addWidget(self.preset)
         layout.addWidget(self._keep_line())
         layout.addLayout(row, 1)
-        layout.addWidget(note)
+        layout.addWidget(self.note)
         for part in (self.switch, self.preset, *self.bands):
             part.setEnabled(there)
         session.changed.connect(self.refresh)
@@ -130,9 +132,10 @@ class EqualizerPanel(QWidget):
         self.keep.hide()
         return self.keep
 
-    def ask_name(self):
-        name = logic.own_name(self.session.gains, self.session.own)
-        self.name.setText(name)
+    def ask_name(self, renames: str = ''):
+        """For the settings as they are now, or another one for those called ``renames``."""
+        self._renames = renames
+        self.name.setText(renames or logic.own_name(self.session.gains, self.session.own))
         self.name.selectAll()
         self._show_keep(True)
         self.name.setFocus()
@@ -143,8 +146,9 @@ class EqualizerPanel(QWidget):
                 self.keep.setVisible(on)
 
     def _keep(self):
-        if self.name.text().strip():
-            if self.session.keep_preset(self.name.text()):
+        name = self.name.text()
+        if name.strip():
+            if self.session.rename_preset(self._renames, name) if self._renames else self.session.keep_preset(name):
                 self._show_keep(False)
             else:
                 self.name.selectAll()
@@ -160,8 +164,10 @@ class EqualizerPanel(QWidget):
         for name, gains in own.items():
             self.preset.add_action(name, lambda _checked=False, gains=gains: self.session.set_equalizer(True, gains))
         self.preset.menu.addSeparator()
-        self.preset.add_action(texts.KEEP_PRESET, self.ask_name)
+        self.preset.add_action(texts.KEEP_PRESET, lambda: self.ask_name())
         name = logic.own_name(self.session.gains, own)
+        self.rename = self.preset.add_action(texts.RENAME_PRESET.format(name=name), lambda: self.ask_name(name))
+        self.rename.setVisible(bool(name))
         self.remove = self.preset.add_action(texts.REMOVE_PRESET.format(name=name), lambda: self.session.drop_preset(name))
         self.remove.setVisible(bool(name))
 
@@ -186,3 +192,6 @@ class EqualizerPanel(QWidget):
             band.blockSignals(False)
             value.setText(f'{round(gain):+d}' if round(gain) else '0')
             band.update()
+        if self.switch.isEnabled():
+            lowered = self.session.lowered
+            self.note.setText(texts.BOOST_LOWERS.format(count=lowered) if lowered else '')

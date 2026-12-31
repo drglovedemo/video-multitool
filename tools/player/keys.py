@@ -8,9 +8,8 @@ from . import logic, texts
 PAGE, FULL, SMALL = 'page', 'full', 'small'
 
 
-def add(widget, session, *, keys_of: str, leave=None, full=None, small=None, equalizer=None, remove=None, shown_on=None, choose=None, find=None):
-    """``shown_on``: name of a key's action -> the button that gets the key in its tooltip."""
-    on = shown_on or {}
+def rows_of(session, keys_of: str, slots: dict) -> list[tuple]:
+    """(key, what it calls, what that is called, the name of its button) of each. ``slots``: what the page or the window does itself."""
     rows = [
         ('Space', session.toggle, texts.PLAY, 'play'),
         ('Left', lambda: session.hop(-logic.SKIP), texts.KEY_BACK.format(count=logic.SKIP), ''),
@@ -36,13 +35,26 @@ def add(widget, session, *, keys_of: str, leave=None, full=None, small=None, equ
         ('Ctrl+C', session.copy_picture, texts.COPY_PICTURE, ''),
     ]
     if keys_of == PAGE:
-        rows += [('F', full, texts.FULL_SCREEN, 'full'), ('I', small, texts.SMALL_WINDOW, 'small'),
-                 ('E', equalizer, texts.EQUALIZER, 'equalizer'), ('Delete', remove, texts.REMOVE, ''),
-                 ('Ctrl+O', choose, texts.CHOOSE_TITLE, ''), ('Ctrl+F', find, texts.FIND, ''),
-                 ('Ctrl+Z', session.undo, texts.UNDO, ''), ('Ctrl+Y', lambda: session.undo(1), texts.REDO, ''),
+        rows += [(keys, slots[name], what, name) for keys, name, what in (
+            ('F', 'full', texts.FULL_SCREEN), ('I', 'small', texts.SMALL_WINDOW), ('E', 'equalizer', texts.EQUALIZER),
+            ('Delete', 'remove', texts.REMOVE), ('Ctrl+O', 'choose', texts.CHOOSE_TITLE), ('Ctrl+F', 'find', texts.FIND),
+            ('Ctrl+L', 'locate', texts.LOCATE), ('Ctrl+I', 'info', texts.FILE_INFO))]
+        rows += [('Ctrl+Z', session.undo, texts.UNDO, ''), ('Ctrl+Y', lambda: session.undo(1), texts.REDO, ''),
                  ('Ctrl+Shift+Z', lambda: session.undo(1), texts.REDO, '')]
     else:
-        rows += [('Esc', leave, texts.KEY_LEAVE, ''),
-                 ('F' if keys_of == FULL else 'I', leave, texts.KEY_LEAVE, '')]
-    for keys, slot, what, button in rows:
-        add_shortcut(widget, keys, slot, shown_on=on.get(button), what=what)
+        what = texts.LEAVE_FULL_SCREEN if keys_of == FULL else texts.LEAVE_SMALL
+        rows += [(keys, slots['leave'], what, '') for keys in ('Esc', 'F' if keys_of == FULL else 'I')]
+    return rows
+
+
+def add(widget, session, *, keys_of: str, shown_on=None, **slots) -> dict:
+    """``shown_on``: name of a key's action -> the button that gets the key in its tooltip. Gives back key -> shortcut."""
+    on = shown_on or {}
+    return {keys: add_shortcut(widget, keys, slot, shown_on=on.get(button), what=what)
+            for keys, slot, what, button in rows_of(session, keys_of, slots)}
+
+
+def elsewhere(session) -> list[tuple[str, str]]:
+    """(key, what it does) in the full screen and the small window, for the list of all keys (F1): both are only there while they are open."""
+    both = [rows_of(session, window, {'leave': None}) for window in (FULL, SMALL)]
+    return list(dict.fromkeys((keys, what) for rows in both for keys, _slot, what, _button in rows))

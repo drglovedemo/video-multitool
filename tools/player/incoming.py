@@ -7,12 +7,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from core import media
+from core import playlist as playlists
 from core.errors import MultitoolError
 from core.subtitles import files as subtitle_files
 
 KINDS = ('video', 'audio')
-PLAYLISTS = ('.m3u', '.m3u8')
-BIGGEST_LIST = 5_000_000            # bytes
 
 
 @dataclass
@@ -23,22 +22,27 @@ class Incoming:
     skipped: int = 0                # not there, or neither video nor sound
     elsewhere: int = 0              # lines of a playlist that name something on another computer or in the web
     missing: int = 0                # ... or a file that is not there
+    folders: list[Path] = field(default_factory=list)       # those that were handed over
+    lost: list[Path] = field(default_factory=list)          # what is not there at all
 
 
-def sort_out(paths, cancel=None) -> Incoming:
+def sort_out(paths, cancel=None, own=lambda _path: False) -> Incoming:
+    """``own``: whether a playlist is one the app saved itself, as it was then."""
     found, plain = Incoming(), []
     for path in map(Path, paths):
-        suffix = path.suffix.lower()
-        if path.is_dir() or media.kind_of(path) in KINDS:
+        folder = path.is_dir()
+        if folder or media.kind_of(path) in KINDS:
             plain.append(path)
+            found.folders += [path] * folder
         elif media.kind_of(path) == 'image':
             found.photos += 1
         elif not path.is_file():
             found.skipped += 1
+            found.lost.append(path)
         elif subtitle_files.is_one(path):
             found.words.append(path)
-        elif suffix in PLAYLISTS:
-            listed = playlist(path)
+        elif path.suffix.lower() in playlists.SUFFIXES:
+            listed = playlist(path, trusted=own(path))
             plain += listed.files
             found.elsewhere += listed.elsewhere
             found.missing += listed.missing
@@ -61,45 +65,14 @@ def _plays(path: Path, cancel) -> bool:
     return bool(clip.audio) or clip.video is not None and clip.container != 'tty'       # (ffmpeg shows plain text as a video)
 
 
-def playlist(path: Path) -> Incoming:
-    """The videos and sounds a playlist names that are on this computer, and how many of its lines were left out. Addresses are never opened, nor
-    are other computers the list names: only its own may be one."""
+def playlist(path: Path, *, trusted: bool = False) -> Incoming:
+    """The videos and sounds a playlist names (``core.playlist``), and how many of its lines were left out."""
     try:
-        data = path.read_bytes()[:BIGGEST_LIST]
+        listed = playlists.read(path, trusted=trusted)
     except OSError:
         return Incoming(skipped=1)
-    try:
-        text = data.decode('utf-8-sig')
-    except UnicodeDecodeError:
-        text = data.decode('cp1252', 'replace')
-    if '#EXT-X-' in text:                           # a film cut into pieces for the web, not a list of files
-        return Incoming(elsewhere=1)
-    found = Incoming()
-    for line in text.splitlines():
-        line = line.strip()
-        if not line or line.startswith('#') or '\0' in line:
-            continue
-        if '://' in line or _on_another_computer(line, path):
-            found.elsewhere += 1
-            continue
-        named = path.parent / (line if os.name == 'nt' else line.replace('\\', '/'))
-        try:
-            there = named.is_file()
-        except (OSError, ValueError):
-            there = False
-        if not there:
-            found.missing += 1
-        elif media.kind_of(named) in KINDS:
-            found.files.append(named)
-        else:
-            found.skipped += 1
-    return found
-
-
-def _on_another_computer(line: str, path: Path) -> bool:
-    start = line.replace('\\', '/')
-    own = str(path.parent.anchor).replace('\\', '/').casefold()
-    return start.startswith('//') and not (own.startswith('//') and start.casefold().startswith(own))
+    files = [file for file in listed.files if media.kind_of(file) in KINDS]
+    return Incoming(files, elsewhere=listed.elsewhere, missing=listed.missing, skipped=len(listed.files) - len(files))
 
 
 def following(path: Path, most: int = 100) -> tuple[Path, ...]:

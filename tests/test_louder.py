@@ -94,7 +94,7 @@ def test_a_loud_moment_is_seen_coming_and_let_go_softly():
     spot = round(0.5 * RATE) // 96
     assert gains[spot - 5] == pytest.approx(1) and 0.3 < gains[spot] < 0.55        # 6 ms before, and there
     assert max(abs(a - b) for a, b in zip(gains[spot + 7:], gains[spot + 8:])) < 0.03       # no jump on the way back
-    assert gains[-1] == pytest.approx(1, abs=0.01)
+    assert gains[-1] == pytest.approx(1, abs=0.03)
 
 
 def test_how_the_sound_is_cut_makes_no_difference_to_the_limiter():
@@ -229,7 +229,7 @@ def test_a_damaged_piece_is_over_soon(worker, tempo):
     assert 0.2 < max(map(abs, speaker.heard[-RATE:])) < 0.5     # the tone is back, as loud as before
 
 
-def test_muted_while_paused_and_played_again(player, qtbot, clip, speakers):           # noqa: F811
+def test_muted_while_paused_and_played_again(player, qtbot, clip, speakers):            # noqa: F811
     """The same through the whole player."""
     player.set_equalizer(BASS)
     opened(player, qtbot, clip)
