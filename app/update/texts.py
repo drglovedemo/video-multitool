@@ -11,6 +11,12 @@ SOURCE_COPY = 'This copy runs from the project folder and is updated with git pu
 NO_DOWNLOADS_HERE = 'There is no ready-made Video Multitool for this computer, so it cannot update itself.'
 BUTTON_CHECK = 'Check for updates'
 CHECK_TIP = 'Looks on GitHub. Nothing is downloaded yet.'
+EVERY = 'Look for updates'
+EVERY_CHOICES = {'start': 'At every start', 'day': 'Every day', 'week': 'Every 7 days', 'month': 'Every month', 'never': 'Never'}
+EVERY_WORDS = 'automatic check how often frequency version new upgrade'
+THEN = 'When the app finds an update'
+THEN_CHOICES = {'ready': 'Download it', 'tell': 'Just tell me'}
+THEN_WORDS = 'automatic download background install notify version new upgrade'
 BUTTON_UPDATE = 'Update'
 UPDATE_TIP = 'Your settings, videos and output folder are not touched.'
 UPDATE_NAME = 'Update to version {version}'           # screen-reader name of the Update button
@@ -37,6 +43,7 @@ MONTHS = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'Augus
 
 # ----- the update job (Activity and the Updates group) -----
 JOB_TITLE = 'Update to version {version}'
+STEP_CONNECTING = 'Connecting…'
 STEP_DOWNLOADING = 'Downloading… {done} of {total} MB'
 STEP_DOWNLOADING_SIZE_UNKNOWN = 'Downloading… {done} MB'
 STEP_CHECKING = 'Checking the download…'
@@ -48,6 +55,9 @@ STEP_READY = 'Ready: press Restart now to finish'
 RESTART_TITLE = 'Update ready'
 RESTART_QUESTION = 'Version {version} is ready. Restart now to finish the update?'
 BUTTON_LATER = 'Later'
+LINE_READY = 'Version {version} is ready.'               # the quiet line above the bottom bar
+LINE_RESTART = 'Restart to update'
+LATER_TIP = 'Restart now stays in Settings › General.'
 
 # ----- the bottom bar -----
 NOTE_AVAILABLE = 'New version {version}'              # short: the bottom bar shares its line; the tooltip says where
@@ -65,6 +75,7 @@ TRANSLOCATED = ('macOS runs this copy from a temporary place, because it was ope
                 'Multitool to Applications, open it from there, then update.')
 NOT_A_LIST = 'GitHub’s answer could not be understood'
 NOT_GITHUB = 'The download address is not on the app\'s GitHub page ({url}), so nothing was downloaded.'
+NO_ROOM = 'The update needs {needed} of free space on the drive of the app, and {free} is free.'
 NO_CHECKSUM = 'The app cannot make sure that {file} is the real download, so it was not downloaded. Try again later.'
 BAD_CHECKSUM = '{file} arrived damaged or changed, so it was not used. Try again.'
 BAD_ARCHIVE = 'The download is not what the app expected ({problem}). Try again later.'
@@ -104,6 +115,10 @@ LOG_CHECKED = 'Updates: newest published version {newest}; this is {current}.'
 LOG_NOTHING_NEWER = 'Updates: no newer version for this computer (this is {current}).'
 LOG_CHECK_FAILED = 'Updates: could not check ({reason}).'
 LOG_SOURCE = 'Downloading {file} from {url}'
+LOG_GOES_ON = 'Updates: going on with the download of {file} from the last start.'
+LOG_FROM_THE_START = '{file}: the part from before did not fit; downloading it from the start.'
+LOG_LATER = 'Updates: version {version} could not be made ready in the background. The next look tries again.'
+LOG_ONLY_TOLD = 'Updates: version {version} is available but cannot be installed from here: {reason}'
 LOG_RETRY = 'Updates: could not reach GitHub ({reason}); trying again in {seconds} s.'
 LOG_GAVE_UP = 'Updates: could not reach GitHub ({reason}); gave up after {tries} tries.'
 LOG_TEST_SOURCE = 'Updates: using the test releases in {folder}, not GitHub.'

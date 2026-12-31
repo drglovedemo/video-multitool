@@ -63,7 +63,7 @@ class FakeSource:
         self.files, self.fail, self.on_piece = files or {}, fail, on_piece
         self.asked = 0
 
-    def listing(self):
+    def listing(self, cancel=None):
         self.asked += 1
         if self.fail:
             raise prepare.UpdateFailed(self.fail)
@@ -237,10 +237,10 @@ class ShakyWeb:
             raise self.error()
         return result
 
-    def text(self, url):
+    def text(self, url, cancel=None):
         return self._try('[]')
 
-    def save(self, url, path, progress, cancel):
+    def save(self, url, path, progress, cancel, resume=False):
         path.write_bytes(b'part')                      # a failed try leaves a piece behind; the next one starts clean
         return self._try('abc')
 

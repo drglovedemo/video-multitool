@@ -35,11 +35,12 @@ class Job(QObject):
     finished = Signal(object)      # result (None if failed or cancelled)
     failed = Signal(str)
 
-    def __init__(self, title: str, tool: str, fn, parent=None, ask_before_close: bool = True):
+    def __init__(self, title: str, tool: str, fn, parent=None, ask_before_close: bool = True, quiet: bool = False):
         super().__init__(parent)
         self.title = title
         # False for quick background checks that can simply be stopped when the window closes.
-        self.ask_before_close = ask_before_close
+        self.ask_before_close = ask_before_close and not quiet
+        self.quiet = quiet                      # the app does it by itself: Activity lists it, nothing else speaks of it
         self.tool = tool
         self.fn = fn
         self.token = CancelToken()
@@ -248,13 +249,17 @@ class JobManager(QObject):
         self._awake = Awake(screen=False)
 
     def submit(self, title: str, tool: str, fn, *, on_done=None, on_failed=None, start=True,
-               ask_before_close: bool = True, heavy: bool = False) -> Job:
+               ask_before_close: bool = True, heavy: bool = False, quiet: bool = False) -> Job:
         """Create and start a job. Call from the GUI thread.
 
         ask_before_close=False: closing the window stops this job without asking (for quick checks).
         heavy=True: it makes a video. While another such job works it waits (``job.waiting``, ``job.message``).
+        quiet=True: nobody asked for it (a new version is fetched). It stands in Activity, and nowhere else: not in the bottom bar, no
+        question when the window closes, no sign when it is done, and the computer may go to sleep over it.
         """
-        job = Job(title, tool, fn, parent=self, ask_before_close=ask_before_close)
+        if quiet and heavy:
+            raise ValueError('what makes a video is never quiet')
+        job = Job(title, tool, fn, parent=self, ask_before_close=ask_before_close, quiet=quiet)
         job.line = self._line if heavy else None
         job.changed.connect(self._stay_awake)
         if self._log:
@@ -294,6 +299,10 @@ class JobManager(QObject):
 
     def active(self, tool: str | None = None) -> list[Job]:
         return [j for j in self.jobs if j.active and (tool is None or j.tool == tool)]
+
+    def at_work(self) -> list[Job]:
+        """The active ones somebody should hear of: without the quiet ones."""
+        return [job for job in self.active() if not job.quiet]
 
     def cancel_all(self):
         for job in self.active():

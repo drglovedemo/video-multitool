@@ -38,7 +38,7 @@ def web(monkeypatch):
     made.answers = {engine.MODELS['small'].url: contents['small'], engine.MODELS['turbo'].url: contents['turbo'],
                     engine.SILENCE.url: contents['silence'], engine.WINDOWS.url: contents['programs']}
 
-    def answer(url):
+    def answer(url, cancel=None):
         made.asked.append(url)
         found = made.answers[url]
         if isinstance(found, Exception):
@@ -157,7 +157,7 @@ def test_two_that_want_it_at_once_fetch_it_once(web, monkeypatch):
     """The setup window and "Write from speech": the second one waits and finds it there. Nothing is removed meanwhile."""
     begun, go, answer, ended = threading.Event(), threading.Event(), engine._open, []
 
-    def slow(url):
+    def slow(url, cancel=None):
         begun.set()
         assert go.wait(10)
         return answer(url)

@@ -1,10 +1,15 @@
-"""The update's state for the window: checking (the quiet once-a-day check a few seconds after start-up, and
+"""The update's state for the window: checking (the quiet check a few seconds after start-up, as often as Settings says, and
 Check for updates), the update job, the restart, and what the last update reported. The work is in
 ``prepare.py`` and ``swap.py`` (no Qt), loaded only when used (start-up rule); checks run on a plain thread, the
 update as a Job (Activity shows it).
 
 Only a packaged copy for which GitHub has a download (Windows, Apple silicon Mac) updates itself; the source version
 is updated with git, so it never checks (``supported``).
+
+What the app finds by itself (never what Check for updates found) it also gets ready in the background, unless Settings says "Just tell
+me" (``get_ready``): the same job as the Update button's, but quiet, and it never opens a window. When it is done ``ready_quietly`` lets
+the window show a line that takes no focus. A problem stands only in Activity, and the next look that finds the release tries again.
+Closing the app stops it, and the next start goes on (``UNDER_WAY_KEY``).
 """
 from __future__ import annotations
 
@@ -26,9 +31,12 @@ from . import releases, texts, where
 
 TOOL = 'Updates'                    # the job's tool name in Activity
 QUIET_CHECK_MS = 5000               # the quiet check waits this long after start-up (never slows it down)
-AGAIN_MS = 3 * 3600 * 1000          # an app left open for weeks looks again this often whether a day has passed
+AGAIN_MS = 3 * 3600 * 1000          # an app left open for weeks looks again this often whether it is time
 CHECKED_KEY = 'update_checked'      # settings.json: when the app last asked GitHub (seconds since 1970)
 FOUND_KEY = 'update_found'          # settings.json: the newer release found then (or None)
+EVERY_KEY, THEN_KEY = 'update_every', 'update_then'     # settings.json: how often, and what then (releases.EVERY, releases.THEN)
+UNDER_WAY_KEY = 'update_under_way'  # settings.json: the version being made ready in the background ('': none)
+REFUSED_KEY = 'update_refused'      # settings.json: a version that was put in place and did not start: never again by itself
 
 IDLE, CHECKING, CURRENT, AVAILABLE, FAILED, RUNNING, READY = (
     'idle', 'checking', 'current', 'available', 'failed', 'running', 'ready')
@@ -40,10 +48,12 @@ class Updates(QObject):
     changed = Signal()
     note_changed = Signal()
     ready = Signal()
+    ready_quietly = Signal()            # the same, made ready in the background or before this start: said without getting in the way
     restart_wanted = Signal()
     _checked = Signal(object, object, bool, list)       # release or None, error text or None, quiet, log lines
     _swept = Signal(list)
     _looked = Signal(object, list)                      # what find_ready found, log lines
+    _replaceable = Signal(object, object)               # the release to get ready, why the app cannot be replaced or None
 
     def __init__(self, ctx: Context, parent=None):
         super().__init__(parent)
@@ -58,10 +68,15 @@ class Updates(QObject):
         self.prepared = None                # a prepare.Prepared once an update is ready
         self.from_earlier = False           # it was made ready before this start
         self._look_done = False
+        self._first_check_done = False      # since this start
+        self.background = False             # the job was started by the app itself, not with Update
+        self.finishing = False              # the finishing step waits for this copy to close: nothing of it may change now
         self.note, self.note_role = '', 'dim'
         self._checked.connect(self._on_checked)
         self._swept.connect(self._log_lines)
         self._looked.connect(self._on_looked)
+        self._replaceable.connect(self._on_replaceable)
+        ctx.settings.on_change(self._setting_changed)
         self._load_found()
 
     # ----- start-up -----
@@ -91,6 +106,8 @@ class Updates(QObject):
                                                  message=result.message))
             for line in result.log:
                 self.ctx.log(texts.LOG_HELPER_LINE.format(line=line))
+            if result.code in ('did-not-start', 'rollback-failed'):
+                self.ctx.settings.set(REFUSED_KEY, result.new_version)
             if result.code == 'unconfirmed':
                 self.message, self.message_role = result.message, 'dim'
             elif result.code != 'ok':
@@ -111,21 +128,48 @@ class Updates(QObject):
         if releases.newer(release.version, __version__):
             self._show_available(release)
 
+    # ----- what Settings says -----
+    @property
+    def every(self) -> str:
+        chosen = self.ctx.settings.get(EVERY_KEY)
+        return chosen if isinstance(chosen, str) and chosen in releases.EVERY else releases.USUAL_EVERY
+
+    @property
+    def then(self) -> str:
+        chosen = self.ctx.settings.get(THEN_KEY)
+        return chosen if chosen in releases.THEN else releases.GET_READY
+
+    def _setting_changed(self, key: str):
+        if key == THEN_KEY and self.then == releases.GET_READY:
+            try:
+                self.get_ready()                # one that was only told about until now
+            except RuntimeError:                # the page is gone
+                pass
+
+    def _time_to_check(self) -> bool:
+        """Once per start, or when long enough has passed since the last check that reached GitHub."""
+        first, self._first_check_done = not self._first_check_done, True
+        if self.every == releases.AT_START:
+            return first
+        seconds = releases.EVERY[self.every]
+        return seconds is not None and releases.due(self.ctx.settings.get(CHECKED_KEY), time.time(), seconds)
+
     # ----- checking -----
     def quiet_check(self):
-        """At most once a day (counted from the last check that reached GitHub, so a start before the internet is up
+        """As often as Settings says (counted from the last check that reached GitHub, so a start before the internet is up
         tries again at the next start), in the background; problems are only logged. First it looks whether an earlier
         session made the update ready (then Restart now shows at once), and deletes what else an earlier update left
         next to the app."""
-        if (not self.supported or self.state in (CHECKING, RUNNING)
-                or self.state == READY and not self.from_earlier):
+        if not self.supported or self.finishing or self.state in (CHECKING, RUNNING):
             return
         if not self._look_done and self.state == AVAILABLE:
             self._look_for_ready()          # comes back here when it has looked
             return
         self._sweep()
-        if releases.due(self.ctx.settings.get(CHECKED_KEY), time.time()):
+        if self._time_to_check():
             self._check(quiet=True)
+        elif self.release is not None and self.ctx.settings.get(UNDER_WAY_KEY) == self.release.version:
+            self.get_ready(again=True)      # the app was closed while it got this one ready: go on with that, whatever Settings says
 
     def _look_for_ready(self):
         self._look_done = True
@@ -154,17 +198,19 @@ class Updates(QObject):
                 else:
                     self._show_ready()
                 self.changed.emit()
+                self.ready_quietly.emit()
         self.quiet_check()
 
     def check_now(self):
         """Check for updates (the button)."""
-        if not self.supported or self.state in (CHECKING, RUNNING):
+        if not self.supported or self.finishing or self.state in (CHECKING, RUNNING):
             return
         self.state, self.message, self.message_role = CHECKING, texts.STATUS_CHECKING, 'dim'
         self.changed.emit()
         self._check(quiet=False)
 
     def _check(self, quiet: bool):
+        self._first_check_done = True
         emit = self._checked.emit
 
         def work():
@@ -190,7 +236,7 @@ class Updates(QObject):
             self.ctx.log(texts.LOG_CHECK_FAILED.format(reason=error))
         else:
             self.ctx.settings.set(CHECKED_KEY, time.time())
-        if self.state == RUNNING or self.state == READY and not self.from_earlier:      # only the log changes
+        if self.state == RUNNING or self.finishing:         # only the log changes
             return
         if error is not None:
             if not quiet:
@@ -213,8 +259,10 @@ class Updates(QObject):
             self.ctx.settings.set(FOUND_KEY, dataclasses.asdict(release))
             ready = self.prepared.release if self.prepared else None
             if ready is None or (ready.version, ready.sha256) != (release.version, release.sha256):
-                self.prepared = None            # none, or an older one: the newest is offered
+                self.prepared = None            # none, or an older one: the newest is offered (``_sweep`` deletes the other one)
                 self._show_available(release)
+                if quiet:                       # the button only looks: getting it is then a press on Update
+                    self.get_ready()
             elif self.state != READY:
                 self.release = release
                 self._show_ready()
@@ -232,11 +280,44 @@ class Updates(QObject):
         self._set_note(texts.NOTE_READY.format(version=version))
 
     # ----- updating -----
-    def start_update(self) -> Job | None:
-        """Download, check and test the release found, as a background job (Cancel stops it; nothing is left)."""
-        if self.release is None or self.copy is None or self.state in (RUNNING, READY):
+    def get_ready(self, again: bool = False):
+        """Make the release found ready in the background, if Settings says so (``again``: it was under way already). Not one that was in
+        place once and did not start. Where the app's folder cannot be replaced it is only told about."""
+        if self.state != AVAILABLE or self.release is None or not (again or self.then == releases.GET_READY) \
+                or self.ctx.settings.get(REFUSED_KEY) == self.release.version:
+            return
+        release, copy, emit = self.release, self.copy, self._replaceable.emit
+
+        def work():
+            from . import prepare
+            try:
+                problem = prepare.cannot_write(copy)
+            except Exception as error:
+                problem = f'{type(error).__name__}: {error}'
+            try:
+                emit(release, problem)
+            except RuntimeError:                # the window closed meanwhile
+                pass
+        threading.Thread(target=work, name='update-may', daemon=True).start()
+
+    def _on_replaceable(self, release, problem):
+        if self.state != AVAILABLE or release is not self.release:      # Update was pressed meanwhile, or there is another one
+            return
+        if not problem:
+            self.start_update(background=True)
+            return
+        self.ctx.settings.set(UNDER_WAY_KEY, '')
+        self.ctx.log(texts.LOG_ONLY_TOLD.format(version=release.version, reason=problem))
+        self.blocked = True
+        self.message = f'{texts.STATUS_AVAILABLE.format(version=release.version)} {problem}'
+        self.changed.emit()
+
+    def start_update(self, background: bool = False) -> Job | None:
+        """Download, check and test the release found, as a background job (Cancel stops it; nothing is left).
+        ``background``: the app does it by itself; closing the app then stops it without a question, and the next start goes on."""
+        if self.release is None or self.copy is None or self.finishing or self.state in (RUNNING, READY):
             return None
-        release, copy = self.release, self.copy
+        release, copy, jobs = self.release, self.copy, self.ctx.jobs
 
         def work(job):
             from . import prepare
@@ -244,13 +325,15 @@ class Updates(QObject):
             if problem:
                 raise prepare.CannotReplace(problem)
             return prepare.prepare(release, copy, web=prepare.source(job.log), cancel=job.token, report=job.report,
-                                   log=job.log)
+                                   log=job.log, keep=lambda: background and jobs.stopping)
 
-        job = self.ctx.jobs.submit(texts.JOB_TITLE.format(version=release.version), TOOL, work, start=False)
+        job = jobs.submit(texts.JOB_TITLE.format(version=release.version), TOOL, work, start=False, quiet=background)
         job.changed.connect(self.changed)
         job.finished.connect(lambda _result, job=job: self._update_ended(job))
-        self.job, self.state, self.blocked = job, RUNNING, False
-        self.message, self.message_role = texts.STEP_DOWNLOADING_SIZE_UNKNOWN.format(done=0), 'dim'
+        self.job, self.state, self.blocked, self.background = job, RUNNING, False, background
+        if background:
+            self.ctx.settings.set(UNDER_WAY_KEY, release.version)
+        self.message, self.message_role = texts.STEP_CONNECTING, 'dim'
         job.start()
         self.changed.emit()
         return job
@@ -263,11 +346,13 @@ class Updates(QObject):
         from . import prepare
         if job is not self.job:
             return
+        if self.ctx.settings.get(UNDER_WAY_KEY):
+            self.ctx.settings.set(UNDER_WAY_KEY, '')
         if job.state == DONE and isinstance(job.result, prepare.Prepared):
             self.prepared, self.from_earlier = job.result, False
             self._show_ready()
             self.changed.emit()
-            self.ready.emit()
+            (self.ready_quietly if self.background else self.ready).emit()
             return
         if isinstance(job.result, prepare.Prepared):        # cancelled after it was ready: nothing may stay behind
             work = job.result.work
@@ -280,7 +365,16 @@ class Updates(QObject):
             reason = job.error or job.message
             self.message = reason if self.blocked else texts.STATUS_FAILED.format(reason=reason)
             self.message_role = 'error'
+            if self.background and self.release is not None:            # nobody asked for it: Activity says why, Settings offers Update
+                self.ctx.log(texts.LOG_LATER.format(version=self.release.version))
+                if not self.blocked:
+                    self._show_available(self.release)
         self.changed.emit()
+
+    def show_line(self, strip):
+        """``ready_quietly``: the line in the window's ``strip``."""
+        from .panel import show_line
+        show_line(strip, self)
 
     def restart_now(self):
         if self.state == READY:
@@ -298,12 +392,14 @@ class Updates(QObject):
                          old_version=__version__, new_version=prepared.release.version,
                          start=(str(where.program_in(prepared.copy.folder)),))
         helper = swap.start_helper(plan, prepare.child_env(prepared.copy.folder), **timeouts)
+        self.finishing = True
         self.ctx.log(texts.LOG_HELPER.format(script=plan.script, folder=plan.install))
         return helper
 
     def abort_finish(self, helper):
         """The window stayed open after all (its close was refused): stop the finishing step again."""
         from . import swap
+        self.finishing = False
         try:
             helper.kill()
         except OSError:
@@ -320,12 +416,14 @@ class Updates(QObject):
     # ----- leftovers, the bottom bar -----
     def _sweep(self):
         copy, keep, emit = self.copy, self.prepared.work if self.prepared else None, self._swept.emit
+        wanted = self.release is not None and (self.then == releases.GET_READY or self.ctx.settings.get(UNDER_WAY_KEY) == self.release.version)
+        begun = self.release if wanted else None
 
         def work():
             from . import prepare, swap
             lines = []
             try:
-                prepare.sweep(copy, keep=keep, busy=swap.busy, log=lines.append)
+                prepare.sweep(copy, keep=keep, begun=begun, busy=swap.busy, log=lines.append)
             except Exception:
                 lines.append(traceback.format_exc())
             if lines:

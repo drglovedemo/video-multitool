@@ -57,6 +57,7 @@ MANUAL_OTHER = 'Busca “ffmpeg” en la app con la que agregas programas a esta
 # ----- progress -----
 JOB_TITLE = 'Instalar {unit}'
 JOB_TITLE_UPDATE = 'Actualizar {unit}'
+STATUS_CONNECTING = 'Conectando…'
 STATUS_DOWNLOADING = 'Descargando… {done} de {total} MB'
 STATUS_DOWNLOADING_SIZE_UNKNOWN = 'Descargando… {done} MB'
 STATUS_CHECKING = 'Revisando la descarga…'

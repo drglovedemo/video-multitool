@@ -65,6 +65,7 @@ MANUAL_OTHER = 'Look for “ffmpeg” in the app you use to add programs to this
 # ----- progress (shown in the window, Settings and Activity) -----
 JOB_TITLE = 'Install {unit}'
 JOB_TITLE_UPDATE = 'Update {unit}'
+STATUS_CONNECTING = 'Connecting…'
 STATUS_DOWNLOADING = 'Downloading… {done} of {total} MB'
 STATUS_DOWNLOADING_SIZE_UNKNOWN = 'Downloading… {done} MB'
 STATUS_CHECKING = 'Checking the download…'

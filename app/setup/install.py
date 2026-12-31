@@ -70,7 +70,7 @@ class SetupFailed(MultitoolError):
 
 # ---------- the internet ----------
 
-class _HttpsOnlyRedirects(urllib.request.HTTPRedirectHandler):
+class _HttpsOnlyRedirects(web.Redirects):
     """Follows redirects only to https addresses (a download must never continue over plain http)."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -120,24 +120,21 @@ def _refused(url: str, error: urllib.error.HTTPError) -> SetupFailed:
 
 
 class Web:
-    """The internet as the installer uses it: https only, certificates always checked. The tests use a fake with the
-    same three methods instead."""
+    """The internet as the installer and the updates use it: https only, certificates always checked. ``cancel``: a CancelToken, heard also while
+    it connects and waits (``core.web``). The tests use a fake with the same three methods instead."""
 
     def __init__(self):
-        https = web.Https()
-        self._follow = urllib.request.build_opener(https, _HttpsOnlyRedirects())
-        self._stay = urllib.request.build_opener(https, _NoRedirects())
+        self._follow, self._stay = web.opener(_HttpsOnlyRedirects()), web.opener(_NoRedirects())
 
-    def _open(self, opener, url: str):
+    def _open(self, opener, url: str, cancel=None, start: int = 0):
         if urlparse(url).scheme != 'https':
             raise SetupFailed(texts.NOT_HTTPS, detail=f'{_host(url)}: an address without https')
-        request = urllib.request.Request(url, headers={'User-Agent': USER_AGENT})
-        return opener.open(request, timeout=TIMEOUT_S)
+        return opener.open(web.Request(url, agent=USER_AGENT, cancel=cancel, start=start), timeout=TIMEOUT_S)
 
-    def pin(self, url: str) -> str:
+    def pin(self, url: str, cancel=None) -> str:
         """Where a "latest" address leads (its first redirect: the exact version), or the address itself."""
         try:
-            response = self._open(self._stay, url)
+            response = self._open(self._stay, url, cancel)
         except urllib.error.HTTPError as error:
             location = error.headers.get('Location') if error.code in REDIRECTS else None
             error.close()
@@ -149,10 +146,10 @@ class Web:
         response.close()
         return url
 
-    def text(self, url: str) -> str:
+    def text(self, url: str, cancel=None) -> str:
         """A small text file, such as a checksum list."""
         try:
-            with self._open(self._follow, url) as response:
+            with self._open(self._follow, url, cancel) as response:
                 data = response.read(MAX_TEXT + 1)
         except urllib.error.HTTPError as error:
             error.close()
@@ -161,39 +158,62 @@ class Web:
             raise _unreachable(url, error) from error
         return data[:MAX_TEXT].decode('utf-8', 'replace')
 
-    def save(self, url: str, path: Path, progress, cancel) -> str:
-        """Download ``url`` into ``path`` and return its SHA-256 (hex). ``progress(done_bytes, total_bytes or None)``
-        after each piece; ``cancel.check()`` between pieces. Raises SetupFailed for anything that goes wrong."""
-        digest = hashlib.sha256()
-        done = 0
+    def save(self, url: str, path: Path, progress, cancel, resume: bool = False) -> str:
+        """Download ``url`` into ``path`` and return its SHA-256 (hex). ``progress(done_bytes, total_bytes or None)`` after each piece, so
+        not before the first one has come. ``resume``: go on with what an earlier try left in ``path``, if the site can do that;
+        whoever asks for it compares the checksum. Raises SetupFailed for anything that goes wrong."""
+        start = path.stat().st_size if resume and path.exists() else 0
+        if resume and not start:
+            path.unlink(missing_ok=True)
         try:
-            with self._open(self._follow, url) as response:
-                length = response.headers.get('Content-Length', '')
-                total = int(length) if length.isdigit() else None
-                if total is not None and total > MAX_BYTES:
-                    raise SetupFailed(texts.TOO_BIG, detail=f'{_host(url)}: {total} bytes')
-                progress(0, total)
-                with open(path, 'xb') as out:
-                    while True:
-                        cancel.check()
-                        piece = response.read(CHUNK)
-                        if not piece:
-                            break
-                        done += len(piece)
-                        if done > MAX_BYTES:
-                            raise SetupFailed(texts.TOO_BIG, detail=f'{_host(url)}: more than {MAX_BYTES} bytes')
-                        out.write(piece)
-                        digest.update(piece)
-                        progress(done, total)
+            return self._save(url, path, progress, cancel, start)
         except urllib.error.HTTPError as error:
             error.close()
-            raise _refused(url, error) from error
+            if error.code != 416 or not resume:
+                raise _refused(url, error) from error
         except (urllib.error.URLError, ssl.SSLError, ConnectionError, TimeoutError, http.client.HTTPException) as error:
             raise _unreachable(url, error) from error
+        path.unlink(missing_ok=True)            # 416: the site has nothing behind what is there, so that is no part of this file
+        return self.save(url, path, progress, cancel)
+
+    def _save(self, url: str, path: Path, progress, cancel, start: int) -> str:
+        with self._open(self._follow, url, cancel, start) as response:
+            length = response.headers.get('Content-Length', '')
+            total = int(length) if length.isdigit() else None
+            digest, done = hashlib.sha256(), 0
+            if start and _goes_on_at(response, start):
+                with open(path, 'rb') as before:
+                    while piece := before.read(CHUNK):
+                        cancel.check()
+                        digest.update(piece)
+                        done += len(piece)
+                total = None if total is None else total + done
+            elif start:                                         # the whole file comes again
+                path.unlink(missing_ok=True)
+            if total is not None and total > MAX_BYTES:
+                raise SetupFailed(texts.TOO_BIG, detail=f'{_host(url)}: {total} bytes')
+            read = getattr(response, 'read1', response.read)    # what has come, not a whole piece: a slow line says something too
+            with open(path, 'ab' if done else 'xb') as out:
+                while True:
+                    cancel.check()
+                    piece = read(CHUNK)
+                    if not piece:
+                        break
+                    done += len(piece)
+                    if done > MAX_BYTES:
+                        raise SetupFailed(texts.TOO_BIG, detail=f'{_host(url)}: more than {MAX_BYTES} bytes')
+                    out.write(piece)
+                    digest.update(piece)
+                    progress(done, total)
         if total is not None and done != total:
             raise SetupFailed(texts.CUT_OFF, unreachable=True, reason=texts.REASON_CUT_OFF,
                               detail=f'{_host(url)}: {done} of {total} bytes')
         return digest.hexdigest()
+
+
+def _goes_on_at(response, start: int) -> bool:
+    """Whether the answer is the rest of the file from exactly this byte on."""
+    return response.status == 206 and re.match(rf'bytes {start}-\d+/', response.headers.get('Content-Range', '')) is not None
 
 
 # ---------- checks ----------
@@ -400,11 +420,11 @@ class _Progress:
             self.report(percent, message)
 
 
-def _release_file(web, download, publisher: str) -> tuple[str, str, str | None]:
+def _release_file(web, download, publisher: str, cancel) -> tuple[str, str, str | None]:
     """A GitHub release (API address) → (download address, file name, the SHA-256 GitHub lists for it or None)."""
     problem = SetupFailed(texts.NO_RELEASE_FILE, detail=f'{publisher}: not exactly one file like {download.asset}')
     try:
-        release = json.loads(web.text(download.url))
+        release = json.loads(web.text(download.url, cancel))
     except ValueError as error:
         raise problem from error
     assets = release.get('assets') if isinstance(release, dict) else None
@@ -430,10 +450,10 @@ def _fetch(web, download, publisher: str, wanted, work: Path, index: int, progre
     """Steps 1-5 for one download; returns {program: checked file in the temporary folder}. ``have``: versions of the
     app's own copies; nothing is downloaded when they already are the one offered."""
     if download.asset:                              # a GitHub release: its file and checksum come from GitHub's list
-        pinned, file, expected = _release_file(web, download, publisher)
+        pinned, file, expected = _release_file(web, download, publisher, cancel)
         home = 'github.com'
     else:
-        pinned = web.pin(download.url)
+        pinned = web.pin(download.url, cancel)
         file, expected, home = posixpath.basename(urlparse(pinned).path), None, _host(download.url)
     if urlparse(pinned).scheme != 'https':
         raise SetupFailed(texts.NOT_HTTPS, detail=f'{_host(download.url)} leads to an address without https')
@@ -446,7 +466,7 @@ def _fetch(web, download, publisher: str, wanted, work: Path, index: int, progre
         return {}
     log(texts.LOG_SOURCE.format(file=file, url=pinned))
     if not download.asset:
-        expected = published_sha256(web.text(pinned + download.checksum), file)
+        expected = published_sha256(web.text(pinned + download.checksum, cancel), file)
     if not expected:
         raise SetupFailed(texts.NO_CHECKSUM, detail=f'{publisher} published no checksum for {file}')
     cancel.check()
@@ -528,6 +548,7 @@ def install(unit: str, *, only=None, replace=False, newest=False, cancel=None, r
     aside = _Aside(target, log)
     try:
         have = _own_versions(downloads, wanted, target, cancel) if newest else {}
+        report(None, texts.STATUS_CONNECTING)       # until the first piece has come
         try:
             ready = _fetch_all(web, downloads, sources.shown(recipe.publisher), wanted, work / 'first', report,
                                cancel, log, have)
@@ -537,6 +558,7 @@ def install(unit: str, *, only=None, replace=False, newest=False, cancel=None, r
                 raise                       # a working copy stays: the other place offers a smaller build
             log(texts.LOG_MIRROR.format(publisher=sources.shown(recipe.publisher), reason=error.reason,
                                         mirror=sources.shown(recipe.mirror_publisher)))
+            report(None, texts.STATUS_CONNECTING)
             ready = _fetch_all(web, mirror, sources.shown(recipe.mirror_publisher), wanted, work / 'mirror',
                                report, cancel, log, have)
         for program, path in ready.items():

@@ -13,7 +13,9 @@ background job.
    part loaded.
 4. ``ready.json`` notes what was made ready and a fingerprint of every file, so a later start can go straight to
    Restart now (``find_ready``).
-Anything that fails, and Cancel, deletes the temporary folder: nothing is changed. Replacing the running copy happens
+Anything that fails, and Cancel, deletes the temporary folder: nothing is changed. Only when the app is closed while it gets a version ready in
+the background the download stays there, with ``download.json`` beside it: the next start goes on with it (``keep``, ``find_begun``), and the
+checksum is compared over all of it. Replacing the running copy happens
 only after Video Multitool closes (``app.update.swap``).
 """
 from __future__ import annotations
@@ -31,16 +33,21 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlparse
 
-from core import hidden, identity, system
-from core.errors import MultitoolError
+from core import hidden, identity, system, words
+from core.errors import Cancelled, MultitoolError
+from core.safety import file_sha256
 
 from . import releases, texts
 from .where import NAME, Copy, program_in, this_copy  # noqa: F401  (this_copy: for the callers' convenience)
 
 WORK_PREFIX = f'.{NAME}-update-'               # the temporary folder next to the app (hidden on a Mac)
 READY_FILE = 'ready.json'                      # in that folder once all checks passed: a later start may use it
+BEGUN_FILE = 'download.json'                   # in that folder from the start: whose download lies in it
+ARCHIVE = 'download.zip'                       # the app's own name, never one from the internet
 LEFTOVER_AFTER_S = 600                         # a temporary folder this old, with no update running, is a leftover
 MAX_UNPACKED = 1500 * 1024 * 1024              # the Windows app unpacks to ~250 MB
+SPARE = 100 * 1024 * 1024                      # bytes: free space beyond the download and what comes out of it
+UNPACKED = 3                                   # what comes out of a download is at most so many times as large
 CHECK_TIMEOUT_S = 180                          # a first start can be slow while a virus scanner looks at it
 SOURCE_ENV = identity.ENV_UPDATE_SOURCE        # testing only: a folder with releases.json and zips, instead of GitHub
 # A started copy gets no console window (Windows) and its own process group (Mac), as in ``core.proc``.
@@ -101,17 +108,14 @@ class GitHub:
         self.log = log
         self.waits = tuple(waits)
 
-    def listing(self) -> str:
-        return self._again(lambda: self.web.text(releases.RELEASES_API))
+    def listing(self, cancel=None) -> str:
+        return self._again(lambda: self.web.text(releases.RELEASES_API, cancel), cancel)
 
     def save(self, url: str, path: Path, progress, cancel) -> str:
         if not url.startswith(releases.DOWNLOADS) or urlparse(url).scheme != 'https':
             raise UpdateFailed(texts.NOT_GITHUB.format(url=url))
 
-        def attempt():
-            path.unlink(missing_ok=True)        # what a failed try left behind
-            return self.web.save(url, path, progress, cancel)
-        return self._again(attempt, cancel)
+        return self._again(lambda: self.web.save(url, path, progress, cancel, resume=True), cancel)     # on from where the last try ended
 
     def _again(self, attempt, cancel=None):
         from app.setup.install import SetupFailed
@@ -148,6 +152,7 @@ class Folder:
     def save(self, url: str, path: Path, progress, cancel) -> str:
         source = self.folder / PurePosixPath(urlparse(url).path).name
         digest, total, done = hashlib.sha256(), source.stat().st_size, 0
+        path.unlink(missing_ok=True)
         with open(source, 'rb') as data, open(path, 'xb') as out:
             while piece := data.read(1024 * 1024):
                 cancel.check()
@@ -208,7 +213,7 @@ def _progress(report):
     return call
 
 
-def unpack_zip(archive: Path, target: Path, top: str) -> Path:
+def unpack_zip(archive: Path, target: Path, top: str, cancel=None) -> Path:
     """Unpack a Windows release zip into ``target``; return its ``top`` folder. Every name must stay inside ``top``
     (no absolute paths, no ``..``) and the whole must stay a sensible size."""
     def bad(problem):
@@ -225,6 +230,8 @@ def unpack_zip(archive: Path, target: Path, top: str) -> Path:
                         or any(part in ('', '.', '..') for part in parts)):
                     raise bad(texts.ARCHIVE_UNSAFE.format(name=member.filename))
             for member in members:
+                if cancel is not None:
+                    cancel.check()
                 destination = target.joinpath(*PurePosixPath(member.filename.replace('\\', '/')).parts)
                 if member.is_dir():
                     destination.mkdir(parents=True, exist_ok=True)
@@ -337,28 +344,74 @@ def remove_tree(folder: Path) -> None:
         time.sleep(0.4)
 
 
-def prepare(release: releases.Release, copy: Copy, *, web, cancel, report=lambda progress, message=None: None,
-            log=lambda text: None) -> Prepared:
-    """Download, check, unpack and test ``release`` next to ``copy``. Raises UpdateFailed (or Cancelled); then the
-    temporary folder is gone again."""
-    if not release.sha256:
-        raise UpdateFailed(texts.NO_CHECKSUM.format(file=release.file))
+def _begin(release: releases.Release, copy: Copy, log) -> Path:
+    """The temporary folder for this version: the one of a download that was cut off by closing the app, else a new one."""
+    if (work := find_begun(release, copy)) is not None:
+        for name in ('new', 'check'):
+            remove_tree(work / name)
+        log(texts.LOG_GOES_ON.format(file=release.file))
+        return work
     work = system.temp_folder(WORK_PREFIX, copy.folder.parent)
+    (work / BEGUN_FILE).write_bytes(json.dumps({'release': dataclasses.asdict(release), 'install': str(copy.folder)}).encode())
+    return work
+
+
+def _check_room(release: releases.Release, folder: Path) -> None:
+    """Before anything is downloaded, not after an hour."""
     try:
-        archive = work / 'download.zip'                 # the app's own name, never one from the internet
-        log(texts.LOG_SOURCE.format(file=release.file, url=release.url))
+        free = shutil.disk_usage(folder).free
+    except OSError:                         # a drive that does not say: writing will tell
+        return
+    needed = release.size * (1 + UNPACKED) + SPARE
+    if free < needed:
+        raise UpdateFailed(texts.NO_ROOM.format(needed=words.size(needed), free=words.size(free)))
+
+
+def _download(release: releases.Release, archive: Path, web, cancel, report, log) -> None:
+    """The whole download, compared with GitHub's checksum. What an earlier start left is only used if all of it is right in the end."""
+    before = archive.stat().st_size if archive.exists() else 0
+    if before and before == release.size:                                   # it was closed after the download
+        actual = file_sha256(archive, cancel)
+        if actual == release.sha256.lower():
+            return
+        archive.unlink()
+        before = 0
+    elif before > release.size > 0:
+        archive.unlink()
+        before = 0
+    report(None, texts.STEP_CONNECTING)                                     # until the first piece has come
+    log(texts.LOG_SOURCE.format(file=release.file, url=release.url))
+    actual = web.save(release.url, archive, _progress(report), cancel)
+    report(86, texts.STEP_CHECKING)
+    if actual.lower() != release.sha256.lower() and before:                 # the part from before was no part of it: once from the start
+        log(texts.LOG_FROM_THE_START.format(file=release.file))
+        archive.unlink(missing_ok=True)
+        report(None, texts.STEP_CONNECTING)
         actual = web.save(release.url, archive, _progress(report), cancel)
         report(86, texts.STEP_CHECKING)
-        if actual.lower() != release.sha256.lower():
-            raise UpdateFailed(texts.BAD_CHECKSUM.format(file=release.file))
+    if actual.lower() != release.sha256.lower():
+        raise UpdateFailed(texts.BAD_CHECKSUM.format(file=release.file))
+
+
+def prepare(release: releases.Release, copy: Copy, *, web, cancel, report=lambda progress, message=None: None,
+            log=lambda text: None, keep=lambda: False) -> Prepared:
+    """Download, check, unpack and test ``release`` next to ``copy``. Raises UpdateFailed (or Cancelled); then the
+    temporary folder is gone again. ``keep()``: asked when it is cancelled, whether that is only because the app closes: then the
+    download stays for the next start."""
+    if not release.sha256:
+        raise UpdateFailed(texts.NO_CHECKSUM.format(file=release.file))
+    _check_room(release, copy.folder.parent)
+    work = _begin(release, copy, log)
+    try:
+        archive = work / ARCHIVE
+        _download(release, archive, web, cancel, report, log)
         log(texts.LOG_CHECKSUM_OK.format(file=release.file, sha256=release.sha256))
         cancel.check()
         report(88, texts.STEP_UNPACKING)
         if copy.folder.suffix == '.app':
             new = unpack_mac(archive, work / 'new', cancel)
         else:
-            new = unpack_zip(archive, work / 'new', NAME)
-        archive.unlink()
+            new = unpack_zip(archive, work / 'new', NAME, cancel)
         if not program_in(new).is_file():
             raise UpdateFailed(texts.BAD_ARCHIVE.format(problem=texts.ARCHIVE_NO_APP.format(
                 name=program_in(new).relative_to(work / 'new').as_posix())))
@@ -373,12 +426,38 @@ def prepare(release: releases.Release, copy: Copy, *, web, cancel, report=lambda
         remove_tree(work / 'check')
         ready = Prepared(release, copy, work, new)
         remember(ready, cancel, log)
+        for name in (ARCHIVE, BEGUN_FILE):              # not before: closed until here, the next start need not download it again
+            (work / name).unlink(missing_ok=True)
         log(texts.LOG_READY.format(version=release.version, folder=new))
         report(100, texts.STEP_READY)
         return ready
+    except Cancelled:
+        if not (keep() and (work / ARCHIVE).is_file()):
+            remove_tree(work)
+        raise
     except BaseException:
         remove_tree(work)
         raise
+
+
+def find_begun(release: releases.Release, copy: Copy) -> Path | None:
+    """The folder with a download of exactly ``release`` for ``copy`` that closing the app cut off, or None."""
+    try:
+        folders = sorted(p for p in copy.folder.parent.iterdir() if p.name.startswith(WORK_PREFIX))
+    except OSError:
+        return None
+    for work in folders:
+        try:
+            if work.is_symlink() or any(os.path.lexists(work / name) for name in ('old', 'failed', 'started', READY_FILE)) \
+                    or (work / ARCHIVE).is_symlink() or not (work / ARCHIVE).is_file():
+                continue
+            note = json.loads((work / BEGUN_FILE).read_bytes())
+            made = note['release']
+            if note['install'] == str(copy.folder) and (made['version'], made['sha256'], made['url']) == (release.version, release.sha256, release.url):
+                return work
+        except (OSError, ValueError, KeyError, TypeError):
+            pass                                        # no note, or not one of ours
+    return None
 
 
 def fingerprint(folder: Path, cancel=None) -> str:
@@ -439,12 +518,14 @@ def find_ready(release: releases.Release, copy: Copy, busy=lambda: False, log=la
     return None
 
 
-def sweep(copy: Copy, keep: Path | None = None, busy=lambda: False, log=lambda text: None) -> list[Path]:
+def sweep(copy: Copy, keep: Path | None = None, begun: releases.Release | None = None, busy=lambda: False, log=lambda text: None) -> list[Path]:
     """Delete temporary update folders left next to the app (an update that was not finished, or an old copy the
     finishing step could not delete). Never while a finishing step may still be working (``busy``), never ``keep``
-    (this session's prepared update), never a folder younger than ``LEFTOVER_AFTER_S``."""
+    (this session's prepared update), never the download of ``begun`` that is to go on, never a folder younger than
+    ``LEFTOVER_AFTER_S``."""
     if busy():
         return []
+    goes_on = find_begun(begun, copy) if begun is not None else None
     removed, now = [], time.time()
     try:
         leftovers = [p for p in copy.folder.parent.iterdir() if p.name.startswith(WORK_PREFIX)]
@@ -452,7 +533,7 @@ def sweep(copy: Copy, keep: Path | None = None, busy=lambda: False, log=lambda t
         return []
     for leftover in leftovers:
         try:
-            if (not leftover.is_dir() or leftover.is_symlink() or (keep and leftover == keep)
+            if (not leftover.is_dir() or leftover.is_symlink() or (keep and leftover == keep) or leftover == goes_on
                     or now - leftover.stat().st_mtime < LEFTOVER_AFTER_S):
                 continue
         except OSError:
