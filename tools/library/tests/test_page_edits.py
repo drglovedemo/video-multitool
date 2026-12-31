@@ -5,7 +5,7 @@ import sys
 import time
 
 import pytest
-from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
+from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
 from PySide6.QtGui import QDropEvent, QGuiApplication, QImage
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QMenu
@@ -525,8 +525,7 @@ def test_what_changes_is_said_shortly():
     assert said({'year': '2020'}, {})[0] == 'Empty'
 
 
-@pytest.mark.parametrize('scene', ['library-tidy', 'library-number', 'library-rename', 'library-rename-reading'])
-def test_no_words_are_cut_off_in_the_windows(qtbot, in_language, app_look, tmp_path, monkeypatch, scene):
+def test_no_words_are_cut_off_in_the_windows(qtbot, in_language, app_look, tmp_path):
     from app.window import MINIMUM_SIZE, MainWindow
     from tests.test_layout import cut_off
     from tools.library.tests.scenes import SCENES
@@ -534,10 +533,11 @@ def test_no_words_are_cut_off_in_the_windows(qtbot, in_language, app_look, tmp_p
     qtbot.addWidget(window)
     window.resize(*MINIMUM_SIZE)
     window.show()
-    made = SCENES[scene](window, tmp_path)
-    qtbot.wait(30)
-    assert made.width() <= MINIMUM_SIZE[0] and made.height() <= MINIMUM_SIZE[1] and cut_off(made) == []
-    made.close()
+    for scene in ('library-tidy', 'library-number', 'library-rename', 'library-rename-reading'):
+        made = SCENES[scene](window, tmp_path)
+        qtbot.wait(30)
+        assert made.width() <= MINIMUM_SIZE[0] and made.height() <= MINIMUM_SIZE[1] and cut_off(made) == [], scene
+        made.close()
 
 
 def test_find_and_replace_waits_for_a_look(qtbot, page, videos):
@@ -689,7 +689,7 @@ def test_a_drop_that_is_no_picture_is_the_windows(qtbot, page, videos):
     for name, taken in (('a.mp4', False), ('a.heic', True)):
         mime = QMimeData()
         mime.setUrls([QUrl.fromLocalFile(str(videos / name))])
-        event = QDragEnterEvent(QPointF(5, 5).toPoint(), Qt.DropAction.CopyAction, mime, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+        event = QDragEnterEvent(QPoint(5, 5), Qt.DropAction.CopyAction, mime, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
         form.dragEnterEvent(event)
         assert event.isAccepted() is taken
 
