@@ -22,7 +22,7 @@ from pathlib import Path
 
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from core import hidden, identity, looks  # noqa: E402
+from core import hidden, identity  # noqa: E402
 from packager import recipe  # noqa: E402
 
 TIMEOUT_S = 180
@@ -37,12 +37,11 @@ def command(program: str | None) -> list[str]:
     return [str(path)]
 
 
-def run_once(args: list[str], timeout: float = TIMEOUT_S, saved: dict | None = None) -> tuple[dict, float]:
-    """Start the app once (with these settings saved before); return its report and the seconds from starting it to its window
-    being up."""
+def run_once(args: list[str], timeout: float = TIMEOUT_S) -> tuple[dict, float]:
+    """Start the app once; return its report and the seconds from starting it to its window being up."""
     with tempfile.TemporaryDirectory(prefix=f'{identity.SLUG}-check-') as folder:
         work = Path(folder)
-        (work / 'settings.json').write_bytes(json.dumps({'output_root': str(work / 'Output'), **(saved or {})}).encode())
+        (work / 'settings.json').write_bytes(json.dumps({'output_root': str(work / 'Output')}).encode())
         report = work / 'report.json'
         env = {**os.environ, identity.ENV_CONFIG: str(work / 'settings.json'), identity.ENV_CHECK: str(report),
                identity.ENV_INSTANCE: f'{identity.APP_ID}Check-{uuid.uuid4().hex[:8]}', identity.ENV_MOTION: 'off'}
@@ -72,18 +71,8 @@ def problems(data: dict) -> list[str]:
         found.append('no trusted web certificates: the setup window could not download programs')
     if data.get('version') != recipe.version():
         found.append(f'version {data.get("version")} shown, but the source says {recipe.version()}')
-    return found
-
-
-def look_problems(args: list[str], first: dict) -> list[str]:
-    """Settings that name no look (of a version before v.0.5.0: ``first``) open the app in the default one, and a saved look is there again after a start."""
-    found = []
-    for key in looks.KEYS:
-        data = first if key == looks.DEFAULT else run_once(args, saved={looks.SETTING: key})[0]
-        if data.get('look') != key:
-            found.append(f'the app opened in the look {data.get("look")}, not {key}')
-        if data is not first:                   # what is wrong in the first one is said already
-            found += [f'in the look {key}: {problem}' for problem in problems(data)]
+    if data.get('styled') is False:
+        found.append('the app opened without its look')
     return found
 
 
@@ -96,7 +85,7 @@ def main(argv=None) -> int:
     for _ in range(max(1, args.times)):
         data, took = run_once(command(args.program))
         seconds.append(took)
-    found = problems(data) + look_problems(command(args.program), data)
+    found = problems(data)
     kind = 'packaged' if data.get('packaged') else 'source'
     print(f'{kind} copy, version {data.get("version")}, Python {data.get("python")}: '
           f'{len(data.get("imported", []))} modules, pages {", ".join(data.get("tools", []))}; '

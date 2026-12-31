@@ -20,7 +20,7 @@ One app for everyday work on video files, on Windows and Mac. The pages so far:
   colours of a picture, and a calculator for how long a video can be under a given size.
 
 Everything happens on your computer. **Your original files are never changed**: results are new files, in a folder of their own unless you
-choose otherwise, and nothing that exists is overwritten. The app is in English and Spanish (Mexico), light and dark, with two looks (**Settings → App → Look**). It works on files you already have; it does not download videos.
+choose otherwise, and nothing that exists is overwritten. The app is in English and Spanish (Mexico), light and dark. It works on files you already have; it does not download videos.
 
 ## What it looks like
 
@@ -31,8 +31,8 @@ choose otherwise, and nothing that exists is overwritten. The app is in English 
 | | |
 |---|---|
 | ![The Trim page: a video with two marked parts on the strip below it](docs/screenshots/trim.png) **Trim:** two parts marked, ready to save | ![The Player: a video with a subtitle, and the queue at the right](docs/screenshots/player.png) **Player:** with subtitles and a queue |
-| ![Song to video: an upright picture, two songs and the marked part of the song](docs/screenshots/song-to-video.png) **Song to video:** three pictures for a part of a song | ![The Library in light: a list of videos with covers, and the details of one of them](docs/screenshots/library-light.png) **Library:** in light |
-| ![GIFs and frames in the second look: white, with rounded buttons and icons in the menu](docs/screenshots/gifs-monochrome.png) **GIFs & frames:** in the other look, Monochrome | |
+| ![Song to video: an upright picture, two songs and the marked part of the song](docs/screenshots/song-to-video.png) **Song to video:** three pictures for a part of a song | ![The Library: a list of videos with covers, and the details of one of them](docs/screenshots/library.png) **Library:** films and series with their covers |
+| ![GIFs and frames: a video with a marked part, and the choices for the GIF](docs/screenshots/gifs.png) **GIFs & frames:** a GIF of a marked part | |
 
 The videos in these pictures are drawn and their names are made up.
 
@@ -45,7 +45,7 @@ On the [Releases page](https://github.com/drglovedemo/video-multitool/releases/l
 - **Mac with Apple silicon, macOS 14 or newer:** drag `Video Multitool.app` into Applications and open it. The first time, macOS refuses because the app is not
   signed: open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
-The first time it starts, a setup window asks for your language and your look (Monochrome or Monitors, light or dark; you can change both later
+The first time it starts, a setup window asks for your language and whether the app is light or dark (you can change both later
 in **Settings → App**). Then it lists what the app can download, each free and with its size. Nothing is downloaded without a click:
 
 - **Video engine (ffmpeg)**, needed: it does the work on videos (about 265 MB on Windows, 57 MB on a Mac).

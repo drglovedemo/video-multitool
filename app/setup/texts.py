@@ -15,10 +15,8 @@ STEP = 'Step {number} of {count}'
 LANGUAGE_TITLE = 'Language'
 LANGUAGE_INTRO = 'Choose your language. You can change it later in Settings › App.'
 
-# ----- the second step: the look (the looks' names and notes stand in app/texts.py) -----
-LOOK_TITLE = 'Choose your look'
-LOOK_INTRO = 'Click a picture and the whole app changes right away.'
-APPEARANCE_TITLE = 'Light or dark'
+# ----- the second step: light or dark -----
+LOOK_TITLE = 'Light or dark'
 APPEARANCE_CHOICES = {'system': 'Same as this computer', 'light': 'Light', 'dark': 'Dark'}
 LOOK_LATER = 'You can change this later in Settings › App.'
 BUTTON_BACK = 'Back'

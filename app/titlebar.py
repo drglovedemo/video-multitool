@@ -9,7 +9,7 @@ from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSlider, QApplication, QComboBox, QHBoxLayout, QLineEdit,
                                QMainWindow, QPushButton, QWidget)
 
-from core import icons, style, system, theme
+from core import icons, system, theme
 from core.fullscreen import Flight
 
 from . import bars
@@ -24,20 +24,16 @@ INTERACTIVE = (QAbstractButton, QAbstractSlider, QLineEdit, QComboBox)
 
 
 class CaptionButton(QPushButton):
-    """Minimize, maximize or close. The style sheet draws it, or the bar of the look in use."""
+    """Minimize, maximize or close, painted by ``app/bars.py``."""
 
     def __init__(self, sign: str):
         super().__init__()
         self.sign = sign                    # its picture (core/icons.py)
 
     def paintEvent(self, _event):       # noqa: N802 (Qt's name)
-        bar = bars.now()
-        if not bar.paints:
-            style.paint_button(self)
-            return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        bar.window_button(painter, self)
+        bars.BAR.window_button(painter, self)
         painter.end()
 
 
@@ -74,23 +70,16 @@ class TitleBar(QWidget):
                 layout.addWidget(widget)
                 self.buttons[key] = widget
                 self._label(key, text)
-        self.retheme()
-        self.refresh()
-
-    def retheme(self):
-        """The measures of the bar of the look in use."""
-        bar = bars.now()
-        self.setFixedHeight(bar.height)
+        self.setFixedHeight(bars.BAR.height)
         for button in self.buttons.values():
-            button.setFixedSize(bar.caption, bar.height)
+            button.setFixedSize(bars.BAR.caption, bars.BAR.height)
+        self.refresh()
 
     def paintEvent(self, event):        # noqa: N802 (Qt's name; the style sheet has drawn the bar's colour before)
         super().paintEvent(event)
-        bar = bars.now()
-        if bar.paints:
-            painter = QPainter(self)
-            bar.ground(painter, self, self.pages)
-            painter.end()
+        painter = QPainter(self)
+        bars.BAR.ground(painter, self, self.pages)
+        painter.end()
 
     def refresh(self):
         """The maximize button's sign; in fullscreen the bar keeps the pages but not the window buttons."""

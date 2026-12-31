@@ -73,7 +73,7 @@ def paint_check(painter: QPainter, rect: QRectF, amount: float, *, hover=False, 
         mark = p['on_inverse']
     painter.setPen(QPen(QColor(border), 1))
     painter.setBrush(QColor(fill))
-    theme.box(painter, box, theme.look().corner_check)
+    theme.box(painter, box, theme.CHECK_CORNER)
     inner = box.adjusted(box.width() * 0.08, box.height() * 0.08, -box.width() * 0.08, -box.height() * 0.08)
     if partial:            # "some of them": a short line
         painter.setPen(QPen(QColor(mark), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
@@ -316,23 +316,18 @@ class _HoverFade(QObject):
             button.update()
 
 
-def paint_button(button: QPushButton, checked: bool | None = None, inside: QRectF | None = None, focus: bool = True):
+def paint_button(button: QPushButton, focus: bool = True):
     """What a push button's own paintEvent does, except that ``underMouse`` alone says whether the mouse is on it: Qt adds
-    whether the mouse has moved there yet, which nobody can change for the length of one picture. ``checked``: painted as if it were
-    chosen, or not; ``inside``: only this part of it; ``focus=False``: as if the keyboard were elsewhere."""
+    whether the mouse has moved there yet, which nobody can change for the length of one picture. ``focus=False``: as if the keyboard
+    were elsewhere."""
     option = QStyleOptionButton()
     button.initStyleOption(option)
-    if checked is not None:
-        option.state &= ~(QStyle.StateFlag.State_On | QStyle.StateFlag.State_Off)
-        option.state |= QStyle.StateFlag.State_On if checked else QStyle.StateFlag.State_Off
     option.state &= ~QStyle.StateFlag.State_MouseOver
     if button.underMouse() and button.isEnabled():
         option.state |= QStyle.StateFlag.State_MouseOver
     if not focus:
         option.state &= ~QStyle.StateFlag.State_HasFocus
     painter = QStylePainter(button)
-    if inside is not None:
-        painter.setClipRect(inside)
     painter.drawControl(QStyle.ControlElement.CE_PushButton, option)
     painter.end()
 

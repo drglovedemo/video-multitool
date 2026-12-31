@@ -63,7 +63,7 @@ class Band(QSlider):
         ink = QColor(colours['text' if self.isEnabled() else 'muted'])
         painter.fillRect(QRectF(middle - 1, min(y, zero), 2, abs(y - zero)), ink)
         theme.fill(painter, HANDLE.translated(middle - HANDLE.width() / 2, y - HANDLE.height() / 2), ink.name(),
-                   min(HANDLE.height() / 2, theme.look().corner))
+                   min(HANDLE.height() / 2, theme.CORNER))
         if self.hasFocus():
             painter.setPen(QPen(QColor(colours['text']), 1))
             theme.box(painter, self.rect().adjusted(0, 0, -1, -1))

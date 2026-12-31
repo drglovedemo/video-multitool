@@ -36,7 +36,7 @@ LIMIT_S = 40 * 60               # a heap that takes longer hangs
 CHOICE = 'TESTS_ONLY'
 SHARE = 'TESTS_SHARE'           # read by conftest.py: a long file is run in several pieces
 # Seconds of the files that take longest, to deal them out evenly; for the others their size says enough. Every run prints its own.
-SLOW = {'tests/test_layout.py': 1390, 'tools/join/tests/test_join.py': 187, 'tests/test_save_details.py': 94, 'tools/song_video/tests/test_making.py': 86,
+SLOW = {'tests/test_layout.py': 700, 'tools/join/tests/test_join.py': 187, 'tests/test_save_details.py': 94, 'tools/song_video/tests/test_making.py': 86,
         'tests/test_encode_make.py': 85, 'tools/adjust/tests/test_music.py': 75, 'tools/gifs/tests/test_animate.py': 72, 'tests/test_frame.py': 66,
         'tools/song_video/tests/test_page.py': 66, 'tests/test_playback.py': 64, 'tools/adjust/tests/test_keeping.py': 63,
         'tests/test_encode_parts.py': 63}

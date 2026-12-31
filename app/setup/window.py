@@ -1,4 +1,4 @@
-"""The setup window: the language, the look (``look_step``), then everything the app downloads, a row each: what it is for, whether it is needed, how
+"""The setup window: the language, light or dark (``look_step``), then everything the app downloads, a row each: what it is for, whether it is needed, how
 large it is and whose it is, with Install / Cancel / Try again. The needed ones come first; then what pages offer
 (``core.toolkit.Extra``: Whisper), which is optional and never opens this window. While a needed one is missing its Install is
 the main button, afterwards Continue is. It opens a moment after the main window whenever a needed program is missing
@@ -112,8 +112,7 @@ class _Row:
 
 class SetupWindow(QDialog):
     language_chosen = Signal(str)       # the language step saved this language
-    look_chosen = Signal(str)           # the look step: this look, or light, dark, the computer's own; Settings saves and applies them
-    appearance_chosen = Signal(str)
+    appearance_chosen = Signal(str)     # light, dark or the computer's own; Settings saves it and puts it on
     restart_wanted = Signal()           # Restart now: the main window restarts the app in the new language
 
     def __init__(self, installs: runner.Installs, parent: QWidget | None = None, built_language: str | None = None):
@@ -135,14 +134,13 @@ class SetupWindow(QDialog):
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)      # it can hold the focus itself (``_lead_to``)
         self._main = None                   # the bright button Enter presses
         self.show_programs()
-        theme.signals.changed.connect(self._look_changed)
         installs.changed.connect(self.refresh)
         installs.checked.connect(self.refresh)
         installs.progress.connect(self.show_progress)
 
     # ----- the steps -----
     def begin(self, language_step: bool = True):
-        """All three steps: language, look, programs (the first start, Run setup again), or only the programs (one is missing)."""
+        """All three steps: language, light or dark, programs (the first start, Run setup again), or only the programs (one is missing)."""
         self._whole = language_step
         self._welcoming = language.saved(self.installs.ctx.settings) is None
         self._tall = 0
@@ -207,7 +205,6 @@ class SetupWindow(QDialog):
         self._clear()
         with self._borrowed():
             self.look_step = step = LookStep(self.installs.ctx.settings, self.show_language, self.show_programs, self._where(2))
-        step.look_picked.connect(self.look_chosen)
         step.appearance_picked.connect(self.appearance_chosen)
         self._show_step(step, step.go_on, texts.LOOK_TITLE)
 
@@ -228,10 +225,6 @@ class SetupWindow(QDialog):
             if step is not None:
                 self._drop(step)
         self.language_step = self.look_step = None
-
-    def _look_changed(self):
-        if self.look_step is not None:      # the other look's letters and keys need another height
-            self._resize_to_step()
 
     def _welcome(self) -> QHBoxLayout:
         """The logo, and in one line what the app does."""

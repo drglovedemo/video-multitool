@@ -343,7 +343,7 @@ def draw_frame(painter: QPainter, picture: QImage, target: QRectF):
 
 
 def paint(painter: QPainter, rect: QRectF, frames: Frames, *, done: float, state: str, gives: float = 0.0):
-    """The row of frames, and nothing beside it but the 2 px border just outside the frame that is worked on (red) or
+    """The row of frames, and nothing beside it but the 2 px border just outside the frame that is worked on or
     where it failed (amber). ``state``: 'waiting', 'working', 'done', 'failed'. ``gives``: as in ``layout``.
     Loads the pictures it needs."""
     rect, upright = QRectF(rect), bool(frames.clip.video and frames.clip.video.upright)
@@ -365,13 +365,10 @@ def paint(painter: QPainter, rect: QRectF, frames: Frames, *, done: float, state
 
 
 def playhead(painter: QPainter, x: float, top: float, high: float):
-    """Where the clip is now, over a row of frames: a red line. In a look without red its shape says it: a line with dark
-    sides and a round head, which no frame or edge has."""
+    """Where the clip is now, over a row of frames. Its shape says it: a line with sides in the window's colour and a round head,
+    which no frame or edge has."""
     colours = theme.PALETTE
     line = QRectF(x - 1.5, top, 3, high)
-    if not theme.look().playhead:
-        painter.fillRect(line, QColor(colours['live']))
-        return
     head = QRectF(x - HEAD / 2, top - 1, HEAD, HEAD)
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)

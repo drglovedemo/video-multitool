@@ -30,7 +30,7 @@ class Stage:
         fonts.load()
         self.app.setStyle(AppStyle())
         self.theme = theme
-        theme.apply('dark', look='monochrome')
+        theme.apply('dark')
         from app.window import MainWindow
         self.window = MainWindow(lazy=True)
         self.window.resize(1280, 800)

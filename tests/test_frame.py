@@ -144,7 +144,6 @@ def test_the_words_at_the_bottom_go_over_and_news_of_the_same_job_are_there_at_o
     assert not bar.progress.isVisible()
 
 
-@pytest.mark.parametrize('app_look', ['monitors', 'monochrome'], indirect=True)
 def test_a_fold_in_settings_opens_and_closes_as_one_movement(window, qtbot, moving, app_look):
     window.show_tool('settings')
     calm(qtbot)
@@ -205,7 +204,6 @@ def video(tmp_path):
 
 
 @using('trim')
-@pytest.mark.parametrize('app_look', ['monitors', 'monochrome'], indirect=True)
 def test_files_held_over_the_window_show_where_they_go(window, qtbot, video, app_look):
     said = window.bottom_bar.text.text()
     frame = window.drop_frame

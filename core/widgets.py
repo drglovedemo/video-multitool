@@ -52,11 +52,6 @@ def theme_palette() -> dict:
     return theme.PALETTE
 
 
-def theme_look():
-    from . import theme
-    return theme.look()
-
-
 ICON_GAP = 4         # px added between a button's icon and its words: with Qt's own 2 it is 6 (spacing scale 4/6/8)
 
 
@@ -192,33 +187,23 @@ _MOVING = (Qt.Key.Key_Tab, Qt.Key.Key_Backtab) + _ARROWS + _UP_DOWN
 
 
 def _is_filled(widget) -> bool:
-    """A button filled with the inverse colour now: the main action, a dialog's button, the open page, a chosen part."""
+    """A button filled with the inverse colour now: the main action, a dialog's button, a chosen part."""
     if not isinstance(widget, QPushButton):
         return False
     role = widget.property('role')
-    if role == 'page' and theme_look().bar != 'monitors':
-        return False                        # that bar paints its pages and their ring itself (app/bars.py)
-    return role in ('main', 'primary') or role in ('page', 'segment') and widget.isChecked()
+    return role in ('main', 'primary') or role == 'segment' and widget.isChecked()       # (the bar at the top paints its own: app/bars.py)
 
 
 def _paint_ring(button: QPushButton):
     """The keyboard focus of a filled button: 2 px in the colour of its words, inside its edge. (The style sheet's line
     on the edge has, in dark, the window's colour.) A low button has its ring 1 px further out, clear of its words."""
     from . import theme
-    usual, low, corner = theme.look().ring
-    inset = usual if button.height() >= theme.SMALL_KEY else low
+    inset = theme.RING if button.height() >= theme.SMALL_KEY else theme.RING_LOW
     colour = QColor(theme.PALETTE['on_inverse'])
     outer = button.rect().adjusted(inset, inset, -inset, -inset)
     painter = QPainter(button)
-    if corner:
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(colour, 2))
-        painter.drawRoundedRect(QRectF(outer).adjusted(1, 1, -1, -1), corner, corner)
-        painter.end()
-        return
-    for edge in (outer.adjusted(0, 0, 0, 2 - outer.height()), outer.adjusted(0, outer.height() - 2, 0, 0),
-                 outer.adjusted(0, 2, 2 - outer.width(), -2), outer.adjusted(outer.width() - 2, 2, 0, -2)):
-        painter.fillRect(edge, colour)
+    painter.setPen(QPen(colour, 2))
+    theme.box(painter, QRectF(outer).adjusted(1, 1, -1, -1), theme.RING_CORNER)
     painter.end()
 
 
@@ -403,13 +388,13 @@ def page(widget: QWidget):
     widget.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
 
 
-_STYLED_BY = 'role', 'kind', 'strong', 'error', 'low', 'words', 'big'         # what the style sheet asks a widget for
+_STYLED_BY = 'role', 'kind', 'strong', 'error', 'low', 'big'                  # what the style sheet asks a widget for
 
 
 def set_role(widget: QWidget, role: str | None):
     """Change a widget's style role at runtime and refresh its look, also for another of these properties that was set just before. When
     all is as it was the last time, nothing is done: styling a widget again is slow, and a list calls this for each of its rows.
-    (Another look, or light and dark, restyle every widget by themselves.)"""
+    (Light and dark restyle every widget by themselves.)"""
     widget.setProperty('role', role)
     now = tuple(widget.property(name) for name in _STYLED_BY)
     if getattr(widget, '_styled', None) != now:
@@ -856,13 +841,12 @@ class Switch(QAbstractButton):
             thumb = theme.mix(rest, p['on_inverse'], amount)
             words = p['text']
         painter = QPainter(self)
-        rect, corner = self.track_rect(), theme.look().corner_switch
-        if corner:
-            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect, corner = self.track_rect(), theme.SWITCH_CORNER
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         if self.hasFocus():
-            painter.setPen(QPen(QColor(p['text']), 2 if corner else 1))
+            painter.setPen(QPen(QColor(p['text']), 2))
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            theme.box(painter, rect.adjusted(-3.5, -3.5, 3.5, 3.5), corner and corner + 3)
+            theme.box(painter, rect.adjusted(-3.5, -3.5, 3.5, 3.5), corner + 3)
         painter.setPen(QPen(QColor(edge), 1))
         painter.setBrush(QColor(track))
         theme.box(painter, rect.adjusted(0.5, 0.5, -0.5, -0.5), corner)
@@ -990,9 +974,9 @@ class MenuButton(QPushButton):
         self.clicked.connect(self.show_menu)
 
     def _draw_arrow(self):
-        """The arrow in the look's colour, as far from the words as the look wants."""
+        """The arrow in the colour of the words."""
         from . import theme
-        gap = theme.look().arrow_gap if self.text() else 0
+        gap = theme.ARROW_GAP if self.text() else 0
         self.setIcon(chevron_icon(90, theme.PALETTE[self._arrow_colour], theme.ARROW, gap))
         self.setIconSize(QSize(theme.ARROW + gap, theme.ARROW))
 
@@ -1025,7 +1009,6 @@ class Pick(MenuButton):
 
     def __init__(self, names: dict, name: str, value, tips: dict | None = None):
         super().__init__('', role='menu')
-        self.setProperty('words', 'true')
         self.names, self.name = names, name
         self.actions_ = {}
         for key, words in names.items():

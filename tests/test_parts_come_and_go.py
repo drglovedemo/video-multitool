@@ -208,7 +208,6 @@ def test_copied_goes_over_into_copy(holder, qtbot, tmp_path):
     at_rest(qtbot)
 
 
-@pytest.mark.parametrize('app_look', ['monitors', 'monochrome'], indirect=True)
 def test_stop_is_as_high_as_the_action_it_stands_for(qtbot, app_look):
     key = button('Join', lambda: None, 'main')
     qtbot.addWidget(key)

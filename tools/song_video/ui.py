@@ -130,7 +130,7 @@ class SongVideoPage(QWidget):
         line.addStretch(1)
         line.addWidget(self.main)
         self._show_colour()
-        theme.bind(self.swatch, self._draw_colour)          # drawn again in another look
+        theme.bind(self.swatch, self._draw_colour)          # drawn again in light and dark
         return outer
 
     def _offer(self) -> QWidget:
@@ -328,9 +328,8 @@ class SongVideoPage(QWidget):
         square = QPixmap(18, 18)
         square.fill(Qt.GlobalColor.transparent)
         painter = QPainter(square)
-        corner = min(4, theme.look().corner)
-        theme.fill(painter, QRect(0, 0, 18, 18), theme.PALETTE['edge'], corner)
-        theme.fill(painter, QRect(1, 1, 16, 16), colour, corner and corner - 1)
+        theme.fill(painter, QRect(0, 0, 18, 18), theme.PALETTE['edge'], 4)
+        theme.fill(painter, QRect(1, 1, 16, 16), colour, 3)
         painter.end()
         self.swatch.setPixmap(square)
 

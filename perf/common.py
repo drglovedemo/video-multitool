@@ -108,7 +108,7 @@ class App:
         folder.mkdir(parents=True)
         player = {'volume': 0, 'muted': True, 'volume_scale': 1, 'media_keys': False, 'eq_on': False}
         saved = {'language': 'en', 'output_root': str(WORK / 'out'), 'player_media_keys': False, 'update_checked': time.time(), 'player': player,
-                 'appearance': 'dark', **({} if self.sister else {'look': 'monochrome'}), **more}
+                 'appearance': 'dark', **more}
         (folder / 'settings.json').write_text(json.dumps(saved), 'utf-8')
         env = {**os.environ, f'{self.prefix}_CONFIG': str(folder / 'settings.json'), f'{self.prefix}_INSTANCE': f'perf-{folder.name}'}
         env.pop('QT_QPA_PLATFORM', None)

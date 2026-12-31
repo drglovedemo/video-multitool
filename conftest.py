@@ -172,15 +172,13 @@ def fake_run_registry(monkeypatch):
 @pytest.fixture(autouse=True)
 def isolated_settings(tmp_path, monkeypatch):
     """Every test gets its own settings file and output folder, with English chosen as the language (as after the
-    first start; tests of the language step clear it) and in use, and in the look the app always had (tests/test_first_look.py has
-    the new installations)."""
-    from core import language, looks, settings
+    first start; tests of the language step clear it) and in use."""
+    from core import language, settings
     monkeypatch.setenv('VIDEO_MULTITOOL_CONFIG', str(tmp_path / 'settings' / 'settings.json'))
     settings.reset()
     assert settings.config_path().is_relative_to(tmp_path), 'tests would write into the real settings'
     settings.current().set('output_root', str(tmp_path / 'Output'))
     settings.current().set(language.SETTING, language.ENGLISH)
-    settings.current().set(looks.SETTING, looks.DEFAULT)
     assert settings.current().flush()
     yield settings.current()
     settings.reset()
@@ -190,13 +188,12 @@ def isolated_settings(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def the_look_goes_back(isolated_settings):
-    """A test that chose dark (or another look) leaves the next one what the tests begin with: light, and no style sheet. (Asked for
+    """A test that chose dark leaves the next one what the tests begin with: light, and no style sheet. (Asked for
     after ``isolated_settings`` and before a test's own fixtures, so it is the last to put things back.)"""
-    from core import looks
     yield
     theme = sys.modules.get('core.theme')
-    if theme is not None and (theme.is_dark() or theme.look().key != looks.DEFAULT):
-        theme.apply('light', look=looks.DEFAULT, restyle=False)
+    if theme is not None and theme.is_dark():
+        theme.apply('light', restyle=False)
         theme.plain()
 
 
@@ -306,17 +303,16 @@ def ctx(isolated_settings):
 
 
 @pytest.fixture
-def app_look(qapp, request):
-    """The app's own fonts, sizes and colours, for tests that measure. Switched back afterwards. In "Monitors", or in the look
-    given with ``pytest.mark.parametrize('app_look', [...], indirect=True)``."""
-    from core import fonts, looks, theme
+def app_look(qapp):
+    """The app's own fonts, sizes and colours, for tests that measure. Switched back afterwards."""
+    from core import fonts, theme
     from core.style import AppStyle
     font, sheet, style = qapp.font(), qapp.styleSheet(), qapp.style().objectName()
     fonts.load()
     qapp.setStyle(AppStyle())
-    theme.apply('dark', look=getattr(request, 'param', looks.DEFAULT))
-    yield theme.look()
-    theme.apply('dark', look=looks.DEFAULT, restyle=False)
+    theme.apply('dark')
+    yield
+    theme.apply('dark', restyle=False)
     qapp.setStyleSheet(sheet)
     qapp.setFont(font)
     qapp.setStyle(style or 'fusion')

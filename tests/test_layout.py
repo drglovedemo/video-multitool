@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QAbstractButton, QApplication, QFileDialog, QLabel
 
 from app import registry, titlebar
 from app.window import MINIMUM_SIZE, MainWindow
-from core import looks, motion, settings, texts
+from core import motion, settings, texts
 from core.columns import Columns
 from core.flow import FlowRow
 
@@ -22,7 +22,6 @@ pytestmark = pytest.mark.gui
 ROOT = Path(__file__).resolve().parent.parent
 PAGES = [loaded.name for loaded in registry.discover()]
 SIZES = [(960, 600), (1280, 800)]
-in_both_looks = pytest.mark.parametrize('app_look', looks.KEYS, indirect=True)
 
 
 @pytest.fixture
@@ -130,7 +129,6 @@ def test_the_measuring_finds_words_that_are_cut_off(qtbot, app_look):
 
 # ---------- every page, Settings, Activity ----------
 
-@in_both_looks
 @pytest.mark.parametrize('name', [*PAGES, 'settings'])
 def test_no_words_are_cut_off_on_any_page(qtbot, in_language, window, name):
     window.show_tool(name)
@@ -145,7 +143,6 @@ def scenes_of(name: str) -> dict:
     return importlib.import_module(f'tools.{name}.tests.scenes').SCENES
 
 
-@in_both_looks
 @pytest.mark.parametrize('name', PAGES)
 def test_no_words_are_cut_off_in_any_state_a_page_has_pictures_of(qtbot, in_language, window, name, tmp_path, monkeypatch):
     from design import clips
@@ -164,7 +161,6 @@ def test_no_words_are_cut_off_in_any_state_a_page_has_pictures_of(qtbot, in_lang
     assert problems == {}
 
 
-@in_both_looks
 def test_settings_folded_out_and_with_missing_programs_cuts_nothing(qtbot, in_language, window):
     window.show_tool('settings')
     page = window.settings_page
@@ -178,7 +174,6 @@ def test_settings_folded_out_and_with_missing_programs_cuts_nothing(qtbot, in_la
         assert cut_off(page) == [], size
 
 
-@in_both_looks
 def test_activity_cuts_nothing_while_a_job_runs(qtbot, in_language, window):
     job = window.jobs.submit('Convert beach.mp4', 'convert', lambda _job: None, start=False, ask_before_close=False)
     job.state = 'Running'
@@ -230,8 +225,6 @@ def bar_problems(window) -> list[str]:
     found = cut_off(window.title_bar)
     found += [f'{left.text()!r} lies over {right.text()!r}' for left, right in zip(shown, shown[1:])
               if left.geometry().intersects(right.geometry())]
-    if bar.brand.isVisible() and any(bar.brand.geometry().intersects(key.geometry()) for key in shown):
-        found.append('the name of the app lies over a page')
     in_menus = [number for key in (bar.more, bar.extras) if key.isVisible() for number in bar.menu_pages(key)]
     reached = in_menus + [number for number, page in enumerate(bar.pages) if page.button is not None and page.button.isVisible()]
     if sorted(reached) != list(range(len(bar.pages))):
@@ -249,12 +242,10 @@ def check_the_bar(qtbot, window):
             assert lit == [page.title], size                        # the bar always says where you are
 
 
-@in_both_looks
 def test_the_bar_at_the_top_cuts_nothing(qtbot, in_language, window):
     check_the_bar(qtbot, window)
 
 
-@in_both_looks
 def test_the_bar_at_the_top_has_room_for_all_the_planned_pages(qtbot, all_planned_pages, window):
     assert len(window.tabs.pages) == len(all_planned_pages) + 1 == 15
     check_the_bar(qtbot, window)
@@ -274,7 +265,6 @@ def test_nothing_is_left_of_the_stand_ins_afterwards():
 
 # ---------- the window's own buttons, fullscreen ----------
 
-@in_both_looks
 @pytest.mark.skipif(not titlebar.IS_WINDOWS, reason='Windows draws its own window buttons')
 def test_window_buttons_fit_and_follow_the_window_state(qtbot, window):
     bar = window.title_bar
@@ -292,7 +282,6 @@ def test_window_buttons_fit_and_follow_the_window_state(qtbot, window):
     window.showNormal()
 
 
-@in_both_looks
 @pytest.mark.skipif(not titlebar.IS_WINDOWS, reason='F11 is the Windows fullscreen shortcut')
 @pytest.mark.parametrize('maximized', [False, True])
 def test_f11_keeps_the_pages_in_the_bar_and_restores_the_previous_window_state(qtbot, window, maximized):
@@ -314,7 +303,6 @@ def test_f11_keeps_the_pages_in_the_bar_and_restores_the_previous_window_state(q
     assert window.geometry() == normal_geometry
 
 
-@in_both_looks
 @pytest.mark.skipif(not titlebar.IS_WINDOWS, reason='F11 is the Windows fullscreen shortcut')
 @pytest.mark.parametrize('maximized', [False, True])
 def test_f11_moves_there_and_back(qtbot, window, monkeypatch, maximized):

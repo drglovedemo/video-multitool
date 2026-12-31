@@ -1,5 +1,5 @@
 """The strip of Trim: the whole video from left to right. What is kept stands tall and in colour, the rest is a low grey row;
-amber is what a lossless cut takes along before the mark; the red line is where the video is."""
+amber is what a lossless cut takes along before the mark; the line with a head is where the video is."""
 from __future__ import annotations
 
 from dataclasses import dataclass

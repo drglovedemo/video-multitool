@@ -12,18 +12,20 @@ import json
 import logging
 import math
 import os
-import re
 import threading
 import time
 from pathlib import Path
 
-from . import identity, looks, system
+from . import identity, system
 
 APP_NAME = identity.APP_NAME
 SAVE_TRIES, SAVE_STEP_S = 3, 0.02       # a save tries this often at once,
 LOAD_TRIES, LOAD_STEP_S = 8, 0.05        # reading at the start tries this often
 RETRY_S, RETRY_STEP_S = 5.0, 0.25       # then goes on for this long
 WRITE_WAIT_S = 20.0                     # closing the app waits this long for a disk that is just writing
+
+# What earlier versions saved and nothing reads any more: left out when the file is read, and so gone with the next save.
+GONE = ('look',)                        # Monitors or Monochrome: until v.0.9 the app had two looks, now it has one
 
 KEEP_DATE = 'keep_original_date'       # new files get the date of the file they were made from (core.safety)
 TELL_WHEN_DONE = 'tell_when_done'     # a sign in the taskbar when long work is done and the window is not in front
@@ -41,10 +43,8 @@ DEFAULTS = {
     PLAY_OPENED: True,
     KEEP_DATE: False,
     TELL_WHEN_DONE: True,
-    # Look of the window (core.theme): 'system' (follow Windows/macOS), 'light' or 'dark'.
+    # Colours of the window (core.theme): 'system' (follow Windows/macOS), 'light' or 'dark'.
     'appearance': 'system',
-    # Its look: one of core.looks.KEYS. (Not for a new installation: see Settings.load.)
-    looks.SETTING: looks.DEFAULT,
     # Self-update of the packaged app (app/update): when GitHub was last asked (seconds since 1970; at most once
     # a day at start-up), and the newer release found then (None: none).
     'update_checked': 0,
@@ -89,12 +89,6 @@ def _fits(standard, value) -> bool:
     return isinstance(value, type(standard))
 
 
-def _look_in(damaged: bytes) -> str:
-    """The look a damaged settings file names, if that part can still be read."""
-    found = re.search(rb'"%s":\s*"(\w+)"' % looks.SETTING.encode(), damaged)
-    return looks.usable(found.group(1).decode('ascii', 'replace') if found else None)
-
-
 def _merge(defaults, saved, wrong: list | None = None, inside: str = ''):
     """``saved`` over ``defaults``. A value of another kind than its standard one is left out, at any depth, and its name goes
     into ``wrong``: whoever edited settings.json by hand gets the standard value there, not an app or a page that fails."""
@@ -132,18 +126,14 @@ class Settings:
         """Read settings.json. A file that is damaged (not valid settings) is moved aside as
         ``settings.broken-<date>.json`` and the standard settings are used, so the next save does not destroy it;
         ``problem`` then says what happened (the window shows it once), as it does for single values that cannot be
-        used (their standard values are used). Where nothing was ever saved, the app is new here and starts in the look for
-        new installations (``core.looks.FOR_NEW``); whoever used it before keeps their look, also when the file is damaged and the
-        look can still be read in it. A file that cannot be read right now (in use,
-        no permission) is left as it is and is not written over during this run."""
+        used (their standard values are used). A file that cannot be read right now (in use, no permission) is left as it is and
+        is not written over during this run."""
         with self._lock:
             self.problem = None
             self._hold_saves = False
             try:
                 raw = self._read()
             except FileNotFoundError:           # first start: nothing saved yet, or a damaged file was moved aside and nothing saved since
-                aside = self._last_damaged()
-                self._data[looks.SETTING] = looks.FOR_NEW if aside is None else _look_in(aside)
                 return
             except OSError as error:
                 self._data = copy.deepcopy(DEFAULTS)
@@ -156,11 +146,10 @@ class Settings:
                     raise ValueError('settings.json does not hold a list of settings')
             except (ValueError, RecursionError) as error:         # includes bad text encoding, and lists in lists without end
                 self._data = copy.deepcopy(DEFAULTS)
-                self._data[looks.SETTING] = _look_in(raw)
                 self.problem = ('damaged', self._move_aside(), str(error))
                 return
             # A value of the wrong kind (settings.json edited by hand, say) would stop the window from opening
-            saved = {key: value for key, value in saved.items() if value is not None or DEFAULTS.get(key) is None}
+            saved = {key: value for key, value in saved.items() if key not in GONE and (value is not None or DEFAULTS.get(key) is None)}
             wrong: list[str] = []
             self._data = _merge(DEFAULTS, saved, wrong)
             if not Path(self._data['output_root']).expanduser().is_absolute():     # results would go wherever the app was started
@@ -180,14 +169,6 @@ class Settings:
             except OSError:
                 time.sleep(LOAD_STEP_S)
         return self.path.read_bytes()
-
-    def _last_damaged(self) -> bytes | None:
-        """What the last damaged file held that was moved aside; None if there is none."""
-        try:
-            kept = max(self.path.parent.glob(f'{self.path.stem}.broken-*{self.path.suffix}'), default=None)
-            return None if kept is None else kept.read_bytes()
-        except OSError:
-            return b''
 
     def _move_aside(self) -> Path | None:
         """Keep a damaged settings file under a new name next to it; None if even that failed."""

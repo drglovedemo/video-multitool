@@ -67,9 +67,9 @@ def outside(picture: bytes, *ends: bytes) -> int:
     return sum(not min(of) - 3 <= now <= max(of) + 3 for now, *of in zip(picture, *ends))
 
 
-@pytest.mark.parametrize('look, mode', [('monitors', 'dark'), ('monochrome', 'dark'), ('monochrome', 'light')])
-def test_no_moment_is_emptier_than_the_page_before_and_the_page_after(window, qtbot, app_look, look, mode):
-    theme.apply(mode, look=look)
+@pytest.mark.parametrize('mode', ['dark', 'light'])
+def test_no_moment_is_emptier_than_the_page_before_and_the_page_after(window, qtbot, app_look, mode):
+    theme.apply(mode)
     names = [*window.tool_widgets, 'settings']
     window.show_tool(names[0])
     for name in names:                                      # (a page that is opened first may still find its contents)

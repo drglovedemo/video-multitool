@@ -70,7 +70,7 @@ class Timeline(QWidget):
         row = QRectF(theme.SIDE, _OVER, self._inside(), self.height() - 2 * _OVER - 12)
         if self.done is not None:
             strip.paint(painter, row, self.frames, done=self.done / 100, state='working')
-            return                              # the working frame's border is the only red then
+            return                              # the working frame's border says where it is
         strip.paint(painter, row, self.frames, done=1.0, state='done')
         x = row.x() + min(1.0, self.now / self.clip.seconds) * row.width()
         strip.playhead(painter, x, 0, row.height() + 2 * _OVER)

@@ -85,11 +85,6 @@ AUTOMATIC = 'Automatic ({count})'
 APPEARANCE = 'Light or dark'
 APPEARANCE_NOTE = 'The first choice changes along with your computer.'
 APPEARANCE_CHOICES = {'system': 'Same as this computer', 'light': 'Light', 'dark': 'Dark'}
-LOOK = 'Look'
-LOOK_NOTE = 'How the app looks. Both have a light and a dark version. Applies at once.'
-LOOK_CHOICES = {'monitors': 'Monitors', 'monochrome': 'Monochrome'}
-LOOK_NOTES = {'monitors': 'Square corners. Whatever is running is marked in red.',
-              'monochrome': 'Rounded buttons and icons on the tabs. Black, white and grey.'}
 ANIMATIONS = 'Animations'
 ANIMATIONS_NAME = 'Use animations'
 ANIMATIONS_NOTE = 'Short, quiet movements when something appears or moves. Off: everything changes at once.'

@@ -94,5 +94,5 @@ def test_it_plays_once_the_setup_has_brought_the_programs(start, qtbot, clips, m
 @using('player')
 def test_it_is_on_for_settings_saved_before_it_was_there(tmp_path):
     saved = tmp_path / 'old.json'
-    saved.write_text(json.dumps({'look': 'monochrome'}), 'utf-8')
+    saved.write_text(json.dumps({'appearance': 'dark'}), 'utf-8')
     assert settings.Settings(saved).get(settings.PLAY_OPENED) is True

@@ -34,7 +34,7 @@ def test_settings_are_grouped_rows_with_switches_not_boxes(window):
     # each row: a title, a note in dim text, the control on the right; a thin line between rows (not the first)
     app_rows = page.groups['App'].rows
     assert [row.title.text() for row in app_rows] == [
-        'Language', texts.VIDEOS_AT_ONCE, texts.APPEARANCE, texts.LOOK, texts.ANIMATIONS, texts.TRAY,
+        'Language', texts.VIDEOS_AT_ONCE, texts.APPEARANCE, texts.ANIMATIONS, texts.TRAY,
         texts.START_WITH_WINDOWS, texts.BRING_FORWARD, texts.TELL_WHEN_DONE, texts.PLAY_OPENED, texts.OPEN_WITH]
     assert page.language.parentWidget() is app_rows[0] and page.parallel_files.parentWidget() is app_rows[1]
     assert app_rows[1].note_labels[0].property('role') == 'dim'

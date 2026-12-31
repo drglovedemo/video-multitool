@@ -1,4 +1,4 @@
-"""The keyboard: a filled button (a page's one action, a dialog's button, the open page, the chosen part of a choice)
+"""The keyboard: a filled button (a page's one action, a dialog's button, the chosen part of a choice)
 shows a ring 2 px inside its edge while the person is on the keyboard, and Tab goes through the window as it is read.
 Keys and clicks are sent to hidden windows, never to the real keyboard or mouse."""
 import pytest
@@ -10,12 +10,13 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFileDialog, QLi
 
 from app import registry
 from app.window import MainWindow
-from core import looks, theme, widgets
+from core import theme, widgets
 from tests.pages import using
 
 pytestmark = pytest.mark.gui
 
-FILLED = ('main', 'primary', 'page', 'segment', 'big segment')
+FILLED = ('main', 'primary', 'segment', 'big segment')
+BESIDE = 12                                     # px from a button's end: past the ring's round corner, before the words
 WORDS = 'Ágjpy ready'                           # an accent above and tails below: what a smaller room would cut first
 
 
@@ -47,9 +48,6 @@ def filled(kind: str):
         layout.addWidget(choice)
         return host, line, choice.buttons['a']
     button = widgets.button(WORDS, None, kind)
-    if kind == 'page':
-        button.setCheckable(True)
-        button.setChecked(True)
     layout.addWidget(button)
     return host, line, button
 
@@ -112,10 +110,10 @@ def test_a_filled_button_gets_a_ring_inside_its_edge_from_the_keyboard(qtbot, mo
     assert button.size() == size and button.sizeHint().height() == size.height()
     ring, fill = ring_at(kind)
     for inside, colour in [(at, 'on_inverse') for at in ring] + [(at, 'inverse') for at in fill]:      # on all four sides
-        for x, y in ((inside, height // 2), (width - 1 - inside, height // 2), (8, inside), (8, height - 1 - inside)):
+        for x, y in ((inside, height // 2), (width - 1 - inside, height // 2), (BESIDE, inside), (BESIDE, height - 1 - inside)):
             assert near(image.pixelColor(x, y), p[colour]), (x, y, image.pixelColor(x, y).name())
     # the words are where they were, and whole
-    inner = (max(ring) + 1, max(ring) + 1, width - 2 * max(ring) - 2, height - 2 * max(ring) - 2)
+    inner = (BESIDE, max(ring) + 1, width - 2 * BESIDE, height - 2 * max(ring) - 2)
     assert image.copy(*inner) == at_rest.copy(*inner)
 
 
@@ -136,7 +134,7 @@ def test_a_click_takes_the_ring_away(qtbot, app_look, kind):
     assert not ringed(picture(button), kind)
 
 
-@pytest.mark.parametrize('kind', ('main', 'primary', 'page'))
+@pytest.mark.parametrize('kind', ('main', 'primary'))
 def test_no_ring_when_the_focus_moves_there_by_itself_after_a_click(qtbot, app_look, kind):
     """A box that had the focus goes away (another page, a switched-off field): Qt hands the focus on, as if by Tab."""
     host, line, button = filled(kind)
@@ -149,7 +147,6 @@ def test_no_ring_when_the_focus_moves_there_by_itself_after_a_click(qtbot, app_l
     assert not ringed(picture(button), kind)
 
 
-@pytest.mark.parametrize('app_look', looks.KEYS, indirect=True)
 def test_no_ring_on_the_next_page_after_a_text_box_was_left_with_the_mouse(qtbot, app_look):
     """Nor on a button that is not filled, whose ring the style sheet draws. The first key shows where the focus is."""
     host, stack, button = QWidget(), QStackedWidget(), widgets.button('Choose file', None, 'line')
@@ -206,7 +203,6 @@ def window(qtbot, app_look, monkeypatch):
 
 
 @using('qr')
-@pytest.mark.parametrize('app_look', looks.KEYS, indirect=True)
 def test_no_ring_in_the_app_after_a_click_on_another_page(window, qtbot):
     """From the text box of a page to every other page, with the mouse alone."""
     def rings():

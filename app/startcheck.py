@@ -120,7 +120,7 @@ def https_certificates() -> int:
 
 
 def drawn(window) -> int:
-    """How many pages were drawn, in the look that is on. An error while drawing stops nothing in the app, and Qt only prints
+    """How many pages were drawn. An error while drawing stops nothing in the app, and Qt only prints
     that it cannot read a style sheet: here both are errors."""
     from PySide6.QtCore import qInstallMessageHandler
     from PySide6.QtWidgets import QWidget
@@ -152,7 +152,7 @@ def drawn(window) -> int:
 def report(window) -> dict:
     """What loaded: the time the window was up, every module (and failures), the pages, a little real work."""
     from core import theme
-    shown_at, opened_in = time.time(), theme.shown()
+    shown_at, styled = time.time(), theme.shown()
     failed = {}
     names = module_names()
     for name in names + list(LATER):
@@ -185,7 +185,7 @@ def report(window) -> dict:
     for tool in registry.discover():
         if tool.spec is not None and tool.spec.id not in window.tool_widgets:
             failed[f'page {tool.name}'] = 'the page was not built'
-    return {'shown_at': shown_at, 'version': __version__, 'packaged': launch.packaged(), 'look': opened_in,
+    return {'shown_at': shown_at, 'version': __version__, 'packaged': launch.packaged(), 'styled': styled,
             'python': sys.version.split()[0], 'imported': names, 'failed': failed, 'work': work,
             'tools': sorted(window.tool_widgets), 'tool_errors': len(window.findChildren(ToolError))}
 

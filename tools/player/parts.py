@@ -237,19 +237,14 @@ class SeekStrip(QWidget):
             strip.paint(painter, place, self.frames, done=(x - place.x()) / max(1.0, place.width()),
                         state='working' if playing else 'paused', gives=strip.bar_room(self))
             self._marks(painter, place.y(), place.height())
-            if theme.look().playhead:
-                strip.playhead(painter, x, 1, self.height() - 1)
-            else:
-                painter.fillRect(QRectF(x - 1, place.y() - theme.FRAME, 2, place.height() + 2 * theme.FRAME),
-                                 QColor(theme.PALETTE['live' if playing else 'text']))
+            strip.playhead(painter, x, 1, self.height() - 1)
             return
         middle = place.center().y()
         painter.fillRect(QRectF(place.x(), middle - 1, place.width(), 2), QColor(theme.PALETTE['edge']))
         self._marks(painter, middle - 4, 8)
         if self.session.clip is not None:
             painter.fillRect(QRectF(place.x(), middle - 1, x - place.x(), 2), QColor(theme.PALETTE['text']))
-            knob = QRectF(x - 7, middle - 7, 14, 14) if theme.look().corner else QRectF(x - 2, middle - 8, 4, 16)
-            theme.fill(painter, knob, theme.PALETTE['live' if playing else 'text'], min(7, theme.look().corner))
+            theme.fill(painter, QRectF(x - 7, middle - 7, 14, 14), theme.PALETTE['live' if playing else 'text'], 7)
 
 
     def _marks(self, painter: QPainter, y: float, high: float):
@@ -482,7 +477,7 @@ class Sign(QWidget):
 
     def paintEvent(self, _event):       # noqa: N802
         painter = QPainter(self)
-        theme.fill(painter, self.rect(), theme.PALETTE['raised'], theme.look().corner)
+        theme.fill(painter, self.rect(), theme.PALETTE['raised'])
         painter.setPen(QColor(theme.PALETTE['text']))
         painter.setFont(self.font())
         painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.text)

@@ -1,9 +1,10 @@
-"""The look of the whole app, "Monitors": the one file with its colours, sizes, fonts, style sheet and app icon.
+"""The look of the app, "Monochrome": the one file with its colours, sizes, corners, fonts, style sheet and app icon.
 
-Black and white, square corners, no shadows and no boxes in boxes. Pictures are the only colour, with two exceptions:
-**red** (``live``) marks what is being worked on or played right now, **amber** (``warning``) what needs attention, always
-with a sign or a word. Figures are set in Spline Sans Mono, words in Spline Sans. The rules: DESIGN.md. Icons:
-core/icons.py; fonts: core/fonts.py; frame strips: core/strip.py.
+Black, white and grey, in light and in dark, and every control a soft, filled key with round corners and a thin rim (``edge``: it
+is what makes a key's edge visible, 3:1 on the window in both modes). Pictures are the only colour, with one exception: **amber**
+(``warning``) marks what needs attention, always with a sign or a word. What is being worked on or played right now (``live``) has
+a frame, a percentage or a playhead in the colour of the words. Figures are set in Spline Sans Mono, words in Spline Sans. The
+rules: DESIGN.md. Icons: core/icons.py; fonts: core/fonts.py; frame strips: core/strip.py; the bar at the top: app/bars.py.
 """
 from __future__ import annotations
 
@@ -12,9 +13,9 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QRectF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QGuiApplication, QIcon, QImage, QPainter, QPalette, QPixmap
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QWidget
 
-from . import fonts, hidden, looks, monochrome, system
+from . import fonts, hidden, system
 
 
 # ---------- colours ----------
@@ -29,35 +30,34 @@ def mix(a: str, b: str, amount: float) -> str:
 
 # Every colour of the app. Widgets ask for these names, never for a literal.
 DARK = {
-    'ground': '#121212',        # the window
-    'raised': '#202020',        # the bar at the top, the bar at the bottom, an area to drop files on, menus
-    'field': '#0b0b0b',         # text boxes, lists
-    'line': '#343434',          # thin lines between rows, the outline of what is switched off
-    'edge': '#6a6a6a',          # the outline of buttons and boxes: 3:1 on the ground
-    'text': '#f2f2f2',
-    'muted': '#a2a2a2',         # secondary words, words of what is switched off
-    'inverse': '#efefef',       # the open page, the chosen part, the page's one action
-    'on_inverse': '#101010',    # words on it
-    'hover': '#2b2b2b',         # under the mouse; the ground of menus-in-a-line
-    'pressed': '#383838',
-    'selection': '#383838',     # chosen rows
-    'live': '#ff4433',          # working or playing right now, nothing else
+    'ground': '#000000',        # the window
+    'raised': '#111111',        # the bar at the top, the bar at the bottom, an area to drop files on, menus
+    'field': '#0a0a0a',         # lists
+    'line': '#2c2c2c',          # thin lines between rows, the rim of what is switched off
+    'edge': '#666666',          # the rim of keys, boxes and trays: 3:1 on the ground
+    'text': '#f5f5f5',
+    'muted': '#a3a3a3',         # secondary words, words of what is switched off
+    'inverse': '#f5f5f5',       # the chosen part, the page's one action
+    'on_inverse': '#000000',    # words on it
+    'hover': '#1c1c1c',         # the face of a key and a text box; a quiet button under the mouse
+    'pressed': '#333333',
+    'selection': '#2a2a2a',     # chosen rows
+    'live': '#f5f5f5',          # working or playing right now, nothing else
     'warning': '#f2b84a',       # needs attention, always with a sign or a word
-    'veil': '#121212',          # laid half see-through over frames that are not done
+    'veil': '#000000',          # laid half see-through over frames that are not done
     'stage': '#000000',         # behind a playing picture
 }
 LIGHT = {
-    'ground': '#e9e9e9', 'raised': '#d9d9d9', 'field': '#fbfbfb', 'line': '#bcbcbc', 'edge': '#7a7a7a',
-    'text': '#121212', 'muted': '#525252', 'inverse': '#141414', 'on_inverse': '#f6f6f6',
-    'hover': '#cfcfcf', 'pressed': '#bebebe', 'selection': '#c8c8c8',
-    'live': '#d42314', 'warning': '#754a00', 'veil': '#e9e9e9', 'stage': '#7c7c7c',
+    'ground': '#ffffff', 'raised': '#f3f3f3', 'field': '#ffffff', 'line': '#dcdcdc', 'edge': '#878787',
+    'text': '#000000', 'muted': '#555555', 'inverse': '#000000', 'on_inverse': '#ffffff',
+    'hover': '#ececec', 'pressed': '#d6d6d6', 'selection': '#e2e2e2',
+    'live': '#000000', 'warning': '#754a00', 'veil': '#ffffff', 'stage': '#7c7c7c',
 }
-# The three made-up videos in the small windows that show a look (app/look_cards.py): sky, hills, ground. Pictures, not colours of the app.
-SAMPLES = (('#8fb8cf', '#4d7186', '#c9a878'), ('#e8a35c', '#8a4a4e', '#3b2c3a'), ('#a9c3a0', '#55794f', '#2f4a35'))
+SHEET = {'ground': '#121212', 'text': '#f2f2f2', 'muted': '#a2a2a2'}       # a saved picture sheet: a file, so nothing on the screen changes it
+SUBTITLE, SUBTITLE_RIM = '#f2f2f2', '#000000'      # the letters over a playing video and their outline, in light and dark alike
 VEIL = 0.5                      # how strongly the veil covers a frame that is not done
 
-PALETTES = {'light': LIGHT, 'dark': DARK}         # Monitors'; the look in use: look().palette(mode)
-LOOKS = {looks.MONITORS: looks.Look(looks.MONITORS, LIGHT, DARK), looks.MONOCHROME: monochrome.LOOK}     # core/looks.py
+PALETTES = {'light': LIGHT, 'dark': DARK}
 MODES = ('system', 'light', 'dark')
 
 # The ONE palette the app reads: a dict that ``apply`` refills in place, so every module that holds PALETTE sees the new
@@ -65,7 +65,6 @@ MODES = ('system', 'light', 'dark')
 PALETTE = dict(LIGHT)
 _forced = [False]       # whether the platform was told an explicit scheme (and must be released for 'system')
 _state = {'mode': 'light',      # the palette now in use ('light' or 'dark')
-          'look': looks.DEFAULT,        # the look now in use (core/looks.py)
           'font': False}        # whether apply has made the body font the application's font (hold_font)
 
 
@@ -73,16 +72,27 @@ _state = {'mode': 'light',      # the palette now in use ('light' or 'dark')
 
 SIDE = 20               # a page's margin left and right
 GAP = 6                 # between two frames, and between things that belong together
-BAR = 42                # the bar at the top: pages and window buttons
+BAR = 48                # the bar at the top: pages and window buttons (its other measures: app/bars.py)
 FOOTER = 34             # the bar at the bottom
-PAGE_KEY = 40           # a page's name in the bar (the bar is 2 px higher)
 SMALL_KEY = 28          # ordinary buttons and text boxes
 KEY = 38                # the buttons and boxes of a page's command line
 MAIN_KEY = 40           # the page's one action
 ICON = 18               # icons on buttons; 11 for the small arrow of a menu
 ARROW = 11
-LINE = 1                # every outline; the red and amber frames and a kept part's frame are 2
+ARROW_GAP = 4           # between a menu key's words and its small arrow
+MENU_GAP = 6            # between a button and the menu under it, in the bar at the top
+LINE = 1                # every outline; the frame of what is worked on, the amber one and a kept part's frame are 2
 FRAME = 2
+
+# Corners. Pictures and frames keep square ones: they are the video, not a control.
+CORNER = 9              # a key, a box, a chosen row, a swatch
+BIG_CORNER = 11         # the page's one action, a dialog's button, the tray round a choice
+AREA_CORNER = 16        # an area to drop files on
+LIST_CORNER = 12        # lists
+MENU_CORNER, ITEM_CORNER = 11, 7        # a menu and what is chosen in it
+CHECK_CORNER = 5        # a check box
+SWITCH_CORNER = 9       # an on/off switch
+RING, RING_LOW, RING_CORNER = 4, 3, 6   # the keyboard's ring inside a filled button: px from its edge, in a low button, its corner
 
 BODY = 13               # text sizes: body
 SMALL = 12              # data in lines of figures, notes
@@ -134,13 +144,19 @@ def __getattr__(name: str):
 def build_qss(p: dict) -> str:
     sans, mono = fonts.css(SANS), fonts.css(MONO) + ', monospace'
     arrow = 'light' if QColor(p['ground']).lightness() < 128 else 'dark'
-    main = mix(p['inverse'], p['ground'], 0.18)
+    face, over = p['hover'], mix(p['hover'], p['pressed'], 0.55)        # a key, and under the mouse
+    bright = mix(p['inverse'], p['ground'], 0.18)                       # a filled key under the mouse
+    keys = ', '.join(f'QPushButton[role="{role}"]{{}}' for role in ('line', 'outlined', 'menu'))
+    boxes = 'QLineEdit{}, QPlainTextEdit{}, QTextEdit{}, QSpinBox{}, QDoubleSpinBox{}, QComboBox{}'
+
+    def every(what: str, state: str = '') -> str:
+        return what.replace('{}', state)
     return f"""
 * {{ color: {p['text']}; }}   /* the body font is the application's font (app_font), not a rule here */
 QWidget {{ background: transparent; }}
 QMainWindow, QDialog, QWidget#Page, QStackedWidget#Pages {{ background: {p['ground']}; }}
 QToolTip {{ font-family: {sans}; font-size: {BODY}px; background: {p['inverse']}; color: {p['on_inverse']};
-    border: 0; padding: 5px 8px; }}
+    border: 0; border-radius: {ITEM_CORNER}px; padding: 5px 8px; }}
 
 /* words */
 QLabel[role="big_title"] {{ font-size: {DROP}px; font-weight: 500; }}
@@ -155,125 +171,144 @@ QLabel[role="clock"] {{ font-family: {mono}; font-size: {CLOCK}px; }}
 QLabel[kind="percent"] {{ font-size: {PERCENT}px; font-weight: 600; }}
 QLabel[kind="row"] {{ font-size: {NAME}px; font-weight: 500; }}
 QLabel[kind="strong"] {{ font-weight: 500; }}
-QLabel[role="brand"] {{ color: {p['muted']}; font-size: {SMALL}px; }}
 QLabel[role="error"], QLabel[role="warning"] {{ color: {p['warning']}; }}
 
 /* the two bars, areas and lines */
 QWidget#TitleBar, QFrame#BottomBar, QFrame[role="drop"], QFrame#Problem {{ background: {p['raised']}; }}
+QFrame[role="drop"] {{ border-radius: {AREA_CORNER}px; }}
+QFrame#Problem {{ border-radius: {LIST_CORNER}px; }}
 QFrame[role="divider"] {{ background: {p['line']}; border: none; }}
 QFrame#Drawer {{ background: {p['ground']}; border-top: 1px solid {p['line']}; }}
 
-/* buttons. No role: quiet, words only. "line": outlined, for a page's lesser actions. "main": the page's one action.
-   "primary": the same in an ordinary button's size (dialogs, Settings). "menu": opens a list, in a command line.
-   "page": a page's name in the bar. "segment": one part of a choice. "outlined": an outlined ordinary button. */
-QPushButton {{ background: transparent; border: 1px solid transparent; padding: 0 8px; min-height: {SMALL_KEY - 2}px; }}
+/* buttons: soft keys with a thin rim. No role: quiet, words only. "line": a page's lesser actions. "main": the page's one
+   action. "primary": the same in an ordinary button's size (dialogs, Settings). "menu": opens a list, in a command line.
+   "segment": one part of a choice. "outlined": an ordinary button. "page", "caption": painted by app/bars.py. */
+QPushButton {{ background: transparent; border: 1px solid transparent; border-radius: {CORNER}px; outline: 0; padding: 0 8px;
+    min-height: {SMALL_KEY - 2}px; }}
 QPushButton:hover {{ background: {p['hover']}; }}
 QPushButton:pressed {{ background: {p['pressed']}; }}
-QPushButton:checked, QPushButton[open="true"] {{ background: {p['hover']}; }}
-QPushButton[role="outlined"] {{ border-color: {p['edge']}; padding: 0 11px; }}
-QPushButton[role="line"] {{ border-color: {p['edge']}; padding: 0 16px; min-height: {KEY - 2}px; }}
-QPushButton[role="menu"] {{ background: {p['hover']}; padding: 0 11px; min-height: {KEY - 2}px; font-family: {mono}; }}
-QPushButton[role="menu"]:hover {{ background: {p['pressed']}; }}
-QPushButton[role="menu"][words="true"] {{ font-family: {sans}; }}
-QPushButton[role="primary"] {{ background: {p['inverse']}; color: {p['on_inverse']}; padding: 0 13px; font-weight: 500; }}
+QPushButton:checked {{ background: {p['hover']}; }}
+QPushButton[role="outlined"] {{ padding: 0 11px; }}
+QPushButton[role="line"] {{ padding: 0 16px; min-height: {KEY - 2}px; }}
+QPushButton[role="menu"] {{ padding: 0 11px; min-height: {KEY - 2}px; }}
+QPushButton[role="primary"] {{ background: {p['inverse']}; color: {p['on_inverse']}; padding: 0 13px; font-weight: 500;
+    border-radius: {BIG_CORNER}px; }}
 QPushButton[role="main"] {{ background: {p['inverse']}; color: {p['on_inverse']}; padding: 0 25px;
-    min-height: {MAIN_KEY - 2}px; font-size: {STRONG}px; font-weight: 600; }}
+    min-height: {MAIN_KEY - 2}px; font-size: {STRONG}px; font-weight: 600; border-radius: {BIG_CORNER}px; }}
 QPushButton[strong="true"] {{ font-size: {STRONG}px; font-weight: 600; }}     /* "Stop" in the place of the main action, */
 QPushButton[strong="true"][role="line"] {{ min-height: {MAIN_KEY - 2}px; }}      /* and as high: nothing under it moves */
-QPushButton[role="primary"]:hover, QPushButton[role="main"]:hover {{ background: {main}; }}
+QPushButton[role="primary"]:hover, QPushButton[role="main"]:hover {{ background: {bright}; }}
 QPushButton[role="primary"]:pressed, QPushButton[role="main"]:pressed {{ background: {p['muted']}; }}
 QPushButton[role="icon"] {{ padding: 0; min-width: 28px; }}
 QPushButton[low="true"] {{ min-height: 20px; font-weight: 500; }}   /* in a line of words */
-QPushButton[role="words"], QPushButton[role="words"]:hover {{ background: transparent; padding: 0; text-align: left; }}
+QPushButton[role="words"], QPushButton[role="words"]:hover {{ background: transparent; border-radius: 4px; padding: 0;
+    text-align: left; }}
 QPushButton[role="words"]:hover {{ text-decoration: underline; }}
-QPushButton[role="page"] {{ color: {p['muted']}; padding: 0 8px; min-height: {PAGE_KEY - 2}px; }}
-QPushButton[role="page"]:hover {{ color: {p['text']}; }}
-QPushButton[role="page"]:checked, QPushButton[role="page"]:checked:hover {{ background: {p['inverse']};
-    color: {p['on_inverse']}; font-weight: 500; }}
-QFrame[role="choice"] {{ border: 1px solid {p['edge']}; }}
-QPushButton[role="segment"] {{ padding: 0 11px; min-height: {SMALL_KEY - 4}px; }}
-QPushButton[role="segment"][big="true"] {{ padding: 0 14px; min-height: {KEY - 2}px; }}
+QPushButton:disabled {{ color: {p['muted']}; }}
+{every(keys)} {{ background: {face}; border: 1px solid {p['edge']}; font-weight: 500; }}
+{every(keys, ':hover')} {{ background: {over}; }}
+{every(keys, ':pressed')} {{ background: {p['pressed']}; }}
+QPushButton[open="true"] {{ background: {p['pressed']}; }}      /* a key that stays in: what it opens is open */
+{every(keys, ':checked')} {{ background: {p['pressed']}; border-color: {p['text']}; }}
+{every(keys, ':disabled')} {{ background: transparent; border-color: {p['line']}; }}
+QPushButton[role="primary"]:disabled, QPushButton[role="main"]:disabled {{ background: {face}; color: {p['muted']}; }}
+QPushButton[role="page"] {{ min-height: 0; padding: 0; border: 0; }}
+QPushButton[role="caption"], QPushButton[role="caption_close"] {{ min-height: 0; padding: 0; border: 0; }}
+QToolButton[fieldbutton="true"] {{ background: transparent; border: none; border-radius: 5px; padding: 2px; }}
+QToolButton[fieldbutton="true"]:hover {{ background: {p['hover']}; }}
+
+/* a choice: one tray, the chosen part a filled key in it. (A part's margin comes off its padding: the Spanish rows have no
+   room to spare.) */
+QFrame[role="choice"] {{ background: {face}; border: 1px solid {p['edge']}; border-radius: {BIG_CORNER}px; }}
+QFrame[role="choice"]:disabled {{ background: transparent; border-color: {p['line']}; }}
+QPushButton[role="segment"] {{ border-radius: {CORNER - 1}px; margin: 2px; padding: 0 9px; min-height: {SMALL_KEY - 8}px; }}
+QPushButton[role="segment"][big="true"] {{ padding: 0 11px; min-height: {KEY - 6}px; }}
+QPushButton[role="segment"]:hover {{ background: {p['pressed']}; }}
 QPushButton[role="segment"]:checked, QPushButton[role="segment"]:checked:hover {{ background: {p['inverse']};
     color: {p['on_inverse']}; font-weight: 500; }}
-QPushButton[role="caption"], QPushButton[role="caption_close"] {{ border: 0; padding: 0; min-height: {BAR}px; }}
-QToolButton[fieldbutton="true"] {{ background: transparent; border: none; padding: 2px; }}
-QToolButton[fieldbutton="true"]:hover {{ background: {p['hover']}; }}
-QPushButton:disabled {{ color: {p['muted']}; }}
-QPushButton[role="outlined"]:disabled, QPushButton[role="line"]:disabled {{ border-color: {p['line']}; }}
-QPushButton[role="primary"]:disabled, QPushButton[role="main"]:disabled, QPushButton[role="menu"]:disabled {{
-    background: {p['raised']}; color: {p['muted']}; }}
-QFrame[role="choice"]:disabled {{ border-color: {p['line']}; }}
 QPushButton[role="segment"]:checked:disabled {{ background: {p['pressed']}; color: {p['text']}; }}
 
-/* keyboard focus: a 1 px line in the text colour; on a filled button a line inside its edge. Buttons only take focus with
-   the Tab key (core.widgets.tab_focus), so it never lingers after a mouse click. */
-QPushButton:focus {{ border: 1px solid {p['text']}; }}
-QPushButton[role="line"]:focus, QPushButton[role="outlined"]:focus {{ border: 2px solid {p['text']}; padding: 0 10px; }}
+/* the keyboard: a 2 px line in the colour of the words, in the rim's place, so nothing changes its size; a filled key has its
+   ring inside (core.widgets). Buttons only take the focus with the Tab key (core.widgets.tab_focus), so it never lingers
+   after a mouse click. */
+QPushButton:focus {{ border: 2px solid {p['text']}; padding: 0 7px; min-height: {SMALL_KEY - 4}px; }}
+QPushButton[role="icon"]:focus {{ padding: 0; min-width: 26px; }}
+QPushButton[role="words"]:focus {{ border: 1px solid {p['text']}; padding: 0; min-height: {SMALL_KEY - 2}px; }}    /* 2 px would touch its letters */
+QPushButton[low="true"]:focus {{ min-height: 18px; }}
+QPushButton[role="outlined"]:focus {{ padding: 0 10px; }}
 QPushButton[role="line"]:focus {{ padding: 0 15px; min-height: {KEY - 4}px; }}
 QPushButton[strong="true"][role="line"]:focus {{ min-height: {MAIN_KEY - 4}px; }}
-QPushButton[role="outlined"]:focus {{ min-height: {SMALL_KEY - 4}px; }}
-QPushButton[role="primary"]:focus, QPushButton[role="main"]:focus, QPushButton[role="page"]:checked:focus,
-QPushButton[role="segment"]:checked:focus {{ border: 2px solid {p['on_inverse']}; outline: 0; }}
-QPushButton[role="primary"]:focus {{ padding: 0 12px; min-height: {SMALL_KEY - 4}px; }}
-QPushButton[role="main"]:focus {{ padding: 0 24px; min-height: {MAIN_KEY - 4}px; }}
-QPushButton[role="page"]:checked:focus {{ padding: 0 7px; min-height: {PAGE_KEY - 4}px; }}
-QPushButton[role="segment"]:checked:focus {{ padding: 0 10px; min-height: {SMALL_KEY - 6}px; }}
-QPushButton[role="segment"][big="true"]:checked:focus {{ padding: 0 13px; min-height: {KEY - 4}px; }}
+QPushButton[role="menu"]:focus {{ padding: 0 10px; min-height: {KEY - 4}px; }}
+QPushButton[role="page"]:focus {{ min-height: 0; padding: 0; border: 0; }}
+QPushButton[role="segment"]:focus {{ padding: 0 8px; min-height: {SMALL_KEY - 10}px; }}
+QPushButton[role="segment"][big="true"]:focus {{ padding: 0 10px; min-height: {KEY - 8}px; }}
+QPushButton[role="primary"]:focus, QPushButton[role="main"]:focus, QPushButton[role="segment"]:checked:focus {{
+    border: 1px solid {p['inverse']}; }}
+QPushButton[role="primary"]:focus {{ padding: 0 13px; min-height: {SMALL_KEY - 2}px; }}
+QPushButton[role="main"]:focus {{ padding: 0 25px; min-height: {MAIN_KEY - 2}px; }}
+QPushButton[role="segment"]:checked:focus {{ padding: 0 9px; min-height: {SMALL_KEY - 8}px; }}
+QPushButton[role="segment"][big="true"]:checked:focus {{ padding: 0 11px; min-height: {KEY - 6}px; }}
 
 /* boxes */
-QLineEdit, QPlainTextEdit, QTextEdit, QSpinBox, QDoubleSpinBox, QComboBox {{ background: {p['field']};
-    border: 1px solid {p['edge']}; padding: 0 8px; min-height: {SMALL_KEY - 2}px;
-    selection-background-color: {p['inverse']}; selection-color: {p['on_inverse']}; }}
+{every(boxes)} {{ background: {face}; border: 1px solid {p['edge']}; border-radius: {CORNER}px; padding: 0 8px;
+    min-height: {SMALL_KEY - 2}px; selection-background-color: {p['inverse']}; selection-color: {p['on_inverse']}; }}
+QComboBox, QSpinBox, QDoubleSpinBox {{ font-family: {sans}; }}
 QPlainTextEdit, QTextEdit {{ padding: 6px 8px; }}
 QLineEdit, QPlainTextEdit, QTextEdit {{ placeholder-text-color: {p['muted']}; }}
-QLineEdit[role="figures"], QSpinBox, QDoubleSpinBox {{ font-family: {mono}; }}
-QLineEdit[big="true"] {{ background: {p['hover']}; border-color: {p['hover']}; min-height: {KEY - 2}px; padding: 0 11px;
-    font-family: {mono}; }}
+QLineEdit[role="figures"] {{ font-family: {mono}; }}
+QLineEdit[big="true"] {{ min-height: {KEY - 2}px; padding: 0 11px; font-family: {mono}; }}
 QLineEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover, QComboBox:hover {{ border-color: {p['text']}; }}
-QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus,
-QComboBox:on {{ border-color: {p['text']}; }}
+{every(boxes, ':focus')}, QComboBox:on {{ border: 2px solid {p['text']}; padding: 0 7px; min-height: {SMALL_KEY - 4}px; }}
+QPlainTextEdit:focus, QTextEdit:focus {{ padding: 5px 7px; min-height: {SMALL_KEY - 2}px; }}
+QLineEdit[big="true"]:focus {{ padding: 0 10px; min-height: {KEY - 4}px; }}
 QLineEdit[error="true"] {{ border-color: {p['warning']}; }}
-QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled {{ color: {p['muted']}; border-color: {p['line']}; }}
+QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled {{ background: transparent; color: {p['muted']};
+    border-color: {p['line']}; }}
+QComboBox {{ outline: 0; }}
 QComboBox::drop-down {{ border: none; width: 24px; }}
 QComboBox::down-arrow {{ image: url("{ICON_FOLDER}/caret-{arrow}.svg"); width: {ARROW}px; height: {ARROW}px; }}
 QComboBox::down-arrow:disabled {{ image: url("{ICON_FOLDER}/caret-{arrow}-off.svg"); }}
 QComboBoxPrivateContainer {{ background: transparent; border: none; }}
-QComboBox QAbstractItemView {{ background: {p['raised']}; border: 1px solid {p['edge']}; padding: 0; outline: 0; }}
-QComboBox QAbstractItemView::item {{ padding: 6px 10px 6px 28px; border: none; }}
+QComboBox QAbstractItemView {{ background: {p['raised']}; border: 1px solid {p['edge']}; border-radius: {MENU_CORNER}px;
+    padding: 4px; outline: 0; }}
+QComboBox QAbstractItemView::item {{ padding: 6px 10px 6px 28px; border: none; border-radius: {ITEM_CORNER}px; }}
 QComboBox QAbstractItemView::item:hover, QComboBox QAbstractItemView::item:selected {{ background: {p['pressed']};
     color: {p['text']}; }}
 /* check boxes: the box and its check mark are painted by core.style; the ::indicator rules give only the size */
-QCheckBox {{ spacing: 8px; border: 1px solid transparent; padding: 1px 3px; }}
+QCheckBox {{ spacing: 8px; border: 2px solid transparent; border-radius: {ITEM_CORNER}px; padding: 0 2px; outline: 0; }}
 QCheckBox::indicator, QAbstractItemView::indicator {{ width: 16px; height: 16px; }}
 QCheckBox:focus {{ border-color: {p['text']}; }}
-QSlider::groove:horizontal {{ background: {p['edge']}; height: 2px; }}
-QSlider::sub-page:horizontal {{ background: {p['text']}; height: 2px; }}
-QSlider::handle:horizontal {{ background: {p['text']}; width: 6px; height: 16px; margin: -7px 0; }}
+QCheckBox:disabled {{ color: {p['muted']}; }}
+QSlider {{ border: 2px solid transparent; border-radius: {CORNER}px; min-height: 18px; outline: 0; }}
+QSlider:focus {{ border: 2px solid {p['text']}; }}
+QSlider::groove:horizontal {{ background: {p['edge']}; height: 4px; border-radius: 2px; }}
+QSlider::sub-page:horizontal {{ background: {p['text']}; height: 4px; border-radius: 2px; }}
+QSlider::handle:horizontal {{ background: {p['text']}; width: 16px; height: 16px; margin: -6px 0; border-radius: 8px; }}
 QSlider::groove:horizontal:disabled, QSlider::sub-page:horizontal:disabled, QSlider::handle:horizontal:disabled {{
     background: {p['line']}; }}
-QSlider:focus {{ border: 1px solid {p['text']}; }}
 
 /* lists: thin lines, no stripes */
-QTableView, QTreeView, QListView {{ background: {p['field']}; border: 1px solid {p['line']}; gridline-color: {p['line']};
-    selection-background-color: {p['selection']}; selection-color: {p['text']}; outline: 0; }}
+QTableView, QTreeView, QListView {{ background: {p['field']}; border: 1px solid {p['line']}; border-radius: {LIST_CORNER}px;
+    gridline-color: {p['line']}; selection-background-color: {p['selection']}; selection-color: {p['text']}; outline: 0; }}
 QTableView:focus, QTreeView:focus, QListView:focus {{ border-color: {p['text']}; }}
-QHeaderView, QTableCornerButton::section {{ background: {p['field']}; border: none; }}
-QHeaderView::section {{ background: {p['field']}; color: {p['muted']}; border: none; border-bottom: 1px solid {p['line']};
+QHeaderView, QTableCornerButton::section {{ background: transparent; border: none; }}
+QHeaderView::section {{ background: transparent; color: {p['muted']}; border: none; border-bottom: 1px solid {p['line']};
     padding: 5px 8px; font-weight: 400; }}
 QHeaderView::section:hover {{ color: {p['text']}; }}
-QProgressBar {{ background: {p['line']}; border: none; min-height: 4px; max-height: 4px; }}
-QProgressBar::chunk {{ background: {p['text']}; }}
+QProgressBar {{ background: {p['line']}; border: none; border-radius: 2px; min-height: 4px; max-height: 4px; }}
+QProgressBar::chunk {{ background: {p['text']}; border-radius: 2px; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
 QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 2px; }}
-QScrollBar::handle {{ background: {p['edge']}; }}
+QScrollBar::handle {{ background: {p['edge']}; border-radius: 3px; }}
 QScrollBar::handle:hover {{ background: {p['text']}; }}
 QScrollBar::handle:vertical {{ min-height: 28px; }}
 QScrollBar::handle:horizontal {{ min-width: 28px; }}
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ width: 0; height: 0;
     background: none; }}
 QTabWidget::pane {{ border: none; }}
-QTabBar::tab {{ background: transparent; color: {p['muted']}; padding: 5px 10px; border: 1px solid transparent; }}
-QTabBar::tab:selected {{ background: {p['hover']}; color: {p['text']}; }}
+QTabBar::tab {{ background: transparent; color: {p['muted']}; padding: 5px 10px; border: 1px solid transparent;
+    border-radius: {CORNER}px; }}
+QTabBar::tab:selected {{ background: {p['pressed']}; color: {p['text']}; }}
 QTabBar::tab:hover {{ color: {p['text']}; }}
 QTabBar::tab:selected:focus {{ border-color: {p['text']}; }}
 QPlainTextEdit#Log, QPlainTextEdit#Details {{ font-family: {mono}; font-size: {SMALL}px; }}
@@ -281,14 +316,16 @@ QPlainTextEdit#Log, QPlainTextEdit#Details {{ font-family: {mono}; font-size: {S
 /* Settings and setup: rows on the ground with a thin line between them */
 QFrame#SettingGroup, QFrame#SetupGroup {{ border-top: 1px solid {p['line']}; }}
 QFrame#SettingRow, QFrame#SetupRow {{ border-bottom: 1px solid {p['line']}; }}
-QFrame#SettingRow[fold="true"]:hover {{ background: {p['raised']}; }}
-QFrame#SettingRow[problem="true"], QFrame#SetupRow[problem="true"] {{ background: {p['raised']}; }}
+QFrame#SettingRow[fold="true"]:hover, QFrame#SettingRow[problem="true"], QFrame#SetupRow[problem="true"] {{
+    background: {p['raised']}; border-radius: {CORNER}px; }}
 
-QMenu {{ background: {p['raised']}; border: 1px solid {p['edge']}; padding: 0; }}
-QMenu::item {{ padding: 7px 18px 7px 14px; border: none; background: transparent; }}
+QMenu {{ background: {p['raised']}; border: 1px solid {p['edge']}; border-radius: {MENU_CORNER}px; padding: 4px; }}
+QMenu::item {{ padding: 7px 18px 7px 14px; border: none; border-radius: {ITEM_CORNER}px; background: transparent; }}
 QMenu::item:selected {{ background: {p['inverse']}; color: {p['on_inverse']}; }}
 QMenu::item:disabled {{ color: {p['muted']}; background: transparent; }}
-QMenu::separator {{ height: 1px; background: {p['line']}; }}
+QMenu[pictures="true"]::item {{ padding-left: 8px; }}      /* the pages' menus: a picture, then the name */
+QMenu[pictures="true"]::icon {{ padding-left: 10px; }}
+QMenu::separator {{ height: 1px; margin: 4px 8px; background: {p['line']}; }}
 QSplitter::handle {{ background: transparent; }}
 QSplitter::handle:vertical {{ height: 6px; }}
 QSplitter::handle:vertical:hover {{ background: {p['edge']}; }}   /* Activity's height can be dragged */
@@ -299,8 +336,7 @@ QMessageBox QLabel#qt_msgboxex_icon_label, QMessageBox QLabel#qt_msgbox_label {{
 
 
 def current_qss() -> str:
-    own = look().sheet
-    return build_qss(PALETTE) + (own(PALETTE) if own else '')
+    return build_qss(PALETTE)
 
 
 # ---------- switching ----------
@@ -329,18 +365,13 @@ def current() -> str:
     return _state['mode']
 
 
-def look() -> looks.Look:
-    """The look in use: its corners and what else the painted parts need."""
-    return LOOKS[_state['look']]
-
-
 def is_dark() -> bool:
     return _state['mode'] == 'dark'
 
 
-def apply(mode: str = 'system', *, look: str | None = None, restyle: bool = True) -> str:
-    """Use the palette for ``mode`` ('system', 'light' or 'dark') of ``look`` (None: the one in use): refill PALETTE in
-    place, set the app's style sheet and tell every widget that has a ``retheme()`` method (icons made from the old colours). Returns the one now in use."""
+def apply(mode: str = 'system', *, restyle: bool = True) -> str:
+    """Use the palette for ``mode`` ('system', 'light' or 'dark'): refill PALETTE in place, set the app's style sheet and tell every
+    widget that has a ``retheme()`` method (icons made from the old colours). Returns the one now in use."""
     guard = QGuiApplication.instance()
     if guard is not None and hasattr(guard.styleHints(), 'setColorScheme'):
         # Qt 6.8+: an explicit choice also tells the platform (title bar, native dialogs); 'system' lets go again
@@ -352,10 +383,7 @@ def apply(mode: str = 'system', *, look: str | None = None, restyle: bool = True
             guard.styleHints().setColorScheme(Qt.ColorScheme.Unknown)
     name = resolve(mode)
     before = dict(PALETTE)
-    if look is not None:
-        _state['look'] = looks.usable(look)
-    PALETTE.clear()
-    PALETTE.update(LOOKS[_state['look']].palette(name))
+    PALETTE.update(PALETTES[name])
     _state['mode'] = name
     if restyle:
         app = QApplication.instance()
@@ -365,31 +393,22 @@ def apply(mode: str = 'system', *, look: str | None = None, restyle: bool = True
     return name
 
 
-def shown() -> str:
-    """The key of the look the open app really has on, for its start check; 'none' when no look's style sheet is on."""
-    from PySide6.QtWidgets import QApplication
+def shown() -> bool:
+    """Does the open app really have its style sheet on? For its start check."""
     app = QApplication.instance()
-    return look().key if app is not None and app.styleSheet() == current_qss() else 'none'
+    return app is not None and app.styleSheet() == current_qss()
 
 
-def box(painter, place, corner: float | None = None) -> None:
-    """A box with the painter's own pen and brush, with the look's corners (``corner``: others than its usual ones)."""
-    corner = look().corner if corner is None else corner
-    if not corner:
-        painter.drawRect(place)
-        return
+def box(painter, place, corner: float = CORNER) -> None:
+    """A box with round corners, with the painter's own pen and brush."""
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.drawRoundedRect(place, corner, corner)
     painter.restore()
 
 
-def fill(painter, place, colour: str, corner: float | None = None) -> None:
-    """A filled area with the look's corners: a chosen row, a swatch, a handle."""
-    corner = look().corner if corner is None else corner
-    if not corner:
-        painter.fillRect(place, QColor(colour))
-        return
+def fill(painter, place, colour: str, corner: float = CORNER) -> None:
+    """A filled area with round corners: a chosen row, a swatch, a handle."""
     painter.save()
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(QColor(colour))
@@ -402,8 +421,8 @@ def _restyle(app, before: dict) -> None:
 
     Fast on purpose (a switch took 2.2 s on Windows before). Changing the sheet of a running app makes Qt
     restyle every widget once for each level of windows and boxes above it (about ten times each here). Taking the sheet
-    off first and then setting the new one restyles each widget twice instead; the end result is the same as a fresh
-    start (tests/test_dark_mode.py checks). The visible windows stop drawing meanwhile, so they repaint once at the end
+    off first and then setting the new one restyles each widget twice instead (``_Aside`` keeps the first of the two short); the end
+    result is the same as a fresh start (tests/test_dark_mode.py checks). The visible windows stop drawing meanwhile, so they repaint once at the end
     instead of showing the in-between plain look.
 
     The body font is set before and after the sheet, and in between by core.style (``hold_font``): a sheet change gives
@@ -412,7 +431,7 @@ def _restyle(app, before: dict) -> None:
     from . import moves
     _state['font'] = True        # from now on the app's style keeps the body font (hold_font)
     windows = [window for window in app.topLevelWidgets() if window.isVisible() and window.updatesEnabled()]
-    with moves.recoloured(windows):         # what is seen stays meanwhile, and goes over into the new look
+    with moves.recoloured(windows):         # what is seen stays meanwhile, and goes over into the new colours
         _put_on(app, before, windows)
 
 
@@ -422,9 +441,14 @@ def _put_on(app, before: dict, windows: list) -> None:
     try:
         app.setFont(app_font())
         app.setPalette(native_palette())      # before the sheet, so each widget's colours are worked out only once
-        if app.styleSheet():
-            app.setStyleSheet('')
-        app.setStyleSheet(current_qss())
+        aside = _Aside(app)
+        try:
+            if app.styleSheet():
+                app.setStyleSheet('')
+            aside.back(own_sheets=False)
+            app.setStyleSheet(current_qss())
+        finally:
+            aside.back()
         app.setFont(app_font())     # for widgets made from now on, also where core.style is not in use (tests)
         _remap_items(app, before, PALETTE)
         for widget in app.allWidgets():
@@ -435,9 +459,63 @@ def _put_on(app, before: dict, windows: list) -> None:
                 except Exception:       # one widget must not stop the others from restyling
                     pass
             widget.update()
+        aside.restyle_own_sheets()
+        _lay_out(app)
     finally:
         for window in windows:
             window.setUpdatesEnabled(True)      # and repaint, once
+
+
+class _Aside:
+    """While the app's sheet is changed, two kinds of work that Qt would do for nothing are left out:
+
+    - between the old sheet and the new one no widget is told of a new style (Qt tells those without WA_SetStyle): each
+      would work out its size and place in the plain look. Qt still takes the old sheet off every widget;
+    - a widget with a sheet of its own and all inside it are passed over by both changes (Qt restyles those with
+      WA_WState_Polished): Qt would restyle them again for each level of boxes. Setting their own sheet again once the new
+      app sheet is on restyles them, once."""
+
+    def __init__(self, app):
+        every = app.allWidgets()
+        polished, own_style = Qt.WidgetAttribute.WA_WState_Polished, Qt.WidgetAttribute.WA_SetStyle
+        self.own_sheets = [(widget, widget.styleSheet()) for widget in every if widget.styleSheet()]
+        self.inside = {part for widget, _ in self.own_sheets for part in (widget, *widget.findChildren(QWidget))}
+        self.marks = [(widget, own_style, False) for widget in every if not widget.testAttribute(own_style)]
+        self.marks += [(widget, polished, True) for widget in self.inside if widget.testAttribute(polished)]
+        for widget, mark, usual in self.marks:
+            widget.setAttribute(mark, not usual)
+
+    def back(self, own_sheets: bool = True) -> None:
+        """Put the marks back; ``own_sheets=False``: not yet those of the widgets with their own sheet."""
+        for widget, mark, usual in self.marks:
+            if own_sheets or widget not in self.inside:
+                try:
+                    widget.setAttribute(mark, usual)
+                except RuntimeError:        # deleted meanwhile
+                    pass
+
+    def restyle_own_sheets(self) -> None:
+        for widget, before in self.own_sheets:
+            try:
+                if widget.styleSheet() == before:       # else ``retheme()`` has just given it a new one
+                    widget.setStyleSheet(before)
+            except RuntimeError:        # deleted meanwhile
+                pass
+
+
+def _lay_out(app) -> None:
+    """Lay the visible widgets out in their new fonts and margins, the innermost first. Left to itself Qt starts anywhere and lays a
+    page out again each time a part of it changes its size."""
+    def depth(widget) -> int:
+        steps = 0
+        while (widget := widget.parentWidget()) is not None:
+            steps += 1
+        return steps
+    for widget in sorted((w for w in app.allWidgets() if w.isVisible() and w.layout() is not None), key=depth, reverse=True):
+        try:
+            widget.layout().activate()
+        except RuntimeError:        # deleted meanwhile
+            pass
 
 
 def plain() -> None:
@@ -554,7 +632,7 @@ def rescheme(get_mode) -> None:
 # ---------- the app icon ----------
 
 # Four frames on a black square with round corners: two done (white), one being worked on (an outline), one still to come
-# (grey). The same picture everywhere: both looks, light and dark, Windows and Mac. Measured on a 128-unit grid.
+# (grey). The same picture everywhere: light and dark, Windows and Mac. Measured on a 128-unit grid.
 LOGO_GROUND, LOGO_WHITE, LOGO_GREY = '#000000', '#f2f2f2', '#8c8c8c'
 LOGO_CORNER, FRAME_CORNER = 28, 6
 MAC_ICON_MARGIN = 0.1           # macOS draws icons about 80 % of the canvas, with empty space round them

@@ -9,7 +9,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLineEdit,
                                QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from core import language, looks, motion, parallel, proc, programs, safety, system, theme
+from core import language, motion, parallel, proc, programs, safety, system, theme
 from core.details import job_text, show_details
 from core.errors import MultitoolError, ToolNotFound
 from core.jobs import CANCELLED
@@ -21,7 +21,6 @@ from core.widgets import (EmptyHint, SettingGroup, SettingRow, Switch, button, f
 
 from . import autostart, checkup, fileassoc, focus, keys_window, launch, selftest, texts, tray, window_texts
 from .folds import Fold
-from .look_cards import LookRow
 from .parts import StatusLabel, set_problem
 from .setup import runner as setup_runner
 from .setup import sources as setup_sources
@@ -230,10 +229,6 @@ class SettingsPage(QWidget):
         self.appearance.setAccessibleName(texts.APPEARANCE)
         self.appearance.currentIndexChanged.connect(lambda: self.set_appearance(self.appearance.currentData()))
         app_group.add(SettingRow(texts.APPEARANCE, texts.APPEARANCE_NOTE, self.appearance, buddy=self.appearance))
-        # The look: applied at once too (core.looks)
-        look_row = app_group.add(LookRow(looks.usable(ctx.settings.get(looks.SETTING))))
-        self.look = look_row.cards
-        self.look.picked.connect(self.set_look)
         # Animations
         self.animations = Switch(checked=ctx.settings.get(motion.SETTING) is not False)
         self.animations.setAccessibleName(texts.ANIMATIONS_NAME)
@@ -502,7 +497,6 @@ class SettingsPage(QWidget):
             from .setup.window import SetupWindow
             self.setup_window = SetupWindow(self.installs, self.window(), self.built_language)
             self.setup_window.language_chosen.connect(self.language_chosen)
-            self.setup_window.look_chosen.connect(self.set_look)
             self.setup_window.appearance_chosen.connect(lambda mode: self.appearance.setCurrentIndex(self.appearance.findData(mode)))
             self.setup_window.restart_wanted.connect(self.restart_wanted)
             self.setup_window.finished.connect(self._setup_closed)
@@ -528,11 +522,6 @@ class SettingsPage(QWidget):
         """Save light, dark or the computer's own and switch the whole app to it now (no restart)."""
         self.ctx.settings.set('appearance', mode)
         theme.apply(mode)
-
-    def set_look(self, key: str):
-        """Save the look chosen here and switch the whole app to it now (no restart); light or dark stays as it is."""
-        self.ctx.settings.set(looks.SETTING, key)
-        theme.apply(self.ctx.settings.get('appearance') or 'system', look=key)
 
     # ----- language -----
     def set_language(self, code: str):

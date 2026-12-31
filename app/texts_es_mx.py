@@ -79,11 +79,6 @@ AUTOMATIC = 'Automático ({count})'
 APPEARANCE = 'Claro u oscuro'
 APPEARANCE_NOTE = 'La primera opción cambia junto con tu computadora.'
 APPEARANCE_CHOICES = {'system': 'Igual que esta computadora', 'light': 'Claro', 'dark': 'Oscuro'}
-LOOK = 'Estilo'
-LOOK_NOTE = 'Cómo se ve la app. Los dos tienen una versión clara y una oscura. Se aplica al instante.'
-LOOK_CHOICES = {'monitors': 'Monitores', 'monochrome': 'Monocromo'}
-LOOK_NOTES = {'monitors': 'Esquinas rectas. Lo que está en curso se marca en rojo.',
-              'monochrome': 'Botones redondeados e íconos en las pestañas. Negro, blanco y gris.'}
 ANIMATIONS = 'Animaciones'
 ANIMATIONS_NAME = 'Usar animaciones'
 ANIMATIONS_NOTE = 'Movimientos cortos y suaves cuando algo aparece o se mueve. Apagadas: todo cambia de golpe.'

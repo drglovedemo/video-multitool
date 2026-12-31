@@ -25,11 +25,11 @@ MADE = [
 def _make(temp: Path) -> Path:
     """The folders of videos, once per run."""
     from core import hidden, proc, tags
-    top = temp / 'Videos'
-    if top.exists():
+    top = temp / 'Videos'                   # (the output folder may be in it already)
+    if (top / 'Films').exists():
         return top
     work = temp / 'work'
-    work.mkdir()
+    work.mkdir(exist_ok=True)
 
     def one(numbered):
         number, (name, picture, sound, says, colour) = numbered

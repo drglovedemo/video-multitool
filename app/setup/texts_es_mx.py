@@ -8,10 +8,8 @@ STEP = 'Paso {number} de {count}'
 LANGUAGE_TITLE = 'Idioma'
 LANGUAGE_INTRO = 'Elige tu idioma. Puedes cambiarlo después en Configuración › Aplicación.'
 
-# ----- the second step: the look -----
-LOOK_TITLE = 'Elige cómo se ve la app'
-LOOK_INTRO = 'Haz clic en una imagen y toda la app cambia al instante.'
-APPEARANCE_TITLE = 'Claro u oscuro'
+# ----- the second step: light or dark -----
+LOOK_TITLE = 'Claro u oscuro'
 APPEARANCE_CHOICES = {'system': 'Igual que esta computadora', 'light': 'Claro', 'dark': 'Oscuro'}
 LOOK_LATER = 'Puedes cambiarlo después en Configuración › Aplicación.'
 BUTTON_BACK = 'Atrás'

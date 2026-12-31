@@ -1,5 +1,5 @@
 """The whole video from left to right. The part that is used stands in colour with a frame round it, the rest is grey;
-small lines under it show where still pictures will be taken; the red line is where the video is."""
+small lines under it show where still pictures will be taken; the line with a head is where the video is."""
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal

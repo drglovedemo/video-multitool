@@ -1,7 +1,6 @@
-"""How the bar at the top is built: its measures, where its parts stand and what is painted. One ``Bar`` per kind; a look names
-its kind (``core.looks.Look.bar``). ``app/navigator.py`` knows the pages and puts them side by side by these measures.
-
-``Bar`` itself is Monitors' bar: names, drawn by the style sheet. ``Tabs`` is Monochrome's and paints its pages here.
+"""The bar at the top: its measures, where its parts stand and what is painted. The pages are tabs: one line runs along the bar's
+lower edge, up and over the open page's tab, which has the page's own ground and is open towards it. ``app/navigator.py`` knows
+the pages and puts them side by side by these measures; everything is painted here, a name, its picture and its small arrow in one line.
 """
 from __future__ import annotations
 
@@ -11,36 +10,6 @@ from PySide6.QtCore import QPoint, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPainterPath, QPen, QPixmap
 
 from core import icons, theme
-
-
-class Bar:
-    height = theme.BAR
-    key = theme.PAGE_KEY            # a page's name
-    left = theme.SIDE - 9           # px: the first name's words then start at the page's margin
-    gap = 0                         # between two pages
-    before_ends = 14                # before Extras and Settings
-    ends_right = False              # Extras and Settings stand at the right end, beside the window's buttons
-    ends_gap = 0                    # between those two
-    lone = 32                       # how wide a page is that shows only its picture
-    end = 10                        # px kept free at the right end
-    brand = True                    # the app's name stands at the right, if there is room (the taskbar has it anyway)
-    icons = False                   # pictures beside the pages' names, if there is room for all of them
-    settings_icon = False           # Settings is only its picture
-    caption = 38                    # px: how wide the window's buttons are
-    sink = 0                        # px everything stands lower than the middle
-    paints = False                  # the pages are painted here, not by the style sheet
-
-    def top(self, height: int) -> int:
-        return (height - self.key) // 2 + self.sink
-
-    def width(self, button, with_icons: bool) -> int:
-        return button.sizeHint().width()
-
-    def ground(self, painter: QPainter, bar, pages):
-        """What lies under the names, across the whole bar."""
-
-    def page(self, painter: QPainter, button, with_icons: bool):
-        """One page's name."""
 
 
 def hovered(button) -> float:
@@ -79,33 +48,39 @@ def menu_icon(key: str, filled: bool = False) -> QIcon:
     made = QIcon()
     for mode, colour in ((QIcon.Mode.Normal, 'text'), (QIcon.Mode.Active, 'on_inverse'), (QIcon.Mode.Selected, 'on_inverse'),
                          (QIcon.Mode.Disabled, 'muted')):
-        shown = QPixmap(2 * Tabs.picture, 2 * Tabs.picture)
+        shown = QPixmap(2 * Bar.picture, 2 * Bar.picture)
         shown.setDevicePixelRatio(2)
         shown.fill(Qt.GlobalColor.transparent)
         painter = QPainter(shown)
-        picture(painter, key, theme.PALETTE[colour], QRectF(0, 0, Tabs.picture, Tabs.picture), filled)
+        picture(painter, key, theme.PALETTE[colour], QRectF(0, 0, Bar.picture, Bar.picture), filled)
         painter.end()
         made.addPixmap(shown, mode)
     return made
 
 
-class Tabs(Bar):
-    """The pages as tabs. One line runs along the bar's lower edge, up and over the open page's tab: the tab has the page's
-    own ground and is open towards it. Everything is painted here: a name, its picture and its small arrow in one line."""
-    height, key, left, gap, before_ends = 48, 32, theme.SIDE, 2, 2
-    ends_right, ends_gap, end = True, 10, 8         # an open Extras tab must not touch Settings
-    settings_icon, lone = True, 44
-    brand, icons, paints = False, True, True
-    caption, sink = 46, 2
-    pad, corner = 12, 10            # px beside the words
-    picture, beside = 16, 6         # px: the picture, and between it and the words
+class Bar:
+    height = theme.BAR
+    key = 32                        # px: how high a page's tab is
+    left = theme.SIDE               # the first tab begins at the page's margin
+    gap = 2                         # between two pages
+    before_ends = 2                 # before Extras and Settings, which stand at the right end, beside the window's buttons
+    ends_gap = 10                   # between those two: an open Extras tab must not touch Settings
+    end = 8                         # kept free at the right end
+    lone = 44                       # how wide Settings is, which shows only its picture
+    caption = 46                    # how wide the window's buttons are
+    sink = 2                        # everything stands this much lower than the middle
+    pad, corner = 12, 10            # beside the words
+    picture, beside = 16, 6         # the picture, and between it and the words
     arrow, arrow_gap = 10, 5
+
+    def top(self, height: int) -> int:
+        return (height - self.key) // 2 + self.sink
 
     def font(self) -> QFont:
         return theme.font(theme.BODY, 500)
 
     def alone(self, button) -> bool:
-        return self.settings_icon and button.icon_key == 'gear'
+        return button.icon_key == 'gear'
 
     def width(self, button, with_icons: bool) -> int:
         if self.alone(button):
@@ -196,9 +171,4 @@ class Tabs(Bar):
             self.ring(painter, box.adjusted(3, 2, -3, -2) if button.isChecked() else box, self.corner - 1)
 
 
-KINDS = {'monitors': Bar(), 'tabs': Tabs()}
-
-
-def now() -> Bar:
-    """The kind of the look in use."""
-    return KINDS[theme.look().bar]
+BAR = Bar()

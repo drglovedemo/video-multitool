@@ -101,10 +101,9 @@ def gifs(window, temp):
     scenes._go(page, 0.1)
 
 
-# file in docs/screenshots: scene, look, light or dark
-PICTURES = {'convert': (convert, 'monitors', 'dark'), 'trim': (trim, 'monitors', 'dark'), 'player': (player, 'monitors', 'dark'),
-            'song-to-video': (song, 'monitors', 'dark'), 'library-light': (library, 'monitors', 'light'),
-            'gifs-monochrome': (gifs, 'monochrome', 'light')}
+# file in docs/screenshots: scene, light or dark
+PICTURES = {'convert': (convert, 'dark'), 'trim': (trim, 'light'), 'player': (player, 'dark'), 'song-to-video': (song, 'dark'),
+            'library': (library, 'light'), 'gifs': (gifs, 'light')}
 
 
 # ----- nothing of this computer in a picture -----
@@ -125,14 +124,14 @@ def neutral(window, temp: Path):
 def one(name: str, footage: Path, out: Path) -> int:
     """In a program of its own: one picture."""
     from design import clips, shots_qt
-    scene, look, mode = PICTURES[name]
+    scene, mode = PICTURES[name]
     clips.FOOTAGE, clips.NAMES = footage, NAMES
 
     def shown(window, temp):
         scene(window, temp)
         neutral(window, temp)
     shots_qt.scenes_of_all = lambda: {name: shown}
-    return shots_qt.main(['--out', str(out), '--size', SIZE, '--look', look, '--mode', mode, '--only', name])
+    return shots_qt.main(['--out', str(out), '--size', SIZE, '--mode', mode, '--only', name])
 
 
 def main(argv=None) -> int:

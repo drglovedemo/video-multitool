@@ -250,8 +250,7 @@ def _around(area: QWidget):
 
 @contextmanager
 def recoloured(windows, *, duration: float = motion.NORMAL):
-    """Other colours or another look for whole windows: what was seen stays while they are made, which takes a moment, and goes over into
-    the new look."""
+    """Other colours for whole windows: what was seen stays while they are made, which takes a moment, and goes over into the new ones."""
     kinds = Qt.WindowType.Popup, Qt.WindowType.ToolTip, Qt.WindowType.SplashScreen
     before = [(window, as_it_was(window)) for window in windows if window.windowType() not in kinds and _can_move(window)
               and not window.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)]

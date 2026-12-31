@@ -3,6 +3,13 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.10.0 — 2026-12-30
+
+- **The app has one look now: Monochrome.** The older look, Monitors, is gone, and with it the choice in Settings and in the setup window. Whoever
+  still used Monitors finds the app in Monochrome after the update, with every other setting as it was.
+- Light, dark or the same as the computer can still be chosen, in Settings and in the second step of setup.
+- Changing between light and dark is quicker, most of all with many videos in Convert.
+
 ## v.0.9.2 — 2026-12-30
 
 - **No more Windows alert sounds.** Windows played its alert sound for every message at the bottom of the window, such as "Saved 1 file", on computers

@@ -4,10 +4,10 @@ Focus rings and colours are checked on pictures of real widgets drawn with the
 app's style sheet (hidden windows). Keys are sent to the widget that has the focus, never to the real keyboard.
 """
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QColor, QImage, QRegion
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QComboBox, QFileDialog, QLabel, QProgressBar, QPushButton,
-                               QSlider, QTabBar, QTreeWidget)
+                               QSlider, QTabBar, QTreeWidget, QWidget)
 
 from app.window import MainWindow
 from core import theme, widgets
@@ -79,9 +79,11 @@ def test_a_warning_label_is_drawn_in_the_warning_colour(qtbot, styled):
     assert close(strongest_pixel(picture(warning), P['ground']), P['warning'])
 
 
-def ring_colour(widget, x=1):
-    """The colour of the widget's frame, read on the middle of its left edge (x=1: inside a 2 px ring, x=0: a 1 px one)."""
-    image = picture(widget)
+def ring_colour(widget, x=0):
+    """The colour ``x`` px from the middle of the widget's left edge, on the window's own ground."""
+    image = QImage(widget.size(), QImage.Format.Format_RGB32)
+    image.fill(QColor(P['ground']))
+    widget.render(image, QPoint(0, 0), QRegion(), QWidget.RenderFlag.DrawChildren)
     return QColor(image.pixel(x, image.height() // 2))
 
 
@@ -89,6 +91,7 @@ def focused_picture(qtbot, widget):
     window = widget.window()
     window.show()
     qtbot.waitExposed(window)
+    widgets._key_guard()._use_keys(True)                       # as after the Tab key
     widget.setFocus(Qt.FocusReason.TabFocusReason)
     QApplication.processEvents()
     assert QApplication.focusWidget() is widget
@@ -108,29 +111,22 @@ def test_a_button_has_a_visible_ring_with_keyboard_focus_and_does_not_change_siz
     before_size, before = button.sizeHint(), picture(button)
     focused_picture(qtbot, button)
     assert picture(button) != before
-    if role == 'main':
-        assert close(ring_colour(button), P['on_inverse'])      # inside the filled button
-    elif role != 'primary':
-        assert close(ring_colour(button, 0), P['text'])
+    if role in ('main', 'primary'):
+        assert close(ring_colour(button, theme.RING), P['on_inverse'])      # inside the filled button
+    else:
+        assert close(ring_colour(button), P['text'])
     assert button.sizeHint() == before_size           # the ring uses space the border and padding already had
 
 
-def test_segmented_buttons_and_page_names_show_the_ring_too(qtbot, styled):
+def test_the_parts_of_a_choice_show_the_ring_too(qtbot, styled):
     switch = widgets.Segmented([('a', 'Exact'), ('b', 'Lossless')], 'a')
     qtbot.addWidget(switch)
     switch.show()
     qtbot.waitExposed(switch)
-    for key in ('a', 'b'):                              # the last one has no left border of its own
+    for key, x, colour in (('a', theme.RING_LOW, 'on_inverse'), ('b', 2, 'text')):       # the chosen one inside its fill, the other on its edge
         item = switch.buttons[key]
         focused_picture(qtbot, item)
-        assert close(ring_colour(item, 0), P['on_inverse' if item.isChecked() else 'text']), key
-    page = widgets.button('Convert', None, 'page')
-    page.setCheckable(True)
-    page.setParent(switch)
-    page.move(0, 60)
-    page.show()
-    focused_picture(qtbot, page)
-    assert close(ring_colour(page, 0), P['text'])
+        assert close(ring_colour(item, x), P[colour]), key
 
 
 def test_check_boxes_text_boxes_and_lists_show_where_the_focus_is(qtbot, styled):

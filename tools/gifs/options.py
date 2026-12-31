@@ -21,7 +21,6 @@ class Pick(MenuButton):
 
     def __init__(self, name: str):
         super().__init__('', role='menu', tip=name)
-        self.setProperty('words', 'true')
         self.setProperty('low', True)
         self.name = name
         self.names: dict[str, str] = {}

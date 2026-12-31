@@ -12,7 +12,7 @@ from PySide6.QtGui import QEnterEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QGraphicsOpacityEffect, QLabel, QLineEdit, QWidget
 
-from core import looks, motion, moves, settings, theme
+from core import motion, moves, settings, theme
 from tests.pages import using
 
 pytestmark = pytest.mark.gui
@@ -195,9 +195,7 @@ def test_with_animations_off_in_settings_nothing_moves(qtbot, window, monkeypatc
 
 
 @using('convert', 'library')
-@pytest.mark.parametrize('app_look', looks.KEYS, indirect=True)
 def test_the_open_pages_mark_slides_to_the_next_name(qtbot, app_look, window):
-    QTest.qWait(100)                                            # the bar of another look has other measures
     window.show_tool('convert')
     names = window.tabs
     qtbot.waitUntil(lambda: motion.at_rest() and not moves._sheets, timeout=5000)
@@ -311,13 +309,11 @@ def test_without_motion_buttons_menus_and_pages_jump(qtbot, monkeypatch):
 
 @using('trim')
 @pytest.mark.parametrize('what', ['page', 'activity', 'full screen', 'button'])
-@pytest.mark.parametrize('app_look', looks.KEYS, indirect=True)
-def test_another_look_while_something_moves(qtbot, app_look, window, what):
+def test_light_and_dark_while_something_moves(qtbot, app_look, window, what):
     def calm():
         QTest.qWait(50)
         qtbot.waitUntil(lambda: motion.at_rest() and not moves._sheets and not window.title_bar.flight.under_way, timeout=5000)
         QTest.qWait(50)
-    other = next(key for key in looks.KEYS if key != app_look.key)
     # the start-up check says Ready in the bar when it is done, which on a slow computer may be between the two pictures
     qtbot.waitUntil(lambda: window._programs_missing is not None, timeout=15000)
     calm()
@@ -326,14 +322,14 @@ def test_another_look_while_something_moves(qtbot, app_look, window, what):
              'button': lambda: QApplication.sendEvent(button, QEnterEvent(QPointF(5, 5), QPointF(5, 5), QPointF(5, 5)))}[what]
     start()
     QTest.qWait(60)
-    theme.apply('dark', look=other)
+    theme.apply('light')
     calm()
     seen = window.grab().toImage()
-    theme.apply('dark', look=app_look.key)                      # the same again with nothing on its way
+    theme.apply('dark')                                     # the same again with nothing on its way
     calm()
-    theme.apply('dark', look=other)
+    theme.apply('light')
     calm()
-    assert theme.look().key == other and window.grab().toImage() == seen
+    assert theme.current() == 'light' and window.grab().toImage() == seen
 
 
 @pytest.mark.alone

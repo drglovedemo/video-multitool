@@ -1,0 +1,73 @@
+{
+  "output_root": "{OUT}",
+  "tool_paths": {
+    "ffmpeg": "{OUT}/ffmpeg.exe",
+    "ffprobe": ""
+  },
+  "parallel_files": 2,
+  "animations": false,
+  "play_opened_files": false,
+  "keep_original_date": true,
+  "tell_when_done": false,
+  "appearance": "light",
+  "look": "monitors",
+  "update_checked": 0,
+  "update_found": null,
+  "language": "es-MX",
+  "player": {
+    "queue": [],
+    "current": -1,
+    "repeat": "off",
+    "shuffle": false,
+    "position": 0.0,
+    "volume": 0,
+    "volume_scale": 1,
+    "muted": false,
+    "equalizer": false,
+    "gains": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "own": {},
+    "speed": 1.0,
+    "language": {},
+    "folder": false,
+    "media_keys": false
+  },
+  "bring_forward_on_open": false,
+  "close_to_tray": true,
+  "trim": {
+    "how": "exact"
+  },
+  "palette": {
+    "count": 9
+  },
+  "size_calc": {
+    "target": "custom"
+  },
+  "subtitles": {
+    "look": "box"
+  },
+  "qr": {
+    "size": 2048
+  },
+  "images": {
+    "quality": 71
+  },
+  "window": {
+    "x": 2,
+    "y": 2,
+    "width": 1280,
+    "height": 800,
+    "maximized": false,
+    "page": "subtitles"
+  }
+}

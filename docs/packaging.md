@@ -34,7 +34,6 @@ Nothing runs on GitHub's own machines, and nothing runs by itself, neither for a
 - **By hand on either system:** `python -m pip install -r packager/requirements-build.txt`, then `python packager/build.py` (on a Mac first
   `python packager/whisper_mac.py`). The result is in `dist/`.
 - **Check any copy:** `python packager/check.py` (the source version) or with the path of a built app.
-  It also starts the app once with each other look saved: the look must be there.
 
 The Mac app brings the two programs of whisper.cpp for "Write from speech", since the project offers none ready for Macs:
 `python packager/whisper_mac.py` builds them from the pinned source before `packager/build.py`. On Windows the app fetches the project's own build when

@@ -341,49 +341,44 @@ def test_text_drop_down_and_number_boxes_fade_their_hover_outline(qtbot, app_sty
     assert combo.property('hover_at') is None and motion.running(combo, 'hover') is None
 
 
-@pytest.mark.parametrize('look', ['monitors', 'monochrome'])
 @pytest.mark.parametrize('role', ['line', 'outlined', 'menu', 'primary', 'main', 'segment', 'words'])
-def test_the_fade_begins_and_ends_with_the_very_look_of_the_button(qtbot, app_style, monkeypatch, look, role):
-    """Pixel by pixel, letters included, and in the middle nothing is lighter or darker than both looks."""
+def test_the_fade_begins_and_ends_with_the_very_look_of_the_button(qtbot, app_style, monkeypatch, role):
+    """Pixel by pixel, letters included, and in the middle nothing is lighter or darker than both."""
     from PySide6.QtCore import QEvent, QPoint, QPointF
     from PySide6.QtGui import QEnterEvent, QImage, QMouseEvent, QRegion
     from PySide6.QtWidgets import QApplication, QPushButton, QWidget
-    before = theme.look().key
-    theme.apply('dark', look=look)
-    try:
-        holder = QWidget()
-        qtbot.addWidget(holder)
-        button = QPushButton('Add files…', holder)
-        button.setProperty('role', role)
-        holder.resize(200, 60)
-        button.move(20, 10)
-        holder.show()
+    theme.apply('dark')
+    holder = QWidget()
+    qtbot.addWidget(holder)
+    button = QPushButton('Add files…', holder)
+    button.setProperty('role', role)
+    holder.resize(200, 60)
+    button.move(20, 10)
+    holder.show()
 
-        def seen():
-            image = QImage(holder.size(), QImage.Format.Format_RGB32)
-            image.fill(QColor(P['ground']))
-            holder.render(image, QPoint(0, 0), QRegion(holder.rect()), QWidget.RenderFlag.DrawChildren)
-            return image
-        rest = seen()
-        monkeypatch.setenv(motion.ENV, 'off')
-        at, none = QPointF(12, 12), Qt.MouseButton.NoButton
-        QApplication.sendEvent(button, QEnterEvent(at, at, at))
-        QApplication.sendEvent(button, QMouseEvent(QEvent.Type.MouseMove, at, at, none, none, Qt.KeyboardModifier.NoModifier))
-        over = seen()                                   # as Qt itself paints it
-        assert over != rest
-        button.setProperty('hover_at', 0.0)
-        assert seen() == rest
-        button.setProperty('hover_at', 1.0)
-        assert seen() == over
-        button.setProperty('hover_at', 0.5)
-        half = seen()
-        assert button.underMouse()
-        for x in range(0, holder.width(), 3):
-            for y in range(0, holder.height(), 2):
-                a, b, c = (QColor(image.pixel(x, y)).red() for image in (rest, over, half))
-                assert min(a, b) - 1 <= c <= max(a, b) + 1 and abs(c - (a + b) / 2) <= 2
-    finally:
-        theme.apply('dark', look=before)
+    def seen():
+        image = QImage(holder.size(), QImage.Format.Format_RGB32)
+        image.fill(QColor(P['ground']))
+        holder.render(image, QPoint(0, 0), QRegion(holder.rect()), QWidget.RenderFlag.DrawChildren)
+        return image
+    rest = seen()
+    monkeypatch.setenv(motion.ENV, 'off')
+    at, none = QPointF(12, 12), Qt.MouseButton.NoButton
+    QApplication.sendEvent(button, QEnterEvent(at, at, at))
+    QApplication.sendEvent(button, QMouseEvent(QEvent.Type.MouseMove, at, at, none, none, Qt.KeyboardModifier.NoModifier))
+    over = seen()                                   # as Qt itself paints it
+    assert over != rest
+    button.setProperty('hover_at', 0.0)
+    assert seen() == rest
+    button.setProperty('hover_at', 1.0)
+    assert seen() == over
+    button.setProperty('hover_at', 0.5)
+    half = seen()
+    assert button.underMouse()
+    for x in range(0, holder.width(), 3):
+        for y in range(0, holder.height(), 2):
+            a, b, c = (QColor(image.pixel(x, y)).red() for image in (rest, over, half))
+            assert min(a, b) - 1 <= c <= max(a, b) + 1 and abs(c - (a + b) / 2) <= 2
 
 
 def test_every_button_in_the_window_fades_its_hover_look(qtbot, app_style, monkeypatch):
@@ -400,9 +395,8 @@ def test_every_button_in_the_window_fades_its_hover_look(qtbot, app_style, monke
     missing = [f'{type(b).__name__} {b.text() or b.accessibleName()!r}' for b in buttons
                if isinstance(b, (QPushButton, QToolButton)) and not b.property('hover_fade')]
     assert missing == []
-    from app.look_cards import LookCard                  # (its own fade: tests/test_look_cards.py)
     kinds = {b.metaObject().className() for b in buttons
-             if not isinstance(b, (QPushButton, QToolButton, widgets.Switch, QCheckBox, LookCard))}
+             if not isinstance(b, (QPushButton, QToolButton, widgets.Switch, QCheckBox))}
     assert kinds <= {'QTableCornerButton'}, kinds        # a new kind of button needs its own fade (Qt's table corner is
                                                          # the headers' empty corner, not a button anyone sees)
 

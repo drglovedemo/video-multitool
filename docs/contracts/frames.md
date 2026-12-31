@@ -21,7 +21,7 @@ right way, square pixels, HDR toned down, and HD video without colour tags read 
 - `Frames.of(clip)`: the pictures of one clip, shared between pages. Hold it as long as you show it; they are forgotten when
   nobody does. Signal `ready`: more pictures are there (repaint).
 - `paint(painter, rect, frames, *, done, state)`: the row, filling `rect`'s width from its top left: finished frames in colour,
-  unfinished ones grey under the veil, the working frame with the red border, the failed one with the amber border (2 px, just
+  unfinished ones grey under the veil, the working frame with a border in the colour of the words, the failed one with the amber border (2 px, just
   outside the frame: leave room). `done` 0-1; `state` 'waiting', 'working', 'done', 'failed'. It calls `want` by itself.
 - `layout(width, upright) -> (count, frame width, frame height)`: the last frame ends at the margin.
 - For pages that paint their own strip: `want(count, upright)` (cheap, call it with every paint), `at(part)` (0-1) ->

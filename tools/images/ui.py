@@ -98,7 +98,6 @@ class Menu(MenuButton):
 
     def __init__(self, choices, value, words_of, name: str, chosen):
         super().__init__('', role='menu')
-        self.setProperty('words', 'true')
         self.words_of, self.name_, self.chosen = words_of, name, chosen
         self.choices = {}
         for choice in choices:

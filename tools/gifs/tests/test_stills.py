@@ -88,6 +88,7 @@ def test_the_sheet_in_order_with_its_times(videos, guard, app_look, sheet_cells)
     assert title == 'beach.mp4' and '160×90' in facts and '0:06' in facts
     image = read(saved)
     assert saved.name == 'beach, picture sheet.png' and image.size().toTuple() == (layout.width, layout.height)
+    assert image.pixelColor(2, 2).name() == '#121212', 'sheets saved before and after an update look the same'
     found = []
     for place in range(6):
         across, down = place % 3, place // 3

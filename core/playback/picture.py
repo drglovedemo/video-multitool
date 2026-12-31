@@ -273,10 +273,10 @@ class Picture(QWidget):
             path.addText(QPointF(place.center().x() - metrics.horizontalAdvance(line) / 2, y), font, line)
             y -= metrics.height()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        outline = QPen(QColor(theme.DARK['stage']), max(2.0, font.pixelSize() / 7))
+        outline = QPen(QColor(theme.SUBTITLE_RIM), max(2.0, font.pixelSize() / 7))
         outline.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         painter.strokePath(path, outline)
-        painter.fillPath(path, QColor(theme.DARK['text']))
+        painter.fillPath(path, QColor(theme.SUBTITLE))
 
     def event(self, event):
         done = super().event(event)

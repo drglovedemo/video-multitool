@@ -286,7 +286,7 @@ def test_settings_stay_in_the_same_place_when_packaged(packaged, monkeypatch):
 
 
 # ----- the start-up check (what each build runs) -----
-def test_the_start_check_finds_every_part_of_the_app(qtbot):
+def test_the_start_check_finds_every_part_of_the_app(app_look, qtbot):
     window = MainWindow()
     qtbot.addWidget(window)
     data = startcheck.report(window)
@@ -296,14 +296,13 @@ def test_the_start_check_finds_every_part_of_the_app(qtbot):
 
 def test_the_start_check_notices_a_look_that_cannot_be_drawn(qtbot, app_look, monkeypatch):
     """An error while drawing, or a style sheet Qt cannot read, stops nothing in the app and would go unseen."""
-    from app import bars
-    from core import looks, theme
+    from app import navigator
+    from core import theme
     window = MainWindow()
     qtbot.addWidget(window)
-    theme.apply('dark', look=looks.MONOCHROME)
     assert startcheck.drawn(window) == len(window.tool_widgets) == len(registry.discover()) > 0
     with monkeypatch.context() as broken:
-        broken.setattr(bars.Tabs, 'paints', property(lambda _bar: 1 / 0))
+        broken.setattr(navigator, 'QPainter', lambda *_: 1 / 0)
         with pytest.raises(RuntimeError, match='ZeroDivisionError'):
             startcheck.drawn(window)
     with monkeypatch.context() as broken:
@@ -316,8 +315,7 @@ def test_the_start_check_notices_a_look_that_cannot_be_drawn(qtbot, app_look, mo
 def test_the_source_version_passes_the_start_check():
     data, seconds = check.run_once(check.command(None))
     assert check.problems(data) == [] and 0 < seconds < check.TIMEOUT_S
-    assert check.look_problems(check.command(None), data) == []         # the default look first; a saved one after a start
-    assert check.look_problems(check.command(None), {**data, 'look': 'none'}) == ['the app opened in the look none, not monitors']
+    assert data['styled'] and check.problems({**data, 'styled': False}) == ['the app opened without its look']
 
 
 def test_the_licence_files_exist_and_go_into_the_packaged_app():

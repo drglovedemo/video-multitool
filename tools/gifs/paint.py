@@ -1,6 +1,6 @@
 """Writing still pictures and drawing the contact sheet. Qt's painting on plain images: no widget, so jobs may call it.
 
-A sheet is a file, so its look is fixed: black like the app's dark mode, the app's own fonts, whatever the window shows.
+A sheet is a file, so its look is fixed (``theme.SHEET``): nearly black, the app's own fonts, whatever the window shows.
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ def save(made: QImage, path: Path, kind: str):
 def sheet(layout: logic.Sheet, title: str, facts: str, cells: list[Cell]) -> QImage:
     """The grid: the video's name and facts on top, then the frames from left to right, each with its time under it."""
     fonts.load()
-    colours = theme.DARK
+    colours = theme.SHEET
     made = QImage(layout.width, layout.height, QImage.Format.Format_RGB888)
     if made.isNull():
         raise FileProblem(texts.SHEET_TOO_BIG)

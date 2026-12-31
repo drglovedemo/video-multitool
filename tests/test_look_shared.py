@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 from PySide6.QtCore import QPoint, QRect, QSize, Qt
-from PySide6.QtGui import QColor, QFontDatabase, QImage, QPainter, QTextLayout
+from PySide6.QtGui import QColor, QFontDatabase, QImage, QPainter, QRegion, QTextLayout
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (QMessageBox, QPushButton, QStyle, QStyleOptionViewItem, QTableWidget,
-                               QTableWidgetItem, QTreeWidget, QTreeWidgetItem)
+                               QTableWidgetItem, QTreeWidget, QTreeWidgetItem, QWidget)
 
 from app.activity import ActivityPanel
 from core import fonts, icons, settings, theme, widgets
@@ -245,9 +245,9 @@ def test_a_cells_words_start_where_its_headers_do_and_end_before_the_next(qtbot,
     view.setItem(0, 1, number)
     view.show()
     header = view.horizontalHeader()
-    top = header.grab().toImage()
-    scale = top.devicePixelRatio()
-    assert scale == 1
+    top = QImage(header.size(), QImage.Format.Format_RGB32)
+    top.fill(QColor('white'))                   # (the header is see-through: the list's own ground lies under it)
+    header.viewport().render(top, QPoint(0, 0), QRegion(), QWidget.RenderFlag.DrawChildren)
     head, _ = ink(top, QRect(2, 4, header.sectionSize(0) - 4, header.height() - 8))
     body = view.viewport().grab().toImage()
     first, _ = ink(body, view.visualItemRect(view.item(0, 0)).adjusted(1, 3, -1, -3))
