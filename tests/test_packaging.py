@@ -22,7 +22,6 @@ from tests.pages import using
 
 ROOT = recipe.ROOT
 PIN = (ROOT / '.python-version').read_text(encoding='utf-8').strip()
-WORKFLOWS = ROOT / '.github' / 'workflows'
 
 
 def requirement_lines(path: Path) -> list[str]:
@@ -55,13 +54,11 @@ def test_the_build_tools_add_pinned_versions_to_the_lock():
     assert any(line.startswith('pyinstaller==') for line in lines)
 
 
-def test_one_python_version_for_windows_the_mac_and_github():
+def test_one_python_version_for_windows_and_the_mac():
     assert PIN.count('.') == 1 and all(part.isdigit() for part in PIN.split('.'))
-    for workflow in ('tests.yml', 'build.yml'):
-        text = (WORKFLOWS / workflow).read_text(encoding='utf-8')
-        assert "python-version-file: '.python-version'" in text and "python-version: '" not in text, workflow
-    assert 'pip install -r requirements-lock.txt' in (WORKFLOWS / 'tests.yml').read_text(encoding='utf-8')
-    assert 'pip install -r packager/requirements-build.txt' in (WORKFLOWS / 'build.yml').read_text(encoding='utf-8')
+    text = (ROOT / '.github' / 'workflows' / 'mac.yml').read_text(encoding='utf-8')
+    assert "python-version-file: '.python-version'" in text and "python-version: '" not in text
+    assert 'pip install -r packager/requirements-build.txt' in text         # the lock and the build tools
     assert f'Python {PIN}' in (ROOT / 'requirements-lock.txt').read_text(encoding='utf-8')
     assert f'Python {PIN}' in (ROOT / 'README.md').read_text(encoding='utf-8')
 
@@ -118,11 +115,11 @@ def test_the_mac_app_offers_itself_for_video_files_under_its_own_name():
 
 
 # ----- publishing a release -----
-def test_the_release_notes_are_the_versions_own_changelog_entry(monkeypatch, tmp_path):
+def test_the_release_notes_come_from_the_changelog(monkeypatch, tmp_path):
     (tmp_path / 'CHANGELOG.md').write_text('# Changelog\n\n## v.0.2.0 — 2026-12-24\n\n- Newer.\n\n'
                                            '## v.0.1.0 — 2026-12-22\n\n- First.\n- Second.\n', 'utf-8')
     monkeypatch.setattr(release, 'ROOT', tmp_path)
-    assert release.notes('0.2.0') == '- Newer.\n' and release.notes('0.1.0') == '- First.\n- Second.\n'
+    assert release.notes('0.2.0', {'0.1.0'}) == '- Newer.\n' and release.notes('0.1.0') == '- First.\n- Second.\n'
     with pytest.raises(SystemExit):
         release.notes('0.1')
 
@@ -394,7 +391,7 @@ def test_every_library_the_app_needs_is_in_the_licence_list():
 
 
 def test_the_recipe_collects_a_licence_text_for_every_installed_library():
-    """PyInstaller itself is only on the build machine, so it is left out here; GitHub's Build run covers it."""
+    """PyInstaller itself is only in the build's own environment, so it is left out here; a build covers it."""
     names = tuple(name for name in recipe.LICENCE_LIBRARIES if name != 'pyinstaller')
     datas = recipe.library_licence_datas(names)
     for name in names:

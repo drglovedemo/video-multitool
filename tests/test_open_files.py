@@ -137,6 +137,7 @@ def test_a_copy_hands_over_without_loading_qt(qtbot, name):
     server.close()
 
 
+@pytest.mark.alone
 def test_the_fast_hand_over_gives_up_when_no_copy_runs(name):
     t = time.perf_counter()
     assert handover.send(['/videos/a.mp4'], name) is False

@@ -37,11 +37,8 @@ if os.name == 'nt':
     _everything = winjob.Job.new()
     if _everything is not None:
         _everything.add_this_program()
-
-if os.name == 'nt' and os.environ.get('GITHUB_ACTIONS'):
-    # GitHub's machines switch crash dumps off for the programs they start; tests.yml prints a dump's stack. No boxes (1).
-    import ctypes
-    ctypes.windll.kernel32.SetErrorMode(0x0001)
+    from packager import share
+    share.as_in_front()             # the tests' hidden windows are as quick as the app's real ones
 
 
 def pytest_addoption(parser):
@@ -60,6 +57,10 @@ def _graphics_card():
 
 
 def pytest_collection_modifyitems(config, items):
+    if share := os.environ.pop('TESTS_SHARE', ''):              # packager/run_tests.py runs a long file in several pieces: "2/5" is the third of five
+        mine, pieces = map(int, share.split('/'))
+        config.hook.pytest_deselected(items=[item for number, item in enumerate(items) if number % pieces != mine])
+        items[:] = items[mine::pieces]
     if config.getoption('--online'):
         return
     skip = pytest.mark.skip(reason='needs --online')
@@ -185,6 +186,18 @@ def isolated_settings(tmp_path, monkeypatch):
     settings.reset()
     if language.current() != language.ENGLISH or language._apart:
         language.use(language.ENGLISH)
+
+
+@pytest.fixture(autouse=True)
+def the_look_goes_back(isolated_settings):
+    """A test that chose dark (or another look) leaves the next one what the tests begin with: light, and no style sheet. (Asked for
+    after ``isolated_settings`` and before a test's own fixtures, so it is the last to put things back.)"""
+    from core import looks
+    yield
+    theme = sys.modules.get('core.theme')
+    if theme is not None and (theme.is_dark() or theme.look().key != looks.DEFAULT):
+        theme.apply('light', look=looks.DEFAULT, restyle=False)
+        theme.plain()
 
 
 @pytest.fixture(autouse=True)

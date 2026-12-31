@@ -69,6 +69,7 @@ def test_a_typed_folder_is_checked_and_the_change_explained(qtbot, window, isola
     assert page.output_note.text().startswith('New jobs will use this folder. Files already made stay where they are')
 
 
+@pytest.mark.alone
 def test_a_drive_that_does_not_answer_does_not_hold_the_window(qtbot, window, isolated_settings, tmp_path, monkeypatch):
     """A network drive that is off takes some 20 s to say so. What is typed meanwhile counts, not the late answer."""
     page, answer, asked = window.settings_page, threading.Event(), []

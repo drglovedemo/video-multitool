@@ -336,6 +336,7 @@ def test_another_look_while_something_moves(qtbot, app_look, window, what):
     assert theme.look().key == other and window.grab().toImage() == seen
 
 
+@pytest.mark.alone
 def test_work_for_later_lets_a_large_movement_pass_and_goes_on_by_itself(qtbot, moving, monkeypatch):
     start = time.perf_counter()
     motion.let_pass()                                           # nothing large moves: no waiting

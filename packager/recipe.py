@@ -199,5 +199,5 @@ def windows_version_text() -> str:
 
 
 def mac_archive() -> Path:
-    """The zip GitHub offers for the Mac (made with ``ditto``, which keeps the app's links and signature)."""
+    """The zip people download for the Mac (made with ``ditto``, which keeps the app's links and signature)."""
     return DIST / f'{identity.FILE_NAME}-{version()}-mac.zip'

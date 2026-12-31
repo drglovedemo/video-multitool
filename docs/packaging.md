@@ -5,7 +5,7 @@ for users are in README.md.
 
 ## 1. Python and package versions
 
-- `.python-version` holds the one Python version for Windows, the Mac and GitHub.
+- `.python-version` holds the one Python version for Windows and the Mac.
 - `requirements.txt` says what the app needs and why; `requirements-lock.txt` pins every package at the versions tested
   together. Installs use the lock: `python -m pip install -r requirements-lock.txt`.
 - `packager/requirements-build.txt` is the lock plus PyInstaller and its helpers.
@@ -22,15 +22,25 @@ PyInstaller, one folder and not one file: a one-file build unpacks itself on eve
 what goes in, `packager/video_multitool.spec` is PyInstaller's recipe, `packager/build.py` runs it, checks that every
 licence text is there and starts the result with its start-up check (`app/startcheck.py`, off-screen, temporary settings).
 
-- **On GitHub:** Actions -> Build apps -> Run workflow. Both apps are under the run's Artifacts for 30 days.
-- **On your computer:** `python -m pip install -r packager/requirements-build.txt`, then `python packager/build.py`. The
-  result is in `dist/`.
+Nothing runs on GitHub's own machines, and nothing runs by itself, neither for a push nor for a pull request (`tests/test_workflows.py`).
+
+- **Windows, on a PC:** `python packager/windows_build.py`. It wants everything committed, builds in an environment of its own
+  (`build/win-env`, exactly the locked packages) on half of the processors, runs the start-up check, looks for names of this computer in the
+  app (home folder, user, computer) and writes `dist/windows-build.json`: version, git tree and a checksum of the whole folder. With
+  `--anyway` it also makes a test copy of changes that are not committed; that one cannot be released.
+- **The Mac, on GetMac** (getmac.io, a rented Apple silicon Mac, label `getmac`; the free plan has about 100 minutes a month):
+  `gh workflow run Mac --ref <branch> -f what=build`. The app is under the run's Artifacts for 30 days. If no machine takes the job, look on
+  cloud.getmac.io whether this repository is chosen under "Connect GitHub".
+- **By hand on either system:** `python -m pip install -r packager/requirements-build.txt`, then `python packager/build.py` (on a Mac first
+  `python packager/whisper_mac.py`). The result is in `dist/`.
 - **Check any copy:** `python packager/check.py` (the source version) or with the path of a built app.
   It also starts the app once with each other look saved: the look must be there.
 
 The Mac app brings the two programs of whisper.cpp for "Write from speech", since the project offers none ready for Macs:
 `python packager/whisper_mac.py` builds them from the pinned source before `packager/build.py`. On Windows the app fetches the project's own build when
-it is needed. Actions -> Speech -> Run workflow tries the real thing on both systems.
+it is needed. The workflow keeps the two programs between runs until `whisper_mac.py` or `tools/subtitles/engine.py` changes.
+`gh workflow run Mac -f what=speech` tries the real thing on a Mac; on Windows it is
+`python -m pytest -q --online -s tools/subtitles/tests/test_real_speech.py` (both fetch a model of 190 MB).
 
 The Mac app is for Apple silicon and macOS 14 or newer (what PySide6 6.12 needs). It is signed ad hoc, not with an Apple
 certificate, so macOS asks before the first start. The Windows app is not signed either (SmartScreen may ask).
@@ -57,10 +67,11 @@ An install (`app/setup/install.py`) follows the "latest" address to one exact ve
 downloads into a hidden folder inside `programs`, compares, takes only the two programs out of the zip, checks the
 signature (Mac), starts each once, and only then moves them into place. If anything fails, nothing is changed.
 
-Actions -> Setup download -> Run workflow does this for real on both systems and prints the encoders and filters found.
-Run it before a release.
+`python -m pytest -q --online -s -k real_install tests/test_setup.py` does this for real, into a temporary folder, and prints the encoders
+and filters found; on the Mac `gh workflow run Mac -f what=downloads`. Run both before a release.
 
-GitHub's test machines install ffmpeg with the same code (`app.setup.install`), so the tests run with what users get.
+The Mac workflow installs ffmpeg with the same code (`app.setup.install`), so its tests run with what users get. On a PC the tests use the
+ffmpeg on PATH.
 
 ## 4. Updates
 
@@ -78,6 +89,24 @@ format) and the zips.
 1. Raise `core.__version__`, write the CHANGELOG entry (`## v.0.1.0 — date`, with that long dash), merge into `main` with green tests.
    If a page pictured in README.md looks different since the last release and its picture was not made again: `python design/preview.py`,
    look at every picture in `docs/screenshots/`, commit them.
-2. Actions -> Build apps -> Run workflow on `main`; note the run's number.
-3. `python packager/release.py <run number>` (needs `gh`, signed in). It checks that the build was made from the same
-   files, zips, publishes `v.<version>` with the CHANGELOG entry as its text, and checks that the updater finds it.
+2. `gh workflow run Mac --ref main`: all tests on the Mac and, if they pass, the app. `gh run list -w Mac -L 1` gives the run's number. (A
+   run of a branch counts too when its files are the same as `main`'s.)
+3. With `main` checked out on the PC: `python packager/release.py <run number>` (needs `gh`, signed in). It refuses a run that did not test
+   everything and then build, and any app made from other files (it compares git trees). It takes the Windows app that is there or builds it,
+   zips, publishes `v.<version>` with the CHANGELOG entries since the last published version as its text, and checks that the updater finds it.
+
+## 6. Tests
+
+`python packager/run_tests.py` runs every test on this computer, several at a time. `python -m pytest`
+still runs them all one after the other.
+
+- **Half of a PC:** on Windows the tests and all they start, ffmpeg too, get the upper half of the processors and no more (`packager/share.py`).
+- **Heaps:** the files are dealt out in heaps, the longest first; whoever is free takes the next one. A file that takes minutes runs in
+  pieces (`SLOW` in the script; each run prints which files took longest). Each heap has a temporary folder of its own (TEMP, TMP, TMPDIR).
+- **`@pytest.mark.alone`** is for a test that measures time against a short limit or uses the graphics card. Those run after
+  the heaps, one after the other. Give a new test of that kind this mark.
+- **A failure by chance:** up to five failed tests run once more on their own. If they pass, the run is green and names them. A
+  crash, a heap that hangs (40 minutes) or more failures are never repeated.
+- **Only some:** `python packager/run_tests.py tests/test_media.py tools/trim`. On the Mac:
+  `gh workflow run Mac --ref <branch> -f what=tests -f only="tests/test_media.py tools/trim"`. Such a run is never enough for a release.
+- **Not covered on Windows:** the real Recycle Bin (`tests/test_originals.py`): that test runs only on the rented Mac.

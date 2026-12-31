@@ -58,6 +58,7 @@ def test_the_videos_of_a_drive_that_is_off_stay_listed(tmp_path):
     assert logic.look([str(gone)], known) == ([], [])
 
 
+@pytest.mark.alone
 def test_a_thousand_single_files_are_added_at_once(tmp_path):
     """Comparing each with each took seconds, in the window's thread."""
     many = [str(tmp_path / 'videos' / f'{number}.mp4') for number in range(3000)]

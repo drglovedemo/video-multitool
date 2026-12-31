@@ -3,6 +3,14 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.9.1 — 2026-12-30
+
+Nothing in the app itself changes. This is about how it is tested and built.
+
+- Tests and downloads are now made on a PC of our own and on a rented Mac, only when asked. Nothing runs on GitHub's machines any more.
+- All tests run in parts beside each other and keep to half of the computer, so it can be used meanwhile.
+- The notes of a release now also list the versions before it that were never published.
+
 ## v.0.9.0 — 2026-12-29
 
 **Image converter (under Extras): pictures in another shape**

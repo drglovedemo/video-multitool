@@ -295,6 +295,7 @@ def test_the_keys(page, qtbot, videos):
     assert [entry.name for entry in session.queue.entries] == ['c.mp4'] and session.clip is not None
 
 
+@pytest.mark.alone
 def test_speed(page, qtbot, videos):
     add(page, qtbot, videos[2:])
     page.session.set_speed(2.0)

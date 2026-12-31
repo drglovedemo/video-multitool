@@ -582,6 +582,7 @@ def test_the_keys_of_the_list_arrive_from_the_keyboard(page, qtbot, folder, monk
 
 # ---------- long lists ----------
 
+@pytest.mark.alone
 def test_three_hundred_videos_never_stop_the_window(known, qtbot, folder, monkeypatch):
     """No turn of the window's own thread may be long: the mouse and the keys wait for it. Measured with a timer that wants to come
     every 5 ms; computers that are busy with other things get some room (alone it stays below 50 ms)."""

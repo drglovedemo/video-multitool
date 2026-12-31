@@ -31,6 +31,7 @@ def slow(monkeypatch):
     return state
 
 
+@pytest.mark.alone
 def test_the_window_does_not_wait_for_the_disk(tmp_path, slow):
     store, longest = Settings(tmp_path / 'settings.json'), 0
     for number in range(50):

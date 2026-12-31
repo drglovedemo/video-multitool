@@ -41,6 +41,7 @@ def wait_until(condition, seconds=5):
     assert condition()
 
 
+@pytest.mark.alone
 def test_a_busy_file_is_no_error_and_is_saved_a_moment_later(tmp_path, busy):
     store, heard, failures = Settings(tmp_path / 'settings.json'), [], []
     store.on_change(heard.append)

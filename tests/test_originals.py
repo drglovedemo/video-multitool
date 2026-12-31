@@ -252,7 +252,7 @@ def test_copy_in_refuses_a_file_that_changes_while_it_is_copied(setup, monkeypat
         guard.copy_original_in(video, workspace)
 
 
-@pytest.mark.skipif(not os.environ.get('CI'), reason="uses the real Recycle Bin: only on GitHub's test computers")
+@pytest.mark.skipif(not os.environ.get('CI'), reason="uses the real Recycle Bin: only on the rented Mac")
 def test_the_real_recycle_bin(setup):
     guard, video, _ = setup
     cm, temp, stamp = edit(guard, video)

@@ -1,7 +1,7 @@
 """Build whisper.cpp's two programs for Apple silicon Macs, from its pinned source. "Write from speech" on the Subtitles page uses
 them; on Windows the project's own ready-made programs are fetched instead (tools/subtitles/engine.py), but it offers none for Macs.
 
-    python packager/whisper_mac.py        (on a Mac with Xcode's command line tools and CMake; GitHub's Macs have both)
+    python packager/whisper_mac.py        (on a Mac with Xcode's command line tools and CMake)
 
 The programs and whisper.cpp's licence (MIT) go to ``tools/subtitles/mac`` (not in git). The packaged app takes them from there
 (``binaries``, ``licence``). They use the processor only and nothing but macOS's own libraries.

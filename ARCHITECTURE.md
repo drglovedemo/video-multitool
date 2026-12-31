@@ -151,7 +151,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 
 **`design/`:** `smooth.py`, `smooth_scenes.py` how even the movements are; `shots_qt.py` hidden pictures of every screen, `scenes.py` the window's scenes, `clips.py` sample videos, `contact_sheet.py`.
 `preview.py` makes the pictures of the app in README.md (`docs/screenshots/`), with footage it draws itself (`drawn.py`).
-**`packager/`:** the packaged app and its release; `whisper_mac.py` builds whisper.cpp for the Mac app. **`tests/`:** tests of `core/` and `app/`, and what all pages have in common (`tests/pages.py`: pages that may be deleted). **`.github/run_tests.py`:** how GitHub runs them: a few failed ones once more, named as a warning. **`assets/`:** fonts, icons (`regular`; `fill` for the open page in Monochrome), the app icon.
+**`packager/`:** the packaged app, its release and how all tests are run (`docs/packaging.md`): `run_tests.py` in parts, `share.py` on half of a PC; `build.py`, `recipe.py`, `check.py` the build and its start check; `windows_build.py` the Windows app on a PC, `whisper_mac.py` whisper.cpp for the Mac app; `release.py` publishes. **`.github/workflows/mac.yml`:** the only workflow: tests and the app on a rented Mac, on request. **`tests/`:** tests of `core/` and `app/`, and what all pages have in common (`tests/pages.py`: pages that may be deleted). **`assets/`:** fonts, icons (`regular`; `fill` for the open page in Monochrome), the app icon.
 
 ## 7. Where data is kept
 
@@ -169,7 +169,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements-lock.txt      (Mac: .venv/bin/python)
 .venv\Scripts\python run.pyw
-.venv\Scripts\python -m pytest -q
+.venv\Scripts\python packager\run_tests.py                          (all tests, in parts; or: -m pytest -q)
 .venv\Scripts\python design\shots_qt.py --out pictures --lang es --mode light --size 960x600
 .venv\Scripts\python design\preview.py
 ```
@@ -180,7 +180,8 @@ pictured page looks makes them again, looks at each one and commits them with it
 
 Tests open no window and no sound device, use small videos made with ffmpeg on the spot, never touch the real settings, and use the
 internet only with `--online`. What they start ends with them. `TESTS_WITHOUT_GRAPHICS_CARD=1` leaves the graphics card alone.
-GitHub runs them on Windows and macOS for every push. In the app: Settings → Advanced → Run tests.
+A test that measures time or needs the graphics card is marked `alone`. All of them pass on a Windows PC before a merge into `main`; the Mac runs
+them on request (`gh workflow run Mac`, `docs/packaging.md` 6). Nothing runs on GitHub's own machines. In the app: Settings → Advanced → Run tests.
 
 ## 9. Adding a page
 

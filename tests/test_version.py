@@ -28,7 +28,7 @@ def git(*args) -> str:
 def newest_tag() -> str:
     tags = [tag for tag in git('tag', '--list', 'v.*').split() if version_key(tag)]
     if not tags:
-        pytest.skip('no version tags here (nothing released yet, or a copy without them, as on GitHub)')
+        pytest.skip('no version tags here (nothing released yet, or a copy without them, as a branch on the rented Mac)')
     return max(tags, key=version_key)
 
 

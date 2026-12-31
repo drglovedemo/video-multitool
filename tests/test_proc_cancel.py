@@ -144,6 +144,7 @@ def test_too_slow_a_program_is_stopped():
 
 # ---------- Cancel itself: on the window's thread, so it may not wait ----------
 
+@pytest.mark.alone
 def test_cancel_does_not_wait_for_a_program_that_is_slow_to_end(monkeypatch):
     """Programs without a job object (the updater's test start, or Windows refused one) need ``taskkill``."""
     monkeypatch.setattr(proc, 'KILL_IS_SLOW', True)
@@ -195,6 +196,7 @@ def test_a_program_that_starts_during_the_cancel_is_stopped_too():
     assert wait_for(lambda: len(ended) >= 3, 5)
 
 
+@pytest.mark.alone
 @windows_only
 def test_cancelling_many_programs_is_instant():
     token, over = proc.CancelToken(), []

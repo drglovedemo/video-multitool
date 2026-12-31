@@ -1,5 +1,5 @@
-"""Build the packaged app with PyInstaller. GitHub does this when asked (.github/workflows/build.yml);
-to build on your own computer instead, see docs/packaging.md.
+"""Build the packaged app with PyInstaller. The Mac app is made by the Mac workflow
+(.github/workflows/mac.yml), the Windows app by packager/windows_build.py; both run this.
 
     python packager/build.py            (with packager/requirements-build.txt installed)
 

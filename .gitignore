@@ -6,6 +6,7 @@ __pycache__/
 
 # Secrets and local settings
 .env
+.env.*
 *.local.json
 
 # System files
@@ -38,5 +39,5 @@ design/footage/
 *.ts
 *.gif
 
-# GitHub test machines: ffmpeg as the app installs it
+# The rented Mac (.github/workflows/mac.yml): ffmpeg as the app installs it
 ffmpeg-programs/

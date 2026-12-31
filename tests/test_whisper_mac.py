@@ -1,4 +1,4 @@
-"""The Mac build of whisper.cpp (packager/whisper_mac.py). Building it for real: .github/workflows/speech.yml."""
+"""The Mac build of whisper.cpp (packager/whisper_mac.py). Building it for real: the Mac workflow, what=speech."""
 import io
 import sys
 

@@ -180,6 +180,7 @@ def test_times_are_typed_into_the_list(page, qtbot, folder):     # noqa: F811
     assert len(page.entry.before) == steps == 2
 
 
+@pytest.mark.alone
 @pytest.mark.gui
 def test_thousands_of_lines_are_moved_without_a_standstill(page, qtbot, folder):       # noqa: F811
     """With 1,900 lines this took 25 s, and undoing it as long again."""

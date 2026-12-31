@@ -432,6 +432,7 @@ def test_the_work_goes_behind_other_programs():
     assert said == ['16384' if os.name == 'nt' else '10']
 
 
+@pytest.mark.alone
 @pytest.mark.parametrize('codec', ['h264', 'hevc'])
 def test_a_real_graphics_card_makes_the_same_video(tmp_path, guard, codec):
     if engine().find_graphics(codec) is None:

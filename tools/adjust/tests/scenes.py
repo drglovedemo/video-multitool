@@ -35,6 +35,14 @@ def _sample(temp) -> Path:
     return path
 
 
+def _stop(page):
+    """What a scene before this one left at work: the page takes no other video meanwhile."""
+    from design import clips
+    if page.job is not None and page.job.active:
+        page.job.cancel()
+        clips.wait_for(lambda: not page.job.active)
+
+
 def _open(window, temp):
     from design import clips
     from tools.adjust import logic
@@ -45,9 +53,7 @@ def _open(window, temp):
         page.accept_files([path])
         clips.wait_for(lambda: page.clip is not None and page.clip.path == Path(path).resolve())
         clips.wait_for_frames()
-    if page.job is not None and page.job.active:
-        page.job.cancel()
-        clips.wait_for(lambda: not page.job.active)
+    _stop(page)
     page.choices, page.shape, page.outcome, page.problem = logic.Choices(), 'off', None, ''
     page.job = None
     page.history.start((page.choices, page.shape))
@@ -225,6 +231,7 @@ def long_name(window, temp):
     if not path.exists():
         shutil.copy(_sample(temp), path.with_suffix(_sample(temp).suffix))
     path = path.with_suffix(_sample(temp).suffix)
+    _stop(page)
     page._saved_choices = page.choices = __import__('tools.adjust.logic', fromlist=['Choices']).Choices()
     page.accept_files([path])
     clips.wait_for(lambda: page.clip is not None and page.clip.path.name == path.name)

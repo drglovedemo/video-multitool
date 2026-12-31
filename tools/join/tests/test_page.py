@@ -250,6 +250,7 @@ def test_a_copy_that_did_not_work_offers_to_convert(the_page, qtbot, clips, monk
     assert the_page.made is not None
 
 
+@pytest.mark.alone
 def test_a_long_list_stays_quick(the_page, qtbot, clips):
     """200 clips: putting one elsewhere is not felt."""
     import time
@@ -263,6 +264,7 @@ def test_a_long_list_stays_quick(the_page, qtbot, clips):
     assert time.perf_counter() - began < 0.5 and the_page.decision.how == plan.COPY
 
 
+@pytest.mark.alone
 def test_two_hundred_clips_come_without_the_window_standing_still(the_page, qtbot, tmp_path, monkeypatch):
     """The rows come in groups, and a file that was read changes its own row only. (How long it stands still is measured here with a
     generous limit: the computer may be busy with something else.)"""

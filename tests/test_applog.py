@@ -45,6 +45,7 @@ def test_two_files_of_limited_size(log, monkeypatch):
     assert sorted(p.name for p in new.parent.glob('*.log')) == [applog.LOG, applog.OLD, applog.CRASH]
 
 
+@pytest.mark.alone
 def test_a_locked_file_holds_nobody_up_and_loses_nothing(log, monkeypatch):
     real, blocked = AppLog._append, [True]
     monkeypatch.setattr(AppLog, '_append', lambda self, lines: False if blocked[0] else real(self, lines))
