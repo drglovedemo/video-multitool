@@ -9,7 +9,8 @@ For one line that can wait ("Restart to finish the update"). `app.parts.QuietStr
 - `window.strip.show_line(widget)`: a widget as wide as the window, as high as it wants to be. The one before it is deleted. It takes no focus.
 - `window.strip.clear()`: it goes, and the page gets the room back. `window.strip.line`: the widget that is there, or None.
 - Without a line it takes no room. Tab reaches its controls after Activity and before the bottom bar.
-- There is one place: whoever fills it asks first whether `line` is None, or takes over on purpose. Nothing fills it yet.
+- There is one place: whoever fills it asks first whether `line` is None, or takes over on purpose. The updates
+  fill it (`app.update.panel.RestartLine`), and only when it is free.
 
 ## Files handed in from outside
 

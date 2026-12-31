@@ -74,11 +74,22 @@ ffmpeg on PATH.
 
 ## 4. Updates
 
-`app/update/` reads the releases of the repository named in `core/identity.py`, at most once a day by itself. A release
+`app/update/` reads the releases of the repository named in `core/identity.py`, by itself as often as Settings says (`update_every`; every day if
+nobody chose). A release
 is tagged `v.<version>` and carries `Video-Multitool-<version>-windows.zip` and `Video-Multitool-<version>-mac.zip`; on
 Windows the zip holds the folder `Video Multitool/`, on the Mac `Video Multitool.app`. The new copy is downloaded next
 to the old one, compared with GitHub's SHA-256, started once off-screen, and swapped in after the app closes. If the new
 copy does not start, the old one is put back. The source version is updated with `git pull`.
+
+**By itself** (`update_then`; "Download it" if nobody chose): what the app's own look finds is made ready in a quiet job (`core/jobs.py`). A failure stands only
+in Activity, and the next look tries again. When it is ready, a line above the bottom bar offers "Restart to update" (`panel.RestartLine`); nothing ever restarts
+by itself. "Check for updates" only looks; "Update" stays a press.
+
+- **Closing the app** stops it. The download stays in the temporary folder (`.Video Multitool-update-…`) with `download.json` beside it, and the next start goes on
+  with it (`update_under_way`): the rest is fetched with an HTTP range, and the checksum is compared over the whole. After the start check, `ready.json` takes their place.
+- **A version that was put in place and did not start** is never fetched by itself again (`update_refused`); a newer one is.
+- While the finishing step waits for the app to close (`Updates.finishing`) nothing is looked for, fetched or replaced.
+- All downloads (updates, ffmpeg, Whisper) connect through `core/web.py`: a site's addresses race, and Cancel is heard in every phase.
 
 To try an update without publishing: set `VIDEO_MULTITOOL_UPDATE_SOURCE` to a folder with a `releases.json` (GitHub's
 format) and the zips.
