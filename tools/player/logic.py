@@ -19,14 +19,12 @@ OFF, ALL, ONE = REPEATS = ('off', 'all', 'one')
 SPEEDS = (0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0)
 SKIP, LEAP = 5, 30                  # seconds the arrow keys go
 LAST = 5                            # seconds before the end the End key goes to
-LOUDER = 5                          # percent a key changes the volume
 START_AGAIN = 3                     # "previous" within the first seconds goes to the file before, later to this one's start
 MOST_REMEMBERED = 2000              # files
 MOST_UNDONE = 50                    # changes of the queue that can be taken back
-VOLUME_SCALE = 1                    # how a saved volume is meant; a file without it is from before the slider followed the ear
 
-DEFAULTS = {'volume': 100, 'muted': False, 'repeat': OFF, 'shuffle': False, 'queue': [], 'current': -1, 'position': 0.0,
-            'volume_scale': 0, 'speed': 1.0, 'language': {}, 'folder': False, 'media_keys': True, 'equalizer': False, 'gains': [0.0] * 10,
+DEFAULTS = {'repeat': OFF, 'shuffle': False, 'queue': [], 'current': -1, 'position': 0.0,
+            'speed': 1.0, 'language': {}, 'folder': False, 'media_keys': True, 'equalizer': False, 'gains': [0.0] * 10,
             'own': {}, 'small': [], 'row_height': ROOMY, 'folders': [], 'output': []}
 MOST_FOLDERS = 5                    # recently opened ones in the menu
 
@@ -303,23 +301,6 @@ def folders_of(saved) -> list[str]:
 def seconds_of(value) -> float | None:
     good = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
     return float(value) if good else None
-
-
-def percent_of(value) -> int:
-    seconds = seconds_of(value)
-    return 100 if seconds is None else min(100, round(seconds))
-
-
-def loudness(percent: float) -> float:
-    """How loud the sound is made (0 to 1) for a place of the slider, so that every step of it is heard as the same step. Sent as it is, nearly
-    all of the change would lie in the slider's lowest quarter."""
-    share = percent / 100
-    return 1.0 if share >= 0.99 else -math.log(1 - share) / math.log(100)
-
-
-def volume_from_before(percent: int) -> int:
-    """The place of the slider that sounds as this one did when it was sent as it is."""
-    return min(100, round(100 * (1 - 100 ** (-percent / 100)) / 0.99))
 
 
 def speed_of(value) -> float:

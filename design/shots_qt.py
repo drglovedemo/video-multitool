@@ -85,7 +85,7 @@ def main(argv=None) -> int:
     from PySide6.QtWidgets import QApplication
     app = QApplication(sys.argv[:1])
     QCursor.setPos(-5, -5)              # (offscreen: Qt's own, not the real mouse)
-    from core import fonts, language, settings, theme
+    from core import fonts, language, settings, theme, volume
     from core.style import AppStyle
     settings.reset()
     settings.current().set('output_root', str(temp / 'Videos' / 'Video Multitool'))
@@ -117,6 +117,7 @@ def main(argv=None) -> int:
     window.show()
     failed = []
     for name in names:
+        volume.of(window.ctx).set_volume(100)           # (a scene before may have changed it)
         try:
             shown = found[name](window, temp) or window
         except Exception:

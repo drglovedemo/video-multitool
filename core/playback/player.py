@@ -82,6 +82,7 @@ class Player(QObject):
         self.sharp = _LARGEST           # how large an exact frame is useful (Picture says so)
         self._media = self._sink = self._audio = self._devices = None
         self._volume, self._fade, self._muted, self._rate = 1.0, 1.0, False, 1.0
+        self._app = None                # the app's volume (``follow``)
         self.subtitle = ''              # the words that belong to the picture now
         self.make_speaker = None        # where the equalizer's sound goes instead of the system's output (tests)
         self._gains: tuple[float, ...] | None = None        # None: the equalizer is off
@@ -176,8 +177,7 @@ class Player(QObject):
 
     def _build_sound(self):
         self._audio = self._qt.QAudioOutput(self)
-        self._audio.setVolume(self._volume * self._fade)
-        self._audio.setMuted(self._muted)
+        self._set_audio()
         self._devices = self._qt.QMediaDevices(self)
         self._devices.audioOutputsChanged.connect(self._follow_device)
         if (used := self.outputs.used) is not None:
@@ -222,6 +222,8 @@ class Player(QObject):
             self._media.stop()
             self._media.setSource(QUrl())
             self._media.blockSignals(False)
+        if self._app is not None and not follows:
+            self._app.keep()                    # the page may be closing with the app
         self._said('')
         self.picture_changed.emit()
         if was_playing:
@@ -455,20 +457,36 @@ class Player(QObject):
 
     def set_volume(self, volume: float, fade: float = 1.0):
         """``fade``: a share of it, for a sound that gets softer by itself. Only the volume leaves the equalizer room for a boost."""
-        self._volume, self._fade = min(1.0, max(0.0, volume)), min(1.0, max(0.0, fade))
-        if self._audio is not None:
-            self._audio.setVolume(self._volume * self._fade)
+        self._volume, self._fade = max(0.0, volume), min(1.0, max(0.0, fade))
         self._tell_volume()
 
     def set_muted(self, muted: bool):
         self._muted = muted
-        if self._audio is not None:
-            self._audio.setMuted(muted)
         self._tell_volume()
 
+    def follow(self, listening):
+        """The app's one volume and mute (``core.volume.Listening``), on top of what the page itself sets here."""
+        self._app = listening
+        listening.changed.connect(self._tell_volume)
+        self._tell_volume()
+
+    @property
+    def heard(self) -> tuple[float, float, bool]:
+        """(how loud, 0 to 1; the share of it that a fade leaves; silent), with the app's volume in it. What a page wants louder than it is
+        (above 1) is heard as far as the app's volume leaves room."""
+        app, muted = (1.0, False) if self._app is None else (self._app.loudness, self._app.muted)
+        return min(1.0, self._volume * app), self._fade, self._muted or muted
+
+    def _set_audio(self):
+        volume, fade, muted = self.heard
+        self._audio.setVolume(volume * fade)
+        self._audio.setMuted(muted)
+
     def _tell_volume(self):
+        if self._audio is not None:
+            self._set_audio()
         if self._path is not None:
-            self._path.set_volume((self._volume, self._fade, self._muted))
+            self._path.set_volume(self.heard)
 
     def set_rate(self, rate: float):
         self._rate = rate
@@ -503,8 +521,7 @@ class Player(QObject):
         now, playing = self.position, self._playing and self._loaded
         if wanted:
             if self._path is None:
-                self._path = sound.SoundPath(self._qt, self.make_speaker or self._new_speaker, self._gains, self._rate,
-                                             (self._volume, self._fade, self._muted))
+                self._path = sound.SoundPath(self._qt, self.make_speaker or self._new_speaker, self._gains, self._rate, self.heard)
                 self.destroyed.connect(self._path.close)
             self._media.setAudioOutput(None)
             self._media.setAudioBufferOutput(self._path.output)

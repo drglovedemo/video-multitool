@@ -10,7 +10,7 @@ the first 5 s for an animation):
 - A picture sheet as PNG or JPG: up to 8 × 10 frames with their times, in the app's fonts.
 
 **Needs** `core.media`, `core.frames`, `core.encode` (`run`, `picture`, `engine`, `progress`, `damage`, `problems`, `checks`),
-`core.playback`, `core.strip`, `core.parallel`, `core.history` (undo of the marks), `core.timefield` (times that are typed).
+`core.playback`, `core.strip`, `core.parallel`, `core.history` (undo of the marks), `core.timefield` (times that are typed), `core.volume` (listening only).
 
 **Announces** its line in the bottom bar (`ctx.bus.status`) while it works, or for what it waits: an animation is a heavy job, a few pictures are not.
 

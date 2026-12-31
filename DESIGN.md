@@ -60,6 +60,7 @@ headings, words that only fill space.
 | `MenuButton` (`role='menu'`) | a longer list of choices in a command line |
 | `Switch`, `Stepper`, `SettingRow`, `FoldRow` | Settings |
 | `core.strip` | frame rows; every page uses it, none draws its own |
+| `core.volume.PageVolume` | the speaker and the line under or beside the play buttons: how loud it is heard, never what is saved |
 
 A page's controls read as a sentence in one line: *Smaller, fit under 100 MB as MP4*, then the action. What few people need folds
 out behind "More options". There is no page title: the chosen name in the top bar says where you are.

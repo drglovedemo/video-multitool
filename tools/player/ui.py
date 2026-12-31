@@ -9,11 +9,12 @@ from core import fullscreen, media, motion, moves, playlist, theme, words
 from core.emptypage import EmptyPage
 from core.folders import in_order
 from core.shortlabel import ShortLabel
+from core.volume import Volume
 from core.widgets import add_select_all_key, button, label, page
 
 from . import fileinfo, incoming, keys, texts
 from .equalizer_panel import EqualizerPanel
-from .parts import Clock, Keys, Screen, SeekStrip, Speed, Tracks, Volume
+from .parts import Clock, Keys, Screen, SeekStrip, Speed, Tracks
 from .queue_list import QueuePanel
 from .session import Session
 from .windows import BigView, SmallWindow
@@ -130,7 +131,7 @@ class PlayerPage(QWidget):
         line.setContentsMargins(theme.SIDE, 0, theme.SIDE, 0)
         line.setSpacing(8)
         self.clock = Clock(self.session, large=True)
-        self.keys, self.volume = Keys(self.session, main=True), Volume(self.session)
+        self.keys, self.volume = Keys(self.session, main=True), Volume(self.session.listening)
         self.speed = Speed(self.session)
         self.sound, self.subtitles = Tracks(self.session, 'audio'), Tracks(self.session, 'subtitles')
         self.equalizer_key = button(texts.EQUALIZER, lambda: self.show_equalizer(self.side.currentIndex() == 0), 'line')

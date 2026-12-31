@@ -8,6 +8,7 @@ from PySide6.QtCore import QSize, Signal
 from PySide6.QtWidgets import QHBoxLayout, QWidget
 
 from core import theme, words
+from core.volume import PageVolume
 from core.widgets import add_shortcut, button, label, set_icon
 
 from . import texts
@@ -21,7 +22,7 @@ class Transport(QWidget):
     """``at``: the moment that is shown. ``still_wanted``: its still has to be drawn."""
     still_wanted = Signal()
 
-    def __init__(self, stage, table, parent=None):
+    def __init__(self, ctx, stage, table, parent=None):
         super().__init__(parent)
         self.stage, self.table = stage, table
         self.at = self.seconds = 0.0
@@ -46,6 +47,8 @@ class Transport(QWidget):
         row.addWidget(self.clock)
         row.addWidget(self.bar, 1)
         row.addWidget(self.length)
+        self.volume = PageVolume(ctx, stage.player)
+        row.addWidget(self.volume)
         stage.moved.connect(self._moved)
         stage.playing_changed.connect(self._changed)
         table.selectionModel().currentRowChanged.connect(lambda *_: self.line_chosen())
@@ -54,6 +57,7 @@ class Transport(QWidget):
     def add_keys(self, page):
         add_shortcut(page, 'Space', self.toggle, self.key, texts.PLAY)
         add_shortcut(page, 'P', self.play_line, self.line)
+        self.volume.add_keys(page, up_down=True)
 
     @property
     def cues(self):
@@ -62,6 +66,7 @@ class Transport(QWidget):
     def show_clip(self, clip):
         self.seconds, self.touched = clip.seconds or 0.0, False
         self.bar.show_video(self.seconds)
+        self.volume.set_possible(bool(clip.audio))
         self.length.setText(words.clock(self.seconds))
         self.clock.setFixedWidth(self.clock.fontMetrics().horizontalAdvance('0' * len(words.clock(self.seconds, 1))) + 2)
         self._place(self.seconds / 3)           # the first picture is often black

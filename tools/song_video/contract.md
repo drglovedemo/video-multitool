@@ -34,5 +34,6 @@ output folder. The list, the pictures and the marked parts are not kept when the
 - MP4, H.264 High, yuv420p, 30 pictures a second, AAC 320 kbit/s stereo, fast start. The sound is encoded once, from the song itself.
 - The length of a song is measured by listening through it, never taken from what the file states.
 - Pictures share the part evenly: picture `n` of `count` begins at frame `n * frames / count`.
-- Fades are for the sound; the picture stays. The page plays the part with the same fades.
+- Fades are for the sound; the picture stays. The page plays the part with the same fades, multiplied with the app's listening volume
+  (`core.volume`), which is never in the file.
 - Lengths of sites (`core/encode/limits.py`) are hints. They never stop a video from being made. No longest Reel is stated.

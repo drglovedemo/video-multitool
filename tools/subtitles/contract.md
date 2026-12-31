@@ -12,7 +12,7 @@ lines, divided, deleted, and each step taken back. **Playing**: the video with i
 
 **Needs** `core.subtitles` (reading and writing the files, old encodings, files beside a video), `core.unfinished` (lines for the case of
 a crash), `core.playback` (`Player`, `Picture`), `core.encode` (`make` with `filters` for burning in; `run`, `check` for putting in), `core.media`, `core.frames`,
-`core.playback.errands` (the still picture, in the background), `core.proc` (whisper.cpp's programs).
+`core.playback.errands` (the still picture, in the background), `core.proc` (whisper.cpp's programs), `core.volume` (listening only).
 
 **Announces** its line in the bottom bar while it works. **Owns** the settings section `subtitles`, the folder `Subtitles` in the
 output folder, the fonts in `tools/subtitles/fonts`, and the folder `speech` beside settings.json (Whisper, once it was fetched).

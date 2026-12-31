@@ -16,6 +16,7 @@ from core.history import History
 from core.onevideo import OneVideoPage
 from core.playback import Player
 from core.result import ResultRow
+from core.volume import PageVolume
 from core.widgets import add_shortcut, add_undo_keys, button, confirm, label, set_action, set_icon
 
 from . import logic, save, texts
@@ -24,6 +25,7 @@ from .timeline import Timeline
 from .view import View
 
 LEFT, RIGHT, BETWEEN = 176, 264, 18         # px: the two columns and the space beside the picture
+KEYS_WIDE = 166                             # px: all the keys beside "play"
 _DRIFT = 0.3                                # s the new sound may be beside the picture before it is moved
 _LOW = 640                                  # px: in a page lower than this the choices stand closer together
 _SETTLED = 900                              # ms without a change of the volume or the music: the next one is a step of its own for Undo
@@ -150,6 +152,7 @@ class AdjustPage(OneVideoPage):
             keys.addWidget(key)
             self.keys[icon] = key
         keys.addStretch(1)
+        self.volume = PageVolume(self.ctx, self.player, self.other, wide=KEYS_WIDE - 34)
         column.addWidget(self.name)
         column.addSpacing(4)
         column.addWidget(self.facts)
@@ -169,6 +172,7 @@ class AdjustPage(OneVideoPage):
         column.addWidget(self.clock)
         column.addSpacing(8)
         column.addLayout(keys)
+        column.addWidget(self.volume)
         return side
 
     def _right(self) -> QWidget:
@@ -204,6 +208,7 @@ class AdjustPage(OneVideoPage):
         add_shortcut(self, 'Ctrl+O', self._open_key, shown_on=self.another, what=texts.CHOOSE_TITLE)
         add_shortcut(self, 'Ctrl+S', self._save_key, shown_on=self.save)
         self._save_tip = self.save.toolTip()
+        self.volume.add_keys(self, up_down=True)
         add_undo_keys(self, self.undo, self.redo, self.back, self.again)
 
     def resizeEvent(self, event):
@@ -426,7 +431,7 @@ class AdjustPage(OneVideoPage):
     def _hear(self):
         choices = self.choices
         self.player.set_muted(choices.sound in ('mute', 'replace'))
-        own = min(1.0, choices.volume / 100) if choices.sound == 'volume' else 1.0
+        own = choices.volume / 100 if choices.sound == 'volume' else 1.0       # (louder than it was: as far as the app's volume leaves room)
         if choices.sound == 'music' and self._own is not None:
             track = self.clip.sound
             own, music = logic.played_volumes(self._own, self._played, track and track.channels, choices.music)
@@ -435,6 +440,8 @@ class AdjustPage(OneVideoPage):
         else:
             self.other.set_volume(1.0)
         self.player.set_volume(own)
+        self.volume.set_possible(self.other.clip is not None or self.clip is not None and bool(self.clip.audio)
+                                 and choices.sound not in ('mute', 'replace'))
 
     def _follow(self, *_):
         """Keep the chosen sound beside the picture: it plays at its own speed, along the result's time; music begins again."""

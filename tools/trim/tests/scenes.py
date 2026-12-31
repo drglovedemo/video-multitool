@@ -52,6 +52,16 @@ def unmarked(window, temp):
     _go(page, 0.3)
 
 
+def volume(window, temp):
+    """Listening softly. In a low window the line stands over the speaker."""
+    page = _open(window, temp)
+    _mark(page, (0.14, 0.32))
+    _go(page, 0.3)
+    page.volume.listening.set_volume(40)
+    if page.volume.small:
+        page.volume.over.open()
+
+
 def lossless(window, temp):
     page = _open(window, temp)
     page.how.set_value('lossless')
@@ -125,4 +135,4 @@ def split(window, temp):
     small.show()
 
 
-SCENES = {'trim-together': together, 'trim-cut-out': cut_out, 'trim-damaged': damaged, 'trim-wrong-time': wrong_time, 'trim-empty': empty, 'trim-unmarked': unmarked, 'trim-exact': exact, 'trim-lossless': lossless, 'trim-many': many, 'trim-saved': saved, 'trim-split': split}
+SCENES = {'trim-together': together, 'trim-cut-out': cut_out, 'trim-damaged': damaged, 'trim-wrong-time': wrong_time, 'trim-empty': empty, 'trim-volume': volume, 'trim-unmarked': unmarked, 'trim-exact': exact, 'trim-lossless': lossless, 'trim-many': many, 'trim-saved': saved, 'trim-split': split}

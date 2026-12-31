@@ -17,6 +17,7 @@ from core.onevideo import OneVideoPage
 from core.playback import Picture, Player
 from core.proc import CancelToken
 from core.result import ResultRow
+from core.volume import PageVolume
 from core.widgets import add_shortcut, add_undo_keys, button, label, set_action, set_icon, set_role
 
 from . import animate, logic, stills, texts
@@ -24,6 +25,7 @@ from .options import Options
 from .partstrip import PartStrip
 
 LEFT, RIGHT, BETWEEN = 196, 240, 20         # px: the two columns and the space beside the picture
+KEYS_WIDE = 182                             # px: all the keys beside "play"
 LOW = 640                                   # px: in a page lower than this the choices take less room
 LONG = 3600                                 # s: from here on the clock shows tenths, to fit its column
 
@@ -115,6 +117,7 @@ class GifsPage(OneVideoPage):
             keys.addWidget(key)
             self.keys[icon] = key
         keys.addStretch(1)
+        self.volume = PageVolume(self.ctx, self.player, wide=KEYS_WIDE - 34)
         self.start = button(texts.START_HERE, self.start_here, 'line')
         self.end = button(texts.END_HERE, self.end_here, 'line')
         self.clear_mark = button(texts.CLEAR_MARK, self.clear, 'words')
@@ -125,7 +128,7 @@ class GifsPage(OneVideoPage):
         more.addWidget(self.again)
         more.addStretch(1)
         for item, space in ((self.name, 4), (self.facts, 2), (self.rate, 8), (self.another, 0), (None, 0), (self.clock, 6),
-                            (keys, 10), (self.start, 6), (self.end, 4), (self.clear_mark, 0), (more, 0)):
+                            (keys, 0), (self.volume, 10), (self.start, 6), (self.end, 4), (self.clear_mark, 0), (more, 0)):
             if item is None:
                 column.addStretch(1)
             elif item in (keys, more):
@@ -165,6 +168,7 @@ class GifsPage(OneVideoPage):
                 ('I', self.start_here, texts.START_HERE, self.start), ('O', self.end_here, texts.END_HERE, self.end),
                 ('Ctrl+O', self.choose_file, texts.CHOOSE_TITLE, self.another), ('Ctrl+S', self._make_key, texts.MAKE_KEY, None)):
             add_shortcut(self, keys, slot, shown_on=shown_on, what=what)
+        self.volume.add_keys(self, up_down=False)
         add_undo_keys(self, self.undo, self.redo, self.back, self.again)
 
     def resizeEvent(self, event):           # noqa: N802 (Qt's name)
@@ -185,6 +189,7 @@ class GifsPage(OneVideoPage):
         self.rate.setToolTip('')
         set_role(self.rate, 'data')
         self.strip.set_clip(clip, logic.length(clip))
+        self.volume.set_possible(bool(clip.audio))
         self.player.open(clip)
         self._player_moved(0.0)
         self.stack.setCurrentIndex(1)
