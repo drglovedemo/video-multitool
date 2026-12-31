@@ -23,6 +23,7 @@ class Saving:
     share: float = 0.0
     result: object = None                   # (what was saved, the list's line anew): kept even if Stop came too late
     given: dict | None = None               # the changes, for one video
+    has: frozenset = frozenset(tags.FIELDS)     # what that file has a place for
     several: work.Several | None = None     # the same for more than one video
     keys: frozenset = frozenset()           # all the videos that are being saved
     words: str = ''                         # "12 videos chosen, 3 GB"
@@ -133,7 +134,7 @@ class SavingPart:
         video = self.list.model().videos.get(self.opened.key)
         if video is None:
             return
-        self.saving = saving = Saving(kind, video.key, self.opened.path, given=given)
+        self.saving = saving = Saving(kind, video.key, self.opened.path, given=given, has=self.opened.holds)
         root, guard, moved = safety.output_folder(), self.ctx.guard, self._teller(saving)
         places = list(self.places) if self.setting('keep_folders') is True else ()
 
@@ -207,7 +208,11 @@ class SavingPart:
         else:
             saved, line = saving.result
             self.outcomes[saving.key] = work.Outcome(saving.kind, saved=saved)
-            self._take_saved({saving.key: saving.given} if saving.kind != work.BACK else {saving.key: {}}, [line])
+            given = {} if saving.kind == work.BACK else dict(saving.given)
+            for name, value in self.edits.of(saving.key).items():
+                if name not in saving.has:          # typed for several videos, and this one has no place for it: the form said so
+                    given[name] = _stored(name, value)
+            self._take_saved({saving.key: given}, [line])
             self._show()
 
     def _saved_several(self, saving):

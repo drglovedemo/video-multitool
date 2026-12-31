@@ -482,6 +482,19 @@ def test_what_is_typed_while_it_is_saved_stays_an_edit(qtbot, page, videos, monk
     assert page.edits.of(key) == {'year': '2020'}
 
 
+def test_words_a_file_has_no_place_for_do_not_stay_as_an_edit_for_ever(qtbot, page, videos, guard):
+    filled(qtbot, page, videos)
+    choose_these(page, 'beach.mp4', 'tape.avi')
+    page.edit()
+    page.panel.form.boxes['show'].setText('Coast')
+    saved(qtbot, page)
+    assert state(page, 'tape.avi') == 'failed' and state(page, 'beach.mp4') == 'saved' and len(page.edits.all) == 1
+    form = edit(qtbot, page, 'tape.avi', title='Cassette')
+    assert not form.boxes['show'].isEnabled()
+    saved(qtbot, page)
+    assert not page.edits and state(page, 'tape.avi') == 'saved' and tags.read(guard.root / 'Library' / 'tape.avi').title == 'Cassette'
+
+
 # ----- names, numbers, the list -----
 
 def test_names_are_tidied_after_a_look_at_them(qtbot, page, videos, guard):
