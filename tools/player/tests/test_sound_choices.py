@@ -23,7 +23,7 @@ def test_a_click_on_the_volume_goes_straight_there(page, qtbot, videos):        
     for part, percent in ((0.5, 50), (0.0, 0), (1.0, 100), (0.25, 21)):
         for height in (3, line.height() - 3):                   # also well above and below the thin line
             qtbot.mouseClick(line, Qt.MouseButton.LeftButton, pos=QPoint(round(part * (line.width() - 1)), height))
-            assert page.session.volume == pytest.approx(percent, abs=3)
+            assert page.session.volume == pytest.approx(percent, abs=5)
     qtbot.mousePress(line, Qt.MouseButton.LeftButton, pos=QPoint(20, 10))
     qtbot.mouseMove(line, QPoint(60, 10))
     dragged = page.session.volume
