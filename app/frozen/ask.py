@@ -17,15 +17,7 @@ LOOK_MS = 100
 
 def settle(other: Silent) -> bool:
     """True: the other copy is gone, and this one starts (with its own files). False: it answered after all and has the files: nothing to do."""
-    wait_until = 0.0
-    while True:
-        said = other.wait(lambda: False) if time.monotonic() >= wait_until else _quietly(other, wait_until)
-        if said == 'answered':
-            return False
-        if said == 'ended':
-            return True
-        if not said:                                    # the time is over: ask again if it still does not react
-            continue
+    while True:                                         # (it is known by now that it does not react)
         said = _ask(other)
         if said == 'answered':
             return False
@@ -39,7 +31,9 @@ def settle(other: Silent) -> bool:
                 return True
             _tell(texts.NOT_CLOSED)
             return False
-        wait_until = time.monotonic() + AGAIN_S
+        said = _quietly(other, time.monotonic() + AGAIN_S) or other.wait()
+        if said != 'frozen':
+            return said == 'ended'
 
 
 def _quietly(other: Silent, until: float) -> str:

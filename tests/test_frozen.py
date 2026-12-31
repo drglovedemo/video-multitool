@@ -65,6 +65,7 @@ def other(tmp_path, monkeypatch):
         code = OTHER.format(root=str(ROOT), name=name, log=str(log), seconds=seconds, window=window, title='Video Multitool v.9')
         program = hidden.popen([sys.executable, '-c', code], stdout=-1)
         assert program.stdout.readline().strip() == b'ready'
+        threading.Thread(target=program.wait, daemon=True).start()          # (a Mac counts one that has ended as running until somebody asks)
         program.log = lambda: log.read_text('utf-8').splitlines() if log.exists() else []
         begun.append(program)
         return program
@@ -158,12 +159,9 @@ def test_one_that_ends_by_itself_makes_room(other, quick, qapp, monkeypatch):
 
 
 def test_an_answer_in_the_last_moment_saves_it(monkeypatch, qapp):
-    said = iter([False, False, True])
-    copy = silent.Silent(os.getpid(), lambda: next(said), since=-1000)
-    monkeypatch.setattr(copy, 'frozen', lambda: True)
+    copy = silent.Silent(os.getpid(), lambda: True, since=-1000)            # it answers just as the button is pressed
     monkeypatch.setattr(copy, 'end', lambda: pytest.fail('it was ended'))
     answers(monkeypatch, texts.BUTTON_CLOSE)
-    monkeypatch.setattr(copy, '_takes', iter([False, True]).__next__)
     assert ask.settle(copy) is False
 
 

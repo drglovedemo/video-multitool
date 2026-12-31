@@ -341,7 +341,7 @@ def test_the_running_copy_is_known_by_its_program_and_version(monkeypatch):
 def test_a_file_that_is_opened_never_waits_for_that_question(monkeypatch):
     monkeypatch.setattr(sys, 'frozen', True, raising=False)
     monkeypatch.setattr(meet, 'older_one', lambda version: pytest.fail('it was asked'))
-    monkeypatch.setattr(handover, 'send', lambda *args, **options: True)
+    monkeypatch.setattr(handover, 'offer', lambda *args, **options: True)
     assert handover.first([__file__]) and handover.first(['--background'])
 
 

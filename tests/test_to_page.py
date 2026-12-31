@@ -101,7 +101,7 @@ def test_files_for_a_page_wait_for_an_app_that_is_just_moving(monkeypatch):
 
 def test_files_for_a_page_never_ask_about_an_older_copy(monkeypatch):
     monkeypatch.setattr(handover, '_older_one_runs', lambda args: pytest.fail('asked'))
-    monkeypatch.setattr(handover, 'send', lambda files, **how: how == {'queue': False, 'page': 'trim'})
+    monkeypatch.setattr(handover, 'offer', lambda files, **how: how == {'queue': False, 'page': 'trim'})
     assert handover.first(['--to', 'trim'])
 
 
