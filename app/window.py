@@ -319,6 +319,7 @@ class MainWindow(QMainWindow):
         # Self-update: its note in the bottom bar, the restart question, and closing for the restart.
         made.updates.note_changed.connect(self.show_update_note)
         made.updates.ready.connect(self.ask_restart_for_update)
+        made.updates.ready_quietly.connect(lambda: self.settings_page.updates.show_line(self.strip))
         made.updates.restart_wanted.connect(self.restart_for_update)
         self.show_update_note()
         if self._updates_wanted:
@@ -568,7 +569,7 @@ class MainWindow(QMainWindow):
         self._again = again
         try:
             unsaved = [getattr(widget, 'has_unsaved', None) for widget in self.tool_widgets.values()]
-            if self.jobs.active() or any(check() for check in unsaved if check is not None):
+            if self.jobs.at_work() or any(check() for check in unsaved if check is not None):
                 self.bring_forward()            # the question must be seen
             return self.close()
         finally:

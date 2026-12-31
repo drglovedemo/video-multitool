@@ -284,10 +284,10 @@ class ActivityDrawer(QFrame):
         corner = QWidget()
         corner_box = QHBoxLayout(corner)
         corner_box.setContentsMargins(0, 0, 0, 4)
-        cancel_all = self.cancel_all = button(window_texts.CANCEL_ALL, manager.cancel_all, 'ghost', icon='close')
+        cancel_all = self.cancel_all = button(window_texts.CANCEL_ALL, manager.cancel_work, 'ghost', icon='close')
         cancel_all.setAccessibleName(window_texts.CANCEL_ALL_NAME)
-        self.panel.changed.connect(lambda: cancel_all.setEnabled(bool(manager.active())))
-        cancel_all.setEnabled(bool(manager.active()))
+        self.panel.changed.connect(lambda: cancel_all.setEnabled(bool(manager.at_work())))
+        cancel_all.setEnabled(bool(manager.at_work()))
         clear = button(window_texts.CLEAR_FINISHED, self.panel.clear_finished, 'ghost', icon='clear')
         clear.setAccessibleName(window_texts.CLEAR_FINISHED_NAME)
         # The log's own two, only while the log is shown
@@ -401,7 +401,7 @@ class StatusText(QLabel):
 class BottomBar(QFrame):
     """The line at the bottom: what is happening (or the last message), where results are saved, a note about an update,
     and Activity. A problem has its sign and the amber words. ``message_clicked``: the words were clicked; it carries the job
-    they are about, or None. ``change_output``: "Change…" was pressed."""
+    they are about, or None. ``change_output``: "Change…" was pressed. Quiet jobs (``core.jobs``) are never spoken of here."""
     toggle = Signal()
     note_clicked = Signal()
     change_output = Signal()
@@ -524,7 +524,7 @@ class BottomBar(QFrame):
                                       + (window_texts.ACTIVITY_SHOWN if opened else window_texts.ACTIVITY_HIDDEN))
 
     def _button_text(self) -> str:
-        active = self.manager.active()
+        active = self.manager.at_work()
         running = sum(job.state == jobs_module.RUNNING for job in active)
         if 0 < running < len(active):
             return window_texts.ACTIVITY_BOTH.format(running=running, count=len(active))
@@ -538,7 +538,7 @@ class BottomBar(QFrame):
         self.refresh()
 
     def _last_finished(self):
-        finished = [job for job in self.manager.jobs if not job.active]
+        finished = [job for job in self.manager.jobs if not job.active and not job.quiet]
         return finished[-1] if finished else None
 
     def show_message(self, text: str, error: bool = False, announce: bool = True):
@@ -566,7 +566,7 @@ class BottomBar(QFrame):
         self.refresh()
 
     def refresh(self):
-        active = self.manager.active()
+        active = self.manager.at_work()
         role, key, about, percent = None, None, None, None
         if active:
             job = next((j for j in reversed(active) if j.state == jobs_module.RUNNING), active[-1])   # not one that waits

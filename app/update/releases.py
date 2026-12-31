@@ -1,5 +1,5 @@
 """Which published version is newer than this one. No Qt and no internet here: ``newest`` reads the release
-list GitHub's API gives (``RELEASES_API``), the rest is version arithmetic and the once-a-day rule.
+list GitHub's API gives (``RELEASES_API``), the rest is version arithmetic and the rule for how often to look.
 
 Releases are tagged ``v.<version>`` (``v.0.1.0``; ``v0.1.0`` is read too) and carry
 ``Video-Multitool-<version>-windows.zip`` and ``Video-Multitool-<version>-mac.zip`` with the SHA-256 GitHub computed for
@@ -19,7 +19,11 @@ from core.identity import FILE_NAME, REPOSITORY
 RELEASES_API = f'https://api.github.com/repos/{REPOSITORY}/releases?per_page=30'
 RELEASES_PAGE = f'https://github.com/{REPOSITORY}/releases'
 DOWNLOADS = f'https://github.com/{REPOSITORY}/releases/download/'      # every real download address starts so
-CHECK_EVERY_S = 24 * 3600            # the quiet check at start-up: at most once a day
+DAY_S = 24 * 3600
+AT_START, NEVER = 'start', 'never'      # how often the app looks by itself (``runner.EVERY_KEY``)
+EVERY = {AT_START: 0, 'day': DAY_S, 'week': 7 * DAY_S, 'month': 30 * DAY_S, NEVER: None}        # -> seconds (None: not at all)
+USUAL_EVERY = 'day'
+GET_READY, TELL = THEN = ('ready', 'tell')      # what it does when there is one (``runner.THEN_KEY``)
 _VERSION = re.compile(r'(?:[Vv]\.?)?((\d{1,4})\.(\d{1,3})\.(\d{1,3}))')       # MAJOR.MINOR.PATCH, also as a tag
 _DIGEST = re.compile(r'sha256:([0-9a-fA-F]{64})')
 
@@ -103,8 +107,8 @@ def newest(listing: str, current: str, system: str | None) -> Release | None:
     return usable[0] if usable and newer(usable[0].version, current) else None
 
 
-def due(last_check, now: float, every: float = CHECK_EVERY_S) -> bool:
-    """Whether the quiet check at start-up should run: never checked, a day has passed, or the clock was turned back
+def due(last_check, now: float, every: float = DAY_S) -> bool:
+    """Whether the quiet check should run: never checked, ``every`` seconds have passed, or the clock was turned back
     (a last check "in the future" would otherwise stop the checks until that day)."""
     if not isinstance(last_check, (int, float)) or isinstance(last_check, bool) or last_check <= 0:
         return True

@@ -19,7 +19,6 @@ import tempfile
 import threading
 import time
 import urllib.error
-import urllib.request
 import zipfile
 from dataclasses import dataclass
 from importlib.util import find_spec
@@ -170,7 +169,7 @@ def _clear(place: Path) -> None:
 
 # ----- fetching -----
 
-class _SecureOnly(urllib.request.HTTPRedirectHandler):
+class _SecureOnly(web.Redirects):
     """Hugging Face and GitHub both send downloads on to another server: only over https."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -179,10 +178,9 @@ class _SecureOnly(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def _open(url: str):
-    """The answer to a request. It says nothing about the person or their files. Tests put a stand-in here."""
-    opener = urllib.request.build_opener(web.Https(), _SecureOnly())
-    return opener.open(urllib.request.Request(url, headers={'User-Agent': identity.FILE_NAME}), timeout=WAIT)
+def _open(url: str, cancel=None):
+    """The answer to a request, which can be cancelled while it waits. It says nothing about the person or their files. Tests put a stand-in here."""
+    return web.opener(_SecureOnly()).open(web.Request(url, agent=identity.FILE_NAME, cancel=cancel), timeout=WAIT)
 
 
 def fetch(model: str, *, progress=None, cancel=None, log=None) -> None:
@@ -251,8 +249,9 @@ def _save(file: File, path: Path, tell, cancel) -> None:
     host = urlparse(file.url).hostname
     digest, done = hashlib.sha256(), 0
     try:
-        with _open(file.url) as answer, open(path, 'xb') as out:
-            while piece := answer.read(CHUNK):
+        with _open(file.url, cancel) as answer, open(path, 'xb') as out:
+            read = getattr(answer, 'read1', answer.read)        # what has come, not a whole piece: a slow line says something too
+            while piece := read(CHUNK):
                 if cancel:
                     cancel.check()
                 done += len(piece)

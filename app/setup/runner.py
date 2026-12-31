@@ -142,6 +142,7 @@ class Installs(QObject):
 
         def work(job):
             last = None
+            job.report(None, texts.STATUS_CONNECTING)       # until the first piece has come
 
             def told(percent):
                 nonlocal last

@@ -77,12 +77,12 @@ class FakeWeb:
             raise install.SetupFailed(texts.HTTP_ERROR.format(host='example.test', code=503), unreachable=True,
                                       reason=texts.REASON_HTTP.format(code=503))
 
-    def pin(self, url):
+    def pin(self, url, cancel=None):
         self.asked.append(('pin', url))
         self._refuse(url)
         return self.redirects.get(url, url)
 
-    def text(self, url):
+    def text(self, url, cancel=None):
         self.asked.append(('text', url))
         self._refuse(url)
         if url not in self.files:
