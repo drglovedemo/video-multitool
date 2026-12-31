@@ -8,6 +8,7 @@ rules: DESIGN.md. Icons: core/icons.py; fonts: core/fonts.py; frame strips: core
 """
 from __future__ import annotations
 
+import sys
 from functools import cache
 from pathlib import Path
 
@@ -15,7 +16,7 @@ from PySide6.QtCore import QObject, QRectF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QGuiApplication, QIcon, QImage, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import QApplication, QWidget
 
-from . import fonts, hidden, system
+from . import fonts, system
 
 
 # ---------- colours ----------
@@ -692,6 +693,17 @@ def app_icon() -> QIcon:
     return icon
 
 
+def dock_icon() -> QIcon | None:
+    """The icon of the whole app (Windows: the taskbar; a Mac: the Dock). On a Mac it would take the place of macOS's own layered one with
+    a flat picture, so the packaged app sets none (None). A copy run from the project folder does, else the Dock would show Python's."""
+    if not system.IS_MAC:
+        return app_icon()
+    if getattr(sys, 'frozen', False):
+        return None
+    ready_made = QIcon(str(Path(__file__).resolve().parent.parent / 'assets' / 'mac-icon' / 'AppIcon.icns'))
+    return ready_made if ready_made.availableSizes() else app_icon()
+
+
 def save_ico(path) -> bool:
     """Write the .ico used by the desktop shortcut: every size Windows asks for, each stored as PNG."""
     import struct
@@ -727,19 +739,3 @@ def save_ico(path) -> bool:
     except OSError:
         return False
     return True
-
-
-def save_icns(path) -> bool:
-    """Write the .icns used by the Mac app (needs the `iconutil` program that comes with macOS)."""
-    import tempfile
-    from pathlib import Path
-    with tempfile.TemporaryDirectory() as temp:
-        iconset = Path(temp) / 'AppIcon.iconset'
-        iconset.mkdir()
-        for size in (16, 32, 128, 256, 512):
-            for scale in (1, 2):
-                name = f'icon_{size}x{size}{"@2x" if scale == 2 else ""}.png'
-                if not _draw_icon(size * scale, MAC_ICON_MARGIN).save(str(iconset / name), 'PNG'):
-                    return False
-        result = hidden.run(['iconutil', '-c', 'icns', str(iconset), '-o', str(path)], capture_output=True)
-        return result.returncode == 0

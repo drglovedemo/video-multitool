@@ -26,13 +26,13 @@ LOOKS, SIZES = ('Default', 'Dark', 'ClearLight', 'ClearDark', 'TintedLight', 'Ti
 
 # The logo's four frames on Apple's canvas of 1024, a little wider apart than in the logo so that they stay four at 16 px. The system
 # cuts the outer shape and adds edge light, shadow and glass, so none of these is drawn here.
-SIDE, GAP, LINE, CORNER = 292, 88, 70, 58
+SIDE, GAP, LINE, CORNER = 292, 88, 60, 58
 NEAR = 512 - GAP // 2 - SIDE
 FAR = 512 + GAP // 2
 GROUND = ('#f8f8f8', '#c6c6c6'), ('#303030', '#0a0a0a')     # from top to bottom: light, dark
 # light, dark, clear and tinted (macOS makes those from the brightness)
 INK = '#161616', '#f2f2f2', '#ffffff'
-GREY = '#858585', '#8c8c8c', '#8c8c8c'
+GREY = '#747474', '#8c8c8c', '#8c8c8c'
 
 
 def colour(text: str) -> str:
@@ -41,7 +41,7 @@ def colour(text: str) -> str:
 
 def frame(x: int, y: int, inset: int = 0) -> str:
     """A square with round corners as a path; with ``inset`` the smaller one inside it."""
-    side, corner = SIDE - 2 * inset, max(8, CORNER - inset)
+    side, corner = SIDE - 2 * inset, max(14, CORNER - inset)
     straight, x = side - 2 * corner, x + inset
     arc = f'a{corner} {corner} 0 0 1 '
     return (f'M{x + corner} {y + inset}h{straight}{arc}{corner} {corner}v{straight}{arc}{-corner} {corner}'
@@ -49,9 +49,9 @@ def frame(x: int, y: int, inset: int = 0) -> str:
 
 
 # From front to back: the frame being worked on, the two that are done, the one still to come. Name: path, colours, shadow, see-through.
-LAYERS = {'now': (frame(NEAR, FAR) + frame(NEAR, FAR, LINE), INK, 0.7, 0.2),
+LAYERS = {'now': (frame(NEAR, FAR) + frame(NEAR, FAR, LINE), INK, 1.0, 0.2),
           'done': (frame(NEAR, NEAR) + frame(FAR, NEAR), INK, 0.5, 0.2),
-          'next': (frame(FAR, FAR), GREY, 0.3, 0.4)}
+          'next': (frame(FAR, FAR), GREY, 0.3, 0.3)}
 
 
 def files() -> dict[str, str]:
@@ -117,10 +117,11 @@ def compile_() -> None:
 
 
 def large_sizes(folder: Path) -> None:
-    """actool's .icns ends at 256 px: older macOS would blow that up in Finder's large previews. Icon Composer draws the rest."""
+    """actool's .icns ends at 256 px and has no 64: older macOS would blow up or shrink another one. Icon Composer draws the rest."""
     icons = folder / 'AppIcon.iconset'
     run('iconutil', '-c', 'iconset', FOLDER / 'AppIcon.icns', '-o', icons)
-    for name, canvas in (('icon_256x256', 256), ('icon_256x256@2x', 512), ('icon_512x512', 512), ('icon_512x512@2x', 1024)):
+    for name, canvas in (('icon_32x32', 32), ('icon_32x32@2x', 64), ('icon_256x256', 256), ('icon_256x256@2x', 512), ('icon_512x512', 512),
+                         ('icon_512x512@2x', 1024)):
         picture = icons / f'{name}.png'
         draw('Default', round(canvas * 824 / 1024), picture)        # Apple's grid: the shape is 824 of 1024
         run('sips', '--padToHeightWidth', canvas, canvas, picture)

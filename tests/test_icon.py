@@ -1,6 +1,5 @@
-"""The app icon: four frames on a black square with round corners, one of them an outline and one grey."""
+"""The app icon: four frames on a black square with round corners, one of them an outline and one grey. The Mac's: test_mac_icon.py."""
 import struct
-import sys
 
 import pytest
 
@@ -86,15 +85,8 @@ def test_the_corners_of_a_small_picture_are_also_in_its_mask(qapp, tmp_path):
     assert not mask[row * (size // 2)] and not mask[row * (size // 2) + 1]      # nothing is missing in the middle
 
 
-@pytest.mark.skipif(sys.platform != 'darwin', reason='needs the Mac program iconutil')
-def test_icns_file_is_written(qapp, tmp_path):
-    path = tmp_path / 'app.icns'
-    assert theme.save_icns(path)
-    assert path.stat().st_size > 1000 and path.read_bytes()[:4] == b'icns'
-
-
-def test_the_mac_icon_leaves_an_empty_margin_so_it_does_not_look_too_big(qapp):
-    """macOS draws icons about 80 % of the canvas; the Mac Dock and .icns use ``theme.MAC_ICON_MARGIN``."""
+def test_the_mac_picture_leaves_an_empty_margin_so_it_does_not_look_too_big(qapp):
+    """macOS draws icons about 80 % of the canvas; the logo inside the Mac app uses ``theme.MAC_ICON_MARGIN``."""
     plain, mac = theme._draw_icon(128), theme._draw_icon(128, theme.MAC_ICON_MARGIN)
     edge = round(128 * theme.MAC_ICON_MARGIN)
     assert plain.pixelColor(64, 1).alpha() == 255                       # the normal icon touches the top edge

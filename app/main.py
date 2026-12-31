@@ -125,12 +125,13 @@ def open_window(app, incoming, files: list[str], *, queue: bool, hidden: bool) -
     from core import fonts
     from core.style import AppStyle
     from core import settings, theme
-    from core.theme import app_icon
+    from core.theme import dock_icon
     from .window import MainWindow, install_excepthook
     startlog.note('window code loaded')
 
     app.setApplicationName('Video Multitool')
-    app.setWindowIcon(app_icon())
+    if (icon := dock_icon()) is not None:
+        app.setWindowIcon(icon)
     fonts.load()                     # the app's own fonts (core/fonts.py), before the style sheet names them
     app.setStyle(AppStyle())         # Fusion with painted check boxes and drop-down lists (core/style.py)
     theme.apply(settings.current().get('appearance') or 'system')       # light, dark or the computer's own
