@@ -4,6 +4,7 @@ from core import language
 
 TITLE = 'Image converter'
 DESCRIPTION = 'Change format, shape or size'
+EXPLORER = 'Convert pictures with Video Multitool'
 
 # ----- the command line -----
 ADD = 'Add pictures…'

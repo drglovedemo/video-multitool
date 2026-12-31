@@ -25,6 +25,8 @@ class ToolSpec:
     accepts: tuple[str, ...] = ()       # kinds of files its ``accept_files`` takes: puts it in "Send to"
     icon: str = ''              # its picture in the bar of a look that shows icons (core/icons.py; regular and fill)
     extra: str = ''             # 'package.module:NAME' of its ``Extra``, imported when the setup window opens
+    explorer: str = ''          # its line in Explorer's right-click menu, on the files it ``accepts`` (app/rightclick.py)
+    folders: bool = False       # ... and on folders: it takes all that is in one, not just the first file
 
 
 class Extra:

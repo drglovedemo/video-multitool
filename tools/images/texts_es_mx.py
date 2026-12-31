@@ -2,6 +2,7 @@
 
 TITLE = 'Convertidor de imágenes'
 DESCRIPTION = 'Cambia formato, forma o tamaño'
+EXPLORER = 'Convertir imágenes con Video Multitool'
 
 # ----- the command line -----
 ADD = 'Agregar imágenes…'

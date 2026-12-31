@@ -20,7 +20,9 @@ tools/<id>/
 gaps), `widget` ('tools.<id>.ui:Page'), `section` (`VIDEO` or `EXTRAS`), `output` (its folder in the output folder), `accepts`
 (kinds of files `accept_files` takes: 'video', 'audio', 'image'), `icon` (the page's
 picture in the bar and the menus at the top: a name in both `assets/icons/regular` and `assets/icons/fill`), `extra` (something the page can download for
-itself, offered as an optional row in the setup window: `'tools.<id>.extra:EXTRA'`, a `core.toolkit.Extra`; without the page's folder there is no row).
+itself, offered as an optional row in the setup window: `'tools.<id>.extra:EXTRA'`, a `core.toolkit.Extra`; without the page's folder there is no row),
+`explorer` (its line in Explorer's right-click menu, "Trim with Video Multitool", on the files it `accepts`; Settings gets the switch by itself) and `folders`
+(that line on folders too: for a page that takes all that is in one, not just the first file).
 
 | Order | Page | id | Order | Extras | id |
 |---|---|---|---|---|---|
@@ -39,7 +41,7 @@ itself, offered as an optional row in the setup window: `'tools.<id>.extra:EXTRA
 | Method | When |
 |---|---|
 | `__init__(self, ctx, parent=None)` | built when first shown; keep it fast, start no program here |
-| `accept_files(paths) -> str \| None` | files dropped, opened with the app or sent here; returns why not, or None. Drops go to the open page; files opened with the app go to `OPENED_FILES_GO_TO` (`app/window.py`) |
+| `accept_files(paths) -> str \| None` | files dropped, opened with the app, chosen for this page in Explorer or sent here; returns why not, or None. Drops go to the open page; files opened with the app go to `OPENED_FILES_GO_TO` (`app/window.py`) |
 | `play_files(paths)` | files opened with the app, in place of `accept_files`, while **Settings → Player → Play at once when I double-click a video** is on: the first one plays at once |
 | `queue_files(paths) -> str \| None` | files that only join a queue ([window.md](window.md)): nothing that is open gives way |
 | `can_close() -> bool` | before closing: False keeps the window open (the page shows why) |

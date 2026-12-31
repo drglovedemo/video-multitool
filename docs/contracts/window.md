@@ -18,6 +18,7 @@ For one line that can wait ("Version … is ready"). `app.parts.QuietStrip`:
 |---|---|---|
 | `open_paths(paths, more=False)` | opens them in the Player; the first one plays at once (a setting), the window comes forward (a setting) | a double-click, "Open with", `run.pyw file` |
 | `queue_paths(paths)` | **only adds them to the Player's queue.** What plays or is open, also paused, stays; no page changes; the window stays where it is, also in the tray. The bottom bar says how many were added. If the queue was empty, the first one stands ready, paused | `--queue` on the command line |
+| `come_to(page)`, then `give_to(page, paths)` | shows that page in front, and gives it the files as if they were dropped there: it adds them, opens the first, or asks about what is not saved. The Player plays the first. A page that is not there, and files that are gone, are said in one sentence. While a question is open they wait for its answer | `--to trim` on the command line |
 
 `queue_paths` calls the page's `queue_files(paths) -> str | None` (why not, or None): [pages.md](pages.md). How the files get to the running copy is not the
 window's business: `app/handover.py` sends them, `app/single.py` receives them (`Incoming.ready(paths, more)`, `Incoming.queued(paths)`), `app/main.py` connects the two.
@@ -28,6 +29,13 @@ window's business: `app/handover.py` sends them, `app/single.py` receives them (
 - `"Video Multitool.exe" --queue <paths>` (`pythonw run.pyw --queue <paths>`): `queue_paths`, for files and folders. For the entry in Explorer's menu (`app/rightclick.py`), which starts
   one copy per file: all that come within half a second of each other are added together, in name order. If no copy runs, the app starts with the Player open
   and the files in its queue; the others, started at the same moment, wait for that one and hand theirs over.
+- `"Video Multitool.exe" --to <page's id> <paths>` (`--to trim "film.mp4"`): `come_to` at once, `give_to` when no more have come for half a second. For the pages'
+  entries in Explorer's menu. The word after `--to` is never taken for a file. In the message between the copies it is `"to": "trim"`; `Incoming.coming(page)` and
+  `Incoming.sent(page, paths)` are its signals. A copy up to v.0.13.0 that is still running does not know the word and opens the files in the Player.
+
+**Explorer's menu** (`app/rightclick.py`; without Qt): `entries()` what there is, `states()` and `state(entry=None)` 'off', 'on' or 'moved', `turn_on(label, entry=)`,
+`turn_off(entry=)`, `write_again()`. Without `entry` they mean all of them: `turn_on(label)` writes everything that is on anew for this copy of the app (nothing on: the
+queue), `turn_off()` removes everything. The setting `right_click_group` decides whether more than two stand in one submenu.
 
 ## A start with files
 

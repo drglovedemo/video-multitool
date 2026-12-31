@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QPlainTextEdit, QSplit
 import core
 from core import applog, clipboard, language, media, motion, moves, proc, programs, running, safety, settings, startlog, theme
 from core import texts as core_texts
-from core.bus import Bus
+from core.bus import Bus, missing_note
 from core.errors import MultitoolError, TooSlow, technical
 from core.folders import in_order
 from core.jobs import DONE, FAILED, JobManager
@@ -36,6 +36,7 @@ from .setup import sources as setup_sources
 from .update import texts as update_texts
 
 
+ANSWER_MS = 200                 # files for a page wait while a question is open: how often it is looked whether it is answered
 OPENED_FILES_GO_TO = 'player'     # the page for files opened with the app ("Open with", a double-click, the Dock)
 DEFAULT_SIZE = (1440, 900)
 MINIMUM_SIZE = (960, 600)       # fits a 1366×768 screen with the taskbar and title bar
@@ -101,12 +102,12 @@ class MainWindow(QMainWindow):
     _picture_seen = Signal()                # started with a video: its first picture was painted (core/startlog.py)
     files_lost = Signal(object)             # lostfiles.find()'s answer, when there is anything to say
 
-    def __init__(self, lazy: bool = False, files=(), queue: bool = False):
+    def __init__(self, lazy: bool = False, files=(), queue: bool = False, to: str = ''):
         """``lazy`` (only ``app.main``): only the page shown first is built now (the page open last time,
         ``app/placement.py``, or the first in the menu); the others, and Settings after them, wait as empty pages until
         ``build_rest()`` builds them one per turn of the event loop, or until they are needed. Without it (tests,
         screenshots) every page is built at once. ``files``: what the app was started with (``open_paths`` or, with ``queue``,
-        ``queue_paths`` gets them a moment later): the page they go to is the first one then."""
+        ``queue_paths`` gets them a moment later; with ``to``, a page's id, ``give_to``): the page they go to is the first one then."""
         super().__init__()
         self.setWindowTitle(f'Video Multitool {core.shown_version()}')
         self.setWindowIcon(app_icon())
@@ -132,7 +133,7 @@ class MainWindow(QMainWindow):
         # Only the real start opens on the page of last time (not the tests and pictures); never Settings, which starts
         # every program to ask for its version when it is shown
         self._lazy, self._first = lazy, placement.last_page(self.settings) if lazy else None
-        self._files, self._queueing = list(files), queue
+        self._files, self._queueing, self._asked_page = list(files), queue, to
         self._warmed_up = self._rest_begun = False
         self._not_shown_yet = bool(self._files)         # (open_before_shown)
         self._last_tool: str | None = None
@@ -261,7 +262,7 @@ class MainWindow(QMainWindow):
     def _first_page(self) -> str:
         """In a lazy start, the one page that does not wait: the one the files go to, else the one of last time, else the first in the menu."""
         if self._files:
-            target = OPENED_FILES_GO_TO if self._queueing else self.taker(self._files, OPENED_FILES_GO_TO)
+            target = self._asked_page or (OPENED_FILES_GO_TO if self._queueing else self.taker(self._files, OPENED_FILES_GO_TO))
             if target in self._waiting:
                 self._first = target
         return self._first if self._first in self._waiting else next(iter(self._waiting))
@@ -579,6 +580,38 @@ class MainWindow(QMainWindow):
         refusal = texts.NO_PAGE_TAKES if handler is None else handler(paths) if paths else None
         if refusal:
             self._say_here(refusal, error=True)
+
+    def come_to(self, page_id: str):
+        """Files for this page are on their way (``--to`` on the command line): it is shown at once, in front."""
+        if self._has_page(page_id) and QApplication.activeModalWidget() is None:
+            self.show_tool(page_id)
+        if not self._not_shown_yet and (focus.enabled(self.ctx.settings) or not self.isVisible()):
+            self.bring_forward()
+
+    def _has_page(self, page_id: str) -> bool:
+        return any(spec.id == page_id for spec in self.bus.tools)
+
+    def give_to(self, page_id: str, paths: list):
+        """All the files chosen for this page, in order. It takes them as it takes a drop: added to what it has, or with its own question
+        about what is not saved yet. What it cannot use, and a page that is not there, is said in one sentence. While a question is open,
+        they wait for its answer."""
+        if QApplication.activeModalWidget() is not None:
+            QTimer.singleShot(ANSWER_MS, self, lambda: self.give_to(page_id, paths))
+            return
+        self.sink.write(f'Asked to give {len(paths)} item(s) to {page_id if self._has_page(page_id) else "a page that is not there"}')
+        if not self._has_page(page_id):
+            self._say_here(texts.NO_SUCH_PAGE, error=True)
+            return
+        there = [path for path in paths if os.path.exists(path)]
+        lost = missing_note([path for path in paths if path not in there])
+        refusal = None
+        if there:
+            play = page_id == OPENED_FILES_GO_TO
+            if play and self._lacking != []:
+                self._opened = list(there)      # see _play_when_ready
+            refusal = self.bus.send(page_id, there, play=play)
+        if refusal or lost:
+            self._say_here(' '.join(filter(None, (refusal, lost))), error=True)
 
     # ----- tray -----
     def update_tray(self):

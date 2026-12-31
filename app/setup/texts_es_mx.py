@@ -24,6 +24,7 @@ OPEN_WITH_THEN = 'Después elígela una vez: clic derecho en un video › Abrir 
 OPEN_WITH_THEN_MAC = 'Después elígela una vez: selecciona un video en Finder, presiona ⌘I, “Abrir con”.'
 OPTION_RIGHT_CLICK = '“Agregar a la cola” en el menú del clic derecho del Explorador'
 RIGHT_CLICK_LABEL = 'Agregar a la cola de Video Multitool'
+RIGHT_CLICK_MORE = 'Más opciones, una por página: Configuración › Windows.'
 OPTION_REOPEN = 'Volver a abrir la última lista en el reproductor'
 OPTIONS_LATER = 'Puedes cambiarlas después en Configuración.'
 OPTIONS_WORKING = 'Preparando…'

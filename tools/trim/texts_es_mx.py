@@ -3,6 +3,7 @@ from core.language import Plural
 
 TITLE = 'Recortar'
 DESCRIPTION = 'Guarda partes de un video'
+EXPLORER = 'Recortar con Video Multitool'
 
 # ----- nothing open -----
 DROP_HERE = 'Arrastra aquí un video'

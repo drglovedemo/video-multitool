@@ -3,6 +3,7 @@ from core.language import Plural
 
 TITLE = 'Biblioteca'
 DESCRIPTION = 'Tus videos y sus datos'
+EXPLORER = 'Abrir en la Biblioteca de Video Multitool'
 
 # ----- la línea de arriba -----
 SEARCH = 'Buscar'

@@ -4,6 +4,7 @@ from core.language import Plural
 
 TITLE = 'Subtitles'
 DESCRIPTION = 'Add, auto-write or save subtitles'
+EXPLORER = 'Add subtitles with Video Multitool'
 
 # ----- nothing open -----
 DROP_HERE = 'Drop a video here'

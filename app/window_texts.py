@@ -84,6 +84,7 @@ SHORTCUTS_EVERYWHERE = 'Everywhere'
 # ----- the window's own messages -----
 PAGE_FAILED = 'The page “{name}” could not be loaded. The other pages still work.'
 NO_PAGE_TAKES = 'No page can use these files.'
+NO_SUCH_PAGE = 'This version of the app does not have that page. No files were opened.'
 LET_GO = 'Let go to open in {page}'          # files are held over the window
 LET_GO_TO_TRY = 'Not a known kind of file. Let go to try it in {page}'
 READY = 'Ready'

@@ -3,6 +3,7 @@ from core.language import Plural
 
 TITLE = 'Subtítulos'
 DESCRIPTION = 'Agrega, escribe solos o guarda subtítulos'
+EXPLORER = 'Agregar subtítulos con Video Multitool'
 
 DROP_HERE = 'Arrastra aquí un video'
 DROP_MORE = 'Agrega también su archivo SRT, VTT o ASS, o que la app los escriba.'

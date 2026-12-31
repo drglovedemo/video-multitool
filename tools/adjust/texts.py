@@ -3,6 +3,7 @@ from core import language
 
 TITLE = 'Adjust'
 DESCRIPTION = 'Crop, turn, mirror, resize; change speed or sound'
+EXPLORER = 'Adjust with Video Multitool'
 
 # ----- nothing open -----
 DROP_HERE = 'Drop a video here'

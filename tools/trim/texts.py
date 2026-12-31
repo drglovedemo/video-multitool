@@ -4,6 +4,7 @@ from core.language import Plural
 
 TITLE = 'Trim'
 DESCRIPTION = 'Save parts of a video'
+EXPLORER = 'Trim with Video Multitool'
 
 # ----- nothing open -----
 DROP_HERE = 'Drop a video here'

@@ -2,6 +2,7 @@
 
 TITLE = 'Paleta de colores'
 DESCRIPTION = 'Colores principales de una imagen o video'
+EXPLORER = 'Obtener los colores con Video Multitool'
 
 # ----- the command line -----
 CHOOSE = 'Elegir archivo…'

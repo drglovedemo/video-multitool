@@ -3,6 +3,7 @@ from core.language import Plural
 
 TITLE = 'Canción a video'
 DESCRIPTION = 'Crea videos con canciones e imágenes'
+EXPLORER = 'Crear un video de canción con Video Multitool'
 
 # ----- nothing here yet -----
 DROP_HERE = 'Arrastra aquí canciones e imágenes'

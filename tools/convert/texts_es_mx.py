@@ -3,6 +3,7 @@ from core.language import Plural
 
 TITLE = 'Convertir'
 DESCRIPTION = 'Haz tus videos más chicos o cambia su formato'
+EXPLORER = 'Convertir con Video Multitool'
 
 # ----- the command line -----
 PRESETS = {'smaller': 'Más chico', 'phone': 'Celular', 'discord': 'Discord', 'tv': 'TV', 'custom': 'A tu gusto'}

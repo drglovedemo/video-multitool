@@ -80,6 +80,7 @@ def main(argv=None) -> int:
     if handover.first(args[1:]):
         return 0
     files, queue = handover.files_in(args[1:]), handover.QUEUE in args[1:]      # --queue: they only join the Player's queue
+    page = handover.page_in(args[1:])                                           # --to trim: they go to that page
     if os.name == 'nt':
         # Own taskbar icon instead of Python's.
         import ctypes
@@ -88,8 +89,9 @@ def main(argv=None) -> int:
     system.add_program_dirs()
     system.set_mac_app_name('Video Multitool')
     if files:
-        startlog.begin()
-        early.programs(files)
+        if not page:
+            startlog.begin()
+        early.programs([] if page else files)       # (only the Player takes a file that was read ahead)
     if not hidden:
         early.graphics()
     from PySide6.QtWidgets import QApplication
@@ -99,18 +101,18 @@ def main(argv=None) -> int:
     # One running copy: under a lock, hand over (if a copy started listening meanwhile) or start listening.
     # Done before the window is built.
     from . import single
-    handed_over, server = single.claim(files, queue=queue)
+    handed_over, server = single.claim(files, queue=queue, page=page)
     if handed_over:
         return 0
     incoming = single.Incoming(server, held=True)    # nothing is handed on before the window exists
     try:
-        return open_window(app, incoming, files, queue=queue, hidden=hidden)
+        return open_window(app, incoming, files, queue=queue, hidden=hidden, page=page)
     except Exception:           # app.startfail says so and waits; a new start must not hand its files to this copy
         incoming.stop_listening()
         raise
 
 
-def open_window(app, incoming, files: list[str], *, queue: bool, hidden: bool) -> int:
+def open_window(app, incoming, files: list[str], *, queue: bool, hidden: bool, page: str = '') -> int:
     """Build and show the window and run it until the app closes."""
     from . import focus, single
     from core import startlog
@@ -136,7 +138,7 @@ def open_window(app, incoming, files: list[str], *, queue: bool, hidden: bool) -
     theme.apply(settings.current().get('appearance') or 'system')       # light, dark or the computer's own
     theme.follow_system(lambda: settings.current().get('appearance') or 'system')
     startlog.note('style set')
-    window = MainWindow(lazy=True, files=files, queue=queue)        # only the page shown first is built before the window appears
+    window = MainWindow(lazy=True, files=files, queue=queue, to=page)     # only the page shown first is built before the window appears
     window.listener = incoming                  # Restart now stops it listening first
     startlog.note('window built')
     install_excepthook(window)
@@ -145,8 +147,13 @@ def open_window(app, incoming, files: list[str], *, queue: bool, hidden: bool) -
     QTimer.singleShot(WARM_UP_MS, window.warm_up)       # (only the first of the two does anything)
     incoming.ready.connect(window.open_paths)
     incoming.queued.connect(window.queue_paths)
+    incoming.coming.connect(window.come_to)
+    incoming.sent.connect(window.give_to)
     incoming.wake.connect(window.bring_forward)
-    incoming.add(files, queue=queue)            # they go to window.OPENED_FILES_GO_TO, and are looked at while the window appears
+    if page:
+        incoming.add_for(page, files)
+    else:
+        incoming.add(files, queue=queue)        # they go to window.OPENED_FILES_GO_TO, and are looked at while the window appears
     incoming.release()
     if files:
         window.open_before_shown()
@@ -157,7 +164,7 @@ def open_window(app, incoming, files: list[str], *, queue: bool, hidden: bool) -
     else:
         window.ask_language_when_shown()        # no language chosen yet: asked once the window is first shown
     # the other pages, one per turn of the event loop; after the first picture when files were opened
-    QTimer.singleShot(0, lambda: window.build_rest(after_picture=bool(files)))
+    QTimer.singleShot(0, lambda: window.build_rest(after_picture=bool(files) and not page))
     QTimer.singleShot(0, lambda: startlog.note('window shown'))
     if files:                                       # core.playback.picture ends the log with the first picture
         QTimer.singleShot(1000 * startlog.LIMIT_S, lambda: startlog.finish('no picture'))
@@ -173,7 +180,7 @@ def open_window(app, incoming, files: list[str], *, queue: bool, hidden: bool) -
             QTimer.singleShot(SETUP_MS, window.offer_setup_when_checked)
         QTimer.singleShot(TRY_PROGRAMS_MS, window.try_programs)
         from . import rightclick, shortcut
-        QTimer.singleShot(TRY_PROGRAMS_MS, rightclick.keep_up_in_background)        # Explorer's line, in the app's language
+        QTimer.singleShot(TRY_PROGRAMS_MS, rightclick.keep_up_in_background)        # Explorer's lines, in the app's language
         QTimer.singleShot(TRY_PROGRAMS_MS, shortcut.refresh_icon_in_background)     # a new logo after git pull
         # Self-update: confirm a just-finished update, then a quiet check at most once a day, a few seconds
         # later, in the background (packaged app only; never in the start-up check or the tests, which skip main()).

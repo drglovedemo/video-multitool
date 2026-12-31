@@ -31,6 +31,7 @@ OPEN_WITH_THEN = 'Then choose it once: right-click a video › Open with.'
 OPEN_WITH_THEN_MAC = 'Then choose it once: select a video in Finder, press ⌘I, “Open with”.'
 OPTION_RIGHT_CLICK = '“Add to queue” in Explorer’s right-click menu'
 RIGHT_CLICK_LABEL = 'Add to Video Multitool’s queue'          # the line in Explorer's menu
+RIGHT_CLICK_MORE = 'More entries, one for each page: Settings › Windows.'
 OPTION_REOPEN = 'Reopen the last list in the Player'
 OPTIONS_LATER = 'You can change these later in Settings.'
 OPTIONS_WORKING = 'Setting up…'

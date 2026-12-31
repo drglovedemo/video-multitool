@@ -3,6 +3,7 @@ from core.language import Plural
 
 TITLE = 'Unir'
 DESCRIPTION = 'Junta clips en un solo video'
+EXPLORER = 'Unir con Video Multitool'
 
 # ----- the command line -----
 JOIN = 'Unir'

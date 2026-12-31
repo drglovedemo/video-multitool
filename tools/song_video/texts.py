@@ -4,6 +4,7 @@ from core.language import Plural
 
 TITLE = 'Song to video'
 DESCRIPTION = 'Make videos from songs and pictures'
+EXPLORER = 'Make a song video with Video Multitool'
 
 # ----- nothing here yet -----
 DROP_HERE = 'Drop songs and pictures here'
