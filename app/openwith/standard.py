@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from core import media, system
 
+from .. import trial
 from . import texts
 
 USUAL = ('.mp4', '.mkv', '.mov', '.avi', '.webm', '.wmv')           # what most people have: first in every list
@@ -30,11 +31,13 @@ class Now:
 def now() -> Now:
     """Asked anew each time (about 10 ms on Windows; a Mac takes longer: not on the window's thread)."""
     every = types()
-    if system.IS_WINDOWS:
+    if (said := trial.opened_types()) is not None:
+        ours = [extension for extension in every if extension in said]
+    elif system.IS_WINDOWS:
         from .. import fileassoc
         from . import windows
         found = windows.opens_with(every)
-        ours = [extension for extension in every if found[extension] == fileassoc.PROG_ID]
+        ours = [extension for extension in every if found[extension] in fileassoc.ours()]
     elif system.IS_MAC:
         from .. import launch
         from . import mac

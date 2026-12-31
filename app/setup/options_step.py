@@ -15,6 +15,7 @@ from core.widgets import SettingGroup, SettingRow, Switch, button, label
 from .. import autostart, fileassoc, rightclick, startmenu, tray
 from ..moving import texts as moving_texts
 from ..moving.mover import SAID_KEY, named
+from ..openwith import standard
 from . import texts
 
 
@@ -56,10 +57,20 @@ def _saved(settings, name: str, key: str, title: str, usual: bool) -> Option:
 
 def _open_with(on: bool):
     if system.IS_MAC:
-        if on:                          # a Mac has nothing to take back, and nothing to read
-            fileassoc.set_up_mac()
+        if on:                          # a Mac has nothing to take back
+            fileassoc.make_standard_mac()
     else:
         fileassoc.set_up_windows() if on else fileassoc.remove_windows()
+
+
+def _opens_now() -> str:
+    """Windows: how things really are, once the app is registered: "MP4, MKV and 5 more open with it"."""
+    try:
+        if system.IS_WINDOWS and fileassoc.windows_state() == 'on':
+            return standard.sentence(standard.now())
+    except OSError:
+        pass
+    return ''
 
 
 def options(settings, new: bool, mover=None) -> list[Option]:
@@ -78,7 +89,7 @@ def options(settings, new: bool, mover=None) -> list[Option]:
         found.append(Option('start', texts.OPTION_START, _state(autostart.state), lambda on: autostart.turn_on() if on else autostart.turn_off()))
     if system.IS_WINDOWS or system.IS_MAC:
         found.append(Option('open_with', texts.OPTION_OPEN_WITH, _state(fileassoc.windows_state) if system.IS_WINDOWS else 'off', _open_with,
-                            note=texts.OPEN_WITH_THEN if system.IS_WINDOWS else texts.OPEN_WITH_THEN_MAC))
+                            note=_opens_now() or (texts.OPEN_WITH_THEN if system.IS_WINDOWS else texts.OPEN_WITH_THEN_MAC)))
     if system.IS_WINDOWS:
         line = texts.RIGHT_CLICK_LABEL          # read now, in the language setup speaks: the change runs later
         found.append(Option('right_click', texts.OPTION_RIGHT_CLICK, _state(rightclick.state),
@@ -92,6 +103,7 @@ class OptionsStep(QWidget):
         super().__init__()
         self.ctx, self._go_on, self.mover = ctx, go_on, mover
         self.options = options(ctx.settings, new, mover)
+        self.opens_videos = False           # "Open video files" was switched on: Windows' own page follows at the end of setup
         self.switches: dict[str, Switch] = {}
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
@@ -128,6 +140,7 @@ class OptionsStep(QWidget):
                 option.change(on)
                 option.state = 'on' if on else 'off'
         outside = [(option, on) for option, on in changes if option.outside]
+        self.opens_videos = any(option.key == 'open_with' and on for option, on in outside)
         if self.mover is not None and self.mover.offered:
             self.ctx.settings.set(SAID_KEY, True)       # asked: the window does not ask again
         if any(option.key == MOVE for option, _on in outside):

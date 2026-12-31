@@ -129,10 +129,12 @@ class SetupWindow(QDialog):
         self.look_step: LookStep | None = None
         self.options_step: OptionsStep | None = None
         self._chosen = False
+        self.opens_videos = False           # Windows' own page follows once this window closes (``SettingsPage._setup_closed``)
         self._welcoming = self._whole = False       # the first start; from the first step on (with Back)
         self.programs_step: QWidget | None = None
         self._programs_language = None
         self._sized = False
+        self._begins = self.show_programs           # the step setup begins with
         self._tall, self._measuring = 0, False      # as tall as the tallest step; they are looked at only for that
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)      # it can hold the focus itself (``_lead_to``)
         self._main = None                   # the bright button Enter presses
@@ -148,22 +150,23 @@ class SetupWindow(QDialog):
         self._whole = language_step
         self._welcoming = language.saved(self.installs.ctx.settings) is None
         self._chosen = False
-        self._tall = 0
+        self._tall, self.opens_videos = 0, False
+        self._begins = self.show_language if language_step else self.show_programs
+        if goes_on is not None:
+            self._begins = lambda: self._say_why(goes_on.why) if goes_on.why else self.show_programs()
         if language_step and self.isVisible():
             self._measure()
         if goes_on is not None:
             self._chosen = True
-            (self.show_options if goes_on.why else self.show_programs)()
-            if goes_on.why:
-                self.options_step.say_why(goes_on.why)
-            return
-        (self.show_language if language_step else self.show_programs)()
+            chosen = goes_on.then.get('options')
+            self.opens_videos = not goes_on.why and isinstance(chosen, dict) and chosen.get('open_with') is True
+        self._begins()
 
     def _measure(self):
         """How tall the tallest step is, so that the window does not change its size from one to the next."""
         self._measuring = True
         try:
-            for show in (self.show_look, self.show_options, self.show_programs, self.show_language):
+            for show in (self.show_look, self.show_options, self.show_programs, self.show_language, self._begins):       # (the last one stays)
                 show()
                 # (Qt makes no window lower than its layout's smallest height, which it reckons for narrower texts)
                 self._tall = max(self._tall, self._needed(), self.layout().totalMinimumSize().height())
@@ -229,8 +232,14 @@ class SetupWindow(QDialog):
             self.options_step = step = OptionsStep(self.installs.ctx, self._welcoming and not self._chosen, self.show_look, self._options_chosen, self._where(3), self.mover)
         self._show_step(step, step.go_on, texts.OPTIONS_TITLE)
 
+    def _say_why(self, why: str):
+        """The app could not be moved: back on the options, with the reason."""
+        self.show_options()
+        self.options_step.say_why(why)
+
     def _options_chosen(self):
         self._chosen = True             # Back shows what was chosen, not what a new installation begins with
+        self.opens_videos = self.opens_videos or self.options_step.opens_videos
         self.show_programs()
 
     def _show_step(self, step: QWidget, go_on, title: str):

@@ -1,15 +1,17 @@
-"""macOS: making the app the one that opens a kind of video, with the documented call (``NSWorkspace``,
-``setDefaultApplicationAtURL:toOpenContentType:completionHandler:``, macOS 12 and later), and asking which app does so now. If macOS wants
-the person's word for it, macOS itself asks. No Qt. Mac only."""
+"""macOS: making the app the one that opens a kind of video, with the call Apple documents for it (``NSWorkspace``,
+``setDefaultApplicationAtURL:toOpenContentType:completionHandler:``, macOS 12 and later), and asking which app does so now. No Qt. Mac only.
+
+Tried on macOS 26: a type that no app opens yet is given at once; for one that another app opens, macOS shows the person a question of its own, one for
+each type. So they come one after the other, the usual types first, and the first "no" ends it."""
 from __future__ import annotations
 
 import os
-import time
+import threading
 from pathlib import Path
 
 from core import objc
 
-WAIT_S = 4                  # macOS carries it out a moment later
+ANSWER_S = 180                      # so long a question of macOS' may stand there
 
 
 def _type(extension: str):
@@ -29,22 +31,30 @@ def opens_with(extension: str) -> str:
         return objc.path_of(objc.send(_workspace(), 'URLForApplicationToOpenContentType:', _type(extension)))
 
 
-def make_standard(extension: str, app: Path | str) -> None:
+def make_standard(extension: str, app: Path | str, seconds: float = ANSWER_S, stop=lambda: False) -> bool:
+    """Waits for the answer. False: the person said no, or nothing at all."""
+    answered, refused = threading.Event(), []
+
+    def answer(error):
+        if error:
+            refused.append(True)
+        answered.set()
     with objc.pool():
-        objc.send(_workspace(), 'setDefaultApplicationAtURL:toOpenContentType:completionHandler:', objc.file_url(app), _type(extension), None)
+        objc.send(_workspace(), 'setDefaultApplicationAtURL:toOpenContentType:completionHandler:', objc.file_url(app), _type(extension), objc.block(answer))
+    for _ in range(round(seconds * 10)):
+        if answered.wait(0.1) or stop():
+            break
+    return answered.is_set() and not refused
 
 
 def same(one, other) -> bool:
     return bool(one and other) and os.path.realpath(one) == os.path.realpath(other)
 
 
-def set_all(extensions, app: Path | str, wait: float = WAIT_S) -> dict[str, str]:
-    """Make ``app`` the one for every type. Returns what opened each type before, for those that changed hands."""
-    before = {extension: opens_with(extension) for extension in extensions}
-    asked = [extension for extension in extensions if not same(before[extension], app)]
-    for extension in asked:
-        make_standard(extension, app)
-    end = time.monotonic() + wait
-    while time.monotonic() < end and not all(same(opens_with(extension), app) for extension in asked):
-        time.sleep(0.1)
-    return {extension: before[extension] for extension in asked if same(opens_with(extension), app)}
+def set_all(extensions, app: Path | str, make=make_standard, opens=opens_with) -> list[str]:
+    """Make ``app`` the one for every type, in this order, those that no app opens before the others. Returns the types it opens afterwards."""
+    left = [extension for extension in extensions if not same(opens(extension), app)]
+    for extension in sorted(left, key=lambda extension: bool(opens(extension))):
+        if not same(opens(extension), app) and not make(extension, app):        # (two names can be one type: that is settled then)
+            break
+    return [extension for extension in extensions if same(opens(extension), app)]

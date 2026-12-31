@@ -68,6 +68,13 @@ def look(copy: Copy, version: str = __version__) -> There:
     return There(OLDER if releases.newer(version, found) else AS_NEW, found)
 
 
+def _readable(copy: Copy) -> Path:
+    """Where this copy's files are read from. A Mac may run it from another place than where it is, and asks before an app reads in Downloads."""
+    from .. import launch
+    running = launch.running_bundle() if copy.folder.suffix == '.app' else None
+    return running or copy.folder
+
+
 def prepare(copy: Copy, *, cancel, report=lambda percent, words='': None, log=lambda text: None, version: str = __version__, command=None) -> Ready:
     """In a job. ``command(folder)``: what starts the copy in a folder (tests)."""
     if swap.busy():
@@ -88,7 +95,8 @@ def prepare(copy: Copy, *, cancel, report=lambda percent, words='': None, log=la
         parent.mkdir(parents=True, exist_ok=True)
         if there.kind != NOTHING and (problem := updating.cannot_write(target)):
             raise CannotMove(texts.CANNOT_REPLACE.format(folder=target.folder), details=problem)
-        needed = files.size(copy.folder) + SPARE
+        source = _readable(copy)
+        needed = files.size(source) + SPARE
         if (free := shutil.disk_usage(parent).free) < needed:
             raise CannotMove(texts.NO_ROOM.format(needed=words.size(needed), free=words.size(free)))
         updating.sweep(target, busy=swap.busy, log=log)
@@ -97,9 +105,9 @@ def prepare(copy: Copy, *, cancel, report=lambda percent, words='': None, log=la
         (work / MARK).write_text(str(os.getpid()))
         ready = Ready(copy, target, there, version, work)
         report(0, texts.STEP_COPYING)
-        files.copy(copy.folder, ready.new, cancel, lambda done, total: report(80 * done / total, texts.STEP_COPYING))
+        files.copy(source, ready.new, cancel, lambda done, total: report(80 * done / total, texts.STEP_COPYING))
         report(85, texts.STEP_TESTING)
-        updating.start_check(command(ready.new) if command else [program_in(ready.new)], version, work / 'check', copy.folder, cancel)
+        updating.start_check(command(ready.new) if command else [program_in(ready.new)], version, work / 'check', source, cancel)
         updating.remove_tree(work / 'check')
         report(100, texts.STEP_READY)
         return ready
@@ -192,7 +200,7 @@ def start_there(ready: Ready, said: note.Note, *, seconds: float = START_S, comm
     folder = ready.target.folder
     try:
         started = hidden.on_its_own([str(part) for part in (command(folder) if command else [program_in(folder)])], cwd=str(folder),
-                                    env=updating.child_env(ready.source.folder))
+                                    env=updating.child_env(_readable(ready.source)))
     except OSError:
         take_back(ready, True)
         return False

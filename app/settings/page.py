@@ -104,6 +104,9 @@ class SettingsPage(QWidget):
         """Setup spoke the language chosen there. The window keeps to its own until the restart, or half of it would change; what an
         install said in the meantime is said again."""
         self.computer.read_again()          # setup's options step may have changed what these rows show
+        if self.setup_window.opens_videos:
+            self.setup_window.opens_videos = False
+            self.computer.choose_in_windows()
         if self.setup_window.language == self.built_language:
             return
         self.setup_window.speak(self.built_language)

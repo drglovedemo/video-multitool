@@ -279,7 +279,8 @@ The gear opens six sections, each with a line saying how things stand. Type in *
 
 | Setting | What it does |
 |---|---|
-| **Open video files with Video Multitool** | Adds the app to "Open with". Nothing changes until you choose it there. |
+| **Move the app to Programs** (Mac: Applications) | Only while the app is somewhere else, see [First start and updates](#first-start-and-updates) |
+| **Open video files with Video Multitool** | Makes it the app that opens your videos, see below. The line under it says which types it opens now. |
 | **"Add to queue" in Explorer's right-click menu** (Windows) | Adds **Add to Video Multitool's queue** for videos, music and folders. What is playing goes on. |
 | **Show in the Start menu and Windows search** (Windows) | A Start menu shortcut |
 | **Bring the window forward when I open files** | Shows the window when files are handed to the running app |
@@ -287,7 +288,15 @@ The gear opens six sections, each with a line saying how things stand. Type in *
 | **Start with Windows** (Windows) | Starts the app hidden in the tray when you sign in, so the first video opens at once |
 | **Show a sign when long work is done** | After more than 30 seconds of work, while you use another app: the taskbar or Dock button asks for attention, without a sound |
 
-If you move the app's folder, switch these off and on again; the section tells you which.
+If you move the app's folder by hand, switch these off and on again; the section tells you which. When the app moves itself, they follow.
+
+**Opening all your videos with the app**
+
+- **Windows** lets only you choose, on its own page. **Set up** opens that page, and a small window beside it counts along, "7 of 22".
+  - Is there a **Set default** button at the top? One press does all types.
+  - Otherwise click a type, such as .mp4, and choose Video Multitool. MP4, MKV, MOV, AVI, WebM and WMV are what most people need.
+  - **Remove** takes the app off again. What you chose for other apps stays.
+- **Mac:** **Set up** does it for all types. For types that another app opens now, macOS asks you, one after the other. The first "no" ends it.
 
 ## Keyboard shortcuts
 
@@ -353,12 +362,20 @@ Results go to `Videos/Video Multitool` (on a Mac `Movies/Video Multitool`), one 
 
 ## First start and updates
 
-**Setup** has four steps the first time: language, light or dark, a few options (such as the Start menu and "Open with"), and the free helper programs. Neither helper program is downloaded without a click:
+**Setup** has four steps the first time: language, light or dark, a few options (such as the app's place, the Start menu and opening your videos), and the free helper programs. Neither helper program is downloaded without a click:
 
 - **Video engine (ffmpeg)**, needed. It does the work on videos (about 265 MB on Windows, 57 MB on a Mac).
 - **Subtitles from speech (Whisper)**, optional (about 200 MB). You can also get it later on the Subtitles page.
 
 Both are checked before use. **Settings → General → Run setup again** shows the window again.
+
+**The app moves itself to its place** (in the downloaded app). You can unpack it anywhere, for example in Downloads. With **Move the app to Programs** switched on, setup copies it to `%LOCALAPPDATA%\Programs` (Mac: Applications), compares every file, tries the copy out, and goes on in it.
+
+- The old folder then goes to the Recycle Bin (Mac: Trash). If it holds anything but the app's own files, it stays, and a line says so. The zip you downloaded is not touched.
+- If something goes wrong on the way, the app stays where it was and says why.
+- An older version in that place is replaced. If the same or a newer one is there, that one opens and offers to put the other copy in the Recycle Bin.
+- On a USB stick or another drive it is only offered. Later you find it in **Settings → Windows** (on a Mac: **Mac**).
+- If an older version is open when you start a newer one, the app asks whether it may close it.
 
 **Updates** (in the downloaded app):
 

@@ -16,8 +16,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtCore import QEvent, QUrl
-from PySide6.QtGui import QDesktopServices, QFileOpenEvent
+from PySide6.QtCore import QEvent
+from PySide6.QtGui import QFileOpenEvent
 from PySide6.QtWidgets import QApplication
 
 from app import fileassoc, handover, single
@@ -494,6 +494,10 @@ class FakeRegistry:
     def delete_value(self, key, name):
         self.keys.get(key, {}).pop(name, None)
 
+    def delete_if_empty(self, key):
+        if self.keys.get(key) == {} and not any(other.startswith(key + '\\') for other in self.keys):
+            del self.keys[key]
+
     def delete_tree(self, key):
         for other in [k for k in self.keys if k == key or k.startswith(key + '\\')]:
             del self.keys[other]
@@ -613,34 +617,46 @@ def settings_page(qtbot, isolated_settings):
     return page
 
 
-def test_settings_set_up_on_a_mac_makes_and_registers_the_app(qtbot, settings_page, monkeypatch):
+def test_settings_set_up_on_a_mac_makes_it_the_app_for_videos(qtbot, settings_page, monkeypatch, stand_ins):
     from app.settings.computer import section as module
     monkeypatch.setattr(module.system, 'IS_MAC', True)
     monkeypatch.setattr(module.system, 'IS_WINDOWS', False)
     done = []
-    monkeypatch.setattr(module.fileassoc, 'set_up_mac', lambda: done.append(True))
+    def make():
+        done.append(True)
+        stand_ins.mkdir()
+        (stand_ins / 'opens.json').write_text('[".mp4", ".mkv", ".mov"]')          # what macOS says afterwards
+    monkeypatch.setattr(module.fileassoc, 'make_standard_mac', make)
     settings_page.computer.open_with_setup.click()
-    qtbot.waitUntil(lambda: settings_page.computer.open_with_note.text() == module.texts.OPEN_WITH_MAC_DONE, timeout=5000)
-    assert done == [True] and 'Change All' in settings_page.computer.open_with_note.text()
+    qtbot.waitUntil(lambda: settings_page.computer.open_with_note.text() == 'MP4, MKV and 1 more type open with Video Multitool.', timeout=5000)
+    assert done == [True] and settings_page.computer.now()[0].startswith('Opens videos')
 
 
-def test_settings_set_up_on_windows_opens_default_apps_and_remove_undoes_it(qtbot, settings_page, monkeypatch):
+@pytest.mark.skipif(not system.IS_WINDOWS, reason='it asks Windows')
+def test_settings_set_up_on_windows_opens_windows_page_and_remove_undoes_it(qtbot, settings_page, monkeypatch, stand_ins):
     from app.settings.computer import section as module
-    monkeypatch.setattr(module.system, 'IS_MAC', False)
-    monkeypatch.setattr(module.system, 'IS_WINDOWS', True)
-    registry = FakeRegistry()
+    from app.openwith import beside
+    before = {r'Software\Classes\.mp4': {'': ('VLC.mp4', 'sz')}, r'Software\Classes\.mkv\OpenWithProgids': {'VLC.mkv': ('', 'none')},
+              fileassoc.REGISTERED: {'VLC': (r'Software\VLC\Capabilities', 'sz')}}
+    registry = FakeRegistry(before)
+    monkeypatch.setattr(fileassoc, 'windows_state', lambda: 'on' if any(fileassoc.PROG_ID in key for key in registry.keys) else 'off')
     set_up, remove = fileassoc.set_up_windows, fileassoc.remove_windows          # the real ones, on a fake registry
     monkeypatch.setattr(module.fileassoc, 'set_up_windows', lambda: set_up(registry, paths=PATHS))
     monkeypatch.setattr(module.fileassoc, 'remove_windows', lambda: remove(registry))
     opened = []
-    monkeypatch.setattr(QDesktopServices, 'openUrl', lambda url: opened.append(url.toString()))
+    monkeypatch.setattr(beside, '_open_windows_page', lambda: opened.append(True))
     settings_page.computer.open_with_setup.click()
     qtbot.waitUntil(lambda: bool(opened), timeout=5000)
-    assert opened == [QUrl(fileassoc.default_apps_link()).toString()]
-    assert 'Open with › Choose another app' in settings_page.computer.open_with_note.text() and registry.keys
+    window = beside._open
+    assert window.isVisible() and settings_page.computer.open_with_note.text() == 'No video type opens with Video Multitool yet.'
+    stand_ins.mkdir()
+    (stand_ins / 'opens.json').write_text('[".mp4", ".mkv"]')
+    window.refresh()
+    window.close()
+    assert settings_page.computer.open_with_note.text() == 'MP4 and MKV open with Video Multitool.' and beside._open is None
     settings_page.computer.open_with_remove.click()
     assert 'Removed' in settings_page.computer.open_with_note.text()
-    assert not any('VideoMultitool' in key for key in registry.keys)
+    assert registry.keys == before                              # every key and value as it stood there before
 
 
 def test_settings_says_plainly_when_setting_up_fails(qtbot, settings_page, monkeypatch):
@@ -649,7 +665,7 @@ def test_settings_says_plainly_when_setting_up_fails(qtbot, settings_page, monke
 
     def refuse():
         raise MultitoolError('macOS did not accept the app as a choice for video files.')
-    monkeypatch.setattr(module.fileassoc, 'set_up_mac', refuse)
+    monkeypatch.setattr(module.fileassoc, 'make_standard_mac', refuse)
     settings_page.computer.open_with_setup.click()
     qtbot.waitUntil(lambda: settings_page.computer.open_with_note.text().startswith('That did not work'), timeout=5000)
     assert settings_page.computer.open_with_note.property('role') == 'error' and settings_page.computer.open_with_setup.isEnabled()

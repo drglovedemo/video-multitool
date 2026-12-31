@@ -2,11 +2,12 @@
 ``app/autostart.py``) is read each time the page is opened."""
 from __future__ import annotations
 
+import threading
+import traceback
 
-from PySide6.QtCore import QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import Signal
 
-from core import system
+from core import applog, system
 from core.errors import MultitoolError
 from core.settings import TELL_WHEN_DONE
 from core.widgets import SettingRow, button, set_role
@@ -14,6 +15,7 @@ from core.widgets import SettingRow, button, set_role
 from ... import autostart, fileassoc, focus, rightclick, startmenu, tray
 from ...moving import texts as moving_texts
 from ...moving.panel import MoveRow
+from ...openwith import standard
 from ...parts import StatusLabel
 from .. import texts as shared
 from ..section import Section, joined, row_of
@@ -21,6 +23,7 @@ from . import texts
 
 
 class Computer(Section):
+    mac_looked = Signal(object)
     key, icon = 'computer', 'monitor'
     texts = (texts, moving_texts)
 
@@ -41,8 +44,12 @@ class Computer(Section):
         self.open_with_row = self.add(group, SettingRow(texts.OPEN_WITH, self.open_with_note, self.open_with_remove, self.open_with_setup),
                                       texts.OPEN_WITH_WORDS, here=system.IS_WINDOWS or system.IS_MAC)
         self.open_with_remove.setVisible(system.IS_WINDOWS)
-        self.open_with_state = 'off'
-        self._show_open_with_state()
+        self.open_with_state, self.open_with_now = 'off', None          # (``standard.Now``)
+        self.mac_looked.connect(self._mac_says)
+        if system.IS_WINDOWS:
+            self._show_open_with_state()
+        else:
+            self._say_open_with(texts.OPEN_WITH_MAC_ABOUT)
         # Explorer's right-click menu, and the Start menu with it Windows search (Windows only)
         self.right_click = self.switch(group, texts.RIGHT_CLICK, False, self.set_right_click, words=texts.RIGHT_CLICK_WORDS,
                                        here=system.IS_WINDOWS)
@@ -72,7 +79,7 @@ class Computer(Section):
                                            (texts.NOW_START_OFF, starts and self.start_note.text() == texts.START_SWITCHED_OFF)) if here]
         if wrong:
             return joined(wrong), 'warning'
-        on = [words for words, here in ((texts.NOW_OPEN_WITH, self.open_with_state == 'on'),
+        on = [words for words, here in ((texts.NOW_OPENS, self.opens > 0), (texts.NOW_OPEN_WITH, self.open_with_state == 'on' and not self.opens),
                                         (texts.NOW_RIGHT_CLICK, self.right_click.isChecked()),
                                         (texts.NOW_START_MENU, self.start_menu.isChecked()),
                                         (texts.NOW_BRING_FORWARD, self.bring_forward.isChecked()),
@@ -100,27 +107,56 @@ class Computer(Section):
         self.changed.emit()
 
     # ----- opening video files -----
+    @property
+    def opens(self) -> int:
+        """How many types open with the app, as it was looked at last."""
+        return len(self.open_with_now.ours) if self.open_with_now is not None else 0
+
     def _say_open_with(self, text: str, role: str = 'dim'):
         self.open_with_note.setText(text)
         set_role(self.open_with_note, role)
         self.changed.emit()
 
     def _show_open_with_state(self):
-        """Windows: say whether it is set up for this folder. (A Mac has nothing to read back: what was done since the start.)"""
+        """How things really are: which types open with the app now. (A Mac needs a moment to answer: beside the window.)"""
         if system.IS_MAC:
-            self._say_open_with(texts.OPEN_WITH_MAC_DONE if self.open_with_state == 'on' else texts.OPEN_WITH_MAC_ABOUT)
+            if self.open_with_now is None:
+                self._say_open_with(texts.OPEN_WITH_MAC_ABOUT)
+            self._look_on_a_mac()
         elif system.IS_WINDOWS:
             try:
                 self.open_with_state = fileassoc.windows_state()
+                self.open_with_now = standard.now() if self.open_with_state == 'on' else None
             except OSError:
-                self.open_with_state = 'off'
-            self._say_open_with({'off': texts.OPEN_WITH_WINDOWS_ABOUT, 'on': texts.OPEN_WITH_WINDOWS_DONE,
-                                 'moved': texts.OPEN_WITH_MOVED}[self.open_with_state], 'warning' if self.open_with_state == 'moved' else 'dim')
+                self.open_with_state, self.open_with_now = 'off', None
+            if self.open_with_state == 'moved':
+                self._say_open_with(texts.OPEN_WITH_MOVED, 'warning')
+            else:
+                self._say_open_with(standard.sentence(self.open_with_now) if self.open_with_now is not None else texts.OPEN_WITH_WINDOWS_ABOUT)
+
+    def _look_on_a_mac(self):
+        def look():
+            try:
+                found = standard.now()
+            except Exception:                       # it only costs the sentence
+                applog.write('macOS did not say which app opens videos:\n' + traceback.format_exc())
+                return
+            try:
+                self.mac_looked.emit(found)
+            except RuntimeError:                    # the window closed meanwhile
+                pass
+        threading.Thread(target=look, name='open-with-look', daemon=True).start()
+
+    def _mac_says(self, now):
+        self.open_with_now = now
+        self.open_with_state = 'on' if now.ours else 'off'
+        if self.open_with_setup.isEnabled():        # not over what is being said about a press
+            self._say_open_with(standard.sentence(now) if now.ours else texts.OPEN_WITH_MAC_ABOUT)
 
     def set_up_open_with(self):
         self.open_with_setup.setEnabled(False)
         self._say_open_with(texts.OPEN_WITH_SETTING_UP)
-        work = fileassoc.set_up_mac if system.IS_MAC else fileassoc.set_up_windows
+        work = fileassoc.make_standard_mac if system.IS_MAC else fileassoc.set_up_windows
         self.ctx.jobs.submit(texts.OPEN_WITH_JOB, 'settings', lambda job: work() or True,
                              on_done=self._open_with_set_up, on_failed=self._open_with_failed,
                              ask_before_close=False)
@@ -130,11 +166,16 @@ class Computer(Section):
         if result is None:                       # it failed (``_open_with_failed`` says why) or was cancelled
             return
         self.open_with_state = 'on'
-        if system.IS_MAC:
-            self._say_open_with(texts.OPEN_WITH_MAC_DONE, 'ok')
-            return
-        self._say_open_with(texts.OPEN_WITH_WINDOWS_DONE, 'ok')
-        QDesktopServices.openUrl(QUrl(fileassoc.default_apps_link()))
+        self._show_open_with_state()
+        if system.IS_WINDOWS:
+            self.choose_in_windows()
+
+    def choose_in_windows(self):
+        """Windows' own page, where only the person can choose, and the small window beside it that counts along. Not when nothing is left to choose."""
+        if system.IS_WINDOWS and self.open_with_state == 'on' and (self.open_with_now is None or not self.open_with_now.all):
+            from ...openwith import beside
+            window = beside.show()
+            window.finished.connect(self._show_open_with_state)
 
     def _open_with_failed(self, error):
         self.open_with_setup.setEnabled(True)
@@ -146,7 +187,7 @@ class Computer(Section):
         except OSError as error:
             self._say_open_with(texts.OPEN_WITH_FAILED.format(error=error), 'error')
             return
-        self.open_with_state = 'off'
+        self.open_with_state, self.open_with_now = 'off', None
         self._say_open_with(texts.OPEN_WITH_REMOVED)
 
     # ----- the right-click menu and the Start menu -----

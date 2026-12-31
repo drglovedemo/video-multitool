@@ -1,7 +1,7 @@
 """Letting the user choose Video Multitool to open video files. No windows here: Settings calls it.
 
-Neither Windows nor macOS lets an app make itself the default by itself; this only makes the app a **choice** the user
-then confirms once (right-click → Open with / Get Info → Open with). It never changes which app is the default.
+Windows lets nobody but the person choose the app for a type that has one, on its own page (``app/openwith``); this makes the app a **choice** there.
+A type that no app wants opens with this one as soon as it is registered. Nothing here touches what somebody chose before.
 
 Windows (per user, ``HKEY_CURRENT_USER`` only, no administrator rights), following Microsoft's documentation:
 - a ProgID (``VideoMultitool.VideoFile.1``) whose open command runs this project's ``pythonw.exe`` with ``run.pyw
@@ -17,6 +17,9 @@ Windows (per user, ``HKEY_CURRENT_USER`` only, no administrator rights), followi
   would rename every Python program, so it is left alone.
 Paths are fixed when it is set up: set it up again after moving the project or making a new ``.venv``. A packaged
 build writes its own program instead of pythonw.exe + run.pyw, and uses that program's icon.
+
+Tried and left out: a type's default in ``HKEY_CURRENT_USER\\Software\\Classes`` ("for types nobody ever chose an app for"). Microsoft says that apps may
+not change defaults through the registry, and in a registry of its own (``RegLoadAppKey``) neither ``QueryCurrentDefault`` nor a start took any notice of it.
 
 macOS: the ``.app`` made by ``app/shortcut.py`` declares the video types (``CFBundleDocumentTypes``: role Viewer, rank
 Alternate, so it is offered without taking any default) and is registered with Launch Services (``lsregister``). A
@@ -153,6 +156,17 @@ class WindowsRegistry:
             pass
 
 
+    def delete_if_empty(self, key: str):
+        """Only a key without values and without other keys in it."""
+        try:
+            with self.reg.OpenKey(self.root, key) as handle:
+                keys, values, _changed = self.reg.QueryInfoKey(handle)
+            if not keys and not values:
+                self.reg.DeleteKey(self.root, key)
+        except FileNotFoundError:
+            pass
+
+
 def default_registry():
     return trial.registry() or WindowsRegistry()
 
@@ -189,8 +203,16 @@ def remove_windows(registry=None, names: Names = Names(), extensions=None) -> No
         registry.delete_value(key, name)
     for key in keys:
         registry.delete_tree(key)
+    for extension in video_extensions() if extensions is None else extensions:      # what is left of a type nobody else had an entry for
+        registry.delete_if_empty(CLASSES + extension + r'\OpenWithProgids')
+        registry.delete_if_empty(CLASSES + extension)
     if registry.__class__ is WindowsRegistry:
         notify_shell()
+
+
+def ours() -> tuple[str, str]:
+    """What Windows may call this app as the one for a type; the second is what it makes itself when somebody picks the program's file."""
+    return PROG_ID, rf'Applications\{APP_NAME}.exe'
 
 
 def windows_state(registry=None, names: Names = Names(), pythonw: Path | None = None) -> str:
@@ -223,6 +245,14 @@ def document_types() -> list[dict]:
 
 def lsregister_command(bundle: Path) -> list[str]:
     return [system.LSREGISTER, '-f', str(bundle)]
+
+
+def make_standard_mac() -> list[str]:
+    """The app becomes the one that opens every video type, with the call Apple documents for it. Where another app has a type, macOS asks the person.
+    Returns the types it opens now."""
+    from .openwith import mac, standard
+    bundle = set_up_mac()
+    return mac.set_all(standard.types(), bundle)
 
 
 def set_up_mac(bundle: Path | None = None, run=hidden.run) -> Path:

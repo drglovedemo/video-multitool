@@ -1,6 +1,6 @@
 """Testing only (``identity.ENV_TRIAL``): one folder stands in for everything of this account's that the app writes outside its own settings,
-so a real packaged copy can be tried out without touching any of it: ``Programs``, ``Downloads``, ``Desktop``, ``Start menu``, ``Recycle Bin`` and
-``registry.json``. Without that variable nothing here does anything. No Qt."""
+so a real packaged copy can be tried out without touching any of it: ``Programs``, ``Downloads``, ``Desktop``, ``Start menu``, ``Recycle Bin``,
+``registry.json`` and ``opens.json``. Windows' Settings is not opened then. Without that variable nothing here does anything. No Qt."""
 from __future__ import annotations
 
 import json
@@ -19,6 +19,17 @@ def folder(name: str) -> Path | None:
 def registry():
     path = folder('registry.json')
     return None if path is None else FileRegistry(path)
+
+
+def opened_types() -> list[str] | None:
+    """Stands in for what Windows or macOS says about which types open with the app: a list in ``opens.json``. None: this is no trial."""
+    path = folder('opens.json')
+    if path is None:
+        return None
+    try:
+        return json.loads(path.read_bytes())
+    except (OSError, ValueError):
+        return []
 
 
 class FileRegistry:
@@ -45,6 +56,9 @@ class FileRegistry:
 
     def delete_value(self, key: str, name: str):
         self._write({where: data for where, data in self._read().items() if where != (key, name)})
+
+    def delete_if_empty(self, key: str):
+        pass                            # a key without anything in it is not kept here
 
     def delete_tree(self, key: str):
         self._write({where: data for where, data in self._read().items() if where[0] != key and not where[0].startswith(key + '\\')})
