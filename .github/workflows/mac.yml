@@ -5,6 +5,7 @@
 #   gh workflow run Mac --ref <branch> -f what=build      only the app (a test copy)
 #   gh workflow run Mac --ref <branch> -f what=downloads  the real install of ffmpeg, after a change to app/setup and before a release
 #   gh workflow run Mac --ref <branch> -f what=speech     real speech turned into lines (fetches a model of 190 MB)
+#   gh workflow run Mac --ref <branch> -f what=icon       the Mac icon from its design (packager/mac_icon.py), with pictures of every look
 # Windows is tested and built on a PC of one's own (packager/run_tests.py, packager/windows_build.py). Nothing runs on GitHub's own
 # machines, and nothing runs by itself: also not the code of a pull request. tests/test_workflows.py watches over that.
 name: Mac
@@ -16,7 +17,7 @@ on:
       what:
         description: What to do
         type: choice
-        options: [all, tests, build, downloads, speech]
+        options: [all, tests, build, downloads, speech, icon]
         default: all
       only:
         description: Only these test files or folders, with spaces between them (for a repeat; a release needs all)
@@ -52,11 +53,29 @@ jobs:
       - name: Give programs the temporary folder a Mac gives them
         run: echo "TMPDIR=$(getconf DARWIN_USER_TEMP_DIR)" >> "$GITHUB_ENV"
 
+      # Apple's own tools, and nothing of the app: look at the pictures, then put the files of assets/mac-icon in git.
+      - name: Make the icon and pictures of every look
+        if: inputs.what == 'icon'
+        run: python3 packager/mac_icon.py --compile --looks looks
+
+      - name: Offer the icon and the pictures for download
+        if: inputs.what == 'icon'
+        uses: actions/upload-artifact@v7
+        with:
+          name: mac-icon
+          path: |
+            assets/mac-icon
+            looks
+          if-no-files-found: error
+          retention-days: 7
+
       - uses: actions/setup-python@v7
+        if: inputs.what != 'icon'
         with:
           python-version-file: '.python-version'   # the one Python version for the PC, the Mac and here
 
       - name: Install Python packages (the exact tested versions + PyInstaller)
+        if: inputs.what != 'icon'
         run: python -m pip install -r packager/requirements-build.txt
 
       # The same ffmpeg the app installs for its users, with the app's own installer. Kept between runs.

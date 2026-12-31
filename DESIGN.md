@@ -41,8 +41,11 @@ headings, words that only fill space.
   (`assets/icons/fill/`). Ten were drawn for this app on Phosphor's grid (256, lines 16, round ends). An icon alone needs a tooltip
   and an accessible name. Prefer the word: "Clear" needs no icon.
 - **The logo:** four frames on a black square with round corners (28 of 128): two white, one only an outline, one grey (`#f2f2f2`,
-  `#8c8c8c` on `#000000`). Black, white and grey only, and the same picture in light and dark, on Windows and Mac
-  (there with an empty margin). `core/theme.py` draws every size on whole pixels; small ones get a wider gap and larger frames.
+  `#8c8c8c` on `#000000`). Black, white and grey only, and the same picture in light and dark. `core/theme.py` draws every
+  size on whole pixels; small ones get a wider gap and larger frames.
+- **The Mac app's icon** is the same four frames in layers (`packager/mac_icon.py`): the ground, the frame still to come, the two that are
+  done, and in front the one being worked on. macOS adds glass, edge light and shadow. Dark frames on light grey as standard, white ones on
+  black in dark; clear and tinted follow from the brightness.
 - Sizes: body 13, data 12, ruler 11, a file's name 14, the open file and the main action 15, percentage 19, "Drop videos here" 26,
   the player's clock 34. Nothing smaller than 11.
 - Page margin 20; gap between frames 6; buttons 28, in a command line 38, the main action 40; outlines 1, frames 2, the keyboard's line 2.

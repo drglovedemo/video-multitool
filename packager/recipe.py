@@ -58,6 +58,7 @@ class LicenceMissing(RuntimeError):
 
 
 FONTS = ROOT / 'assets' / 'fonts'           # the app's own fonts and their OFL licences (core/fonts.py)
+MAC_ICON = ROOT / 'assets' / 'mac-icon'     # the Mac app's icon, ready made (packager/mac_icon.py)
 ICONS_FOLDER = ROOT / 'assets' / 'icons'    # the icons (core/icons.py) and the style sheet's arrows, with their licence
 
 
@@ -65,6 +66,11 @@ def licence_datas() -> list[tuple[str, str]]:
     """PyInstaller ``datas`` entries: (file, folder inside the app). The licence files, then the fonts and icons
     with theirs (``core/fonts.py`` and ``core/icons.py`` find them in ``assets`` beside the app's code)."""
     return [(str(ROOT / name), Path(name).parent.as_posix()) for name in LICENCE_FILES] + asset_datas()
+
+
+def mac_icon_datas(mac: bool = sys.platform == 'darwin') -> list[tuple[str, str]]:
+    """The layered icon for macOS 26 and newer, beside Info.plist's ``CFBundleIconName``; the .icns for older ones goes in as ``icon``."""
+    return [(str(MAC_ICON / 'Assets.car'), '.')] if mac else []
 
 
 def library_licence_datas(names: tuple[str, ...] = LICENCE_LIBRARIES) -> list[tuple[str, str]]:
@@ -196,7 +202,7 @@ def info_plist() -> dict:
     """The Mac app's Info.plist entries (PyInstaller adds the rest): version, and the video types for "Open with"."""
     from app.fileassoc import document_types
     return {'CFBundleName': NAME, 'CFBundleDisplayName': NAME, 'CFBundleShortVersionString': version(),
-            'CFBundleVersion': version(), 'NSHighResolutionCapable': True,
+            'CFBundleVersion': version(), 'NSHighResolutionCapable': True, 'CFBundleIconName': 'AppIcon',
             'LSApplicationCategoryType': 'public.app-category.video', 'LSMinimumSystemVersion': MAC_MINIMUM,
             'CFBundleDocumentTypes': document_types()}
 

@@ -94,7 +94,8 @@ def may_go_on(app, other) -> bool:
     from core.style import AppStyle
     from .moving import ask
     use_language(app)
-    app.setWindowIcon(theme.app_icon())
+    if (icon := theme.dock_icon()) is not None:
+        app.setWindowIcon(icon)
     fonts.load()
     app.setStyle(AppStyle())
     theme.apply(settings.current().get('appearance') or 'system')
@@ -161,12 +162,13 @@ def open_window(app, incoming, files: list[str], *, queue: bool, hidden: bool, p
     from core import fonts
     from core.style import AppStyle
     from core import settings, theme
-    from core.theme import app_icon
+    from core.theme import dock_icon
     from .window import MainWindow, install_excepthook
     startlog.note('window code loaded')
 
     app.setApplicationName('Video Multitool')
-    app.setWindowIcon(app_icon())
+    if (icon := dock_icon()) is not None:
+        app.setWindowIcon(icon)
     fonts.load()                     # the app's own fonts (core/fonts.py), before the style sheet names them
     app.setStyle(AppStyle())         # Fusion with painted check boxes and drop-down lists (core/style.py)
     theme.apply(settings.current().get('appearance') or 'system')       # light, dark or the computer's own

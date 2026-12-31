@@ -153,6 +153,7 @@ def _write_link(link: Path, *, target: str, arguments: str, folder: str, icon: s
 # ---------- Mac ----------
 
 LOG_FILE = Path.home() / 'Library' / 'Logs' / f'{APP_NAME}.log'
+MAC_ICON = Path(__file__).resolve().parent.parent / 'assets' / 'mac-icon'      # ready made (packager/mac_icon.py)
 
 
 def launcher_script(python: str) -> str:
@@ -175,9 +176,6 @@ def made_here(bundle: Path) -> bool:
 
 def create_mac(folder: Path) -> Path:
     from .fileassoc import document_types
-    from PySide6.QtGui import QGuiApplication
-    from core.theme import save_icns
-    _app = QGuiApplication.instance() or QGuiApplication(['shortcut'])
     bundle = folder / f'{APP_NAME}.app'
     if bundle.exists():
         if not made_here(bundle):
@@ -187,14 +185,14 @@ def create_mac(folder: Path) -> Path:
     macos, resources = bundle / 'Contents' / 'MacOS', bundle / 'Contents' / 'Resources'
     macos.mkdir(parents=True)
     resources.mkdir()
-    if not save_icns(resources / 'AppIcon.icns'):
-        raise RuntimeError('Could not make the app icon (the macOS program "iconutil" failed).')
+    for name in ('AppIcon.icns', 'Assets.car'):         # for older macOS, and the layered one for macOS 26 and newer
+        shutil.copyfile(MAC_ICON / name, resources / name)
     launcher = macos / APP_ID
     launcher.write_bytes(launcher_script(sys.executable).encode())
     launcher.chmod(0o755)
     plist = {'CFBundleName': APP_NAME, 'CFBundleDisplayName': APP_NAME,
              'CFBundleIdentifier': BUNDLE_ID, 'CFBundleExecutable': APP_ID,
-             'CFBundleIconFile': 'AppIcon', 'CFBundlePackageType': 'APPL', 'CFBundleVersion': '1',
+             'CFBundleIconFile': 'AppIcon', 'CFBundleIconName': 'AppIcon', 'CFBundlePackageType': 'APPL', 'CFBundleVersion': '1',
              'NSHighResolutionCapable': True,
              # offered in Finder's "Open with" for video files (Viewer, rank Alternate: never takes a default)
              'CFBundleDocumentTypes': document_types()}

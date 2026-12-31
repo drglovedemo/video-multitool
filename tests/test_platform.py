@@ -1,5 +1,6 @@
 """The parts that differ between Windows and Mac: settings folder, program folders, Finder, cancel, icons, launcher."""
 import os
+import plistlib
 import shlex
 import subprocess
 import sys
@@ -105,22 +106,22 @@ def test_launcher_script_quotes_paths():
     assert words[4:6] == ['>>', str(shortcut.LOG_FILE)]
 
 
-@pytest.mark.skipif(sys.platform != 'darwin', reason='needs the Mac program iconutil')
 def test_mac_app_is_built(qapp, tmp_path):
     from app import shortcut
     bundle = shortcut.create_mac(tmp_path)
-    assert (bundle / 'Contents' / 'Resources' / 'AppIcon.icns').stat().st_size > 1000
+    for name in ('AppIcon.icns', 'Assets.car'):
+        assert (bundle / 'Contents' / 'Resources' / name).read_bytes() == (shortcut.MAC_ICON / name).read_bytes()
     launcher = bundle / 'Contents' / 'MacOS' / 'VideoMultitool'
     assert os.access(launcher, os.X_OK)
+    plist = plistlib.loads((bundle / 'Contents' / 'Info.plist').read_bytes())
+    assert plist['CFBundleIconFile'] == plist['CFBundleIconName'] == 'AppIcon'
     assert b'<string>Video Multitool</string>' in (bundle / 'Contents' / 'Info.plist').read_bytes()
 
 
 def test_only_its_own_mac_starter_is_replaced(qapp, tmp_path, monkeypatch, capsys):
     """The downloaded app has the same name: putting a starter beside it must not delete it."""
     from app import shortcut
-    from core import theme
     from packager import recipe
-    monkeypatch.setattr(theme, 'save_icns', lambda path: path.write_bytes(b'icon'))
     monkeypatch.setattr(shortcut, 'ROOT', tmp_path)
     monkeypatch.setattr(shortcut.sys, 'platform', 'darwin')
     assert shortcut.main([]) == 0 and shortcut.main([]) == 0            # its own one: made again
