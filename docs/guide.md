@@ -373,7 +373,7 @@ Both are checked before use. **Settings → General → Run setup again** shows 
 
 - The old folder then goes to the Recycle Bin (Mac: Trash). If it holds anything but the app's own files, it stays, and a line says so. The zip you downloaded is not touched.
 - If something goes wrong on the way, the app stays where it was and says why.
-- An older version in that place is replaced. If the same or a newer one is there, that one opens and offers to put the other copy in the Recycle Bin.
+- An older version in that place is replaced and goes to the Recycle Bin too. If the same or a newer one is there, that one opens and offers to put the other copy in the Recycle Bin.
 - On a USB stick or another drive it is only offered. Later you find it in **Settings → Windows** (on a Mac: **Mac**).
 - If an older version is open when you start a newer one, the app asks whether it may close it.
 

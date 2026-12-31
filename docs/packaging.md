@@ -110,12 +110,12 @@ the app is on a stick or another drive; others get one line in the window, once,
 1. **Get ready** (`work.prepare`, a job): enough room; a hidden folder beside the place, with the updates' prefix; every file of the app's own is copied, compared by checksum and
    written to the disk; the copy is started once with its start check. Until here nothing has changed.
 2. **Close** as Quit does, with the usual questions. Not while something is made.
-3. **Put in place** (`work.put_in_place`): an older copy is renamed into the hidden folder, the new one into its place. `app-move.json` beside the settings says how far it is (`note.py`).
+3. **Put in place** (`work.put_in_place`): what is there is looked at once more, and an older copy with anybody else's file in its folder stops the move. An older copy is renamed into the hidden folder, the new one into its place. `app-move.json` beside the settings says how far it is (`note.py`).
 4. **Start there** (`work.start_there`): the old copy waits until the new one says that it runs. If that one ends without a word, everything is renamed back and the old copy opens
    again with the reason.
 5. **The new copy** (`arrive.settle`) waits for the old one to end, lets the entries follow (`entries.py`: Start menu, the app's own desktop shortcut, Explorer, "Open with", Start with
-   Windows; only those that led to the old place or nowhere), does what was chosen in setup, and moves the old folder to the Recycle Bin. The note goes last: after a crash the next
-   start does it again.
+   Windows; only those that led to the old place or nowhere), moves the old folder to the Recycle Bin, and an older copy that was here too (`work.finish`; one from before v.0.14 cannot say
+   what belongs to it), then does what was chosen in setup. The note goes last: after a crash the next start does it again.
 
 - **What is the app's own** is written down by the build: `_internal/app-files.json`, every file with its checksum (`files.write_list`). A file that is not in it, or not as it was built,
   keeps the old folder where it is. On a Mac the app's signature answers that.
