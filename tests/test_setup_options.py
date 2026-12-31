@@ -74,6 +74,17 @@ def test_a_new_installation_starts_with_the_start_menu_on_and_nothing_changes_un
 
 
 @windows
+def test_back_from_the_downloads_shows_what_was_chosen(qtbot, made, fake_run_registry, empty_path, windows_recipes):  # noqa: F811
+    _window, setup, step = reach(qtbot, new=True)
+    step.switches['start_menu'].click()                     # not wanted
+    carried_on(qtbot, setup, step)
+    setup.back_button.click()
+    assert switched(setup.options_step) == ['reopen_list']
+    carried_on(qtbot, setup, setup.options_step)
+    assert made['calls'] == []
+
+
+@windows
 def test_continue_does_what_was_chosen_and_settings_shows_it(qtbot, made, fake_run_registry, empty_path, windows_recipes):  # noqa: F811
     window, setup, step = reach(qtbot, new=True)
     for key in ('tray', 'start', 'open_with', 'right_click', 'reopen_list'):

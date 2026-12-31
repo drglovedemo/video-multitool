@@ -76,7 +76,7 @@ class Advanced(Section):
 
     def now(self) -> tuple[str, str]:
         if self.missing:
-            return texts.NOW_MISSING.format(names=', '.join(self.missing)), 'error'
+            return texts.NOW_MISSING.format(count=len(self.missing), names=', '.join(self.missing)), 'error'
         return joined((texts.CHECKING if self.missing is None else texts.NOW_FOUND, texts.NOW_AT_ONCE.format(count=parallel.file_workers()))), 'dim'
 
     def shown(self):

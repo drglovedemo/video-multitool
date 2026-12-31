@@ -34,7 +34,7 @@ AUTOMATIC = 'Automatic ({count})'
 
 # ----- the line in the overview -----
 NOW_FOUND = 'Video engine installed'
-NOW_MISSING = '{names} missing, or it does not start'
+NOW_MISSING = Plural('{names} missing, or it does not start', '{names} missing, or they do not start')
 NOW_AT_ONCE = Plural('{count} video at once', '{count} videos at once')
 
 # ----- Run tests (and app/selftest.py) -----

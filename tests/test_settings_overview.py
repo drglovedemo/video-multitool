@@ -115,6 +115,12 @@ def test_other_words_and_words_without_accents_lead_to_it(qtbot, app_look, code,
     assert view.nothing.isVisible() == (not found)
 
 
+def test_one_or_two_missing_programs_are_said_right():
+    from app.settings.advanced import texts_es_mx
+    assert texts_es_mx.NOW_MISSING.format(count=1, names='ffmpeg') == 'Falta ffmpeg, o no arranca'
+    assert texts_es_mx.NOW_MISSING.format(count=2, names='ffmpeg, ffprobe') == 'Faltan ffmpeg, ffprobe, o no arrancan'
+
+
 def test_accents_and_capitals_do_not_count():
     assert WORD.findall(plain('Ícono, AÑO y Reproducción')) == ['icono', 'ano', 'y', 'reproduccion']
 
