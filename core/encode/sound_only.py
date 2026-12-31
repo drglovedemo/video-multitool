@@ -67,7 +67,7 @@ def plan(clip: media.Clip, settings: SoundOnly) -> Plan:
     stated, lossless = _stated_kbps(clip, track), settings.format in LOSSLESS
     codec = 'pcm_s24le' if settings.format == 'wav' and _deep(clip, track) else FORMATS[settings.format]
     kbps = 0 if lossless else tracks.kbps(min(track.channels or 2, 2), KBPS[settings.format][settings.quality])
-    copied = track.codec == codec and (settings.quality != 'small' or lossless or stated is not None and stated <= kbps * 1.1)
+    copied = track.codec == codec and (settings.quality != 'small' or lossless or (stated or _at_most_kbps(clip)) <= kbps * 1.1)
     if copied and stated:
         size = stated
     elif lossless:
@@ -100,10 +100,18 @@ def _raw_kbps(clip: media.Clip, track) -> float:
 
 
 def _stated_kbps(clip: media.Clip, track) -> float | None:
+    """What the file says of this sound. MKV files say it in a tag, if at all."""
+    stream = _stream(clip, track)
+    tags = {str(name).upper(): value for name, value in (stream.get('tags') or {}).items()}
     try:
-        return int(_stream(clip, track).get('bit_rate') or 0) / 1000 or None
+        return int(stream.get('bit_rate') or tags.get('BPS') or tags.get('BPS-ENG') or 0) / 1000 or None
     except ValueError:
         return None
+
+
+def _at_most_kbps(clip: media.Clip) -> float:
+    """More than this no sound in the file can have: it is what all of it has."""
+    return clip.size / 125 / clip.seconds if clip.seconds else math.inf
 
 
 @in_words

@@ -52,7 +52,7 @@ class Computer(Section):
         self.close_to_tray = self.saved_switch(group, texts.TRAY, tray.SETTING, texts.TRAY_NOTE, texts.TRAY_WORDS, usual=False)
         self.close_to_tray.setEnabled(tray.available())
         self.start_with_windows = self.switch(group, texts.START_WITH_WINDOWS, False, self.set_start_with_windows,
-                                              words=texts.START_WITH_WINDOWS_WORDS, here=system.IS_WINDOWS)
+                                              texts.START_WITH_WINDOWS_NOTE, texts.START_WITH_WINDOWS_WORDS, here=system.IS_WINDOWS)
         self.start_note = row_of(self.start_with_windows if system.IS_WINDOWS else self.close_to_tray).add_note(StatusLabel())
         self._show_start_state()
         self.start_note.setVisible(bool(self.start_note.text()))

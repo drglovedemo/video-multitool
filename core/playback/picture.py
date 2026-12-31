@@ -268,6 +268,7 @@ class Picture(QWidget):
         for line in words.splitlines():
             lines += _wrapped(line, metrics, place.width() * 0.9)
         path = QPainterPath()
+        path.setFillRule(Qt.FillRule.WindingFill)         # else a small hole is left where the strokes of a letter cross
         y = min(place.bottom(), self.height() - self.covered) - place.height() * 0.04 - metrics.descent()
         for line in reversed(lines):
             path.addText(QPointF(place.center().x() - metrics.horizontalAdvance(line) / 2, y), font, line)

@@ -68,6 +68,7 @@ def player(window, temp):
     page.accept_files(files)
     clips.wait_for(lambda: len(page.session.queue) == len(files) and page.session.clip is not None)
     scenes._show(page, 0, 0.12)              # (subtitles beside a video are shown by themselves)
+    clips.wait_for(lambda: len(page.session.pictures) == len(files))
 
 
 def song(window, temp):
