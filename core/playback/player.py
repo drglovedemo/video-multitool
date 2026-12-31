@@ -25,6 +25,7 @@ from core.strip import image
 
 from . import card, equalizer, sound, texts
 from .errands import Errands
+from .outputs import Outputs
 
 _TICK = 33                      # ms between two ``moved`` while playing
 _NO_FRAME = 2500                # ms without an answer to a seek before the next one is sent
@@ -78,7 +79,7 @@ class Player(QObject):
         self.still: QImage | None = None        # an exact frame that lies over it
         self.sharp = _LARGEST           # how large an exact frame is useful (Picture says so)
         self._media = self._sink = self._audio = self._devices = None
-        self._volume, self._muted, self._rate = 1.0, False, 1.0
+        self._volume, self._fade, self._muted, self._rate = 1.0, 1.0, False, 1.0
         self.subtitle = ''              # the words that belong to the picture now
         self.make_speaker = None        # where the equalizer's sound goes instead of the system's output (tests)
         self._gains: tuple[float, ...] | None = None        # None: the equalizer is off
@@ -89,6 +90,8 @@ class Player(QObject):
         self._hold.setTimerType(Qt.TimerType.PreciseTimer)
         self._ending = QTimer(self, singleShot=True, timeout=self._finish)
         self._errands = Errands()
+        self.outputs = Outputs(self)                        # which sound output is used, and which there are
+        self.outputs.moved.connect(self._use_output)
         self._tick = QTimer(self, interval=_TICK, timeout=self._report)
         self._late = QTimer(self, interval=_NO_FRAME, singleShot=True, timeout=self._no_answer)
         self._slow = QTimer(self, interval=_SLOW, singleShot=True, timeout=self._draw_meanwhile)
@@ -148,18 +151,34 @@ class Player(QObject):
 
     def _build_sound(self):
         self._audio = self._qt.QAudioOutput(self)
-        self._audio.setVolume(self._volume)
+        self._audio.setVolume(self._volume * self._fade)
         self._audio.setMuted(self._muted)
-        if not self._by_path:
-            self._media.setAudioOutput(self._audio)
         self._devices = self._qt.QMediaDevices(self)
         self._devices.audioOutputsChanged.connect(self._follow_device)
+        if (used := self.outputs.used) is not None:
+            self._audio.setDevice(used.device)
+        if not self._by_path:
+            self._media.setAudioOutput(self._audio)
+        self.outputs.ask()
 
     def _follow_device(self):
-        """Headphones were plugged in or taken out: go on where the system plays now."""
-        self._audio.setDevice(self._qt.QMediaDevices.defaultAudioOutput())
+        """Headphones were plugged in or taken out: go on where the system plays now, or on the chosen output if that is back."""
+        self.outputs.changed()
+        if self.outputs.used is None:
+            self._use_output()
+
+    def _use_output(self):
+        """Go on with the output that is to be used now."""
+        used = self.outputs.used
+        if self._audio is not None:
+            self._audio.setDevice(used.device if used is not None else self._qt.QMediaDevices.defaultAudioOutput())
         if self._path is not None:
             self._path.new_device()
+
+    def _new_speaker(self):
+        """On the equalizer's thread."""
+        used = self.outputs.used
+        return sound.Speaker(used.device if used is not None else None)
 
     def close(self, follows: bool = False):
         """Let go of the file. ``open`` may follow at once. ``follows``: another one is being opened, so its last picture may stay so long."""
@@ -404,10 +423,11 @@ class Player(QObject):
         if self.clip is not None and self.frame is not None:
             self._break()
 
-    def set_volume(self, volume: float):
-        self._volume = min(1.0, max(0.0, volume))
+    def set_volume(self, volume: float, fade: float = 1.0):
+        """``fade``: a share of it, for a sound that gets softer by itself. Only the volume leaves the equalizer room for a boost."""
+        self._volume, self._fade = min(1.0, max(0.0, volume)), min(1.0, max(0.0, fade))
         if self._audio is not None:
-            self._audio.setVolume(self._volume)
+            self._audio.setVolume(self._volume * self._fade)
         self._tell_volume()
 
     def set_muted(self, muted: bool):
@@ -418,7 +438,7 @@ class Player(QObject):
 
     def _tell_volume(self):
         if self._path is not None:
-            self._path.set_volume(0.0 if self._muted else self._volume)
+            self._path.set_volume((self._volume, self._fade, self._muted))
 
     def set_rate(self, rate: float):
         self._rate = rate
@@ -453,8 +473,8 @@ class Player(QObject):
         now, playing = self.position, self._playing and self._loaded
         if wanted:
             if self._path is None:
-                self._path = sound.SoundPath(self._qt, self.make_speaker or sound.Speaker, self._gains, self._rate,
-                                             0.0 if self._muted else self._volume)
+                self._path = sound.SoundPath(self._qt, self.make_speaker or self._new_speaker, self._gains, self._rate,
+                                             (self._volume, self._fade, self._muted))
                 self.destroyed.connect(self._path.close)
             self._media.setAudioOutput(None)
             self._media.setAudioBufferOutput(self._path.output)

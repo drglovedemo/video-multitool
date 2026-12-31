@@ -9,15 +9,17 @@ from __future__ import annotations
 import atexit
 import sys
 from array import array
+from collections import deque
 
 import shiboken6
 from PySide6.QtCore import QCoreApplication, QObject, Qt, QThread, Signal, Slot
 
-from .equalizer import BLOCK, Equalizer, blend
+from . import outputs
+from .equalizer import BLOCK, Equalizer, blend, without_damage
 from .stretch import Stretch
 
 RATE = 48000                    # what Qt hands over, whatever the file has
-_BEHIND, _BEHIND_STRETCHED = 0.16, 0.26     # seconds from "due" to "heard": the filter, plus time for the window to be busy
+_BEHIND, _BEHIND_STRETCHED = 0.165, 0.265   # seconds from "due" to "heard": filter and limiter, plus time for the window to be busy
 _TOLERATED = 0.025              # seconds the two may drift apart (the sound card has a clock of its own)
 _NUDGE = 480                    # samples left out or repeated at a time to bring them together again
 _JUMP = 0.05                    # seconds between two pieces that do not belong together
@@ -28,14 +30,16 @@ def behind(tempo: float) -> float:
 
 
 class Speaker:
-    """The system's default output. ``Player.make_speaker`` can put something else in its place (tests: a recorder)."""
+    """An output of the computer (a QAudioDevice; None: the system's own). ``Player.make_speaker`` can put something else in its place
+    (tests: a recorder)."""
 
-    def __init__(self):
+    def __init__(self, device=None):
         from PySide6 import QtMultimedia as qt
         self._qt, self._sink, self._way = qt, None, None
-        device = qt.QMediaDevices.defaultAudioOutput()
+        device = device or qt.QMediaDevices.defaultAudioOutput()
         if device.isNull():
             return
+        outputs.get_ready(device)
         wanted = qt.QAudioFormat()
         wanted.setSampleRate(RATE)
         wanted.setChannelCount(2)
@@ -81,9 +85,12 @@ class Speaker:
 class _Worker(QObject):
     """Lives in a thread of its own, so that a busy window does not make the sound stutter."""
 
-    def __init__(self, make_speaker, gains, tempo: float, volume: float):
+    def __init__(self, make_speaker, gains, tempo: float, volume):
         super().__init__()
-        self._make_speaker, self._gains, self._volume = make_speaker, gains, volume
+        self._make_speaker, self._gains = make_speaker, gains
+        self._volume, self._fade, self._muted = volume
+        self._written, self._loud = 0, deque()      # samples given to the speaker; (up to which of them, how loud they were made)
+        self._speaker_at = None                     # the speaker's own volume
         self._speaker = self._equalizer = self._stretch = None
         self._tempo, self._running = tempo, False
         self._next: float | None = None         # when the next piece is due, in seconds of the file
@@ -104,6 +111,9 @@ class _Worker(QObject):
         self._stretch = Stretch(RATE, self._tempo) if self._tempo != 1.0 else None
         if self._speaker is not None:
             self._speaker.silence()
+        self._written = 0
+        self._loud.clear()
+        self._set_speaker()
 
     @Slot(object)
     def set_gains(self, gains):
@@ -117,10 +127,27 @@ class _Worker(QObject):
             self._tempo = tempo
             self.flush()
 
-    @Slot(float)
-    def set_volume(self, volume: float):
-        self._volume = volume
-        if self._speaker is not None:
+    @Slot(object)
+    def set_volume(self, volume):
+        """(volume, the sleep timer's share of it, muted)."""
+        self._volume, self._fade, self._muted = volume
+        if self._equalizer is not None:
+            self._equalizer.set_volume(self._volume, self._fade)
+        self._set_speaker()
+
+    def _set_speaker(self):
+        """The equalizer makes the sound as loud as it should be: it has to know how much room there is. But what is waiting in the speaker
+        was made before the newest change: silence and less volume are heard at once because the speaker itself is turned down until
+        that sound is over."""
+        if self._speaker is None:
+            return
+        heard = self._written - self._speaker.queued
+        while len(self._loud) > 1 and self._loud[0][0] <= heard:
+            self._loud.popleft()
+        wanted, made = self._volume * self._fade, self._loud[0][1] if self._loud else 0.0
+        volume = 0.0 if self._muted else min(1.0, wanted / made) if made else 1.0
+        if volume != self._speaker_at:
+            self._speaker_at = volume
             self._speaker.set_volume(volume)
 
     @Slot()
@@ -147,12 +174,13 @@ class _Worker(QObject):
             self.flush()
         self._next = start + frames / RATE
         if self._speaker is None:
-            self._speaker = self._make_speaker()
-            self._speaker.set_volume(self._volume)
+            self._speaker, self._speaker_at = self._make_speaker(), None
         if self._equalizer is None:
-            self._equalizer = Equalizer(RATE, self._gains)
+            self._equalizer = Equalizer(RATE, self._gains, self._volume, self._fade)
+        self._set_speaker()
         sound = array('f')
         sound.frombytes(bytes(piece.constData())[:frames * 8])
+        sound = without_damage(sound)
         self._keep_together()
         self._between += frames / self._tempo
         if self._stretch is not None:
@@ -166,6 +194,7 @@ class _Worker(QObject):
         if queued == 0:                         # the beginning, or it ran dry: silence up to the right moment
             missing = max(0, round(-ahead))
             self._speaker.write(array('f', bytes(8 * missing)))
+            self._written += missing
             self._drift = 0.0
             return
         self._drift += (ahead - self._drift) / 32
@@ -182,6 +211,8 @@ class _Worker(QObject):
                 sound = sound[:2 * _NUDGE] + blend(sound[2 * _NUDGE:4 * _NUDGE], sound[:2 * _NUDGE]) + sound[2 * _NUDGE:]
                 self._drift += _NUDGE
         self._speaker.write(sound)
+        self._written += len(sound) // 2
+        self._loud.append((self._written, self._volume * self._fade))
 
 
 class SoundPath(QObject):
@@ -190,10 +221,10 @@ class SoundPath(QObject):
     _flush = Signal()
     _gains = Signal(object)
     _tempo = Signal(float)
-    _volume = Signal(float)
+    _volume = Signal(object)
     _device = Signal()
 
-    def __init__(self, qt, make_speaker, gains, tempo: float, volume: float):
+    def __init__(self, qt, make_speaker, gains, tempo: float, volume):
         super().__init__()
         form = qt.QAudioFormat()
         form.setSampleRate(RATE)
