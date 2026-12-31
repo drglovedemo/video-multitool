@@ -477,6 +477,8 @@ def run_helper(tmp_path, *, parent='apps', starts=1, crash=False, old_lives_s=1.
     moment for that after the helper has ended). Returns (install folder, work folder, its result, the app log)."""
     apps = tmp_path / parent
     install = fake_copy(apps / prepare.NAME, '1.0')
+    if own:
+        (install / f'{prepare.PROBE}1').write_bytes(b'')            # the app's own, held by a virus scanner when it was to go
     work = apps / f'{prepare.WORK_PREFIX}test'
     new = fake_copy(work / 'new' / prepare.NAME, '2.0', crash)
     log = tmp_path / 'started.txt'

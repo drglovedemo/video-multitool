@@ -265,6 +265,51 @@ def test_a_version_that_can_never_be_used_is_not_fetched_for_ever(qtbot, net, st
     until(qtbot, lambda: again.said[-1:] == [NEWEST])
 
 
+def test_a_file_that_can_never_be_written_is_not_tried_for_ever(qtbot, net, start, monkeypatch):
+    monkeypatch.setattr(prepare, 'unpack_zip', lambda *_args: (_ for _ in ()).throw(PermissionError(13, 'Access is denied', 'x')))
+    for _ in range(5):
+        rest(qtbot, start(update_every='start'))
+    assert len(net.fetched) == runner.MOST_TRIES
+
+
+@pytest.mark.parametrize('code', [403, 429, 503])
+def test_a_site_that_is_asked_too_much_is_only_asked_later(qtbot, net, start, monkeypatch, code):
+    monkeypatch.setattr(prepare, 'check', lambda *_args: releases.newest(json.dumps(net.listed), __version__, 'windows'))
+    net.code = code
+    updates = start()
+    rest(qtbot, updates)
+    assert updates.job.state == FAILED and updates.ctx.settings.get(runner.UNDER_WAY_KEY) == NEWER and not updates.ctx.settings.get(runner.TRIES_KEY)
+    net.code = 0
+    updates.quiet_check()
+    until(qtbot, lambda: updates.said == [NEWER])
+
+
+def test_what_waits_is_kept_when_update_is_pressed_and_given_up_with_the_settings(qtbot, net, start, installed):
+    net.cut = [10**6, 150_000, 0, 0, 0, 0, 0, 0]
+    updates = start()
+    until(qtbot, lambda: updates.job is not None and updates.job.state == FAILED)
+    rest(qtbot, updates)
+    updates.start_update()                                      # still no internet
+    rest(qtbot, updates)
+    assert updates.message_role == 'error' and len(leftovers(installed.folder.parent)) == 1
+    assert updates.ctx.settings.get(runner.UNDER_WAY_KEY) == NEWER
+    updates.ctx.settings.set(runner.THEN_KEY, 'tell')
+    fetched = len(net.fetched)
+    updates.quiet_check()
+    rest(qtbot, updates)
+    assert not updates.ctx.settings.get(runner.UNDER_WAY_KEY) and len(net.fetched) == fetched
+
+
+def test_cancel_all_is_about_what_somebody_asked_for(qtbot, net, start, window):
+    from tests.test_waiting_jobs import Work
+    quiet = window.jobs.submit('Fetch', 'Updates', Work(), quiet=True)
+    asked = window.jobs.submit('Convert', 'Convert', Work())
+    until(qtbot, lambda: quiet.state == asked.state == 'Running')
+    window.jobs.cancel_work()
+    assert asked.token.cancelled and not quiet.token.cancelled
+    quiet.cancel()
+
+
 def test_what_was_cancelled_does_not_come_by_itself_even_when_the_app_is_closed_at_once(qtbot, net, start, installed):
     net.pause = 0.05
     updates = start(update_every='start')
@@ -560,6 +605,20 @@ def test_a_copy_that_is_not_the_tested_one_any_more_is_never_put_in_place(qtbot,
     until(qtbot, lambda: updates.state == runner.READY and updates.prepared is not ready)       # fetched again, and offered again
     assert not started and window.isVisible() and told == [texts.STATUS_NOT_AS_TESTED.format(version=NEWER)] and not ready.work.exists()
     assert window.strip.line is not None and prepare.still_ready(updates.prepared)
+
+
+@pytest.mark.skipif(not system.IS_WINDOWS, reason='only Windows locks a file like this')
+def test_a_file_in_use_costs_nobody_the_ready_version(qtbot, shown, monkeypatch):
+    window, updates = shown
+    ready, told = updates.prepared, []
+    monkeypatch.setattr(prepare, 'LOCKED_FOR_S', 0.3)
+    monkeypatch.setattr(prepare, 'fingerprint', lambda *_args: (_ for _ in ()).throw(PermissionError(13, 'in use')))
+    window.ctx.bus.message.connect(told.append)
+    window.strip.line.restart.click()
+    assert not window.strip.line.restart.isEnabled()
+    until(qtbot, lambda: bool(told))
+    assert told == [texts.STATUS_HELD.format(version=NEWER)] and updates.prepared is ready and ready.new.is_dir() and updates.state == runner.READY
+    assert window.strip.line.restart.isEnabled() and not updates.finishing
 
 
 def test_restart_is_heard_while_it_checks_and_what_the_check_finds_waits(qtbot, shown, monkeypatch):

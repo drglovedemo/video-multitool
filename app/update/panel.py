@@ -169,6 +169,7 @@ class RestartLine(QWidget):
 
     def _changed(self):
         prepared = self.updates.prepared
+        self.restart.setEnabled(not self.updates.finishing)     # its files are being looked at, or the app closes
         if self.updates.state not in (runner.READY, runner.CHECKING) or prepared is None:       # a newer one was found meanwhile
             self.put_away()
 

@@ -36,6 +36,7 @@ STATUS_CANCELLED = 'Update cancelled. Nothing was changed.'
 STATUS_FAILED = 'The update stopped and nothing was changed: {reason}'
 STATUS_READY = 'Version {version} is ready. Restart to finish.'
 STATUS_NOT_AS_TESTED = 'The files of version {version} are not the tested ones any more, so it is downloaded again.'
+STATUS_HELD = 'Another program is using the files of version {version}. Try again in a moment.'
 STATUS_UPDATED = 'Updated from version {old} to {new}.'
 STATUS_NOT_FINISHED = 'The update to version {new} did not finish: {reason}'
 WHEN = '{day} {month}, {time}'                       # e.g. "11 December, 14:02"

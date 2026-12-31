@@ -284,10 +284,10 @@ class ActivityDrawer(QFrame):
         corner = QWidget()
         corner_box = QHBoxLayout(corner)
         corner_box.setContentsMargins(0, 0, 0, 4)
-        cancel_all = self.cancel_all = button(window_texts.CANCEL_ALL, manager.cancel_all, 'ghost', icon='close')
+        cancel_all = self.cancel_all = button(window_texts.CANCEL_ALL, manager.cancel_work, 'ghost', icon='close')
         cancel_all.setAccessibleName(window_texts.CANCEL_ALL_NAME)
-        self.panel.changed.connect(lambda: cancel_all.setEnabled(bool(manager.active())))
-        cancel_all.setEnabled(bool(manager.active()))
+        self.panel.changed.connect(lambda: cancel_all.setEnabled(bool(manager.at_work())))
+        cancel_all.setEnabled(bool(manager.at_work()))
         clear = button(window_texts.CLEAR_FINISHED, self.panel.clear_finished, 'ghost', icon='clear')
         clear.setAccessibleName(window_texts.CLEAR_FINISHED_NAME)
         # The log's own two, only while the log is shown

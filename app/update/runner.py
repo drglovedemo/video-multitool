@@ -23,7 +23,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 from core import __version__, shown_version, system
 from core import texts as core_texts
-from core.errors import Cancelled, FileProblem, MultitoolError
+from core.errors import Cancelled, MultitoolError
 from core.jobs import CANCELLED, DONE, Job
 from core.toolkit import Context
 
@@ -55,7 +55,7 @@ class Updates(QObject):
     _checked = Signal(object, object, bool, list)       # release or None, error text or None, quiet, log lines
     _swept = Signal(list)
     _looked = Signal(object, list)                      # what find_ready found, log lines
-    _verified = Signal(object, bool)                    # what is to be put in place, whether it is still what was tested
+    _verified = Signal(object, object)                  # what is to be put in place, whether it is still what was tested (None: in use)
     _replaceable = Signal(object, object)               # the release to get ready, why the app cannot be replaced or None
 
     def __init__(self, ctx: Context, parent=None):
@@ -147,6 +147,11 @@ class Updates(QObject):
         return chosen if chosen in releases.THEN else releases.GET_READY
 
     def _setting_changed(self, key: str):
+        if self.ctx.jobs.stopping:
+            return
+        if (key == THEN_KEY and self.then == releases.TELL or key == EVERY_KEY and self.every == releases.NEVER) \
+                and self.ctx.settings.get(UNDER_WAY_KEY):
+            self.ctx.settings.set(UNDER_WAY_KEY, '')            # what waits for the internet is not wanted any more
         if key == THEN_KEY and self.then == releases.GET_READY:
             try:
                 self.get_ready()                # one that was only told about until now
@@ -295,7 +300,7 @@ class Updates(QObject):
         """Make the release found ready in the background, if Settings says so (``again``: it was under way already). Not one that was in
         place once and did not start. Where the app's folder cannot be replaced it is only told about."""
         if self.state != AVAILABLE or self.release is None or not (again or self.then == releases.GET_READY) \
-                or self._not_by_itself(self.release):
+                or not again and self._not_by_itself(self.release):
             return
         release, copy, emit = self.release, self.copy, self._replaceable.emit
 
@@ -328,7 +333,7 @@ class Updates(QObject):
         prepared, self.prepared = self.prepared, None
         if prepared is not None:
             from . import prepare
-            threading.Thread(target=prepare.remove_tree, args=(prepared.work,), name='update-drop', daemon=True).start()
+            threading.Thread(target=prepare.drop, args=(prepared.work,), name='update-drop', daemon=True).start()
 
     def _on_replaceable(self, release, problem):
         if self.state != AVAILABLE or release is not self.release:      # Update was pressed meanwhile, or there is another one
@@ -355,8 +360,8 @@ class Updates(QObject):
             if problem:
                 raise prepare.CannotReplace(problem)
             return prepare.prepare(release, copy, web=prepare.source(job.log), cancel=job.token, report=job.report,
-                                   log=job.log, keep=lambda error: background and not self._given_up and (
-                                       jobs.stopping if isinstance(error, Cancelled) else prepare.only_the_line(error)))
+                                   log=job.log, keep=lambda error: not self._given_up and (
+                                       background and jobs.stopping if isinstance(error, Cancelled) else prepare.only_the_line(error)))
 
         job = jobs.submit(texts.JOB_TITLE.format(version=release.version), TOOL, work, start=False, quiet=background)
         job.changed.connect(lambda job=job: self._job_moved(job))
@@ -385,7 +390,7 @@ class Updates(QObject):
         from . import prepare
         if job is not self.job:
             return
-        waits = self.background and job.problem is not None and prepare.only_the_line(job.problem)
+        waits = job.problem is not None and prepare.only_the_line(job.problem)
         if self.ctx.settings.get(UNDER_WAY_KEY) and not waits:      # (without internet it goes on later, from where it is)
             self.ctx.settings.set(UNDER_WAY_KEY, '')
         if job.state == DONE and isinstance(job.result, prepare.Prepared):
@@ -406,7 +411,7 @@ class Updates(QObject):
             self.message = reason if self.blocked else texts.STATUS_FAILED.format(reason=reason)
             self.message_role = 'error'
             if self.background and self.release is not None:            # nobody asked for it: Activity says why, Settings offers Update
-                if not waits and not isinstance(job.problem, (prepare.NoRoom, prepare.CannotReplace, FileProblem)):
+                if not waits and not isinstance(job.problem, (prepare.NoRoom, prepare.CannotReplace)):
                     self.ctx.settings.set(TRIES_KEY, [self._named(self.release), self._tries(self.release) + 1])
                 more = self._tries(self.release) < MOST_TRIES
                 self.ctx.log((texts.LOG_LATER if more else texts.LOG_NO_MORE).format(version=self.release.version))
@@ -430,22 +435,28 @@ class Updates(QObject):
             from . import prepare
             try:
                 good = prepare.still_ready(prepared)
-            except Exception:
-                good = False
+            except OSError:
+                good = None
+            if good is False:
+                prepare.drop(prepared.work)     # here, so that its room is free again for the next one
             try:
                 emit(prepared, good)
             except RuntimeError:                # the window closed meanwhile
                 pass
         threading.Thread(target=work, name='update-verify', daemon=True).start()
+        self.changed.emit()
 
-    def _on_verified(self, prepared, good: bool):
+    def _on_verified(self, prepared, good: bool | None):
         if good:
             self.restart_wanted.emit()
             return
         self.finishing = False
-        if prepared is not self.prepared:
+        if good is None:
+            said = texts.STATUS_HELD.format(version=prepared.release.version)
+            self.finish_failed(said)
+            self.ctx.bus.message.emit(said)
             return
-        self._drop_prepared()
+        self.prepared = None
         self._show_available(self.release)
         said = texts.STATUS_NOT_AS_TESTED.format(version=prepared.release.version)
         self.start_update(background=True)
@@ -463,6 +474,7 @@ class Updates(QObject):
         plan = swap.Plan(pid=os.getpid(), install=prepared.copy.folder, new=prepared.new, work=prepared.work,
                          old_version=__version__, new_version=prepared.release.version,
                          start=(str(where.program_in(prepared.copy.folder)),), own=prepare.OWN_NAMES if system.IS_WINDOWS else ())
+        self.finishing = False                                  # whatever goes wrong now
         helper = swap.start_helper(plan, prepare.child_env(prepared.copy.folder), **timeouts)
         self.finishing = True
         self.ctx.log(texts.LOG_HELPER.format(script=plan.script, folder=plan.install))
@@ -481,6 +493,7 @@ class Updates(QObject):
                 (swap.state_folder() / name).unlink()
             except OSError:
                 pass
+        self.changed.emit()
 
     def finish_failed(self, error: str):
         self.finishing = False

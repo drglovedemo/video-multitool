@@ -305,7 +305,13 @@ class JobManager(QObject):
         return [job for job in self.active() if not job.quiet]
 
     def cancel_all(self):
+        """Also the quiet ones: the app is closing."""
         for job in self.active():
+            job.cancel()
+
+    def cancel_work(self):
+        """Everything somebody asked for (Cancel all in Activity)."""
+        for job in self.at_work():
             job.cancel()
 
     def stop(self, seconds: float, longer: float = 0.0, busy=lambda: False) -> bool:

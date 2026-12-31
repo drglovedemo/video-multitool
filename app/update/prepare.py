@@ -48,6 +48,8 @@ OWN_NAMES = (f'{identity.APP_NAME}.exe', '_internal', 'desktop.ini', 'thumbs.db'
 ARCHIVE = 'download.zip'                       # the app's own name, never one from the internet
 LEFTOVER_AFTER_S = 600                         # a temporary folder this old, with no update running, is a leftover
 MAX_UNPACKED = 1500 * 1024 * 1024              # the Windows app unpacks to ~250 MB
+NOT_NOW = (403, 408, 429)                      # a site's answers for "too much was asked, or too slowly"
+LOCKED_FOR_S = 5                               # so long a file of the new copy may be in use before that counts
 OTHERS_FOR_S = 30 * 24 * 3600                  # what another account of this computer made ready is left alone this long
 SPARE = 100 * 1024 * 1024                      # bytes: free space beyond the download and what comes out of it
 UNPACKED = 3                                   # what comes out of a download is at most so many times as large
@@ -165,7 +167,7 @@ def only_the_line(error: BaseException) -> bool:
     """Whether it failed because of the connection (or the site's own trouble), so that the same will work at another time."""
     import urllib.error
     cause = error.__cause__
-    return bool(getattr(error, 'unreachable', False)) and not (isinstance(cause, urllib.error.HTTPError) and cause.code < 500)
+    return bool(getattr(error, 'unreachable', False)) and not (isinstance(cause, urllib.error.HTTPError) and cause.code < 500 and cause.code not in NOT_NOW)
 
 
 class Folder:
@@ -532,11 +534,23 @@ def remember(ready: Prepared, cancel=None, log=lambda text: None) -> Prepared:
 
 
 def still_ready(ready: Prepared) -> bool:
-    """Whether the new copy is exactly what was tested: it may have waited for weeks. Reads all its files."""
-    try:
-        return program_in(ready.new).is_file() and (not ready.files or fingerprint(ready.new) == ready.files)
-    except OSError:
-        return False
+    """Whether the new copy is exactly what was tested: it may have waited for weeks. Reads all its files; OSError when one of them is in use."""
+    end = time.monotonic() + LOCKED_FOR_S
+    while True:
+        try:
+            return program_in(ready.new).is_file() and (not ready.files or fingerprint(ready.new) == ready.files)
+        except (FileNotFoundError, NotADirectoryError):
+            return False
+        except OSError:                                 # a virus scanner is just looking at it
+            if time.monotonic() > end:
+                raise
+            time.sleep(0.2)
+
+
+def drop(work: Path) -> None:
+    """A version that was made ready and is not wanted any more; another account's own one stays."""
+    if not _is_anothers(work):
+        remove_tree(work)
 
 
 def find_ready(release: releases.Release, copy: Copy, busy=lambda: False, log=lambda text: None) -> Prepared | None:

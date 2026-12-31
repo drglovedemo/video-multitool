@@ -131,7 +131,7 @@ try {
         exit 1
     }
     if ($Own.Count) {           # put there while the app was closing: the old folder is deleted whole in the end
-        $others = @(Get-ChildItem -LiteralPath $Install -Force | Where-Object { $Own -notcontains $_.Name })
+        $others = @(Get-ChildItem -LiteralPath $Install -Force | Where-Object { $Own -notcontains $_.Name -and $_.Name -notlike '.update-probe-*' })
         if ($others.Count) {
             Note "there are $($others.Count) other file(s) in the app's folder"
             Finish 'not-alone' ''
