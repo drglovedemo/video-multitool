@@ -266,6 +266,7 @@ APPLY = Plural('Change {count} video', 'Change {count} videos')
 APPLY_NONE = 'Change'
 NOT_SAVED_NOTE = 'These become edits. No file changes until you save.'
 FIELD_IS = '{field}: {value}'
+SEASON_AND_EPISODE = 'S{season:0>2}E{episode:0>2}'
 EMPTY = 'empty'
 TIDY_TITLE = 'Tidy names'
 TIDY_CLEAN = 'Clean titles'

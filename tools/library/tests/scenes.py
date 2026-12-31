@@ -64,7 +64,9 @@ def _page(window, temp, filled: bool = True):
     window.show_tool('library')
     page = window.tool_widgets['library']
     page.panel.shown_key = page.editing = ''
-    page.drafts.clear()
+    page.edits.forget(list(page.edits.all))
+    page.notes._waiting.clear()
+    page.failed.clear()
     page.outcomes.clear()
     page.saving = None
     if filled and not page.places:
@@ -206,10 +208,10 @@ def _busy(job):
 
 
 def working(window, temp):
-    from tools.library.ui import _Saving
+    from tools.library.saving import Saving
     page = _choose(_back(_page(window, temp)), 'Coastlines S01E02')
     job = window.jobs.submit('Save', 'Library', _busy, ask_before_close=False)
-    page.saving = _Saving('original', page.opened.video.key, page.opened.path, job)
+    page.saving = Saving('original', page.opened.key, page.opened.path, job)
     page._moved(0.62)
 
 
@@ -224,7 +226,7 @@ def done(window, temp):
     page = _choose(_back(_page(window, temp)), 'Coastlines S01E02')
     old = Path('C:/x/Originals backup/a.mkv')
     page.opened.change = {'time': '2026-12-22T20:15:00', 'old_version': str(old)}
-    page.outcomes[page.opened.video.key] = work.Outcome('original', SimpleNamespace(
+    page.outcomes[page.opened.key] = work.Outcome('original', SimpleNamespace(
         path=page.opened.path, rebuilt=False, replaced=SimpleNamespace(in_recycle_bin=True, old_version=old)))
     page.panel.shown_key = ''
     page._show()
@@ -258,22 +260,22 @@ def edit_several(window, temp):
 
 
 def working_several(window, temp):
-    from tools.library import ui, work
+    from tools.library import saving, work
     page = _choose_several(window, temp)
     videos = page.list.videos()
     job = window.jobs.submit('Save', 'Library', _busy, ask_before_close=False)
-    page.saving = ui._Saving('copy', ui._group(videos), videos[0].path, job, several=work.Several(12), words=page._several_words(videos),
+    page.saving = saving.Saving('copy', saving.group(videos), videos[0].path, job, several=work.Several(12), words=page._several_words(videos),
                              at=(3, 'The long way home.mkv'))
     page._show()
     page._moved(0.21)
 
 
 def done_several(window, temp):
-    from tools.library import ui, work
+    from tools.library import saving, work
     _ended(window)
     page = _choose_several(window, temp)
     videos = page.list.videos()
-    page.outcomes[ui._group(videos)] = work.Outcome('copy', several=work.Several(len(videos), done=[
+    page.outcomes[saving.group(videos)] = work.Outcome('copy', several=work.Several(len(videos), done=[
         SimpleNamespace(path=video.path, replaced=None) for video in videos[2:]], failed=[
         ('old tape.avi', 'This kind of file has no place for: show.'),
         ('recording.ts', 'This kind of file cannot hold details. Convert it to MP4 or MKV to give it a title, a cover and so on.')]))
@@ -294,10 +296,104 @@ def unreadable_only(window, temp):
     _choose(page, 'broken')
 
 
+def _copied(page, name: str, **details):
+    """As if this video had an edited copy."""
+    import os
+    from dataclasses import replace
+    from core import safety, tags
+    model = page.list.model()
+    video = next(video for video in model.videos.values() if name in video.path.name)
+    path = safety.output_folder() / 'Library' / 'Series' / video.path.name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.unlink(missing_ok=True)
+    tags.write(video.path, path, tags.checked(details))
+    model.replace_many([replace(video, copy=replace(video, path=path, changed=os.stat(path).st_mtime_ns, **details))])
+
+
+def marks(window, temp):
+    """Edits, a failure, an edited copy, and what a crash left."""
+    from tools.library import recovery, texts
+    page = _back(_page(window, temp))
+    keys = {name: next(video.key for video in page.list.model().videos.values() if name in video.path.name) for name in ('S01E02', 'S01E10', 'VID_')}
+    page.take_edits({keys['S01E02']: {'title': 'Tides and storms'}, keys['VID_']: {'title': 'First swim'}, keys['S01E10']: {'year': '2024'}})
+    page.failed.add(keys['S01E10'])
+    _copied(page, 'S01E01', title='North wind')
+    page.notes._waiting = {'x': recovery.Entry('x', {}, {'title': 'x'})}
+    page.notes.words.set_words(texts.LEFT.format(count=3))
+    page._refresh()
+    _choose(page, 'S01E01')
+
+
+def edit_copy(window, temp):
+    page = _back(_page(window, temp))
+    _choose(page, 'Coastlines S01E02')
+    page.panel.edit(page.opened, {'title': 'Tides and storms'}, True)
+    page._set_keys()
+
+
+def edit_no_cover(window, temp):
+    """A picture that cannot be used."""
+    page = _choose(_back(_page(window, temp)), 'Harbour')
+    page.edit()
+    page.panel.form.no_cover(tag_words().COVER_NOT_PICTURE)
+
+
+def tag_words():
+    from core.tags import texts
+    return texts
+
+
+def _seen(page):
+    model = page.list.model()
+    return [(video.key, model.seen(video)) for video in model.shown if page.can_edit(video)]
+
+
+def _small(window, made):
+    made.resize(min(made.width(), window.width() - 60), min(made.height(), window.height() - 60))
+    made.show()
+    return made
+
+
+def tidy(window, temp):
+    from dataclasses import replace
+    from tools.library import windows
+    page = _back(_page(window, temp))
+    videos = [(key, replace(video, path=video.path.with_name(name), title=title, show='', season=None, episode=None, year=''))
+              for (key, video), (name, title) in zip(_seen(page), [
+                  ('Coastlines.S01E01.North.1080p.WEB-DL.x264-GRP.mkv', ''), ('Coastlines.S01E02.Tides.1080p.WEB.mkv', 'Coastlines.S01E02.Tides.1080p.WEB'),
+                  ('The long way home (2019).mp4', ''), ('Holiday 2019.mp4', ''), (f'{LONG}.mp4', 'Kayak weekend (Official Video) [HD]')], strict=False)]
+    return _small(window, windows.TidyWindow(videos, page))
+
+
+def number(window, temp):
+    from tools.library import windows
+    page = _back(_page(window, temp))
+    return _small(window, windows.NumberWindow(_seen(page), page))
+
+
+def rename(window, temp):
+    from tools.library import logic, rename as names, windows
+    page = _back(_page(window, temp))
+    videos = [video for video in page.list.model().shown if page.can_edit(video)]
+    own = [video for video in videos if 'Coastlines' in video.path.name or 'Kayak' in video.path.name]
+    made = windows.RenameWindow(videos, [], 'episode', page)
+    made.looked(names.Look({logic.key_of(video.path): {'kind': 'details'} for video in own},
+                           {logic.key_of(video.path.parent): set() for video in own}, set()))
+    return _small(window, made)
+
+
+def rename_reading(window, temp):
+    from tools.library import windows
+    page = _back(_page(window, temp))
+    return _small(window, windows.RenameWindow([], [], 'film', page))
+
+
 SCENES = {'library-empty': empty, 'library-list': listed, 'library-plain': plain, 'library-long-name': long_name,
           'library-no-place': no_place, 'library-broken': broken, 'library-nothing-found': nothing_found, 'library-reading': reading,
           'library-missing': missing, 'library-many': many, 'library-edit': edit, 'library-edit-few': edit_few,
           'library-edit-covers': edit_covers,
           'library-edit-wrong': edit_wrong, 'library-working': working, 'library-done': done, 'library-failed': failed,
           'library-several': several, 'library-edit-several': edit_several, 'library-working-several': working_several,
-          'library-done-several': done_several, 'library-gone': gone, 'library-unreadable': unreadable_only}
+          'library-done-several': done_several, 'library-gone': gone, 'library-unreadable': unreadable_only,
+          'library-marks': marks, 'library-edit-copy': edit_copy, 'library-edit-no-cover': edit_no_cover, 'library-tidy': tidy, 'library-number': number,
+          'library-rename': rename, 'library-rename-reading': rename_reading}

@@ -505,6 +505,28 @@ def test_names_are_tidied_after_a_look_at_them(qtbot, page, videos, guard):
     assert not page.edits
 
 
+def test_what_changes_is_said_shortly():
+    from tools.library.windows import said
+    assert said({'title': 'Tides', 'season': '1', 'episode': '2'}, {'title': 'x', 'season': '', 'episode': ''}) == ('Title: x', 'Title: Tides  ·  S01E02')
+    assert said({'title': '', 'episode': '112'}, {'title': 'x', 'episode': '3'}) == ('Title: x  ·  Episode: 3', 'Title: empty  ·  Episode: 112')
+    assert said({'year': '2020'}, {})[0] == 'Empty'
+
+
+@pytest.mark.parametrize('scene', ['library-tidy', 'library-number', 'library-rename', 'library-rename-reading'])
+def test_no_words_are_cut_off_in_the_windows(qtbot, in_language, app_look, tmp_path, monkeypatch, scene):
+    from app.window import MINIMUM_SIZE, MainWindow
+    from tests.test_layout import cut_off
+    from tools.library.tests.scenes import SCENES
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.resize(*MINIMUM_SIZE)
+    window.show()
+    made = SCENES[scene](window, tmp_path)
+    qtbot.wait(30)
+    assert made.width() <= MINIMUM_SIZE[0] and made.height() <= MINIMUM_SIZE[1] and cut_off(made) == []
+    made.close()
+
+
 def test_find_and_replace_waits_for_a_look(qtbot, page, videos):
     filled(qtbot, page, videos)
     page.names.tidy(many=True)

@@ -7,10 +7,13 @@ Title, year, show, season, episode and cover: read, written, and proven to be th
 - `tags.read(path) -> Details`; `tags.from_clip(clip) -> Details` (ffprobe's view, for files the app cannot read itself).
 - `tags.family(path)`: 'mp4', 'mov', 'mkv', 'webm', 'avi', or '' (no place for details). `tags.stores(kind) -> frozenset` of fields.
 - `tags.checked(changes)`: typed words into values that can be stored; `BadDetail` (with `.field`) says what is wrong.
-  `tags.read_cover(path)`: a JPEG or PNG as `Cover`. In all changes, `None` takes a detail out.
+  `tags.read_cover(path)`, `tags.cover_of(bytes)`: any picture as `Cover`. JPG and PNG go in byte for byte; WebP, HEIC, AVIF and others become a
+  JPG (PNG where parts are see-through), and one that is too large is made smaller. In all changes, `None` takes a detail out.
+- `tags.stores_by_name(path)`: what a file can hold by its ending, for a list of thousands.
 - `tags.write(source, target, changes)`: a new file with other details. `target` must not exist; `source` is only read.
 - `proof.prove(old, new, changed) -> Proven` (both SHA-256), or `Unproven` in everyday words.
-- `tags.save.to_copy(...)`, `to_original(...)`, `why_not(source)`, `change_of(guard, path)`, `put_back(change, guard)`.
+- `tags.save.to_copy(...)`, `to_own(copy, ...)`, `own_copy(guard, path)`, `to_original(...)`, `why_not(source)`, `change_of(guard, path)`,
+  `put_back(change, guard)`.
 
 | File | Holds |
 |---|---|
@@ -26,6 +29,11 @@ and covers, numbers of MKV's elements. A wrong one would be wrong in both. ffpro
 byte: stored picture and sound, times, order and number of tracks, languages, flags, chapters, attachments, subtitles, rotation, colour
 and HDR data, and every place in the file that something points to. The second asks ffprobe for every packet and every fact. Only
 the edited details may differ, and room that is empty. What is not known is refused, never assumed.
+
+**Updating a copy** (`to_own`): the same way as a new copy, but the finished file takes the place of the old one (`OutputGuard.replace_own`). Only for a
+file that stands in the list of created files with the kind `details`, holds exactly what the app put there (checked before the work and
+again right before the swap) and is not protected; else `ChangedMeanwhile`, and only `to_copy` is right. `source` in the list stays the
+user's own file.
 
 **Save to original is switched off** (`tags.save.TO_ORIGINALS`): the page does not show it and `to_original` refuses. It is switched on
 when the proof has been reviewed independently.

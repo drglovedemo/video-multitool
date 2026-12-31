@@ -34,10 +34,22 @@ class Line:
 
 
 def said(changes: dict[str, str], now: dict[str, str]) -> tuple[str, str]:
-    """The same details before and after, each in one line."""
-    names = [name for name in tidy.ALL if name in changes]
-    return tuple('  ·  '.join(texts.FIELD_IS.format(field=texts.FIELDS[name], value=(part.get(name) or '').strip() or texts.EMPTY) for name in names)
-                 for part in (now, changes))
+    """The details that change, before and after, each in one line."""
+    return _line({name: now.get(name) or '' for name in changes}, ''), _line(changes, texts.EMPTY)
+
+
+def _line(details: dict[str, str], empty: str) -> str:
+    """"Title: Tides · S01E02". ``empty``: what stands for a detail that is taken out; '' leaves it out."""
+    words = {name: value.strip() or empty for name, value in details.items() if value.strip() or empty}
+    both = all(words.get(name, '').isdigit() for name in tags.NUMBERS)
+    found = []
+    for name in tidy.ALL:
+        if both and name in tags.NUMBERS:
+            if name == 'season':
+                found.append(texts.SEASON_AND_EPISODE.format(**{number: words[number] for number in tags.NUMBERS}))
+        elif name in words:
+            found.append(texts.FIELD_IS.format(field=texts.FIELDS[name], value=words[name]))
+    return '  ·  '.join(found) or texts.EMPTY.capitalize()
 
 
 class ChangesWindow(QDialog):
@@ -63,7 +75,6 @@ class ChangesWindow(QDialog):
         style_table(self.list)
         self.list.setRootIsDecorated(False)
         self.list.setAllColumnsShowFocus(True)
-        self.list.setTextElideMode(Qt.TextElideMode.ElideMiddle)
         self.list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.list.setItemDelegate(RowDelegate(self.list))
