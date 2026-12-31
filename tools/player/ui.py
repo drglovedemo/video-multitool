@@ -262,6 +262,18 @@ class PlayerPage(QWidget):
         moves.turn(self.place, 0 if self.small is None else 1)
 
     # ----- what the window calls -----
+    def warm_up(self):
+        """Soon after the start, while this page is open."""
+        self.player.get_ready()
+
+    def expect_files(self):
+        """The app was started with files, which come in a moment."""
+        self.session.expect()
+
+    def opening_first(self) -> str:
+        """How far the file is that the app was started with."""
+        return 'reading' if self.session.waits else 'opening' if self.player.loading else ''
+
     def shown(self):
         self.session.look_again()
         self.session.restore()

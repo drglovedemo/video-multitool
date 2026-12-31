@@ -16,6 +16,7 @@ _lock = threading.Lock()
 _started: float | None = None
 _steps: list[tuple[str, float]] = []
 _done = False
+_waiting: list = []
 
 
 def begin():
@@ -37,6 +38,16 @@ def line() -> str:
     return time.strftime('%Y-%m-%d %H:%M') + '  ' + ' | '.join(f'{name} {seconds:.2f} s' for name, seconds in steps)
 
 
+def when_finished(callback) -> bool:
+    """Call ``callback()`` once, at ``finish()``: what can wait until the first picture is there. It is called while the window is painted, so it
+    may only ask for something. False: nothing is being noted, and it will never be called."""
+    with _lock:
+        if _started is None or _done:
+            return False
+        _waiting.append(callback)
+        return True
+
+
 def finish(step: str) -> threading.Thread | None:
     """Note the last step and write the line, on a thread of its own: this is called while the window is painted. Only the first call does anything."""
     global _done
@@ -45,6 +56,13 @@ def finish(step: str) -> threading.Thread | None:
     note(step)
     with _lock:
         _done = True
+        waiting = _waiting[:]
+        _waiting.clear()
+    for callback in waiting:
+        try:
+            callback()
+        except RuntimeError:            # the window is gone
+            pass
     writer = threading.Thread(target=_write, name='startlog')
     writer.start()
     return writer

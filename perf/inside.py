@@ -95,4 +95,5 @@ if __name__ == '__main__':
     except BaseException:
         found = {'error': traceback.format_exc()}
     Path(out).write_text(json.dumps(found), 'utf-8')
-    os._exit(0)                     # nothing of what was made up has to be saved
+    from core import system
+    system.end_program(0)           # nothing of what was made up has to be saved

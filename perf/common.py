@@ -117,6 +117,16 @@ class App:
         return env, folder
 
 
+def apart(places) -> list[App]:
+    """The apps at these places; two of the same kind (before and after a change) get a number behind their name."""
+    apps = [App(place) for place in places]
+    names = [app.name for app in apps]
+    for number, app in enumerate(apps, 1):
+        if names.count(app.name) > 1:
+            app.name += f' #{number}'
+    return apps
+
+
 def fresh_copy(app: App) -> App:
     """The packaged app as a new copy that Windows has never read: it is written past Windows' memory for files (robocopy /J), so its first start
     comes from the disk, and the virus scanner looks at every file. ``throw_away`` it afterwards."""

@@ -8,7 +8,7 @@ import threading
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QImage
 
-from core import frames, media, proc, strip
+from core import early, frames, media, proc, strip
 from core.errors import Cancelled, MultitoolError, file_problem
 from core.proc import CancelToken
 from core.subtitles import cues
@@ -125,7 +125,7 @@ class Loader(QObject):
             if gone:
                 why = texts.GONE.format(name=entry.name)
             else:
-                clip = media.read(entry.path, cancel=cancel)
+                clip = early.take(entry.path, cancel) or media.read(entry.path, cancel=cancel)
                 if words and clip.video is not None:
                     found = beside(entry.path)
                     entry.words = [path for path in entry.words if path not in found and path.is_file()] + found

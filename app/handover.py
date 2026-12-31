@@ -4,38 +4,66 @@ Explorer starts one copy of the app per opened file. Each copy only has to pass 
 so this module does that with Python's own socket (macOS) or named pipe (Windows), the same channel ``QLocalServer``
 listens on in ``app.single``. Loading Qt for it took most of each copy's ~0.18 s on the Mac.
 
+In the packaged Windows program ``first`` runs before anything else (``packager/hooks/first_hand_over.py``): even PyInstaller's
+own preparations load Qt. So nothing slow is imported at the top here, in ``app.focus`` or in ``core.system`` (json, re, getpass,
+pathlib, socket and logging together took longer than the hand-over itself).
+
 ``send`` answers True only when the running copy has the files. Anything else (nobody running, a crashed copy's
 leftover socket, a busy pipe, an unusual temp folder) answers False and ``app.main`` falls back to ``single.claim``,
 the Qt way that also takes the lock and starts listening. Nothing is sent twice: once the message is written, the
 answer is True, even if the running copy is slow to say "ok".
+
+Windows, many files at once while no copy runs: the first copy marks that it is starting (``_starts_first``), and the others wait for it
+here, without Qt, instead of all loading it.
 """
 from __future__ import annotations
 
-import getpass
-import json
 import os
-import re
-import socket
 import time
 
 from core import identity, system
 from . import focus
 
 NAME_ENV = identity.ENV_INSTANCE          # another name for the socket (tests, a test copy of the app)
+QUEUE = '--queue'                         # on the command line: the files after it only join the Player's queue
 CONNECT_S = 1.0                           # reaching the running copy
+BUSY_S = 10.0                             # ... while it is there but many others hand their files over too (Windows)
 REPLY_S = 3.0                             # waiting for its "ok" (it has the files)
+START_S = 10.0                            # waiting for a copy that is just starting
+
+_starting = None                          # Windows: the mark that this copy is starting
 
 
 def server_name() -> str:
     """The socket's name: one per user (and per test, through ``NAME_ENV``)."""
-    name = os.environ.get(NAME_ENV) or f'{identity.APP_ID}-{getpass.getuser()}'
-    return re.sub(r'[^A-Za-z0-9_.-]', '_', name)
+    name = os.environ.get(NAME_ENV) or f'{identity.APP_ID}-{_user()}'
+    return ''.join(c if c.isascii() and (c.isalnum() or c in '_.-') else '_' for c in name)
 
 
-def message(paths) -> bytes:
-    """One JSON line: the files and when this copy started (``Incoming`` uses it to keep a selection together)."""
-    data = {'files': [str(p) for p in paths], 'started': system.process_started()}
-    return json.dumps(data).encode() + b'\n'
+def _user() -> str:
+    """``getpass.getuser()``, which reads the same variables in this order, without its slow import."""
+    for variable in ('LOGNAME', 'USER', 'LNAME', 'USERNAME'):
+        if os.environ.get(variable):
+            return os.environ[variable]
+    import getpass
+    return getpass.getuser()
+
+
+def files_in(args) -> list[str]:
+    """What the command line asks to open, in full: the running copy has another folder."""
+    return [os.path.abspath(arg) for arg in args if os.path.exists(arg)]
+
+
+def message(paths, queue: bool = False) -> bytes:
+    """One JSON line: the files and when this copy started (``Incoming`` uses it to keep a selection together).
+    ``queue``: they only join the end of the queue."""
+    try:
+        from _json import encode_basestring_ascii as quoted         # what json itself writes text with, without the rest of json and re
+    except ImportError:
+        from json import dumps as quoted
+    files = ', '.join(quoted(str(path)) for path in paths)
+    more = ', "queue": true' if queue else ''
+    return f'{{"files": [{files}], "started": {system.process_started()!r}{more}}}\n'.encode()
 
 
 def socket_path(name: str) -> str | None:
@@ -45,11 +73,59 @@ def socket_path(name: str) -> str | None:
     return os.path.join(folder, name) if folder else None
 
 
-def send(paths, name: str | None = None) -> bool:
+def first(args) -> bool:
+    """The whole hand-over for a command line. True: the running copy has the files, quit now. False: start normally. The packaged Windows
+    program asks this as its very first step, and ``app.main`` once more: another copy may have started listening by then."""
+    files, queue = files_in(args), QUEUE in args
+    if send(files, queue=queue):
+        return True
+    if not system.IS_WINDOWS or _starts_first():
+        return False
+    end = time.monotonic() + START_S
+    while time.monotonic() < end:                       # another copy is just starting, for the same selection perhaps
+        time.sleep(0.02)
+        if send(files, queue=queue):
+            return True
+        if _starts_first():                             # it gave up, or cannot listen
+            return False
+    return False
+
+
+def _starts_first() -> bool:
+    """Windows: mark that this copy is starting. False: another one is, and has not said yet that it listens (``listening``)."""
+    global _starting
+    if _starting is not None:
+        return True
+    try:
+        import _winapi
+        name = rf'Local\{server_name()}-starting'
+        if there := _winapi.OpenMutexW(0x00100000, False, name):        # SYNCHRONIZE; None: there is none
+            _winapi.CloseHandle(there)
+            return False
+        _starting = _winapi.CreateMutexW(0, False, name) or None
+        if _winapi.GetLastError() == 183:               # ERROR_ALREADY_EXISTS: another one was quicker by a hair
+            listening()
+            return False
+    except (ImportError, AttributeError, OSError):
+        return True                                     # no mark then: it only saves work
+    return True
+
+
+def listening():
+    """This copy listens now (or never will): the others need not wait any more. Ending the program does the same."""
+    global _starting
+    if _starting is not None:
+        import _winapi
+        _winapi.CloseHandle(_starting)
+        _starting = None
+
+
+def send(paths, name: str | None = None, queue: bool = False) -> bool:
     """Give the running copy ``paths`` (an empty list brings its window forward). True: it has them, quit now."""
     name = name or server_name()
-    data = message(paths)
-    focus.allow_foreground()                 # this copy was just started by a click: the running one may take the front
+    data = message(paths, queue)
+    if not queue:
+        focus.allow_foreground()             # this copy was just started by a click: the running one may take the front
     if system.IS_WINDOWS:
         return _send_pipe(rf'\\.\pipe\{name}', data)
     path = socket_path(name)
@@ -57,6 +133,7 @@ def send(paths, name: str | None = None) -> bool:
 
 
 def _send_unix(path: str, data: bytes) -> bool:
+    import socket
     if not hasattr(socket, 'AF_UNIX'):
         return False
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
@@ -74,22 +151,30 @@ def _send_unix(path: str, data: bytes) -> bool:
         return True
 
 
+def _open_pipe(pipe: str):
+    """None: no running copy. While many copies come at once, each waits for its turn."""
+    import _winapi                           # what Python's own multiprocessing uses for named pipes
+    end = time.monotonic() + BUSY_S
+    while True:
+        try:
+            return _winapi.CreateFile(pipe, _winapi.GENERIC_READ | _winapi.GENERIC_WRITE, 0, _winapi.NULL, _winapi.OPEN_EXISTING, 0,
+                                      _winapi.NULL)
+        except OSError as error:
+            if getattr(error, 'winerror', None) != _winapi.ERROR_PIPE_BUSY or time.monotonic() > end:
+                return None
+        try:
+            _winapi.WaitNamedPipe(pipe, int(CONNECT_S * 1000))
+        except OSError:
+            pass                             # nothing became free in that time: look again
+
+
 def _send_pipe(pipe: str, data: bytes) -> bool:
     try:
-        import _winapi                       # what Python's own multiprocessing uses for named pipes
+        import _winapi
     except ImportError:
         return False
-    try:
-        try:
-            handle = _winapi.CreateFile(pipe, _winapi.GENERIC_READ | _winapi.GENERIC_WRITE, 0, _winapi.NULL,
-                                        _winapi.OPEN_EXISTING, 0, _winapi.NULL)
-        except OSError as error:
-            if getattr(error, 'winerror', None) != _winapi.ERROR_PIPE_BUSY:
-                return False                 # no running copy
-            _winapi.WaitNamedPipe(pipe, int(CONNECT_S * 1000))
-            handle = _winapi.CreateFile(pipe, _winapi.GENERIC_READ | _winapi.GENERIC_WRITE, 0, _winapi.NULL,
-                                        _winapi.OPEN_EXISTING, 0, _winapi.NULL)
-    except OSError:
+    handle = _open_pipe(pipe)
+    if handle is None:
         return False
     try:
         try:
@@ -105,7 +190,7 @@ def _send_pipe(pipe: str, data: bytes) -> bool:
                     break
             except OSError:
                 break
-            time.sleep(0.005)
+            time.sleep(0.001)                # it usually answers within a few milliseconds
         return True
     finally:
         _winapi.CloseHandle(handle)

@@ -1,14 +1,16 @@
-"""Which computer the app runs on, and the few things that differ between Windows and macOS."""
+"""Which computer the app runs on, and the few things that differ between Windows and macOS.
+
+A second copy that only hands its files over loads this module and little else (app/handover.py), so nothing slow is imported at the top:
+logging, secrets, shutil and pathlib come where they are used. ``tests/test_open_files.py`` keeps it so."""
 from __future__ import annotations
 
-import logging
 import os
-import secrets
-import shutil
-import stat
 import sys
 import time
-from pathlib import Path
+
+TYPE_CHECKING = False
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _FIRST_IMPORTED = time.time()           # close to when this program started (core.system is imported first)
 
@@ -62,6 +64,7 @@ def process_started() -> float:
 
 def app_data_dir(app_name: str) -> Path:
     """Where settings and logs live."""
+    from pathlib import Path
     if IS_MAC:
         return Path.home() / 'Library' / 'Application Support' / app_name
     return Path(os.environ.get('APPDATA') or str(Path.home())) / app_name
@@ -69,6 +72,7 @@ def app_data_dir(app_name: str) -> Path:
 
 def videos_dir() -> Path:
     """The system's folder for videos (not created here)."""
+    from pathlib import Path
     return Path.home() / ('Movies' if IS_MAC else 'Videos')
 
 
@@ -80,7 +84,7 @@ def add_program_dirs() -> None:
     if not IS_MAC:
         return
     current = os.environ.get('PATH', '').split(os.pathsep)
-    wanted = [str(Path(sys.executable).parent)] + [os.path.expanduser(d) for d in MAC_PROGRAM_DIRS]
+    wanted = [os.path.dirname(sys.executable)] + [os.path.expanduser(d) for d in MAC_PROGRAM_DIRS]
     missing = [d for d in wanted if d not in current and os.path.isdir(d)]
     if missing:
         os.environ['PATH'] = os.pathsep.join(current + missing)
@@ -118,6 +122,7 @@ def set_mac_app_name(name: str) -> None:
             for key in ('CFBundleName', 'CFBundleDisplayName'):
                 call(info, 'setObject:forKey:', string(name), string(key))
     except Exception as error:      # cosmetic only: the app runs fine under the name "Python", but say why
+        import logging
         logging.getLogger(__name__).warning('Could not set the Mac menu-bar name to %r: %s', name, error)
 
 
@@ -125,6 +130,7 @@ def in_the_apps_folder(path) -> bool:
     """Is ``path`` the packaged app's own folder (or ``.app``), or inside it? An update replaces all of that."""
     if not getattr(sys, 'frozen', False):
         return False
+    from pathlib import Path
     program = Path(sys.executable).resolve()
     own = next((folder for folder in program.parents if folder.suffix == '.app'), program.parent)
     path, own = (os.path.normcase(str(folder)) for folder in (path, own))
@@ -146,6 +152,8 @@ def end_program(code: int):
 def temp_folder(prefix: str, parent) -> Path:
     """A new folder in ``parent`` with the same rights as every folder there. ``tempfile`` locks its folders to one user, and on
     Windows what is moved or linked out of them keeps that lock: other accounts could not open the result."""
+    import secrets
+    from pathlib import Path
     while True:
         path = Path(parent) / f'{prefix}{secrets.token_hex(4)}'
         try:
@@ -171,6 +179,9 @@ def take_rights_of_folder(path):
 
 def remove_folder(path):
     """Take a temporary folder of the app's own away, read-only files in it too. What another program holds open stays."""
+    import shutil
+    import stat
+
     def once_more(action, name, _error):
         try:
             os.chmod(name, stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)

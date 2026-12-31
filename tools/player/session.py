@@ -28,6 +28,7 @@ _SAVED_AFTER = 600          # ms: a slider that is dragged writes the settings o
 _HEARD_AFTER = 50           # ms between two changes of the equalizer while dragging
 _PLACE_EVERY = 30_000       # ms between two notes of where the film is, while it plays
 _RESUMED_FOR = 12_000       # ms the way back to the start is offered
+_EXPECTED_FOR = 3000        # ms the file of the last time waits for files that are on their way
 
 
 class Session(QObject):
@@ -101,6 +102,7 @@ class Session(QObject):
         self._save_soon = QTimer(self, singleShot=True, interval=_SAVED_AFTER, timeout=self.save)
         self._equalize_soon = QTimer(self, singleShot=True, interval=_HEARD_AFTER, timeout=self._equalize)
         self._keep_soon = QTimer(self, interval=_PLACE_EVERY, timeout=self._keep_place)
+        self._expecting = QTimer(self, singleShot=True, interval=_EXPECTED_FOR, timeout=self.restore)
         self._no_way_back = QTimer(self, singleShot=True, interval=_RESUMED_FOR, timeout=self._forget_resumed)
         ctx.settings.on_change(self._setting_changed)
         self._start_at = logic.seconds_of(saved.get('position')) or 0.0
@@ -151,6 +153,8 @@ class Session(QObject):
     def _found(self, result, play: bool = False, rest: bool = False, quiet: bool = False):
         if result is None or self._closed:
             return
+        expected = self._expecting.isActive()
+        self._expecting.stop()
         before = self._state()
         new, already = self.queue.add(result.files)
         if new:
@@ -175,6 +179,8 @@ class Session(QObject):
             self._play_opened(first, one_of_many=len(new or already) > 1)
         elif first is not None and not self.playing and first is not self.current and not (quiet and self.current is not None):
             self.open(first)
+        if expected:                    # nothing of it could be opened, or it is the file of the last time
+            self.restore()
         self._remember()
 
     def _say(self, sentence: str):
@@ -279,8 +285,19 @@ class Session(QObject):
         self._tell()
         self._remember()
 
+    def expect(self):
+        """Files are on their way (the app was started with them): the file of the last time is not opened before them, only to give way."""
+        self._expecting.start()
+
+    @property
+    def waits(self) -> bool:
+        """For files that are on their way, or for the file to be read."""
+        return self._expecting.isActive() or self.opening
+
     def restore(self):
         """The file of the last time, paused where it was."""
+        if self._expecting.isActive():
+            return
         if self.current is not None and self.clip is None and not self.opening:
             self.open(self.current, at=self._start_at)
 

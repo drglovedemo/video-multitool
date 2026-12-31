@@ -13,6 +13,7 @@ import math
 import os
 import re
 import sys
+import threading
 import time
 from bisect import bisect_right
 from collections import deque
@@ -69,6 +70,7 @@ class Player(QObject):
     failed = Signal(str)                # a sentence for the user; seeking still shows pictures
     picture_changed = Signal()          # for Picture
     subtitle_changed = Signal(str)      # the words to show now; '': none
+    _loaded_early = Signal()            # (``get_ready``)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -93,6 +95,7 @@ class Player(QObject):
         self._late = QTimer(self, interval=_NO_FRAME, singleShot=True, timeout=self._no_answer)
         self._slow = QTimer(self, interval=_SLOW, singleShot=True, timeout=self._draw_meanwhile)
         self._settle = QTimer(self, interval=_SETTLED, singleShot=True, timeout=self._ask_still)
+        self._loaded_early.connect(self._make_early, Qt.ConnectionType.QueuedConnection)
         self.moved.connect(self._say_words)
         self._forget()
         QCoreApplication.instance().aboutToQuit.connect(self.close)
@@ -133,6 +136,25 @@ class Player(QObject):
         status = self._media.mediaStatus()      # said while nobody was listening
         if status != self._qt.QMediaPlayer.MediaStatus.LoadingMedia:
             self._status(status)
+
+    def get_ready(self):
+        """Load what the first clip will need, before there is one. The slow part is on a thread; the rest takes the window's thread a few
+        thousandths of a second at a time. ``open`` may come at any moment meanwhile. The graphics card's driver is not loaded for this (50 MB)."""
+        def load():
+            try:
+                _multimedia()
+                self._loaded_early.emit()
+            except (ImportError, RuntimeError):         # said when a clip is opened; or the page is gone
+                pass
+        if self._media is None:
+            threading.Thread(target=load, name='frames-ready', daemon=True).start()
+
+    def _make_early(self):
+        if self._media is None:
+            self._build()
+            self._loaded_early.emit()                   # the sound in the next turn
+        elif self._audio is None and _may_sound():
+            self._build_sound()
 
     def _build(self):
         self._qt = _multimedia()
@@ -312,6 +334,11 @@ class Player(QObject):
             self._settle.start()
 
     # ----- playing -----
+
+    @property
+    def loading(self) -> bool:
+        """A clip was handed over, and Qt has not opened it yet."""
+        return self.clip is not None and not self._loaded and not self._broken
 
     @property
     def playing(self) -> bool:

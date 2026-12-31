@@ -64,7 +64,7 @@ def opened(app: common.App, clips: list[Path], runs: int) -> list[dict[str, floa
     env, log = surroundings(app)
     program, found = hidden_desktop.run(app.command(), env, cwd=app.folder), []
     try:
-        hidden_desktop.first_window(app.title)
+        hidden_desktop.first_window(app.title, program)
         time.sleep(4)                                       # it finishes building its other pages
         for turn in range(runs):
             second = hidden_desktop.run(app.command(clips[turn % len(clips)]), env, cwd=app.folder)
