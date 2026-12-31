@@ -233,8 +233,8 @@ def test_cancel_is_heard_before_anything_starts(tmp_path):
 
 
 def test_small_pictures_let_other_programs_go_first(tmp_path, monkeypatch):
-    """Asked of a program that surely still runs: ffmpeg needs a few hundredths of a second for a tiny clip, and on a busy Mac it had ended before the test
-    could ask (then the answer is 0)."""
+    """Asked of a program that surely still runs. On a Mac it may be lower than wanted: once a HEIC picture was saved, the library for it (x265) has put this
+    whole program at 19, the lowest, and what it starts begins there."""
     waits = hidden.popen([sys.executable, '-c', 'import time; time.sleep(60)'])
     try:
         frames._Gentle().attach(waits)
@@ -242,7 +242,7 @@ def test_small_pictures_let_other_programs_go_first(tmp_path, monkeypatch):
             import ctypes
             assert ctypes.windll.kernel32.GetPriorityClass(int(waits._handle)) == 0x4000
         else:
-            assert os.getpriority(os.PRIO_PROCESS, waits.pid) == 10
+            assert os.getpriority(os.PRIO_PROCESS, waits.pid) >= 10
     finally:
         waits.kill()
         waits.wait()
