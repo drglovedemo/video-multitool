@@ -91,7 +91,9 @@ def run(args, *, seconds: float | None = None, progress=None, cancel=None, log=N
     code = proc.stream([proc.exe('ffmpeg'), *COMMON, *args], on_stdout=on_stdout, on_stderr=on_stderr, cancel=cancel,
                        cwd=cwd, gentle=True)
     if code:
-        raise ProcessFailed('\n'.join(report.faults[-8:]) or f'ffmpeg: {code}')
+        problem = ProcessFailed('\n'.join(report.faults[-8:]) or f'ffmpeg: {code}')
+        problem.folder = cwd                # where it was writing (``explain``)
+        raise problem
     if progress:
         advance(100.0)
     return report
@@ -100,9 +102,9 @@ def run(args, *, seconds: float | None = None, progress=None, cancel=None, log=N
 def explain(error: ProcessFailed, source_path, name: str) -> MultitoolError:
     """The problem in plain words: the drive (full, not allowed), the source that is gone, or that it could not be made
     (ffmpeg's own words are then in ``details``)."""
-    for text, code in (('No space left on device', errno.ENOSPC), ('Permission denied', errno.EACCES)):
+    for text, code in (('No space left on device', errno.ENOSPC), ('Permission denied', errno.EACCES), ('File too large', errno.EFBIG)):
         if text in str(error):
-            return file_problem(OSError(code, text, name))
+            return file_problem(OSError(code, text, name), getattr(error, 'folder', None))
     try:
         with open(source_path, 'rb'):
             pass

@@ -1,9 +1,11 @@
 """The wheel of a mouse takes a list or a page along instead of letting it jump three lines at a time. It goes exactly as far as it would
-without that. A touchpad and a wheel without notches send their own small steps, which are left alone."""
+without that. A touchpad and a wheel without notches send their own small steps, which are left alone.
+
+On its way it changes nothing (``keep_still``): no drop-down, no row of tabs, and a number box only while somebody is working in it."""
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QObject, Qt
-from PySide6.QtWidgets import QAbstractItemView, QAbstractScrollArea, QApplication, QScrollArea
+from PySide6.QtWidgets import QAbstractItemView, QAbstractScrollArea, QAbstractSpinBox, QApplication, QScrollArea, QWidget
 
 from . import motion, moves
 
@@ -51,3 +53,28 @@ def follow(view: QAbstractScrollArea):
     if not view.viewport().property('smooth_wheel'):
         view.viewport().setProperty('smooth_wheel', True)
         view.viewport().installEventFilter(_shared)
+
+
+class _Still(QObject):
+    """The event goes on to what is behind the box."""
+
+    def eventFilter(self, box, event):              # noqa: N802
+        if event.type() == QEvent.Type.Wheel and not (isinstance(box, QAbstractSpinBox) and box.hasFocus()):
+            event.ignore()
+            return True
+        return False
+
+
+_still: _Still | None = None
+
+
+def keep_still(box: QWidget):
+    """The wheel changes nothing here: the page scrolls on."""
+    global _still
+    if _still is None:
+        _still = _Still(QApplication.instance())
+    if not box.property('keeps_still'):
+        box.setProperty('keeps_still', True)
+        box.installEventFilter(_still)
+        if box.focusPolicy() == Qt.FocusPolicy.WheelFocus:      # Qt's own: turning the wheel over a box would give it the focus
+            box.setFocusPolicy(Qt.FocusPolicy.StrongFocus)

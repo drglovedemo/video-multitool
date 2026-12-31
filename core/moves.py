@@ -216,25 +216,25 @@ def _page_area(stack: QStackedWidget) -> QWidget:
     return view if isinstance(view, QScrollArea) else stack
 
 
-def open_page(stack: QStackedWidget, index: int):
+def open_page(stack: QStackedWidget, index: int, *, pressed: bool = False):
     """``setCurrentIndex`` for the app's pages: the page that is seen goes over straight into the new one. There is never an empty moment
     between them, for in the dark that is a black flash. Whoever opens the next page meanwhile goes on from what is seen, also when it is
-    Activity that is still on its way: that goes on too, with the new page behind it."""
+    Activity that is still on its way: that goes on too, with the new page behind it. ``pressed``: as in ``change``."""
     area = _page_area(stack)
     over = next((_sheets[id(holder)] for holder in _around(area) if id(holder) in _sheets), None)
     if over is not None and stack.currentIndex() != index:
         over.whole = over.alone = True
-        with change(over.area, over.items, duration=max(motion.PAGE, over.left())):
+        with change(over.area, over.items, duration=max(motion.PAGE, over.left()), pressed=pressed):
             stack.setCurrentIndex(index)
         return
-    if stack.currentIndex() == index or not _can_move(area) or QApplication.mouseButtons():
+    if stack.currentIndex() == index or not _can_move(area) or not pressed and QApplication.mouseButtons():
         if stack.currentIndex() != index:
             finish(area)
         stack.setCurrentIndex(index)
         return
     playing = live.Playing(area)            # what the graphics card draws gets into the picture of the old page, which stops now
     try:
-        with change(area, duration=motion.PAGE):
+        with change(area, duration=motion.PAGE, pressed=pressed):
             _sheets[id(area)].whole = True
             stack.setCurrentIndex(index)
     finally:

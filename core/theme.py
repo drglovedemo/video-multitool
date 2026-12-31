@@ -81,6 +81,7 @@ ICON = 18               # icons on buttons; 11 for the small arrow of a menu
 ARROW = 11
 ARROW_GAP = 4           # between a menu key's words and its small arrow
 MENU_GAP = 6            # between a button and the menu under it, in the bar at the top
+TIP_PAD = '1px 3px'       # a tooltip's: Qt adds the larger one again on every side and 1 px, so its words stand 5 px from the top, 8 from the side
 LINE = 1                # every outline; the frame of what is worked on, the amber one and a kept part's frame are 2
 FRAME = 2
 
@@ -156,9 +157,10 @@ def build_qss(p: dict) -> str:
 QWidget {{ background: transparent; }}
 QMainWindow, QDialog, QWidget#Page, QStackedWidget#Pages {{ background: {p['ground']}; }}
 QToolTip {{ font-family: {sans}; font-size: {BODY}px; background: {p['inverse']}; color: {p['on_inverse']};
-    border: 0; border-radius: {ITEM_CORNER}px; padding: 5px 8px; }}
+    border: 0; border-radius: {ITEM_CORNER}px; padding: {TIP_PAD}; }}
 
 /* words */
+QLabel[role="window_title"] {{ font-weight: 600; }}       /* app/dialogbar.py */
 QLabel[role="big_title"] {{ font-size: {DROP}px; font-weight: 500; }}
 QLabel[role="title"], QLabel[role="name"] {{ font-size: {STRONG}px; font-weight: 500; }}
 QLabel[role="heading"], QLabel[role="section"] {{ font-size: {HEADING}px; font-weight: 500; }}
