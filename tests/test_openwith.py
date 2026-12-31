@@ -186,10 +186,11 @@ def test_a_real_mac_gives_the_app_a_type_that_nobody_has():
     home.mkdir(parents=True, exist_ok=True)
     app = shortcut.create_mac(home)
     hidden.run(['/usr/bin/codesign', '-s', '-', '--force', '--deep', str(app)], check=True, capture_output=True)
-    fileassoc.set_up_mac(app)
-    free = [extension for extension in standard.types() if not mac.opens_with(extension)]
-    assert '.mkv' in free and mac.opens_with('.mp4').endswith('.app')
-    assert mac.make_standard('.mkv', app, seconds=20) and mac.same(mac.opens_with('.mkv'), app)
+    assert mac.opens_with('.mp4').endswith('.app')
+    fileassoc.set_up_mac(app)                                   # for a type that no other app wants, this can be enough
+    if not mac.same(mac.opens_with('.mkv'), app):
+        assert mac.make_standard('.mkv', app, seconds=20)
+    assert mac.same(mac.opens_with('.mkv'), app)
 
 
 def test_what_a_trial_says_is_read_from_its_file(stand_ins):
