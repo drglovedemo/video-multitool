@@ -4,6 +4,8 @@ from core.language import Plural
 # ----- core.errors -----
 CANCELLED = 'Cancelado'
 DISK_FULL = 'La unidad está llena, así que no se pudo escribir “{name}”. Libera espacio e inténtalo de nuevo.'
+TOO_LARGE = ('“{name}” pesaría más de 4 GB, y esta unidad (FAT32) no admite archivos así. En Configuración, elige una carpeta de salida en otra '
+             'unidad.')
 ACCESS = ('La app no tuvo permiso para abrir “{name}”. Revisa que el archivo o la carpeta no estén protegidos, o elige '
           'otra carpeta de salida en Configuración.')
 IN_USE = '“{name}” está abierto en otro programa. Ciérralo ahí e inténtalo de nuevo.'

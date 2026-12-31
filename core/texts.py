@@ -9,6 +9,8 @@ from .language import Plural
 # ----- core.errors: expected file problems (FileProblem); {name} is the file it happened to -----
 CANCELLED = 'Cancelled'
 DISK_FULL = 'The drive is full, so “{name}” could not be written. Free up some space and try again.'
+TOO_LARGE = ('“{name}” would be larger than 4 GB, and this drive (FAT32) cannot hold such a file. Choose an output folder on another drive '
+             'in Settings.')
 ACCESS = ('The app was not allowed to open “{name}”. Check that the file or folder is not protected, or choose another '
           'output folder in Settings.')
 IN_USE = '“{name}” is open in another program. Close it there and try again.'
