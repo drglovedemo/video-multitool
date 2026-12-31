@@ -322,7 +322,7 @@ def test_stop_leaves_the_original(qtbot, page, videos, monkeypatch):
     filled(qtbot, page, videos)
     form = edit(qtbot, page, 'Tides.mkv', title='Other')
 
-    def slow(path, changes, guard, output, *, cancel, moved):
+    def slow(path, changes, guard, output, *, cancel, moved, **_more):
         while True:
             moved(0.4)
             cancel.check()
@@ -367,7 +367,8 @@ def test_a_cover_is_chosen_and_taken_out(qtbot, page, videos, tmp_path):
     cover = picture(tmp_path)
     filled(qtbot, page, videos)
     form = edit(qtbot, page, 'beach.mp4')
-    form.take_cover(tmp_path / 'cover.jpg')
+    form.picked.emit(tmp_path / 'cover.jpg')
+    settled(qtbot, page)
     assert form.changes() == {'cover': cover}
     form.original.emit()
     settled(qtbot, page)
@@ -377,7 +378,8 @@ def test_a_cover_is_chosen_and_taken_out(qtbot, page, videos, tmp_path):
     form.take_out.click()
     assert form.changes() == {'cover': None}
     (tmp_path / 'bad.jpg').write_bytes(b'no picture')
-    form.take_cover(tmp_path / 'bad.jpg')
+    form.picked.emit(tmp_path / 'bad.jpg')
+    settled(qtbot, page)
     assert form.wrong['cover'].isVisible() and form.changes() == {'cover': None}
 
 
@@ -430,13 +432,15 @@ def test_the_form_says_that_all_cover_pictures_go_before_saving(qtbot, page, vid
     filled(qtbot, page, videos)
     form = edit(qtbot, page, 'three.mkv', title='Other')
     assert not form.heed.isVisible()                                    # the cover stays as it is
-    form.take_cover(tmp_path / 'new.jpg')
+    form.picked.emit(tmp_path / 'new.jpg')
+    settled(qtbot, page)
     assert form.heed.isVisible() and form.heed.words.text() == texts.COVERS_REPLACED.format(count=3)
     form.take_out.click()
     assert form.heed.words.text() == texts.COVERS_OUT.format(count=3)
     choose(qtbot, page, 'beach.mp4')
     page.edit()
-    form.take_cover(tmp_path / 'new.jpg')
+    form.picked.emit(tmp_path / 'new.jpg')
+    settled(qtbot, page)
     assert not form.heed.isVisible()
 
 
@@ -667,7 +671,7 @@ def test_one_that_cannot_be_saved_does_not_keep_the_others(qtbot, page, videos, 
     monkeypatch.setattr(page_module, 'confirm', lambda _parent, _title, question, **_options: asked.append(question) or True)
     page.panel.form.original.emit()
     settled(qtbot, page)
-    result = page.outcomes[page_module._group(page.list.videos())].several
+    result = page.outcomes[page_module.group(page.list.videos())].several
     assert len(asked) == 1 and len(result.done) == 1 and result.same == 1 and [name for name, _why in result.failed] == ['tape.avi']
     assert tags.read(videos / 'beach.mp4').show == 'Coast' and tags.read(videos / 'Tides.mkv').title == 'Tides'
     assert 'tape.avi' in told(page) and texts.SEVERAL_SOME['original'].format(done=1, count=3) in told(page)
@@ -681,7 +685,7 @@ def test_stop_between_several_keeps_what_is_done(qtbot, page, videos, monkeypatc
     page.panel.form.boxes['year'].setText('1999')
     calls = []
 
-    def slow(path, changes, guard, output, *, cancel, moved):
+    def slow(path, changes, guard, output, *, cancel, moved, **_more):
         calls.append(path)
         while len(calls) == 2:
             moved(0.5)

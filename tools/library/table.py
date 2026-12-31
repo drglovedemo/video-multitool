@@ -4,15 +4,15 @@ from __future__ import annotations
 from datetime import datetime
 
 from PySide6.QtCore import QAbstractTableModel, QItemSelection, QItemSelectionModel, QItemSelectionRange, QLocale, QModelIndex, QRectF, Qt, Signal
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtWidgets import QAbstractItemView, QTableView
 
-from core import language, theme, words
+from core import icons, language, theme, words
 from core.columns import Columns
 from core.strip import draw_frame
 from core.widgets import ALIGN_RIGHT, RowDelegate, style_table
 
-from . import logic, texts
+from . import edits, logic, texts
 from .parts import LIST_PICTURE, Pictures, paint_whole
 from .plays import codec_name
 
@@ -20,6 +20,7 @@ COLUMNS = ('cover', 'title', 'year', 'show', 'season', 'episode', 'length', 'pic
 FIGURES = {'year', 'season', 'episode', 'length', 'picture', 'size', 'added'}
 ROW = 48                        # px
 VIDEO = Qt.ItemDataRole.UserRole
+MARK = 14                       # px
 
 
 def year_of(video) -> str:
@@ -47,7 +48,20 @@ class Model(QAbstractTableModel):
         self.videos: dict[str, logic.Video] = {}
         self.shown: list[logic.Video] = []
         self.wanted, self.only, self.column, self.down = '', '', '', False
+        self.edits = edits.Edits()              # the page's: what is typed and not saved is shown in the list
+        self.failed: set[str] = set()           # the keys of the videos that could not be saved
         self._figures = theme.font(theme.SMALL, mono=True)
+
+    def seen(self, video):
+        """What is shown of it: the file this line means, with the edits that are not saved."""
+        draft = self.edits.of(video.key)
+        return edits.edited(video.now, draft) if draft else video.now
+
+    def state(self, video) -> str:
+        """'failed', 'unsaved', 'saved' (the line means the app's own copy), or ''."""
+        if video.key in self.failed:
+            return 'failed'
+        return 'unsaved' if video.key in self.edits else 'saved' if video.now is not video else ''
 
     # ----- what Qt asks -----
     def rowCount(self, parent=QModelIndex()):       # noqa: N802, B008 (Qt's)
@@ -68,7 +82,9 @@ class Model(QAbstractTableModel):
         if role == VIDEO:
             return video
         if role == Qt.ItemDataRole.DisplayRole:
-            return self.text(video, column)
+            return self.text(self.seen(video), column)
+        if role == Qt.ItemDataRole.DecorationRole:
+            return self._mark(video) if column == 'title' else None
         if role == Qt.ItemDataRole.TextAlignmentRole:
             return ALIGN_RIGHT if column in FIGURES else None
         if role == Qt.ItemDataRole.FontRole:
@@ -76,13 +92,24 @@ class Model(QAbstractTableModel):
         if role == Qt.ItemDataRole.ForegroundRole:
             if video.problem and not video.away and column == 'codec':
                 return QColor(theme.PALETTE['warning'])
-            quiet = video.away or video.problem or column not in ('title', 'cover') or not video.title
+            quiet = video.away or video.problem or column not in ('title', 'cover') or not self.seen(video).title
             return QColor(theme.PALETTE['muted' if quiet else 'text'])
         if role == Qt.ItemDataRole.ToolTipRole:
-            return self._tip(video, column)
+            return self._tip(video, self.seen(video), column)
         if role == Qt.ItemDataRole.AccessibleTextRole and column == 'cover':
-            return texts.HAS_COVER if video.cover else texts.NO_COVER
+            return texts.HAS_COVER if self.seen(video).cover else texts.NO_COVER
+        if role == Qt.ItemDataRole.AccessibleTextRole and column == 'title' and (state := self.state(video)):
+            return f'{self.seen(video).name}, {texts.STATE[state]}'
         return None
+
+    def _mark(self, video):
+        """Before the title: a dot for edits that are not saved, a triangle where saving failed, a check mark for a saved copy."""
+        state = self.state(video)
+        if not state:
+            return None
+        if state == 'unsaved':
+            return dot(theme.PALETTE['text'], MARK)
+        return icons.line_icon('warning' if state == 'failed' else 'check', theme.PALETTE['warning' if state == 'failed' else 'text'], MARK)
 
     @staticmethod
     def text(video, column: str) -> str:
@@ -102,24 +129,32 @@ class Model(QAbstractTableModel):
         return {'title': video.name, 'year': year_of(video), 'show': video.show, 'size': words.size(video.size),
                 'file': video.path.name, 'folder': str(video.path.parent)}[column]
 
-    def _tip(self, video, column: str) -> str | None:
+    def _tip(self, video, seen, column: str) -> str | None:
         if video.problem and not video.away and column in ('codec', 'title', 'cover'):
             return video.problem
         if video.away and column in ('codec', 'title', 'cover'):
             return f'{video.path}\n{texts.GONE.format(name=video.path.name) if video.gone else texts.AWAY_TIP}'
         if column == 'cover':
-            return (texts.HAS_COVER if video.cover else texts.NO_COVER) if video.ready else None
+            return (texts.HAS_COVER if seen.cover else texts.NO_COVER) if video.ready else None
         if column == 'title':
-            return str(video.path) if video.title else f'{video.path}\n{texts.FROM_NAME}'
+            state = self.state(video)
+            return '\n'.join([*([texts.STATE[state]] if state else []), str(seen.path), *([] if seen.title else [texts.FROM_NAME])])
         if column == 'added':
-            return added_words(video, 'd MMM yyyy, H:mm') or None
-        return self.text(video, column) if column in ('show', 'file', 'folder') else None
+            return added_words(seen, 'd MMM yyyy, H:mm') or None
+        return self.text(seen, column) if column in ('show', 'file', 'folder') else None
 
     # ----- what the page does -----
-    def arrange(self):
+    def arrange(self, stay=frozenset()):
+        """``stay``: keys that are not hidden though they do not fit the search any more (what was just saved)."""
+        some = {'unsaved': self.edits.all.keys(), 'failed': self.failed}.get(self.only)
         self.beginResetModel()
-        self.shown = logic.arranged(self.videos.values(), self.wanted, self.column, self.down, self.only)
+        self.shown = logic.arranged(self.videos.values(), self.wanted, self.column, self.down, self.only, seen=self.seen, some=some, stay=stay)
         self.endResetModel()
+
+    def redraw(self):
+        """Edits changed: the same lines say something else."""
+        if self.shown:
+            self.dataChanged.emit(self.index(0, 0), self.index(len(self.shown) - 1, len(COLUMNS) - 1))
 
     def replace_many(self, videos):
         """Files were read anew. The page arranges the list again when it is time."""
@@ -128,8 +163,21 @@ class Model(QAbstractTableModel):
         fresh = {video.key: video for video in videos if video.key in self.videos}
         self.videos.update(fresh)
         self.shown = [fresh.get(video.key, video) for video in self.shown]
-        if self.shown:
-            self.dataChanged.emit(self.index(0, 0), self.index(len(self.shown) - 1, len(COLUMNS) - 1))
+        self.redraw()
+
+
+def dot(colour: str, size: int) -> QPixmap:
+    """A round dot in the middle of ``size`` px."""
+    picture = QPixmap(2 * size, 2 * size)
+    picture.setDevicePixelRatio(2)
+    picture.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(picture)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(colour))
+    painter.drawEllipse(QRectF(size / 4, size / 4, size / 2, size / 2))
+    painter.end()
+    return picture
 
 
 class _PictureCell(RowDelegate):
@@ -206,15 +254,16 @@ class List(QTableView):
         rows = {row for part in self.selectionModel().selection() for row in range(part.top(), part.bottom() + 1)}
         return [self.model().shown[row] for row in sorted(rows)]        # (Qt's selectedRows takes a second for thousands)
 
-    def arrange(self, choose: str | None = None):
-        """Search and sort again; the same videos stay chosen (or ``choose``, a key) and the list stays where it is."""
+    def arrange(self, choose: str | None = None, *, anew: bool = False):
+        """Search and sort again; the same videos stay chosen (or ``choose``, a key) and the list stays where it is. ``anew``: somebody asked
+        for other videos; otherwise a chosen one stays in sight though it does not fit the search any more."""
         model, bar = self.model(), self.verticalScrollBar()
         keys = {choose} if choose else {video.key for video in self.videos()}
         current = self.currentIndex()
         now = choose or (model.shown[current.row()].key if current.isValid() and current.row() < len(model.shown) else '')
         spot, quiet = bar.value(), self.selectionModel().blockSignals(True)
         try:
-            model.arrange()
+            model.arrange(frozenset() if anew else keys)
             chosen, rows = self.selectionModel(), []
             for row, video in enumerate(model.shown):
                 if video.key == now:
@@ -238,6 +287,14 @@ class List(QTableView):
                 found.append(QItemSelectionRange(model.index(rows[first], 0), model.index(row, len(COLUMNS) - 1)))
                 first = number
         return found
+
+    def choose_all(self, keys):
+        """Those of these videos that are in the list now."""
+        rows = [row for row, video in enumerate(self.model().shown) if video.key in keys]
+        if rows:
+            self.selectionModel().setCurrentIndex(self.model().index(rows[0], 1), QItemSelectionModel.SelectionFlag.NoUpdate)
+            self.selectionModel().select(self._blocks(rows), QItemSelectionModel.SelectionFlag.ClearAndSelect)
+            self.scrollTo(self.model().index(rows[0], 1))
 
     def choose(self, key: str):
         for row, video in enumerate(self.model().shown):

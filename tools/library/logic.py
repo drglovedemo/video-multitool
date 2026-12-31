@@ -11,7 +11,8 @@ import os
 import re
 import threading
 import unicodedata
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
+from fractions import Fraction
 from functools import cached_property, lru_cache
 from pathlib import Path
 
@@ -21,7 +22,7 @@ from core.errors import Cancelled, MultitoolError, any_file_problem
 
 from . import texts
 
-DEFAULTS = {'places': []}
+DEFAULTS = {'places': [], 'keep_folders': False, 'file_names': ''}
 KNOWN_FILE = 'library.json'
 VERSION = 1
 AT_ONCE = 4                 # files read at the same time
@@ -52,7 +53,11 @@ class Video:
     width: int = 0                  # of the picture, as it is seen
     height: int = 0
     added: int = 0                  # when the file came to this drive (ns)
+    probe: dict = field(default_factory=dict, repr=False)      # what a picture out of it takes to be made (``probe_of``)
     old: bool = False               # known from a version that did not ask for all of this: to be read once more
+    copy: Video | None = field(default=None, repr=False)        # the copy with details this app made of it (``copies.py``)
+    as_it_was: bool = False         # though there is a copy, the original is meant
+    kept: bool = False              # no longer there; in the list only because of its edits that were not saved
     words: str = field(default='', repr=False, compare=False)       # what the search looks through
 
     @cached_property
@@ -65,9 +70,29 @@ class Video:
         """What the list calls it: its title, else its file name."""
         return self.title or self.path.stem
 
+    @property
+    def now(self) -> Video:
+        """The file this line means: the app's own copy with the saved details, once there is one, else the file itself."""
+        return self if self.copy is None or self.as_it_was or self.away or not usable_copy(self, self.copy) else self.copy
 
-KEPT = tuple(each.name for each in fields(Video) if each.name not in ('path', 'ready', 'away', 'gone', 'problem', 'old', 'words'))
-LATER = {'width', 'height', 'added'}            # not in a memory that an earlier version wrote
+
+KEPT = tuple(each.name for each in fields(Video) if each.name not in ('path', 'ready', 'away', 'gone', 'problem', 'old', 'words', 'copy',
+                                                                      'as_it_was', 'kept'))
+LATER = {'width', 'height', 'added', 'probe'}   # not in a memory that an earlier version wrote
+
+
+def usable_copy(video: Video, copy: Video) -> bool:
+    """Whether what lies under the copy's name can still be a copy of this video: its picture and length are the same."""
+    return (copy.ready and not copy.problem and (copy.codec, copy.width, copy.height) == (video.codec, video.width, video.height)
+            and abs((copy.seconds or 0) - (video.seconds or 0)) <= 1)
+
+
+def renewed(video: Video, fresh: Video) -> Video:
+    """The line again after the file it means (``video.now``) was read anew."""
+    if video.now is not video:
+        return replace(video, copy=fresh)
+    same = (fresh.size, fresh.changed) == (video.size, video.changed)
+    return replace(fresh, copy=video.copy, as_it_was=video.as_it_was) if same else fresh        # (a copy of what it was before)
 
 
 class Gone(MultitoolError):
@@ -113,9 +138,8 @@ class Known:
             return {}
 
     def save(self, videos) -> bool:
-        videos = [video for video in videos if video.ready]
-        data = {'version': VERSION, 'videos': {str(video.path): {name: value for name, value in asdict(video).items() if name in KEPT
-                                                                 and not (video.old and name in LATER)}
+        videos = [each for video in videos for each in (video, video.copy) if each is not None and each.ready and not each.kept]
+        data = {'version': VERSION, 'videos': {str(video.path): {name: getattr(video, name) for name in KEPT if not (video.old and name in LATER)}
                                                for video in videos if not video.problem},
                 # Beside the others: an earlier version of the app, which does not know this, reads these files itself.
                 'unreadable': {str(video.path): [video.size, video.changed, video.problem] for video in videos if lasting(video)}}
@@ -134,7 +158,8 @@ def _sane(video: Video) -> bool:
     return (all(type(getattr(video, name)) is str for name in ('title', 'year', 'show', 'codec', 'problem'))
             and all(type(getattr(video, name)) is int for name in ('size', 'changed', 'width', 'height', 'added'))
             and all(getattr(video, name) is None or type(getattr(video, name)) is int for name in ('season', 'episode'))
-            and (video.seconds is None or type(video.seconds) in (int, float)) and type(video.cover) is bool)
+            and (video.seconds is None or type(video.seconds) in (int, float)) and type(video.cover) is bool
+            and isinstance(video.probe, dict))
 
 
 # ----- the folders -----
@@ -267,7 +292,7 @@ def look(places, known: dict[str, Video], cancel=None, *, again: bool = False) -
             old = known.get(key)
             good = old is not None and old.ready and (not old.problem or lasting(old) and not again)
             if good and (old.size, old.changed) == (stat.st_size, stat.st_mtime_ns):
-                old.path, old.away, old.gone, old.added = path, False, False, _added(stat)
+                old.path, old.away, old.gone, old.kept, old.added = path, False, False, False, _added(stat)
                 videos.append(old)
             else:
                 videos.append(Video(path, stat.st_size, stat.st_mtime_ns, added=_added(stat)))
@@ -279,12 +304,15 @@ def _added(stat) -> int:
     return getattr(stat, 'st_birthtime_ns', stat.st_ctime_ns)
 
 
-def differs(places, known: dict[str, Video], missing, cancel=None) -> bool:
-    """Whether looking through the folders would change the list. Reads no file. ``known`` is not to be used by anybody else."""
+def differs(places, known: dict[str, Video], missing, cancel=None, link=lambda videos: None) -> bool:
+    """Whether looking through the folders would change the list. Reads no file. ``known`` is not to be used by anybody else. ``link(videos)``
+    finds their copies (``copies.link``)."""
     def told(videos):
-        return {video.key: (video.size, video.changed, video.away, video.gone) for video in videos}
+        return {video.key: (video.size, video.changed, video.away, video.gone,
+                            video.copy and (video.copy.path, video.copy.size, video.copy.changed)) for video in videos}
     before = told(known.values())
     videos, away = look(places, known, cancel)
+    link(videos)
     return set(away) != set(missing) or before != told(videos)
 
 
@@ -316,6 +344,7 @@ def read_video(path, cancel=None) -> Video:
         video.cover = details.cover is not None if own else bool(clip.covers)
         video.seconds, video.codec = clip.seconds, clip.video.codec if clip.video else ''
         video.width, video.height = (clip.video.width, clip.video.height) if clip.video else (0, 0)
+        video.probe = probe_of(clip)
     except Cancelled:
         raise
     except MultitoolError as error:
@@ -325,9 +354,45 @@ def read_video(path, cancel=None) -> Video:
     return video
 
 
+def probe_of(clip) -> dict:
+    """What ``core.frames`` has to know of a file for a small picture out of it, so that ffprobe is not asked a second time."""
+    if (track := clip.video) is None:
+        return {}
+    stream = next((stream for stream in clip.info.get('streams', ()) if stream.get('index') == track.index), {})
+    return {'container': clip.container, 'zero': (clip.info.get('format') or {}).get('start_time'), 'index': track.index, 'hdr': track.hdr,
+            'coded': [track.coded_width, track.coded_height], 'fps': str(track.fps) if track.fps else '', 'variable': track.variable,
+            'start': track.start, 'seconds': track.seconds,
+            'stream': {name: stream[name] for name in ('avg_frame_rate', 'r_frame_rate', 'color_space', 'color_transfer', 'color_primaries')
+                       if name in stream}}
+
+
+def clip_of(video: Video) -> media.Clip | None:
+    """A ``Clip`` for ``core.frames``, made from what is remembered; None when that is not enough."""
+    try:
+        said = video.probe
+        track = media.VideoTrack(said['index'], video.codec, video.width, video.height, *said['coded'], hdr=said['hdr'],
+                                 fps=Fraction(said['fps']) if said['fps'] else None, variable=said['variable'], start=float(said['start']),
+                                 seconds=said['seconds'])
+        info = {'streams': [{**said['stream'], 'index': said['index']}], 'format': {'start_time': said['zero']}}
+        return media.Clip(video.path, video.size, video.seconds, said['container'], track, info=info)
+    except (KeyError, TypeError, ValueError, ZeroDivisionError):
+        return None
+
+
+def to_read(video: Video) -> bool:
+    """Whether this line, or the copy that belongs to it, is still to be read."""
+    return not video.away and (not video.ready or video.old or video.copy is not None and not video.copy.ready)
+
+
+def _read_line(video: Video, cancel) -> Video:
+    fresh = video if video.ready and not video.old else read_video(video.path, cancel)
+    copy = video.copy if video.copy is None or video.copy.ready else read_video(video.copy.path, cancel)
+    return replace(fresh, copy=copy, as_it_was=video.as_it_was)
+
+
 def read_all(videos, tell, cancel):
-    """Read these files, four at a time; ``tell(video)`` for each, from several threads."""
-    parallel.run_all(lambda _number, video: tell(read_video(video.path, cancel)), videos, workers=AT_ONCE, cancel=cancel)
+    """Read these lines, four at a time; ``tell(video)`` for each, from several threads."""
+    parallel.run_all(lambda _number, video: tell(_read_line(video, cancel)), videos, workers=AT_ONCE, cancel=cancel)
     cancel.check()
 
 
@@ -352,7 +417,7 @@ def _natural(text: str) -> tuple:
     return tuple((0, int(part), '') if part.isdecimal() and len(part) < 20 else (1, 0, part) for part in re.split(r'(\d+)', plain(text)) if part)
 
 
-SORTS = {
+SORTS = {                           # each gets what the list shows of a video
     'cover': lambda video: None if not video.cover else 0,
     'title': lambda video: _natural(video.name),
     'year': lambda video: video.year or None,
@@ -374,19 +439,38 @@ def _number(value: int | None) -> int:
     return -1 if value is None else value
 
 
-# What the list can be narrowed to: name -> which videos.
-ONLY = {'unreadable': lambda video: bool(video.problem) and not video.away,
-        'no_cover': lambda video: video.ready and not video.problem and not video.cover,
-        'missing': lambda video: video.away}
+# What the list can be narrowed to: name -> which videos, as (the line, what is shown of it).
+ONLY = {'unreadable': lambda video, seen: bool(video.problem) and not video.away,
+        'no_cover': lambda video, seen: seen.ready and not seen.problem and not seen.cover,
+        'missing': lambda video, seen: video.away}
 
 
-def arranged(videos, wanted: str = '', column: str = '', down: bool = False, only: str = '') -> list[Video]:
-    """What the list shows. Videos without a value in the sorted column come last, whichever way it is sorted."""
-    found = [video for video in videos if matches(video, wanted)] if wanted.strip() else list(videos)
-    if only in ONLY:
-        found = [video for video in found if ONLY[only](video)]
+def same_titles(seen: dict[str, Video]) -> set[str]:
+    """Of these (key -> what is shown of it) the keys of all whose title another one has too: maybe the same video twice. One without a title
+    counts by its file name; "(Official Video)" and the like do not count."""
+    from core.tidynames import clean_title, plain
+    found: dict[str, list[str]] = {}
+    for key, video in seen.items():
+        found.setdefault(plain(clean_title(video.name)) or video.name.casefold(), []).append(key)
+    return {key for keys in found.values() if len(keys) > 1 for key in keys}
+
+
+def arranged(videos, wanted: str = '', column: str = '', down: bool = False, only: str = '', *, seen=lambda video: video.now, some=None,
+             stay=frozenset()) -> list[Video]:
+    """What the list shows. Videos without a value in the sorted column come last, whichever way it is sorted. ``seen(video)``: what is shown
+    of it. ``some``: the keys ``only`` stands for, where the page knows them (not saved, failed). ``stay``: keys that are not hidden."""
+    pairs = [(seen(video), video) for video in videos]
+    if only == 'same_title':
+        some = same_titles({video.key: shown for shown, video in pairs})
+        column = column or 'title'          # the same ones under each other
+    if some is not None:
+        pairs = [pair for pair in pairs if pair[1].key in some or pair[1].key in stay]
+    elif only in ONLY:
+        pairs = [(shown, video) for shown, video in pairs if ONLY[only](video, shown) or video.key in stay]
+    if wanted.strip():
+        pairs = [(shown, video) for shown, video in pairs if matches(shown, wanted) or video.key in stay]
     if column not in SORTS:
-        return found
-    pairs = [(SORTS[column](video), video) for video in found]
-    having = sorted((pair for pair in pairs if pair[0] is not None), key=lambda pair: pair[0], reverse=down)
-    return [video for _, video in having] + [video for value, video in pairs if value is None]
+        return [video for _, video in pairs]
+    valued = [(SORTS[column](shown), video) for shown, video in pairs]
+    having = sorted((pair for pair in valued if pair[0] is not None), key=lambda pair: pair[0], reverse=down)
+    return [video for _, video in having] + [video for value, video in valued if value is None]
