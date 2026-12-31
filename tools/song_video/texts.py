@@ -22,7 +22,7 @@ SHAPE_TIPS = {
     '9:16': 'Reels, TikTok, Shorts, Stories (1080 × 1920)',
     '4:5': 'Instagram feed (1080 × 1350)',
     '1:1': 'Like a cover (1080 × 1080)',
-    '16:9': 'YouTube (1920 × 1080)',
+    '16:9': 'Wide, for YouTube (1920 × 1080)',
 }
 FITS = {'blur': 'Blur behind', 'fill': 'Fill and crop', 'plain': 'Colour behind'}
 FIT_TIPS = {
