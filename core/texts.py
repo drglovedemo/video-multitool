@@ -49,8 +49,8 @@ TAKEN_MEANWHILE = ('Another program put a new file at “{name}” while it was 
 
 # ----- core.proc: finding and starting ffmpeg and ffprobe -----
 PATH_GONE = '{name} is not where Settings says: {path}'
-NOT_FOUND = 'The video engine (ffmpeg) is missing. Install it in Settings › Programs.'
-CANNOT_START = '{program} is damaged or cannot start on this computer. Install it again in Settings › Programs.'
+NOT_FOUND = 'The video engine (ffmpeg) is missing. Install it in Settings › Advanced.'
+CANNOT_START = '{program} is damaged or cannot start on this computer. Install it again in Settings › Advanced.'
 CANNOT_START_DETAILS = 'Cannot start {program}: {reason}'     # for the log and the Details window
 NOT_A_PROGRAM = 'the file is damaged or is not a program.'
 TOO_SLOW = '{program} took longer than {seconds} s and was stopped.'

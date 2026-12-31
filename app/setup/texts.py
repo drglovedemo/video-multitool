@@ -1,5 +1,5 @@
 """Every text of the program setup: the setup window (with its language step), the Install buttons in
-Settings › Programs, the installer's messages and log lines. English; the Spanish (Mexico) texts are in
+Settings › Advanced, the installer's messages and log lines. English; the Spanish (Mexico) texts are in
 ``texts_es_mx.py`` (``core.language``). Words in braces are filled in by the code.
 """
 from core import language
@@ -13,18 +13,17 @@ WELCOME_INTRO = ('Convert, trim, join and play the videos on this computer. Your
                  'unless you choose to change them.')
 STEP = 'Step {number} of {count}'
 LANGUAGE_TITLE = 'Language'
-LANGUAGE_INTRO = 'Choose your language. You can change it later in Settings › App.'
+LANGUAGE_INTRO = 'You can change it later in Settings › General.'
 
 # ----- the second step: light or dark -----
 LOOK_TITLE = 'Light or dark'
 APPEARANCE_CHOICES = {'system': 'Same as this computer', 'light': 'Light', 'dark': 'Dark'}
-LOOK_LATER = 'You can change this later in Settings › App.'
+LOOK_LATER = 'You can change it later in Settings › Look.'
 BUTTON_BACK = 'Back'
 
 # ----- the setup window -----
 WINDOW_TITLE = 'Get the app ready'
-INTRO = ('To work with videos, the app needs a free helper program. Click Install and it is downloaded into the app\'s own '
-         'folder. Nothing else on this computer changes.')
+INTRO = 'To work with videos, the app needs a free helper program. It goes into the app\'s own folder; nothing else changes.'
 INTRO_READY = 'These free helpers do part of the work for the app.'
 UNIT_NAMES = {'ffmpeg': 'Video engine (ffmpeg)'}
 PURPOSE = {'ffmpeg': 'The app uses it to open, change and save videos.'}
@@ -36,12 +35,12 @@ FROM = 'Free, from {publisher}'
 PUBLISHERS = {"Gyan's GitHub releases": 'Gyan, on GitHub', 'ffmpeg.martin-riedl.de': 'Martin Riedl'}
 STATUS_INSTALLED = 'Installed'
 STATUS_MISSING = 'Not installed yet'
-STATUS_BROKEN = 'Installed, but it does not start. Click Reinstall to get a fresh copy.'
+STATUS_BROKEN = 'Installed, but it does not start. Click Reinstall.'
 STATUS_MISSING_MANUAL = 'Not installed yet. {manual}'
 STATUS_WAITING = 'Starting…'
 STATUS_CANCELLED = 'Cancelled. Nothing was installed.'
-WITHOUT = 'You can go on without it, but the app cannot work on videos until the video engine is installed.'
-GOES_ON = 'You can go on now. The download continues in the background.'
+WITHOUT = 'Without the video engine the app cannot work on videos.'
+GOES_ON = 'You can go on now. The download continues.'
 APP_READY = 'The app is ready to use.'              # what it needs is there, something optional is not
 ALL_READY = 'Everything is ready.'
 UNEXPECTED = 'This did not work, so nothing was installed. Check the internet connection and press Try again.'
@@ -52,7 +51,7 @@ BUTTON_UPDATE = 'Update'                            # get the newest version
 BUTTON_TRY_AGAIN = 'Try again'
 BUTTON_CANCEL = 'Cancel'
 BUTTON_CONTINUE = 'Continue'
-CONTINUE_TIP = 'Close this window. Installs that are running carry on; Activity shows them.'
+CONTINUE_TIP = 'Installs that are running carry on.'
 INSTALL_NAME = 'Install {unit}'                    # screen-reader names of the buttons
 REINSTALL_NAME = 'Reinstall {unit}'
 UPDATE_NAME = 'Update {unit}'
@@ -73,13 +72,8 @@ STATUS_TESTING = 'Trying it out…'
 STATUS_PLACING = 'Installing…'
 JOB_INSTALLED = 'Installed: {unit}'
 
-# ----- Settings → Programs -----
-RUN_SETUP_AGAIN = 'Run setup again'
-RUN_SETUP_AGAIN_TIP = 'Choose the language, and see or install what the app downloads.'
-INSTALL_TIP = 'Downloads the video engine (ffmpeg) from {publisher} into the app\'s own folder.'
-REINSTALL_TIP = ('Downloads the video engine (ffmpeg) from {publisher} again. The copy that does not work is replaced once the new one has '
-                 'been tried out.')
-UPDATE_TIP = ("Gets the newest video engine (ffmpeg) from {publisher}. The app's own copy is replaced once the new one has been tried out.")
+# ----- Settings → Advanced -----
+INSTALL_TIP = 'From {publisher}, into the app\'s own folder.'
 
 # ----- why an install failed (nothing is left behind in any of these cases) -----
 NOT_HERE = 'The app cannot install the video engine (ffmpeg) on this computer by itself. {manual}'
@@ -87,21 +81,21 @@ NO_CONNECTION = 'The download site could not be reached: {reason}. Check the int
 NOT_SECURE = ('The connection to the download site was not safe, so nothing was downloaded. Check that the date and time of this '
               'computer are right, then try again.')
 HTTP_ERROR = ('The download site has a problem right now, so nothing was installed. Try again in a while. If it keeps '
-              'happening, look for a newer Video Multitool in Settings › App.')
+              'happening, look for a newer Video Multitool in Settings › General.')
 MOVED = ('The download has moved to another website, so to be safe nothing was downloaded. Look for a newer Video Multitool in '
-         'Settings › App.')
+         'Settings › General.')
 NOT_HTTPS = 'The download site used a connection that is not safe, so the download was stopped. Try again later.'
 TOO_BIG = 'The download is much bigger than it should be, so it was stopped. Try again later.'
 CUT_OFF = 'The download stopped before the end. Check the internet connection, then try again.'
 NO_CHECKSUM = 'The app could not make sure that this is the real download, so it was not installed. Try again later.'
 BAD_CHECKSUM = 'The download arrived damaged or changed, so it was not installed. Try again.'
 BAD_ARCHIVE = ('The download is not what the app expected, so it was not installed. Try again later, or look for a newer Video '
-               'Multitool in Settings › App.')
+               'Multitool in Settings › General.')
 BAD_SIGNATURE = 'The app could not make sure who made this download, so it was not installed. Try again later.'
 DOES_NOT_RUN = ('The video engine was downloaded but does not start on this computer, so it was not installed. A virus scanner may be '
                 'stopping it. Restart the computer, then try again.')
 NO_RELEASE_FILE = ('The download is no longer where it used to be, so nothing was downloaded. Try again later, or look for a newer '
-                   'Video Multitool in Settings › App.')
+                   'Video Multitool in Settings › General.')
 BUSY = ('The video engine is in use right now, so it was left as it is. Wait until the app has finished your videos, then try '
         'again.')
 ALREADY_NEWEST = 'You already have the newest video engine.'

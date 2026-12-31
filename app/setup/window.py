@@ -2,7 +2,7 @@
 large it is and whose it is, with Install / Cancel / Try again. The needed ones come first; then what pages offer
 (``core.toolkit.Extra``: Whisper), which is optional and never opens this window. While a needed one is missing its Install is
 the main button, afterwards Continue is. It opens a moment after the main window whenever a needed program is missing
-(``MainWindow.offer_setup``), and from Settings → Programs → Run setup again. It does not wait for an answer: the
+(``MainWindow.offer_setup``), and from Settings → General → Run setup again. It does not wait for an answer: the
 app stays usable, and installs keep running in Activity when it is closed. Texts: ``app.setup.texts``.
 
 All three steps show on the first start, even when the programs are found, and with Run setup again, and Back leads to the one

@@ -46,6 +46,9 @@ class StatusLabel(QLabel):
 
     def paintEvent(self, event):                    # noqa: N802 (Qt's name)
         super().paintEvent(event)
+        self.paint_icon()
+
+    def paint_icon(self):
         key = self.icon_key()
         if not key or not self.text():
             return
@@ -82,6 +85,36 @@ class ProblemBlock(QFrame):
         for widget in below:
             column.addWidget(widget)
         across.addLayout(column, 1)
+
+
+class QuietStrip(QWidget):
+    """A place for one line that can wait, above the window's bottom bar (contract: docs/contracts/window.md). Without a line it is not
+    there. ``show_line`` takes a widget as wide as the window, and the one before it goes; ``clear`` takes it away."""
+
+    def __init__(self):
+        super().__init__()
+        column = QVBoxLayout(self)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(0)
+        self.line: QWidget | None = None
+        self.setVisible(False)
+
+    def show_line(self, line: QWidget):
+        self._drop()
+        self.line = line
+        self.layout().addWidget(line)
+        self.setVisible(True)
+
+    def clear(self):
+        self._drop()
+        self.setVisible(False)
+
+    def _drop(self):
+        line, self.line = self.line, None
+        if line is not None:
+            self.layout().removeWidget(line)
+            line.hide()
+            line.deleteLater()
 
 
 def set_problem(row: QWidget, problem: bool):

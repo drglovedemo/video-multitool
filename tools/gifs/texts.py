@@ -117,10 +117,10 @@ CHECK_TOO_BIG = 'The file came out at {made}, over the {limit} asked for, so it 
 CHECK_UNREADABLE = 'The finished file cannot be read, so it was not saved.'
 CHECK_WRONG = 'The finished file is not as long or as big as it should be, so it was not saved. The video may be damaged.'
 CANNOT_MAKE = 'Nothing could be made from this part. The video may be damaged or incomplete.'
-NO_GIF = 'The video engine on this computer cannot make GIFs. Install it again in Settings › Programs.'
-NO_WEBP = 'The video engine on this computer cannot make WebP. Choose GIF, or install it again in Settings › Programs.'
+NO_GIF = 'The video engine on this computer cannot make GIFs. Install it again in Settings › Advanced.'
+NO_WEBP = 'The video engine on this computer cannot make WebP. Choose GIF, or install it again in Settings › Advanced.'
 NO_HDR = ('This video has HDR colours, and the video engine on this computer cannot turn them into normal ones. Install it '
-          'again in Settings › Programs.')
+          'again in Settings › Advanced.')
 NOT_WRITTEN = 'The picture could not be written. Check the output folder in Settings.'
 SHEET_TOO_BIG = 'That sheet would be too big to draw. Choose fewer frames.'
 

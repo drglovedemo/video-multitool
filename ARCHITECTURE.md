@@ -33,8 +33,8 @@ Join, Subtitles and, in the menu Extras, QR codes, Image converter, Remove priva
 
 `run.pyw` → `app/handover.py` (a second start only hands its files to the running copy) → `app/main.py` (language, fonts, style, window) →
 `app/window.py`. `app/registry.py` finds the pages in `tools/`; `app/navigator.py` builds the bar at the top from them. After the window is up:
-the setup window if ffmpeg or ffprobe is missing (`app/setup/`), the once-a-day look for a new version (`app/update/`), a check for files left
-behind by a crash. A start with a video notes its steps up to the first picture in `startup-times.log` (`core/startlog.py`). If the start fails, `app/startfail.py` writes a log and says so in a small window.
+the other pages and then Settings are built one by one, the setup window comes if ffmpeg or ffprobe is missing (`app/setup/`), the once-a-day look for a
+new version (`app/update/`), a check for files left behind by a crash. A start with a video notes its steps up to the first picture in `startup-times.log` (`core/startlog.py`). If the start fails, `app/startfail.py` writes a log and says so in a small window.
 
 ## 4. How a video is made
 
@@ -103,13 +103,14 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 
 | File | What it does |
 |---|---|
-| `main.py`, `window.py` | start; the main window (`middle` holds the page and Activity; a picture over both must lie on it) |
+| `main.py`, `window.py` | start; the main window (`middle` holds the page and Activity; a picture over both must lie on it; `strip`, a place for a quiet line; `queue_paths`: `docs/contracts/window.md`) |
 | `navigator.py`, `titlebar.py`, `activity.py` | the pages' names at the top; the window's own top bar; the bottom bar and Activity |
 | `bars.py` | how the bar at the top is measured and painted; the open page's tab slides to the next one |
 | `registry.py` | finds the pages |
 | `made.py` | which files a job made, for Show file in Activity. Pages get its guard (`ctx.guard`); a new way of `OutputGuard` to put a file in place needs its method there too |
 | `dropframe.py`, `folds.py`, `macmenu.py`, `checkup.py` | the line round the page while files are held over the window; the folds in Settings; the Mac's menu; "Check the app" of the downloaded app |
-| `settings_page.py`, `selftest.py`, `keys_window.py`, `parts.py` | Settings; Run tests; the list of shortcuts; small parts |
+| `settings/` | Settings (`docs/contracts/settings.md`): `page.py`, `overview.py` the overview and the search, `section.py`; a folder per section with its rows and texts: `general`, `look`, `player`, `files`, `computer` (Windows or Mac), `advanced` |
+| `selftest.py`, `keys_window.py`, `parts.py` | Run tests; the list of shortcuts; small parts |
 | `single.py`, `handover.py`, `focus.py`, `launch.py` | one running copy; files handed to it; what starts it |
 | `taborder.py` | where Tab goes in the main window: as the window is read |
 | `tray.py`, `autostart.py`, `fileassoc.py`, `shortcut.py`, `placement.py` | tray, start with Windows, "Open with", shortcut, window place |

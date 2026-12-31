@@ -15,13 +15,22 @@ class Fold(FoldRow):
         if show == self.is_open() or area is None or not self.isVisible():
             super().set_open(show)
             return
-        with moves.change(area, lambda: moves.parts(area.widget())):
+        with moves.change(area, lambda: self._parts(area)):
             self._open = show
             self.chevron.set_open(show)
             if show:
                 self.opening.emit()
             self.body.setVisible(show)
             self._lay_out(area)
+
+    @staticmethod
+    def _parts(area: QScrollArea) -> list[QWidget]:
+        """What moves: every row on its own, or those below in the same group would jump."""
+        found = []
+        for part in moves.parts(area.widget()):
+            rows = [row for row in part.children() if isinstance(row, QWidget) and not row.isHidden()] if part.objectName() == 'SettingGroup' else []
+            found += rows or [part]
+        return found
 
     def _lay_out(self, area: QScrollArea):
         """Now, from the row outwards: Qt takes several turns to give a page its new, lower height, too late for the picture of it."""

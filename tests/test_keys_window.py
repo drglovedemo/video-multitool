@@ -71,7 +71,7 @@ def test_f1_opens_it_and_esc_closes_it(qtbot, window):
 
 def test_the_settings_row_opens_it(qtbot, window):
     window.show_tool('settings')
-    qtbot.mouseClick(window.settings_page.shortcuts_button, Qt.MouseButton.LeftButton)
+    qtbot.mouseClick(window.settings_page.general.shortcuts_button, Qt.MouseButton.LeftButton)
     dialog = window.findChild(keys_window.ShortcutsDialog)
     assert dialog is not None
     dialog.reject()

@@ -186,7 +186,7 @@ def test_the_height_that_was_dragged_is_kept_however_it_was_closed(qtbot, window
 @using('trim')
 def test_with_animations_off_in_settings_nothing_moves(qtbot, window, monkeypatch, isolated_settings):
     monkeypatch.delenv(motion.ENV)
-    window.settings_page.animations.setChecked(False)
+    window.settings_page.look.animations.setChecked(False)
     assert settings.current().get(motion.SETTING) is False
     window.toggle_drawer()
     window.show_tool('trim')

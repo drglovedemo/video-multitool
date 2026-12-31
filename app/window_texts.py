@@ -87,8 +87,8 @@ NO_PAGE_TAKES = 'No page can use these files.'
 LET_GO = 'Let go to open in {page}'          # files are held over the window
 LET_GO_TO_TRY = 'Not a known kind of file. Let go to try it in {page}'
 READY = 'Ready'
-BAR_MISSING = 'The video engine is missing. Install it in Settings › Programs.'
-BAR_BROKEN = 'The video engine does not start. Install it again in Settings › Programs.'
+BAR_MISSING = 'The video engine is missing. Install it in Settings › Advanced.'
+BAR_BROKEN = 'The video engine does not start. Install it again in Settings › Advanced.'
 SETTINGS_DAMAGED = ('Your settings file was damaged, so Video Multitool started with the standard settings. '
                     'The old file was kept as “{name}” in the same folder.')
 SETTINGS_DAMAGED_NOT_KEPT = ('Your settings file was damaged and could not be set aside, so Video Multitool started '

@@ -162,16 +162,21 @@ def test_no_words_are_cut_off_in_any_state_a_page_has_pictures_of(qtbot, in_lang
 
 
 def test_settings_folded_out_and_with_missing_programs_cuts_nothing(qtbot, in_language, window):
+    """The overview, every section with all there can be in it, and a search that shows most of them together."""
     window.show_tool('settings')
     page = window.settings_page
-    page._check_number += 1                                         # the real check's answer comes too late to count
-    page.show_programs(page._check_number, {name: (False, 'x' * 9 + ' not found ' * 9) for name in page.status})
-    for row in (page.created_row, page.programs_row, page.tests_row):
+    advanced, view = page.advanced, page.overview
+    advanced._check_number += 1                                     # the real check's answer comes too late to count
+    advanced.show_programs(advanced._check_number, {name: (False, 'x' * 9 + ' not found ' * 9) for name in advanced.status})
+    for row in (page.files.created_row, advanced.programs_row, advanced.tests_row):
         row.set_open(True)
-    page.show_language_state('en' if in_language != 'en' else 'es-MX')          # with its Restart now
-    for size in SIZES:
-        resize(qtbot, window, size)
-        assert cut_off(page) == [], size
+    page.general.show_language_state('en' if in_language != 'en' else 'es-MX')          # with its Restart now
+    page.files._say_output('A folder that cannot be used, and why. ' * 5, 'error')
+    for show in (view.home, *(lambda key=key: view.open(key) for key in view.rows), lambda: view.box.setText('a')):
+        show()
+        for size in SIZES:
+            resize(qtbot, window, size)
+            assert cut_off(page) == [], (view.open_key, size)
 
 
 def test_activity_cuts_nothing_while_a_job_runs(qtbot, in_language, window):

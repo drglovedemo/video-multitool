@@ -116,11 +116,11 @@ CHECK_TOO_BIG = 'El archivo salió de {made}, más de los {limit} que pediste, a
 CHECK_UNREADABLE = 'No se puede leer el archivo terminado, así que no se guardó.'
 CHECK_WRONG = 'El archivo terminado no dura o no mide lo que debería, así que no se guardó. Puede que el video esté dañado.'
 CANNOT_MAKE = 'No se pudo crear nada con esta parte. Puede que el video esté dañado o incompleto.'
-NO_GIF = 'El motor de video de esta computadora no puede crear GIF. Vuelve a instalarlo en Configuración › Programas.'
+NO_GIF = 'El motor de video de esta computadora no puede crear GIF. Vuelve a instalarlo en Configuración › Avanzado.'
 NO_WEBP = ('El motor de video de esta computadora no puede crear WebP. Elige GIF o vuelve a instalarlo en Configuración › '
-           'Programas.')
+           'Avanzado.')
 NO_HDR = ('Este video tiene colores HDR y el motor de video de esta computadora no puede pasarlos a normales. Vuelve a '
-          'instalarlo en Configuración › Programas.')
+          'instalarlo en Configuración › Avanzado.')
 NOT_WRITTEN = 'No se pudo guardar la imagen. Revisa la carpeta de salida en Configuración.'
 SHEET_TOO_BIG = 'Esa hoja sería demasiado grande para dibujarla. Elige menos cuadros.'
 

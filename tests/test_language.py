@@ -35,7 +35,7 @@ TEXT_MODULES = [name.removesuffix(SPANISH_END) for name in modules(f'*texts{SPAN
 # Words that are the same in both languages, and names. A text made only of these, of figures and signs, or of {fields}
 # may read the same in Spanish; any other word means that the text is still in English.
 SAME_WORDS = set("""video videos normal extras error fps s
-    finder discord nitro tv webm""".split())
+    finder discord nitro tv webm general windows mac""".split())
 NAMES = ('Nitro Basic', 'Martin Riedl', 'WebP')
 
 
@@ -159,12 +159,13 @@ def test_a_missing_spanish_text_falls_back_to_english_and_is_noted_once(monkeypa
 
 
 def test_plural_texts_pick_the_form_by_count():
-    from app import texts
-    assert texts.CREATED_COUNT.format(count=1) == '1 file made by the app, newest first'
-    assert texts.CREATED_COUNT.format(count=3) == '3 files made by the app, newest first'
+    from app.settings.advanced import texts
+    from app.settings.files import texts as files_texts
+    assert files_texts.CREATED_COUNT.format(count=1) == '1 file'
+    assert files_texts.CREATED_COUNT.format(count=3) == '3 files, newest first'
     language.use(language.SPANISH)
-    assert texts.CREATED_COUNT.format(count=1) == '1 archivo creado por la app, el más nuevo primero'
-    assert texts.CREATED_COUNT.format(count=0).startswith('0 archivos')
+    assert files_texts.CREATED_COUNT.format(count=1) == '1 archivo'
+    assert files_texts.CREATED_COUNT.format(count=0).startswith('0 archivos')
     assert texts.TESTS_FAILED_COUNT.format(count=2) == '2 fallaron'
 
 
@@ -214,9 +215,9 @@ def test_the_saved_language_is_used_at_the_next_start(qapp, isolated_settings, w
         assert [page.button.accessibleName() for page in win.tabs.pages if page.button] == \
             [page.title for page in win.tabs.pages if page.button]
         page = win.settings_page
-        assert [group.heading.text() for group in page.groups.values()] == [
-            'Archivos', 'Programas', 'Aplicación', 'Avanzado', 'Versión y actualizaciones']
-        assert page.language.currentData() == language.SPANISH and page.language_restart.isHidden()
+        computer = page.computer.name()
+        assert [row.title.text() for row in page.overview.rows.values()] == ['General', 'Apariencia', 'Reproductor', 'Archivos', computer, 'Avanzado']
+        assert page.general.language.currentData() == language.SPANISH and page.general.restart_line.isHidden()
     finally:
         if translator is not None:
             qapp.removeTranslator(translator)
@@ -261,7 +262,7 @@ def test_first_start_without_a_language_shows_the_language_step_first(qtbot, iso
     # the main window was built in English: a restart shows Spanish everywhere, and both places offer it
     assert setup.restart_button.isVisible() and 'Español (México)' in setup.restart_note.text()
     page = win.settings_page
-    assert page.language.currentData() == language.SPANISH and not page.language_restart.isHidden()
+    assert page.general.language.currentData() == language.SPANISH and not page.general.restart_line.isHidden()
     assert win.offer_setup() is None                              # chosen now, and nothing is missing
 
 
@@ -318,25 +319,25 @@ def test_settings_language_saves_the_choice_and_offers_a_restart(qtbot, isolated
     win = window()
     win.show()
     page = win.settings_page
-    row = page.groups['App'].rows[0]
-    assert row.title.text() == 'Language' and page.language.count() == 2
-    assert [page.language.itemText(i) for i in range(2)] == ['English', 'Español (México)']
-    page.language.setCurrentIndex(page.language.findData(language.SPANISH))
+    row = page.general.language_row
+    assert row.title.text() == 'Language' and page.general.language.count() == 2
+    assert [page.general.language.itemText(i) for i in range(2)] == ['English', 'Español (México)']
+    page.general.language.setCurrentIndex(page.general.language.findData(language.SPANISH))
     assert isolated_settings.get(language.SETTING) == language.SPANISH
     assert language.current() == language.ENGLISH                 # the window keeps its language until the restart
-    assert not page.language_restart.isHidden()
+    assert not page.general.restart_line.isHidden()
     assert row.note_labels[0].text() == 'Restart Video Multitool to use Español (México).'
-    page.language.setCurrentIndex(page.language.findData(language.ENGLISH))
-    assert page.language_restart.isHidden() and isolated_settings.get(language.SETTING) == language.ENGLISH
+    page.general.language.setCurrentIndex(page.general.language.findData(language.ENGLISH))
+    assert page.general.restart_line.isHidden() and isolated_settings.get(language.SETTING) == language.ENGLISH
 
-    page.language.setCurrentIndex(page.language.findData(language.SPANISH))
+    page.general.language.setCurrentIndex(page.general.language.findData(language.SPANISH))
     started, quit_ = [], []
     monkeypatch.setattr(launch, 'start_new_copy', lambda: started.append(True))
     monkeypatch.setattr(win, '_quit_application', lambda: quit_.append(True))
     listener = types.SimpleNamespace(stopped=False)
     listener.stop_listening = lambda: setattr(listener, 'stopped', True)
     win.listener = listener
-    page.language_restart.click()
+    page.general.restart.click()
     assert started == quit_ == [True] and listener.stopped and not win.isVisible()
 
 

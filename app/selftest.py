@@ -16,7 +16,8 @@ from pathlib import Path
 from core import proc
 from core.errors import MultitoolError
 
-from . import registry, texts
+from . import registry
+from .settings.advanced import texts
 
 ROOT = Path(__file__).resolve().parent.parent
 

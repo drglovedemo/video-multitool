@@ -1,4 +1,4 @@
-"""First-time setup and Settings → Programs installs: finds whether ffmpeg and ffprobe are missing and installs them per
+"""First-time setup and Settings → Advanced installs: finds whether ffmpeg and ffprobe are missing and installs them per
 user into the app's own programs folder (``core.programs``), from their official publishers.
 
 - ``texts.py``    every text

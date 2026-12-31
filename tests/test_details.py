@@ -82,7 +82,7 @@ def test_an_existing_file_and_folder_are_shown_as_before(qtbot, tmp_path, launch
 
 def test_settings_created_files_list_with_a_deleted_file(qtbot, isolated_settings, launched, guard):
     """The exact case from the audit: a file in "Files created by the app" that was deleted since."""
-    from app.settings_page import SettingsPage
+    from app.settings.page import SettingsPage
     from core.bus import Bus
     from core.safety import current_guard
     from core.toolkit import Context
@@ -95,11 +95,11 @@ def test_settings_created_files_list_with_a_deleted_file(qtbot, isolated_setting
     published.unlink()                                  # moved or deleted outside the app
     page = SettingsPage(Context(isolated_settings, jobs.JobManager(), Bus(), lambda line: None, current_guard))
     qtbot.addWidget(page)
-    page.created_row.set_open(True)
-    with qtbot.waitSignal(page.created_read):
-        page.refresh()                                  # fills the list
+    page.files.created_row.set_open(True)
+    with qtbot.waitSignal(page.files.created_read):
+        page.files.refresh()                                  # fills the list
     before = everything_in(guard.root)
-    page.reveal(page.table.model().index(0, 2))
+    page.files.reveal(page.files.table.model().index(0, 2))
     assert everything_in(guard.root) == before and not published.exists()
     [box] = open_boxes()
     assert '“clip.mp4” was moved or deleted' in box.text()
@@ -152,7 +152,7 @@ def test_row_text_uses_the_full_message_from_the_tooltip(qtbot):
 def test_a_job_keeps_its_log_lines_and_why_it_failed(qtbot):
     def work(job):
         job.log('Checking ffmpeg')
-        raise ToolMissing('ffmpeg was not found. Install it, or set its path in Settings › Programs.')
+        raise ToolMissing('ffmpeg was not found. Install it, or set its path in Settings › Advanced.')
 
     job = jobs.Job('Convert 2 file(s)', 'Convert', work)
     job._run()
@@ -224,14 +224,14 @@ def test_a_missing_program_offers_open_settings(qtbot, window):
 def test_failed_tests_in_settings_have_a_details_button_instead_of_pointing_at_the_log(qtbot, window):
     page = window.settings_page
     job = failed_job(window, MultitoolError('2 tests failed: test_a, test_b'))
-    page.tests_finished(job, None)
-    assert '2 tests failed' in page.test_result.text() and 'Activity' not in page.test_result.text()
-    assert page.test_result.property('role') == 'error' and page.test_result.icon_key() == 'error'   # sign + words
-    assert not page.test_details.isHidden()
-    dialog = page.show_test_details()
+    page.advanced.tests_finished(job, None)
+    assert '2 tests failed' in page.advanced.test_result.text() and 'Activity' not in page.advanced.test_result.text()
+    assert page.advanced.test_result.property('role') == 'error' and page.advanced.test_result.icon_key() == 'error'   # sign + words
+    assert not page.advanced.test_details.isHidden()
+    dialog = page.advanced.show_test_details()
     assert '2 tests failed: test_a, test_b' in dialog.body.toPlainText()
     assert 'first step' in dialog.body.toPlainText()
     dialog.close()
     passed = window.jobs.submit('Test: All tools', 'settings', lambda job: None, start=False, ask_before_close=False)
-    page.tests_finished(passed, type('Outcome', (), {'summary': '5 passed'})())
-    assert page.test_details.isHidden()
+    page.advanced.tests_finished(passed, type('Outcome', (), {'summary': '5 passed'})())
+    assert page.advanced.test_details.isHidden()

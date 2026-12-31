@@ -1,5 +1,5 @@
 """Every icon of the app: Phosphor icons, weight regular (MIT; ``assets/icons/regular``), drawn in one colour. The same
-pictures filled (``assets/icons/fill``) mark the open page in a look whose bar shows icons.
+pictures filled (``assets/icons/fill``) mark the open page in the bar at the top.
 
 ``line_icon(key, colour, size)`` and ``icon`` (which adds the look of a switched-off button) are the only calls the rest of
 the app needs. A key is a word of ours from ``NAMES`` or an icon's own name. To add one, put its file in the folder.

@@ -10,6 +10,7 @@ import pytest
 from PySide6.QtWidgets import QPushButton, QWidget
 
 from app import autostart, texts, window_texts
+from app.settings.computer import texts as computer_texts
 from app.window import MainWindow
 from core import jobs
 from core.widgets import MenuButton, SettingRow, Switch
@@ -73,8 +74,8 @@ def test_a_start_set_up_for_another_copy_is_a_warning(qtbot, fake_run_registry, 
     fake_run_registry.values[(autostart.RUN_KEY, autostart.NAME)] = r'"C:\old\pythonw.exe" "C:\old\run.pyw" --background'
     win = MainWindow()
     qtbot.addWidget(win)
-    note = win.settings_page.start_note
-    assert note.text() == texts.START_MOVED and note.property('role') == 'warning'
+    note = win.settings_page.computer.start_note
+    assert note.text() == computer_texts.START_MOVED and note.property('role') == 'warning'
 
 
 def test_every_page_is_built_inside_the_window(window):

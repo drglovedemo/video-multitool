@@ -14,7 +14,8 @@ from core import applog, media, proc, safety, settings, shown_version
 from core.encode import tracks
 from core.errors import Cancelled, MediaError, MultitoolError, ProcessFailed, ToolMissing, explain, technical
 
-from . import registry, startcheck, texts
+from . import registry, startcheck
+from .settings.advanced import texts
 
 ROOM = 1_000_000_000            # less free space than this is worth a word
 TIME_LIMIT_S = 60

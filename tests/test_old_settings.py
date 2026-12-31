@@ -28,7 +28,8 @@ def test_everything_else_in_a_file_of_v_0_9_is_kept(path):
     assert old.problem is None and {key: old.get(key) for key in kept} == kept
     old.set('language', 'en')                                   # the first thing saved afterwards
     assert old.flush()
-    assert json.loads(path.read_text('utf-8')) == {**kept, 'language': 'en'}
+    saved = json.loads(path.read_text('utf-8'))
+    assert {key: saved[key] for key in kept} == {**kept, 'language': 'en'} and 'look' not in saved
 
 
 @pytest.mark.gui
@@ -44,9 +45,9 @@ def test_the_window_opens_with_a_file_of_v_0_9(qtbot, app_look, isolated_setting
     qtbot.waitUntil(lambda: window._programs_missing is not None, timeout=15000)
     page = window.settings_page
     assert theme.PALETTE == theme.LIGHT and settings.current().problem is None
-    assert page.appearance.currentData() == 'light' and page.keep_date.isChecked() and page.close_to_tray.isChecked()
-    assert not any(switch.isChecked() for switch in (page.animations, page.play_opened, page.tell_when_done, page.bring_forward))
-    assert page.parallel_files.value() == 2
+    assert page.look.appearance.currentData() == 'light' and page.files.keep_date.isChecked() and page.computer.close_to_tray.isChecked()
+    assert not any(switch.isChecked() for switch in (page.look.animations, page.player.play_opened, page.computer.tell_when_done, page.computer.bring_forward))
+    assert page.advanced.parallel_files.value() == 2
     assert 'settings' not in window.log_view.toPlainText().lower()
 
 

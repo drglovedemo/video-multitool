@@ -230,6 +230,6 @@ def set_up_mac(bundle: Path | None = None, run=hidden.run) -> Path:
     done = run(lsregister_command(bundle), capture_output=True, text=True)
     if done.returncode != 0:
         from core.errors import MultitoolError
-        from . import texts
+        from .settings.computer import texts
         raise MultitoolError(texts.OPEN_WITH_MAC_REFUSED.format(reason=(done.stderr or done.stdout).strip()[:200]))
     return bundle

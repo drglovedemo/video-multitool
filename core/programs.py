@@ -1,6 +1,6 @@
 """The external programs the app needs, and the app's own programs folder.
 
-Programs installed by Settings → Programs (or the setup window) live in a ``programs`` folder next to settings.json:
+Programs installed by Settings → Advanced (or the setup window) live in a ``programs`` folder next to settings.json:
 ``%APPDATA%\\Video Multitool\\programs`` on Windows, ``~/Library/Application Support/Video Multitool/programs`` on a
 Mac.
 Nothing there needs admin rights. ``core.proc.exe`` looks for a program in this order: the path set in Settings, this

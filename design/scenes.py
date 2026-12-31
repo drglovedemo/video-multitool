@@ -36,6 +36,64 @@ def fake_pages():
 
 def settings_page(window, _temp):
     window.show_tool('settings')
+    window.settings_page.home()
+    _answered(window.settings_page)
+
+
+def _answered(page):
+    """The programs have said their versions, and the list of files is there."""
+    from design import clips
+    clips.wait_for(lambda: page.advanced.missing is not None and page.files.created_count.text())
+
+
+def _section(key: str):
+    def scene(window, _temp):
+        settings_page(window, _temp)
+        window.settings_page.overview.open(key)
+        for fold in window.settings_page.overview.bodies[key].findChildren(_fold_row()):
+            fold.set_open(True)
+        shown = _photo(_whole(window.settings_page.scroll), window.settings_page.overview.bodies[key].findChildren(_fold_row()))
+        window.settings_page.home()
+        return shown
+    return scene
+
+
+def _fold_row():
+    from core.widgets import FoldRow
+    return FoldRow
+
+
+def settings_section(window, _temp):
+    """One section in the window."""
+    settings_page(window, _temp)
+    window.settings_page.overview.open('player')
+
+
+def settings_find(window, _temp):
+    from core import language
+    settings_page(window, _temp)
+    window.settings_page.overview.box.setText('modo oscuro' if language.current() == language.SPANISH else 'dark mode')
+
+
+def settings_find_many(window, _temp):
+    from core import language
+    settings_page(window, _temp)
+    window.settings_page.overview.box.setText('iniciar' if language.current() == language.SPANISH else 'start')
+
+
+def settings_find_nothing(window, _temp):
+    settings_page(window, _temp)
+    window.settings_page.overview.box.setText('karaoke')
+
+
+def settings_missing(window, _temp):
+    """ffprobe is not there."""
+    settings_page(window, _temp)
+    advanced = window.settings_page.advanced
+    advanced.show_programs(advanced._check_number, {'ffmpeg': (True, '8.0'), 'ffprobe': (False, 'Not found. Click Install, or choose its file with Browse…')})
+    page = window.settings_page
+    page.home()
+    advanced._check_number += 1
 
 
 def activity(window, _temp):
@@ -68,17 +126,6 @@ def setup(window, _temp):
 
 def setup_programs(window, _temp):
     return window.settings_page.open_setup(language_step=False)
-
-
-def settings_whole(window, _temp):
-    """All of Settings in one picture, however long it is, with everything folded out."""
-    from core.widgets import FoldRow
-    window.show_tool('settings')
-    page = window.settings_page
-    folds = page.findChildren(FoldRow)
-    for fold in folds:
-        fold.set_open(True)
-    return _photo(_whole(page.scroll), folds)
 
 
 def _whole(scroll):
@@ -248,5 +295,8 @@ def controls(window, _temp):
     return _photo(sheet)
 
 
-SCENES = {'settings': settings_page, 'settings-whole': settings_whole, 'controls': controls, 'activity': activity, 'problem': problem,
+SCENES = {'settings': settings_page, 'settings-section': settings_section,
+          **{f'settings-{key}': _section(key) for key in ('general', 'look', 'player', 'files', 'computer', 'advanced')},
+          'settings-find': settings_find, 'settings-find-many': settings_find_many, 'settings-find-nothing': settings_find_nothing,
+          'settings-missing': settings_missing, 'controls': controls, 'activity': activity, 'problem': problem,
           'setup': setup, 'setup-look': setup_look, 'setup-programs': setup_programs}

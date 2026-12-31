@@ -273,11 +273,11 @@ def test_opening_files_brings_a_minimized_window_back_unless_the_setting_is_off(
     window.showMinimized()
     window.open_paths(['/m/b.mp4'], True)                       # the rest of a selection does not pull it up once more
     assert window.isMinimized() and window.taken[-1] == ['/m/b.mp4']
-    window.settings_page.bring_forward.setChecked(False)                        # the Settings switch
+    window.settings_page.computer.bring_forward.setChecked(False)                        # the Settings switch
     assert window.ctx.settings.get(focus.SETTING) is False
     window.open_paths(['/m/c.mp4'])                                             # still opened, but the window stays put
     assert window.isMinimized() and window.taken[-1] == ['/m/c.mp4']
-    window.settings_page.bring_forward.setChecked(True)
+    window.settings_page.computer.bring_forward.setChecked(True)
     window.open_paths(['/m/d.mp4'])
     assert not window.isMinimized()
 
@@ -501,7 +501,7 @@ def test_registering_with_launch_services_is_checked(tmp_path):
 
 @pytest.fixture
 def settings_page(qtbot, isolated_settings):
-    from app.settings_page import SettingsPage
+    from app.settings.page import SettingsPage
     from core.bus import Bus
     from core.jobs import JobManager
     from core.safety import current_guard
@@ -512,18 +512,18 @@ def settings_page(qtbot, isolated_settings):
 
 
 def test_settings_set_up_on_a_mac_makes_and_registers_the_app(qtbot, settings_page, monkeypatch):
-    from app import settings_page as module
+    from app.settings.computer import section as module
     monkeypatch.setattr(module.system, 'IS_MAC', True)
     monkeypatch.setattr(module.system, 'IS_WINDOWS', False)
     done = []
     monkeypatch.setattr(module.fileassoc, 'set_up_mac', lambda: done.append(True))
-    settings_page.open_with_setup.click()
-    qtbot.waitUntil(lambda: settings_page.open_with_note.text() == module.texts.OPEN_WITH_MAC_DONE, timeout=5000)
-    assert done == [True] and 'Change All' in settings_page.open_with_note.text()
+    settings_page.computer.open_with_setup.click()
+    qtbot.waitUntil(lambda: settings_page.computer.open_with_note.text() == module.texts.OPEN_WITH_MAC_DONE, timeout=5000)
+    assert done == [True] and 'Change All' in settings_page.computer.open_with_note.text()
 
 
 def test_settings_set_up_on_windows_opens_default_apps_and_remove_undoes_it(qtbot, settings_page, monkeypatch):
-    from app import settings_page as module
+    from app.settings.computer import section as module
     monkeypatch.setattr(module.system, 'IS_MAC', False)
     monkeypatch.setattr(module.system, 'IS_WINDOWS', True)
     registry = FakeRegistry()
@@ -532,25 +532,25 @@ def test_settings_set_up_on_windows_opens_default_apps_and_remove_undoes_it(qtbo
     monkeypatch.setattr(module.fileassoc, 'remove_windows', lambda: remove(registry))
     opened = []
     monkeypatch.setattr(QDesktopServices, 'openUrl', lambda url: opened.append(url.toString()))
-    settings_page.open_with_setup.click()
+    settings_page.computer.open_with_setup.click()
     qtbot.waitUntil(lambda: bool(opened), timeout=5000)
     assert opened == [QUrl(fileassoc.default_apps_link()).toString()]
-    assert 'Open with › Choose another app' in settings_page.open_with_note.text() and registry.keys
-    settings_page.open_with_remove.click()
-    assert 'Removed' in settings_page.open_with_note.text()
+    assert 'Open with › Choose another app' in settings_page.computer.open_with_note.text() and registry.keys
+    settings_page.computer.open_with_remove.click()
+    assert 'Removed' in settings_page.computer.open_with_note.text()
     assert not any('VideoMultitool' in key for key in registry.keys)
 
 
 def test_settings_says_plainly_when_setting_up_fails(qtbot, settings_page, monkeypatch):
-    from app import settings_page as module
+    from app.settings.computer import section as module
     monkeypatch.setattr(module.system, 'IS_MAC', True)
 
     def refuse():
         raise MultitoolError('macOS did not accept the app as a choice for video files.')
     monkeypatch.setattr(module.fileassoc, 'set_up_mac', refuse)
-    settings_page.open_with_setup.click()
-    qtbot.waitUntil(lambda: settings_page.open_with_note.text().startswith('That did not work'), timeout=5000)
-    assert settings_page.open_with_note.property('role') == 'error' and settings_page.open_with_setup.isEnabled()
+    settings_page.computer.open_with_setup.click()
+    qtbot.waitUntil(lambda: settings_page.computer.open_with_note.text().startswith('That did not work'), timeout=5000)
+    assert settings_page.computer.open_with_note.property('role') == 'error' and settings_page.computer.open_with_setup.isEnabled()
 
 
 def test_the_first_file_is_handed_on_at_once_and_the_rest_of_the_selection_follows(qtbot, monkeypatch):

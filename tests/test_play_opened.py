@@ -62,7 +62,7 @@ def test_an_opened_file_plays_when_the_app_was_closed_and_when_it_is_open(start,
 @using('player')
 def test_switched_off_an_opened_file_stands_ready(start, qtbot, clips):
     window = start()
-    window.settings_page.play_opened.setChecked(False)
+    window.settings_page.player.play_opened.setChecked(False)
     window.incoming.add([clips[0]])
     player(window, qtbot, 'a.mp4', False)
     assert settings.current().get(settings.PLAY_OPENED) is False

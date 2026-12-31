@@ -1,27 +1,25 @@
-"""Every text of the app's self-update: Settings › Updates, the bottom-bar note, the restart question, the
+"""Every text of the app's self-update: Settings › General › Updates, the bottom-bar note, the restart question, the
 reasons an update stopped, and the log lines. English; the Spanish (Mexico) texts are in ``texts_es_mx.py``
 (``core.language``). Words in braces are filled in by the code.
 """
 from core import language
 
-# ----- Settings → Updates -----
+# ----- Settings → General → Updates -----
 GROUP_TITLE = 'Updates'
 THIS_VERSION = 'This copy: {version}'
-SOURCE_COPY = ('This copy runs from the project folder and is updated with git (git pull in that folder), not '
-               'from here.')
-NO_DOWNLOADS_HERE = 'There is no ready-made Video Multitool for this computer, so it cannot update itself here.'
+SOURCE_COPY = 'This copy runs from the project folder and is updated with git pull.'
+NO_DOWNLOADS_HERE = 'There is no ready-made Video Multitool for this computer, so it cannot update itself.'
 BUTTON_CHECK = 'Check for updates'
-CHECK_TIP = 'Look on GitHub, where the app is published, for a newer Video Multitool. Nothing is downloaded yet.'
+CHECK_TIP = 'Looks on GitHub. Nothing is downloaded yet.'
 BUTTON_UPDATE = 'Update'
-UPDATE_TIP = ('Download the new version, check it and test that it starts. Your settings, programs, videos and output '
-              'folder are not touched.')
+UPDATE_TIP = 'Your settings, videos and output folder are not touched.'
 UPDATE_NAME = 'Update to version {version}'           # screen-reader name of the Update button
 BUTTON_CANCEL = 'Cancel'
 CANCEL_NAME = 'Cancel the update'
 BUTTON_RESTART = 'Restart now'
-RESTART_TIP = 'Close Video Multitool and open the new version.'
+RESTART_TIP = 'Closes the app and opens the new version.'
 BUTTON_RELEASES = 'Open the releases page'
-RELEASES_TIP = 'Show every published version on GitHub, to download one by hand.'
+RELEASES_TIP = 'To download a version by hand.'
 NOTES_NAME = 'What is new in version {version}'       # screen-reader name of the notes box
 
 STATUS_CHECKING = 'Checking…'
@@ -30,7 +28,7 @@ STATUS_AVAILABLE = 'Version {version} is available.'
 STATUS_CHECK_FAILED = 'Could not check for updates: {reason}'
 STATUS_CANCELLED = 'Update cancelled. Nothing was changed.'
 STATUS_FAILED = 'The update stopped and nothing was changed: {reason}'
-STATUS_READY = 'Version {version} is downloaded and tested. Press Restart now to finish the update.'
+STATUS_READY = 'Version {version} is ready. Restart to finish.'
 STATUS_UPDATED = 'Updated from version {old} to {new}.'
 STATUS_NOT_FINISHED = 'The update to version {new} did not finish: {reason}'
 WHEN = '{day} {month}, {time}'                       # e.g. "11 December, 14:02"
@@ -48,8 +46,7 @@ STEP_READY = 'Ready: press Restart now to finish'
 
 # ----- the restart question -----
 RESTART_TITLE = 'Update ready'
-RESTART_QUESTION = ('Version {version} is downloaded and tested. Restart to finish the update?\n\nVideo Multitool '
-                    'closes and opens again in a few seconds. If anything goes wrong, version {old} is put back.')
+RESTART_QUESTION = 'Version {version} is ready. Restart now to finish the update?'
 BUTTON_LATER = 'Later'
 
 # ----- the bottom bar -----
@@ -57,7 +54,7 @@ NOTE_AVAILABLE = 'New version {version}'              # short: the bottom bar sh
 NOTE_READY = 'Version {version} is ready'
 NOTE_UPDATED = 'Updated to {version}'
 NOTE_NOT_FINISHED = 'Update to {version} not finished'
-NOTE_TIP = 'Open Settings › Version and updates.'
+NOTE_TIP = 'Open Settings › General.'
 
 # ----- why an update cannot start or stopped (nothing is changed in any of these cases) -----
 NOT_WRITABLE = ('Video Multitool cannot replace itself in {folder} ({reason}). Download the new version from the '

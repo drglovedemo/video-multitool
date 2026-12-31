@@ -21,7 +21,8 @@ from pathlib import Path
 import pytest
 from PySide6.QtWidgets import QLabel
 
-from app import texts as app_texts, window_texts
+from app import window_texts
+from app.settings.advanced import texts as advanced_texts
 from app.setup import install, runner, sources, texts
 from core import language, programs, proc, system
 from core.errors import Cancelled, ToolMissing
@@ -158,7 +159,7 @@ def test_the_programs_folder_is_next_to_the_test_settings_never_the_real_one(iso
 
 
 def test_lookup_order_is_settings_path_then_programs_folder_then_path(isolated_settings, empty_path, tmp_path):
-    with pytest.raises(ToolMissing, match='Settings › Programs'):
+    with pytest.raises(ToolMissing, match='Settings › Advanced'):
         proc.exe('ffmpeg')
     on_path = make_program(empty_path / programs.file_name('ffmpeg'))
     assert Path(proc.exe('ffmpeg')) == on_path
@@ -630,7 +631,7 @@ def test_a_missing_program_opens_the_setup_window_and_install_works(qtbot, empty
     assert setup.done_button.isDefault() and setup.done_button.property('role') == 'primary'
     assert window.bottom_bar.text.text() == 'Installed: Video engine (ffmpeg)'     # (not the last step, "Installing…")
     page = window.settings_page                 # Settings asks the new copies for their version after an install
-    qtbot.waitUntil(lambda: page.programs_summary.text() == app_texts.PROGRAMS_ALL_FOUND, timeout=15000)
+    qtbot.waitUntil(lambda: page.advanced.programs_summary.text() == advanced_texts.PROGRAMS_ALL_FOUND, timeout=15000)
     assert window.offer_setup() is None                     # nothing missing any more: no window
     setup.done_button.click()
     assert not setup.isVisible()
@@ -686,7 +687,7 @@ def test_cancel_stops_an_install_and_install_comes_back(qtbot, empty_path, windo
 @pytest.mark.gui
 def test_settings_offers_install_for_missing_programs_and_run_setup_again(qtbot, empty_path, windows_recipes,
                                                                         fake_install, isolated_settings):
-    from app.settings_page import SettingsPage
+    from app.settings.page import SettingsPage
     from core.bus import Bus
     from core.jobs import JobManager
     from core.safety import current_guard
@@ -695,13 +696,13 @@ def test_settings_offers_install_for_missing_programs_and_run_setup_again(qtbot,
     lines = []
     page = SettingsPage(Context(isolated_settings, JobManager(), Bus(), lines.append, current_guard))
     qtbot.addWidget(page)                       # not shown: showing it would start the stand-in programs
-    page.show_programs(page._check_number, {'ffmpeg': (True, '9.1'), 'ffprobe': (False, 'not found')})
-    visible = {name: b.text() for name, b in page.install_buttons.items() if not b.isHidden()}
+    page.advanced.show_programs(page.advanced._check_number, {'ffmpeg': (True, '9.1'), 'ffprobe': (False, 'not found')})
+    visible = {name: b.text() for name, b in page.advanced.install_buttons.items() if not b.isHidden()}
     assert visible == {'ffprobe': texts.BUTTON_INSTALL}     # (no Update for the other one meanwhile)
-    assert page.install_buttons['ffprobe'].accessibleName() == 'Install ffprobe'
-    page.install_buttons['ffprobe'].click()
+    assert page.advanced.install_buttons['ffprobe'].accessibleName() == 'Install ffprobe'
+    page.advanced.install_buttons['ffprobe'].click()
     finished(qtbot, page.installs, 'ffmpeg')
-    visible = {name: b.text() for name, b in page.install_buttons.items() if not b.isHidden()}
+    visible = {name: b.text() for name, b in page.advanced.install_buttons.items() if not b.isHidden()}
     assert visible == {'ffmpeg': texts.BUTTON_UPDATE}       # both there: one Update for the two
     setup = page.open_setup()
     assert setup.isVisible() and page.open_setup() is setup            # one window, shown again
@@ -720,7 +721,7 @@ def test_after_an_install_a_settings_path_that_is_gone_is_cleared(qtbot, empty_p
     finished(qtbot, setup.installs, 'ffmpeg')
     assert isolated_settings.get('tool_paths')['ffmpeg'] == ''
     assert Path(proc.exe('ffmpeg')) == own('ffmpeg')
-    assert window.settings_page.paths['ffmpeg'].text() == ''
+    assert window.settings_page.advanced.paths['ffmpeg'].text() == ''
     qtbot.waitUntil(lambda: any('no longer exists' in line for line in window.log_view.toPlainText().splitlines()),
                     timeout=5000)
 
@@ -734,10 +735,10 @@ def test_settings_notices_an_install_that_ends_at_once(qtbot, empty_path, window
     isolated_settings.set('tool_paths', {'ffmpeg': gone, 'ffprobe': ''})
     window = window_with(qtbot)
     page = window.settings_page
-    assert page.paths['ffmpeg'].text() == gone
+    assert page.advanced.paths['ffmpeg'].text() == gone
     monkeypatch.setattr(Job, 'start', Job._run)             # the whole job runs inside start()
     page.installs.start('ffmpeg')
-    assert isolated_settings.get('tool_paths')['ffmpeg'] == '' and page.paths['ffmpeg'].text() == ''
+    assert isolated_settings.get('tool_paths')['ffmpeg'] == '' and page.advanced.paths['ffmpeg'].text() == ''
 
 
 @pytest.mark.gui
@@ -748,8 +749,8 @@ def test_where_nothing_can_be_downloaded_the_window_says_how_to_install_by_hand(
     row = setup.rows['ffmpeg']
     assert sources.manual('ffmpeg') in row.status.text() and not row.action.isVisible()
     page = window.settings_page
-    page.show_programs(page._check_number, {'ffmpeg': (True, '1'), 'ffprobe': (False, 'not found')})
-    assert page.install_buttons['ffprobe'].isHidden()
+    page.advanced.show_programs(page.advanced._check_number, {'ffmpeg': (True, '1'), 'ffprobe': (False, 'not found')})
+    assert page.advanced.install_buttons['ffprobe'].isHidden()
 
 
 # ---------- real downloads (only with --online) ----------

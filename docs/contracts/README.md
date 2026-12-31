@@ -14,6 +14,8 @@ changing a contract means checking everyone who uses it (`grep` the names) in th
 | File safety and output | [safety.md](safety.md) |
 | Details inside video files | [tags.md](tags.md) |
 | Background jobs | [jobs.md](jobs.md) |
+| Settings: its sections, a new row, what the window uses | [settings.md](settings.md) |
+| The main window: a line above the bottom bar, files from outside, when Settings is built | [window.md](window.md) |
 
 Each page has its own contract in its folder: `tools/<id>/contract.md`. Folders that hold only a contract are pages that are
 planned but not built; the app does not show them.

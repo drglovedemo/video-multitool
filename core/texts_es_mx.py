@@ -46,8 +46,8 @@ TAKEN_MEANWHILE = ('Otro programa puso un archivo nuevo en “{name}” mientras
 
 # ----- core.proc -----
 PATH_GONE = '{name} no está donde dice Configuración: {path}'
-NOT_FOUND = 'Falta el motor de video (ffmpeg). Instálalo en Configuración › Programas.'
-CANNOT_START = '{program} está dañado o no puede iniciarse en esta computadora. Vuelve a instalarlo en Configuración › Programas.'
+NOT_FOUND = 'Falta el motor de video (ffmpeg). Instálalo en Configuración › Avanzado.'
+CANNOT_START = '{program} está dañado o no puede iniciarse en esta computadora. Vuelve a instalarlo en Configuración › Avanzado.'
 CANNOT_START_DETAILS = 'No se puede iniciar {program}: {reason}'
 NOT_A_PROGRAM = 'el archivo está dañado o no es un programa.'
 TOO_SLOW = '{program} tardó más de {seconds} s y se detuvo.'

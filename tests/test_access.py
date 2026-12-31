@@ -246,25 +246,25 @@ def test_activity_does_not_grab_the_focus_when_the_mouse_opens_it(qtbot, window)
 
 def test_settings_controls_have_names_and_their_labels_point_at_them(qtbot, window):
     page = window.settings_page
-    assert page.output.accessibleName() == 'Output folder'
+    assert page.files.output.accessibleName() == 'Output folder'
     for name in ('ffmpeg', 'ffprobe'):
-        assert page.paths[name].accessibleName() == f'Where {name} is'
+        assert page.advanced.paths[name].accessibleName() == f'Where {name} is'
     browse = {button.accessibleName() for button in page.findChildren(QAbstractButton)}
     assert {'Choose the file of ffmpeg', 'Choose the file of ffprobe', 'Choose the output folder',
             'Open the output folder', 'Check the programs again', 'Refresh the list of created files'} <= browse
-    assert page.parallel_files.accessibleName() == 'Videos at once'
-    assert page.test_suite.accessibleName() == 'Which tests to run'
-    assert page.table.accessibleName() == 'Files created in this output folder'
+    assert page.advanced.parallel_files.accessibleName() == 'Videos at once'
+    assert page.advanced.test_suite.accessibleName() == 'Which tests to run'
+    assert page.files.table.accessibleName() == 'Files created in this output folder'
     buddies = {label.text(): label.buddy() for label in page.findChildren(QLabel) if label.buddy()}
-    assert buddies['ffmpeg'] is page.paths['ffmpeg'] and buddies['Videos at once'] is page.parallel_files
-    assert buddies['Test'] is page.test_suite
+    assert buddies['ffmpeg'] is page.advanced.paths['ffmpeg'] and buddies['Videos at once'] is page.advanced.parallel_files
+    assert buddies['Test'] is page.advanced.test_suite
 
 
 def test_program_check_results_say_which_program_they_belong_to(qtbot, window):
     page = window.settings_page
-    page.show_programs(page._check_number, {'ffmpeg': (True, 'ffmpeg 7.1'), 'ffprobe': (False, 'not found')})
-    assert page.status['ffmpeg'].accessibleName() == 'ffmpeg: found, ffmpeg 7.1'
-    assert page.status['ffprobe'].accessibleName() == 'ffprobe: problem: not found'
+    page.advanced.show_programs(page.advanced._check_number, {'ffmpeg': (True, 'ffmpeg 7.1'), 'ffprobe': (False, 'not found')})
+    assert page.advanced.status['ffmpeg'].accessibleName() == 'ffmpeg: found, ffmpeg 7.1'
+    assert page.advanced.status['ffprobe'].accessibleName() == 'ffprobe: problem: not found'
 
 
 def test_each_activity_job_has_its_own_cancel_and_progress_names(qtbot, window):

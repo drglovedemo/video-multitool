@@ -1,23 +1,21 @@
 """Spanish (Mexico) texts of ``app/update/texts.py``: same names, same {fields}. Informal "tú"."""
 
-# ----- Settings → Updates -----
+# ----- Settings → General → Updates -----
 GROUP_TITLE = 'Actualizaciones'
 THIS_VERSION = 'Esta copia: {version}'
-SOURCE_COPY = ('Esta copia se ejecuta desde la carpeta del proyecto y se actualiza con git (git pull en esa carpeta), '
-               'no desde aquí.')
-NO_DOWNLOADS_HERE = 'No hay un Video Multitool listo para esta computadora, así que aquí no puede actualizarse solo.'
+SOURCE_COPY = 'Esta copia se ejecuta desde la carpeta del proyecto y se actualiza con git pull.'
+NO_DOWNLOADS_HERE = 'No hay un Video Multitool listo para esta computadora, así que no puede actualizarse solo.'
 BUTTON_CHECK = 'Buscar actualizaciones'
-CHECK_TIP = 'Busca en GitHub, donde se publica la app, un Video Multitool más nuevo. Todavía no se descarga nada.'
+CHECK_TIP = 'Busca en GitHub. Todavía no se descarga nada.'
 BUTTON_UPDATE = 'Actualizar'
-UPDATE_TIP = ('Descarga la versión nueva, la revisa y prueba que arranque. Tu configuración, tus programas, tus '
-              'videos y tu carpeta de salida no se tocan.')
+UPDATE_TIP = 'Tu configuración, tus videos y tu carpeta de salida no se tocan.'
 UPDATE_NAME = 'Actualizar a la versión {version}'
 BUTTON_CANCEL = 'Cancelar'
 CANCEL_NAME = 'Cancelar la actualización'
 BUTTON_RESTART = 'Reiniciar ahora'
-RESTART_TIP = 'Cierra Video Multitool y abre la versión nueva.'
+RESTART_TIP = 'Cierra la app y abre la versión nueva.'
 BUTTON_RELEASES = 'Abrir la página de versiones'
-RELEASES_TIP = 'Muestra en GitHub todas las versiones publicadas, para descargar una a mano.'
+RELEASES_TIP = 'Para descargar una versión a mano.'
 NOTES_NAME = 'Novedades de la versión {version}'
 
 STATUS_CHECKING = 'Buscando…'
@@ -26,7 +24,7 @@ STATUS_AVAILABLE = 'Hay una versión {version} disponible.'
 STATUS_CHECK_FAILED = 'No se pudo buscar actualizaciones: {reason}'
 STATUS_CANCELLED = 'Actualización cancelada. No se cambió nada.'
 STATUS_FAILED = 'La actualización se detuvo y no se cambió nada: {reason}'
-STATUS_READY = 'La versión {version} está descargada y probada. Presiona Reiniciar ahora para terminar de actualizar.'
+STATUS_READY = 'La versión {version} está lista. Reinicia para terminar.'
 STATUS_UPDATED = 'Se actualizó de la versión {old} a la {new}.'
 STATUS_NOT_FINISHED = 'La actualización a la versión {new} no terminó: {reason}'
 WHEN = '{day} de {month}, {time}'
@@ -44,9 +42,7 @@ STEP_READY = 'Lista: presiona Reiniciar ahora para terminar'
 
 # ----- the restart question -----
 RESTART_TITLE = 'Actualización lista'
-RESTART_QUESTION = ('La versión {version} está descargada y probada. ¿Reiniciar para terminar de actualizar?\n\n'
-                    'Video Multitool se cierra y se vuelve a abrir en unos segundos. Si algo sale mal, se regresa la '
-                    'versión {old}.')
+RESTART_QUESTION = 'La versión {version} está lista. ¿Reiniciar ahora para terminar de actualizar?'
 BUTTON_LATER = 'Más tarde'
 
 # ----- the bottom bar -----
@@ -54,7 +50,7 @@ NOTE_AVAILABLE = 'Nueva versión {version}'
 NOTE_READY = 'La versión {version} está lista'
 NOTE_UPDATED = 'Actualizado a {version}'
 NOTE_NOT_FINISHED = 'Actualización a {version} sin terminar'
-NOTE_TIP = 'Abre Configuración › Versión y actualizaciones.'
+NOTE_TIP = 'Abre Configuración › General.'
 
 # ----- why an update cannot start or stopped -----
 NOT_WRITABLE = ('Video Multitool no puede reemplazarse a sí mismo en {folder} ({reason}). Mejor descarga la versión '

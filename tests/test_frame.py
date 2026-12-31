@@ -146,22 +146,25 @@ def test_the_words_at_the_bottom_go_over_and_news_of_the_same_job_are_there_at_o
 
 def test_a_fold_in_settings_opens_and_closes_as_one_movement(window, qtbot, moving, app_look):
     window.show_tool('settings')
-    calm(qtbot)
     page = window.settings_page
-    row, area = page.programs_row, page.scroll
-    height = area.widget().height()
-    goes_softly(qtbot, area, lambda: row.set_open(True), moving, below=page.language)
+    page.overview.open('advanced')
     calm(qtbot)
-    assert row.is_open() and row.body.isVisible() and area.widget().height() > height
-    goes_softly(qtbot, area, lambda: row.set_open(False), moving, below=page.language)
+    row, area = page.advanced.programs_row, page.scroll
+    body = page.overview.bodies['advanced']
+    height = body.height()
+    goes_softly(qtbot, area, lambda: row.set_open(True), moving, below=page.advanced.tests_row)
     calm(qtbot)
-    assert not row.is_open() and not row.body.isVisible() and area.widget().height() == height
+    assert row.is_open() and row.body.isVisible() and body.height() > height
+    goes_softly(qtbot, area, lambda: row.set_open(False), moving, below=page.advanced.tests_row)
+    calm(qtbot)
+    assert not row.is_open() and not row.body.isVisible() and body.height() == height
 
 
 def test_a_fold_turns_round_half_way(window, qtbot, moving):
     window.show_tool('settings')
+    window.settings_page.overview.open('advanced')
     calm(qtbot)
-    row = window.settings_page.programs_row
+    row = window.settings_page.advanced.programs_row
     row.set_open(True)
     QTest.qWait(60)
     row.set_open(False)
@@ -169,16 +172,13 @@ def test_a_fold_turns_round_half_way(window, qtbot, moving):
     assert not row.is_open() and not row.body.isVisible()
 
 
-def test_the_version_stands_last_in_settings(window, qtbot):
+def test_the_update_note_leads_to_the_updates(window, qtbot):
     page = window.settings_page
     window.show_tool('settings')
     calm(qtbot)
-    boxes = [page.updates_box, page.test_row if hasattr(page, 'test_row') else page.programs_row]
-    lower = [box.mapTo(page.scroll.widget(), QPoint(0, 0)).y() for box in boxes]
-    assert lower[0] > lower[1]
     page.show_updates()
     calm(qtbot)
-    place = page.updates_box.mapTo(page.scroll.viewport(), QPoint(0, 0)).y()
+    place = page.general.updates_box.mapTo(page.scroll.viewport(), QPoint(0, 0)).y()
     assert 0 <= place < page.scroll.viewport().height()
 
 

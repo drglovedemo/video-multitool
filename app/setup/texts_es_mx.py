@@ -6,18 +6,17 @@ WELCOME_INTRO = ('Convierte, recorta, une y reproduce los videos de esta computa
                  'como están, a menos que elijas cambiarlos.')
 STEP = 'Paso {number} de {count}'
 LANGUAGE_TITLE = 'Idioma'
-LANGUAGE_INTRO = 'Elige tu idioma. Puedes cambiarlo después en Configuración › Aplicación.'
+LANGUAGE_INTRO = 'Puedes cambiarlo después en Configuración › General.'
 
 # ----- the second step: light or dark -----
 LOOK_TITLE = 'Claro u oscuro'
 APPEARANCE_CHOICES = {'system': 'Igual que esta computadora', 'light': 'Claro', 'dark': 'Oscuro'}
-LOOK_LATER = 'Puedes cambiarlo después en Configuración › Aplicación.'
+LOOK_LATER = 'Puedes cambiarlo después en Configuración › Apariencia.'
 BUTTON_BACK = 'Atrás'
 
 # ----- the setup window -----
 WINDOW_TITLE = 'Preparar la app'
-INTRO = ('Para trabajar con videos, la app necesita un programa de ayuda gratuito. Haz clic en Instalar y se descarga a la carpeta '
-         'de la app. Nada más cambia en esta computadora.')
+INTRO = 'Para trabajar con videos, la app necesita un programa de ayuda gratuito. Va a la carpeta de la app; nada más cambia.'
 INTRO_READY = 'Estos programas de ayuda gratuitos hacen una parte del trabajo de la app.'
 UNIT_NAMES = {'ffmpeg': 'Motor de video (ffmpeg)'}
 PURPOSE = {'ffmpeg': 'La app lo usa para abrir, cambiar y guardar videos.'}
@@ -28,12 +27,12 @@ FROM = 'Gratis, de {publisher}'
 PUBLISHERS = {"Gyan's GitHub releases": 'Gyan, en GitHub', 'ffmpeg.martin-riedl.de': 'Martin Riedl'}
 STATUS_INSTALLED = 'Instalado'
 STATUS_MISSING = 'Todavía no está instalado'
-STATUS_BROKEN = 'Instalado, pero no arranca. Haz clic en Reinstalar para tener una copia nueva.'
+STATUS_BROKEN = 'Instalado, pero no arranca. Haz clic en Reinstalar.'
 STATUS_MISSING_MANUAL = 'Todavía no está instalado. {manual}'
 STATUS_WAITING = 'Iniciando…'
 STATUS_CANCELLED = 'Cancelado. No se instaló nada.'
-WITHOUT = 'Puedes seguir sin él, pero la app no puede trabajar con videos hasta que se instale el motor de video.'
-GOES_ON = 'Ya puedes seguir. La descarga continúa en segundo plano.'
+WITHOUT = 'Sin el motor de video, la app no puede trabajar con videos.'
+GOES_ON = 'Ya puedes seguir. La descarga continúa.'
 APP_READY = 'La app está lista para usarse.'
 ALL_READY = 'Todo está listo.'
 UNEXPECTED = 'No funcionó, así que no se instaló nada. Revisa tu conexión a internet y presiona Reintentar.'
@@ -44,7 +43,7 @@ BUTTON_UPDATE = 'Actualizar'
 BUTTON_TRY_AGAIN = 'Reintentar'
 BUTTON_CANCEL = 'Cancelar'
 BUTTON_CONTINUE = 'Continuar'
-CONTINUE_TIP = 'Cierra esta ventana. Las instalaciones en curso siguen; Actividad las muestra.'
+CONTINUE_TIP = 'Las instalaciones en curso siguen.'
 INSTALL_NAME = 'Instalar {unit}'
 REINSTALL_NAME = 'Reinstalar {unit}'
 UPDATE_NAME = 'Actualizar {unit}'
@@ -65,13 +64,8 @@ STATUS_TESTING = 'Probando que funcione…'
 STATUS_PLACING = 'Instalando…'
 JOB_INSTALLED = 'Instalado: {unit}'
 
-# ----- Settings → Programs -----
-RUN_SETUP_AGAIN = 'Repetir la configuración inicial'
-RUN_SETUP_AGAIN_TIP = 'Elige el idioma, y ve o instala lo que la app descarga.'
-INSTALL_TIP = 'Descarga el motor de video (ffmpeg) de {publisher} a la carpeta de la app.'
-REINSTALL_TIP = ('Descarga otra vez el motor de video (ffmpeg) de {publisher}. La copia que no funciona se reemplaza cuando la nueva ya se '
-                 'probó.')
-UPDATE_TIP = ('Consigue el motor de video (ffmpeg) más nuevo de {publisher}. La copia de la app se reemplaza cuando la nueva ya se probó.')
+# ----- Settings → Advanced -----
+INSTALL_TIP = 'De {publisher}, a la carpeta de la app.'
 
 # ----- why an install failed -----
 NOT_HERE = 'La app no puede instalar sola el motor de video (ffmpeg) en esta computadora. {manual}'
@@ -79,21 +73,21 @@ NO_CONNECTION = 'No se pudo llegar al sitio de descarga: {reason}. Revisa la con
 NOT_SECURE = ('La conexión con el sitio de descarga no era segura, así que no se descargó nada. Revisa que la fecha y la hora de '
               'esta computadora estén bien e inténtalo de nuevo.')
 HTTP_ERROR = ('El sitio de descarga tiene un problema en este momento, así que no se instaló nada. Inténtalo en un rato. Si sigue '
-              'pasando, busca una versión más nueva de Video Multitool en Configuración › Aplicación.')
+              'pasando, busca una versión más nueva de Video Multitool en Configuración › General.')
 MOVED = ('La descarga se cambió a otro sitio web, así que por seguridad no se descargó nada. Busca una versión más nueva de Video '
-         'Multitool en Configuración › Aplicación.')
+         'Multitool en Configuración › General.')
 NOT_HTTPS = 'El sitio de descarga usó una conexión que no es segura, así que la descarga se detuvo. Inténtalo más tarde.'
 TOO_BIG = 'La descarga es mucho más grande de lo que debería, así que se detuvo. Inténtalo más tarde.'
 CUT_OFF = 'La descarga se detuvo antes de terminar. Revisa la conexión a internet e inténtalo de nuevo.'
 NO_CHECKSUM = 'La app no pudo asegurarse de que esta sea la descarga verdadera, así que no se instaló. Inténtalo más tarde.'
 BAD_CHECKSUM = 'La descarga llegó dañada o cambiada, así que no se instaló. Inténtalo de nuevo.'
 BAD_ARCHIVE = ('La descarga no es lo que la app esperaba, así que no se instaló. Inténtalo más tarde o busca una versión más nueva de '
-               'Video Multitool en Configuración › Aplicación.')
+               'Video Multitool en Configuración › General.')
 BAD_SIGNATURE = 'La app no pudo asegurarse de quién hizo esta descarga, así que no se instaló. Inténtalo más tarde.'
 DOES_NOT_RUN = ('El motor de video se descargó pero no arranca en esta computadora, así que no se instaló. Quizá un antivirus lo '
                 'detiene. Reinicia la computadora e inténtalo de nuevo.')
 NO_RELEASE_FILE = ('La descarga ya no está donde estaba, así que no se descargó nada. Inténtalo más tarde o busca una versión más '
-                   'nueva de Video Multitool en Configuración › Aplicación.')
+                   'nueva de Video Multitool en Configuración › General.')
 BUSY = ('El motor de video se está usando en este momento, así que se dejó como estaba. Espera a que la app termine tus videos '
         'e inténtalo de nuevo.')
 ALREADY_NEWEST = 'Ya tienes el motor de video más nuevo.'

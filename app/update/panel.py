@@ -1,11 +1,11 @@
-"""Settings → Updates and the restart question. Shows ``runner.Updates``; does no work itself."""
+"""Settings → General → Updates and the restart question. Shows ``runner.Updates``; does no work itself."""
 from __future__ import annotations
 
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QHBoxLayout, QMessageBox, QProgressBar, QTextBrowser, QWidget
 
-from core import __version__, shown_version
+from core import shown_version
 from core.widgets import SettingRow, button, keep_until_closed, label, set_icon, set_role
 
 from ..parts import StatusLabel, box_icon
@@ -20,7 +20,7 @@ def open_releases_page():
 
 
 class UpdatesBox(SettingRow):
-    """Settings → Version and updates (a settings row): version, Check for updates, and once a newer
+    """Settings → General → Updates (a settings row): version, Check for updates, and once a newer
     version is found: its notes and Update (Cancel while it runs, Restart now once it is ready) under the row. The
     source version only says it is updated with git."""
 
@@ -124,10 +124,10 @@ class UpdatesBox(SettingRow):
 
 def ask_restart(parent, updates: runner.Updates) -> QMessageBox:
     """"Restart to finish the update?" It does not wait (the window keeps working); Later leaves Restart now in
-    Settings → Updates."""
+    Settings → General."""
     version = updates.prepared.release.version if updates.prepared else ''
     box = QMessageBox(QMessageBox.Icon.Question, texts.RESTART_TITLE,
-                      texts.RESTART_QUESTION.format(version=version, old=__version__), parent=parent)
+                      texts.RESTART_QUESTION.format(version=version), parent=parent)
     restart = box.addButton(texts.BUTTON_RESTART, QMessageBox.ButtonRole.AcceptRole)
     box.addButton(texts.BUTTON_LATER, QMessageBox.ButtonRole.RejectRole)
     box.setDefaultButton(restart)

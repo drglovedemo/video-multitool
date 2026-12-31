@@ -178,7 +178,7 @@ def test_a_switch_restyles_each_widget_twice_and_ends_as_it_started(qtbot, qapp,
 
 def test_the_settings_choice_switches_the_app_and_is_saved(window, qapp):
     page = window.settings_page
-    page.appearance.setCurrentIndex(page.appearance.findData('dark'))
+    page.look.appearance.setCurrentIndex(page.look.appearance.findData('dark'))
     assert theme.current() == 'dark' and settings.current().get('appearance') == 'dark'
-    page.appearance.setCurrentIndex(page.appearance.findData('light'))
+    page.look.appearance.setCurrentIndex(page.look.appearance.findData('light'))
     assert theme.current() == 'light'

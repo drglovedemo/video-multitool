@@ -1,4 +1,4 @@
-"""The app's own programs can be repaired and updated from Settings → Programs and the setup window.
+"""The app's own programs can be repaired and updated from Settings → Advanced and the setup window.
 
 Built on ``tests/test_setup.py``: downloads come from its fake ``Web`` and the stand-in programs live in the test's own
 settings folder. Nothing here uses the internet or starts a real program.
@@ -154,14 +154,14 @@ def test_the_newest_version_is_not_downloaded_again(recipes, empty_path, monkeyp
 
 @pytest.fixture
 def page(qtbot, isolated_settings, windows_recipes, empty_path):    # noqa: F811
-    from app.settings_page import SettingsPage
+    from app.settings.page import SettingsPage
     from core.bus import Bus
     from core.jobs import JobManager
     from core.safety import current_guard
     from core.toolkit import Context
     made = SettingsPage(Context(isolated_settings, JobManager(), Bus(), lambda _line: None, current_guard))
     qtbot.addWidget(made)                       # not shown: showing it would start the stand-in programs
-    made.check_programs = lambda: None
+    made.advanced.check_programs = lambda: None
     return made
 
 
@@ -170,7 +170,7 @@ def report(**changes) -> dict:
 
 
 def offered(page) -> dict:
-    return {name: b.text() for name, b in page.install_buttons.items() if not b.isHidden()}
+    return {name: b.text() for name, b in page.advanced.install_buttons.items() if not b.isHidden()}
 
 
 @pytest.mark.gui
@@ -178,10 +178,10 @@ def test_a_copy_that_does_not_start_gets_reinstall_and_the_setup_window_says_so(
     _behaviour, calls = fake_install
     for name in programs.NEEDED:
         make_program(own(name))
-    page.show_programs(page._check_number, report(ffprobe=(False, 'Cannot start ffprobe.exe: it is damaged')))
+    page.advanced.show_programs(page.advanced._check_number, report(ffprobe=(False, 'Cannot start ffprobe.exe: it is damaged')))
     assert offered(page) == {'ffprobe': 'Reinstall'}        # (no Update beside it until both work)
-    button = page.install_buttons['ffprobe']
-    assert button.accessibleName() == 'Reinstall ffprobe' and 'again' in button.toolTip()
+    button = page.advanced.install_buttons['ffprobe']
+    assert button.accessibleName() == 'Reinstall ffprobe'
     setup = page.open_setup(language_step=False)
     row = setup.rows['ffmpeg']
     assert row.status.text() == texts.STATUS_BROKEN and row.status.property('role') == 'error'
@@ -203,19 +203,19 @@ def test_update_gets_the_newest_of_the_apps_own_copies_only(qtbot, page, monkeyp
     monkeypatch.setattr(install, 'install', fake)
     for name in BOTH:
         make_program(empty_path / programs.file_name(name))     # installed by the user, found through PATH
-    page.show_programs(page._check_number, report())
+    page.advanced.show_programs(page.advanced._check_number, report())
     assert offered(page) == {}                                  # theirs are left alone
     for name in BOTH:
         make_program(own(name))
-    page.show_programs(page._check_number, report())
+    page.advanced.show_programs(page.advanced._check_number, report())
     assert offered(page) == {'ffmpeg': 'Update'}                # one for the two
-    page.install_buttons['ffmpeg'].click()
+    page.advanced.install_buttons['ffmpeg'].click()
     finished(qtbot, page.installs, 'ffmpeg')
     assert page.installs.job('ffmpeg').state == DONE
     assert asked == [('ffmpeg', ['ffmpeg', 'ffprobe'], True, True)]
     # a path the user set in Settings wins over any copy, so there is nothing to offer for it
     settings.current().set('tool_paths', {name: str(empty_path / programs.file_name(name)) for name in BOTH})
-    page.show_programs(page._check_number, report())
+    page.advanced.show_programs(page.advanced._check_number, report())
     assert offered(page) == {}
 
 

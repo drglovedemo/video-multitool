@@ -11,7 +11,7 @@ LENGTH_UNKNOWN = 'No se puede leer la duración de este video, así que no se pu
 DOLBY_VISION_ONLY = ('Los colores de este tipo de video Dolby Vision no se pueden convertir: saldría verde y morado. No se '
                      'creó nada.')
 NO_HDR_FILTER = ('El motor de video de esta computadora no puede cambiar el HDR a colores normales. Vuelve a instalarlo en '
-                 'Configuración › Programas.')
+                 'Configuración › Avanzado.')
 CHECK_UNREADABLE = 'El video terminado no se pudo leer, así que no se guardó.'
 CHECK_NO_PICTURE = 'El archivo terminado no tenía imagen, así que no se guardó.'
 CHECK_TOO_BIG = 'El video terminado pesó {made}, más de {wanted}, así que no se guardó. Prueba con un peso un poco mayor.'

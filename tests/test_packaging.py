@@ -13,8 +13,9 @@ from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 from packaging.version import Version
 
-from app import autostart, checkup, fileassoc, launch, registry, shortcut, startcheck, texts
-from app.settings_page import SettingsPage
+from app import autostart, checkup, fileassoc, launch, registry, shortcut, startcheck
+from app.settings.advanced import texts as advanced_texts
+from app.settings.page import SettingsPage
 from app.window import MainWindow
 from core import __version__, fonts, icons, identity, settings, system, theme
 from packager import check, recipe, release
@@ -226,14 +227,14 @@ def test_a_packaged_copy_checks_itself_in_the_place_of_the_tests(qtbot, packaged
     window = MainWindow()
     qtbot.addWidget(window)
     page = window.findChild(SettingsPage)
-    assert page.test_button.isEnabled() and page.test_suite.parentWidget().isHidden()
-    assert page.test_button.text() == page.tests_row.title.text() == texts.CHECK_APP
+    assert page.advanced.test_button.isEnabled() and page.advanced.test_suite.parentWidget().isHidden()
+    assert page.advanced.test_button.text() == page.advanced.tests_row.title.text() == advanced_texts.CHECK_APP
     good = checkup.Result([checkup.Finding('All pages load')])
     monkeypatch.setattr(checkup, 'run', lambda job: good)
-    page.test_button.click()
-    qtbot.waitUntil(lambda: page.test_result.text() == texts.CHECK_ALL_GOOD, timeout=5000)
-    assert page.test_button.isEnabled() and not page.test_details.isHidden()
-    shown = page.show_test_details()
+    page.advanced.test_button.click()
+    qtbot.waitUntil(lambda: page.advanced.test_result.text() == advanced_texts.CHECK_ALL_GOOD, timeout=5000)
+    assert page.advanced.test_button.isEnabled() and not page.advanced.test_details.isHidden()
+    shown = page.advanced.show_test_details()
     assert '✓ All pages load' in shown.body.toPlainText()
     shown.close()
 

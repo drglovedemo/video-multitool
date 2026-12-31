@@ -46,12 +46,12 @@ On the [Releases page](https://github.com/drglovedemo/video-multitool/releases/l
   signed: open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
 The first time it starts, a setup window asks for your language and whether the app is light or dark (you can change both later
-in **Settings → App**). Then it lists what the app can download, each free and with its size. Nothing is downloaded without a click:
+in **Settings**). Then it lists what the app can download, each free and with its size. Nothing is downloaded without a click:
 
 - **Video engine (ffmpeg)**, needed: it does the work on videos (about 265 MB on Windows, 57 MB on a Mac).
 - **Subtitles from speech (Whisper)**, optional: it writes down what people say in a video (about 200 MB). You can also get it later on the Subtitles page.
 
-Both are checked before use. To see the window again: **Settings → Programs → Run setup again**. New versions: **Settings → Version and updates → Check for updates**.
+Both are checked before use. To see the window again: **Settings → General → Run setup again**. New versions: **Settings → General → Check for updates**.
 
 ## Use it
 
@@ -70,7 +70,7 @@ around the picture, and press **Make video**. **Start here** and **End here** us
 the picture you see, or one every few seconds; *Sheet* puts pictures from the whole video on one page.
 
 **Player:** drop videos, music or folders; they join the queue. Double-click one to play it. Files opened with the app (a double-click, "Open with") go here too and play at once;
-**Settings → App → Play at once when I double-click a video** switches that off. Subtitle files beside a video are shown by themselves, and long films go on
+**Settings → Player → Play at once when I double-click a video** switches that off. The last list is there again at the next start, unless you switch that off too. Subtitle files beside a video are shown by themselves, and long films go on
 where you left them.
 
 **Library:** add a folder; choose a video to see what is inside it. Change its title, year, show, season, episode or cover and save a copy. Choose
@@ -106,6 +106,9 @@ The pages under **Extras**:
 | Ctrl+O, Ctrl+S | open a video, save |
 
 F1 lists all shortcuts.
+
+**Settings** (the gear) shows six sections and how each of them stands. Type in **Find a setting** (Ctrl+F) to get to one at once, such as "dark mode" or
+"folder"; another click on the gear, or Esc, leads back.
 
 ## Good to know
 

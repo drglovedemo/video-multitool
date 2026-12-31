@@ -9,7 +9,8 @@ from PySide6.QtGui import QAccessible, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSlider, QAbstractSpinBox, QApplication, QComboBox,
                                QFileDialog, QHeaderView, QLineEdit, QScrollArea, QScrollBar, QWidget)
 
-from app import registry, settings_page
+from app import registry
+from app.settings.advanced import section as advanced
 from app.setup import runner, sources
 from app.setup import texts as setup_texts
 from app.window import MINIMUM_SIZE, MainWindow, default_size
@@ -138,8 +139,12 @@ def test_quiet_buttons_have_a_hover_shade():
 def test_settings_page_scrolls_instead_of_squeezing(qtbot, window):
     window.resize(*MINIMUM_SIZE)
     window.show_tool('settings')
-    qtbot.wait(30)
     page = window.settings_page
+    page.overview.open('advanced')
+    for row in (page.advanced.programs_row, page.advanced.tests_row):
+        row.set_open(True)
+    page.overview.box.setText('a')              # the longest there is: most settings of every section
+    qtbot.wait(30)
     scroll = page.findChild(QScrollArea)
     content = scroll.widget()
     assert scroll.verticalScrollBar().maximum() > 0 and scroll.horizontalScrollBar().maximum() == 0
@@ -150,9 +155,9 @@ def test_settings_page_scrolls_instead_of_squeezing(qtbot, window):
 def test_a_missing_program_says_what_can_be_done_on_this_computer(monkeypatch, installable):
     def gone(name):
         raise ToolNotFound(name)
-    monkeypatch.setattr(settings_page.proc, 'version', gone)
+    monkeypatch.setattr(advanced.proc, 'version', gone)
     monkeypatch.setattr(runner, 'can_install', lambda unit: installable)
-    for found, text in settings_page.program_report().values():
+    for found, text in advanced.program_report().values():
         assert not found and (setup_texts.BUTTON_INSTALL + ',' in text) == installable and 'Browse…' in text
 
 

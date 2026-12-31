@@ -101,6 +101,7 @@ class PageButton(SteadyButton):
 class Navigator(QWidget):
     """``before_open`` (optional) is called with a page's number before it shows (the window builds waiting pages there)."""
     changed = Signal(int)
+    clicked_again = Signal(int)         # the name of the page that is open already was clicked
 
     def __init__(self, stack: QStackedWidget, parent=None):
         super().__init__(parent)
@@ -133,7 +134,7 @@ class Navigator(QWidget):
         page = _Page(title, section, tip, icon)
         if section != EXTRAS:
             page.button = self._button(title, tip, icon)
-            page.button.clicked.connect(lambda: self.open(index))
+            page.button.clicked.connect(lambda: self._clicked(index))
             page.button.show()
         self.pages.append(page)
         self._mark()
@@ -144,6 +145,12 @@ class Navigator(QWidget):
 
     def current(self) -> int:
         return self.stack.currentIndex()
+
+    def _clicked(self, index: int):
+        again = index == self.current()
+        self.open(index)
+        if again:
+            self.clicked_again.emit(index)
 
     def open(self, index: int):
         """Show a page. The buttons are set in any case: a click has already switched the pressed one over."""

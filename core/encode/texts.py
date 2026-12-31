@@ -12,7 +12,7 @@ NOTHING_BETWEEN = 'There is nothing between the start and the end.'
 LENGTH_UNKNOWN = 'The length of this video cannot be read, so it cannot be made to fit under a size.'
 DOLBY_VISION_ONLY = ('The colours of this kind of Dolby Vision video cannot be converted: it would come out green and '
                      'purple. Nothing was made.')
-NO_HDR_FILTER = 'The video engine on this computer cannot change HDR to normal colours. Install it again in Settings › Programs.'
+NO_HDR_FILTER = 'The video engine on this computer cannot change HDR to normal colours. Install it again in Settings › Advanced.'
 CHECK_UNREADABLE = 'The finished video could not be read, so it was not saved.'
 CHECK_NO_PICTURE = 'The finished file had no picture, so it was not saved.'
 CHECK_TOO_BIG = 'The finished video was {made}, more than {wanted}, so it was not saved. Try a slightly bigger size.'

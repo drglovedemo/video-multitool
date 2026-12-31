@@ -564,7 +564,7 @@ def test_a_new_copy_confirms_only_its_own_update(tmp_path):
 # ---------- Settings → Updates, the bottom bar, the restart ----------
 
 def make_page(isolated_settings, lines=None):
-    from app.settings_page import SettingsPage
+    from app.settings.page import SettingsPage
     from core.bus import Bus
     from core.jobs import JobManager
     from core.safety import current_guard
@@ -590,7 +590,7 @@ def checked(qtbot, updates):
 def test_the_source_version_only_says_it_is_updated_with_git(qtbot, isolated_settings):
     page = make_page(isolated_settings)
     qtbot.addWidget(page)
-    box = page.updates_box
+    box = page.general.updates_box
     assert not page.updates.supported and box.status.text() == texts.SOURCE_COPY
     for control in (box.check_button, box.update_button, box.restart_button, box.releases_button):
         assert control.isHidden()
@@ -603,7 +603,7 @@ def test_the_source_version_only_says_it_is_updated_with_git(qtbot, isolated_set
 def test_check_for_updates_shows_the_new_version_its_notes_and_update(qtbot, isolated_settings, installed, github):
     page = make_page(isolated_settings)
     qtbot.addWidget(page)
-    box, updates = page.updates_box, page.updates
+    box, updates = page.general.updates_box, page.updates
     assert box.status.text() == '' and not box.check_button.isHidden() and box.update_button.isHidden()
     box.check_button.click()
     checked(qtbot, updates)
@@ -621,10 +621,10 @@ def test_nothing_newer_says_so(qtbot, isolated_settings, installed, monkeypatch)
     monkeypatch.setattr(prepare, 'source', lambda log=None: source)
     page = make_page(isolated_settings)
     qtbot.addWidget(page)
-    page.updates_box.check_button.click()
+    page.general.updates_box.check_button.click()
     checked(qtbot, page.updates)
-    assert page.updates_box.status.text().startswith('This is the newest version')
-    assert page.updates_box.update_button.isHidden() and page.updates.note == ''
+    assert page.general.updates_box.status.text().startswith('This is the newest version')
+    assert page.general.updates_box.update_button.isHidden() and page.updates.note == ''
 
 
 @pytest.mark.gui
@@ -638,13 +638,13 @@ def test_the_quiet_check_asks_github_once_a_day_and_never_shows_its_problems(qtb
     updates = page.updates
     updates.quiet_check()
     qtbot.waitUntil(lambda: any('could not check' in line for line in lines), timeout=10000)
-    assert source.asked == 1 and updates.state != runner.FAILED and page.updates_box.status.text() == ''
+    assert source.asked == 1 and updates.state != runner.FAILED and page.general.updates_box.status.text() == ''
     assert isolated_settings.get(runner.CHECKED_KEY) == 0          # not reached: the next start tries again
     source.fail, source.text = None, json.dumps([a_release(OLDER)])
     updates.quiet_check()
     qtbot.waitUntil(lambda: updates.state == runner.CURRENT, timeout=10000)
     assert source.asked == 2 and time.time() - isolated_settings.get(runner.CHECKED_KEY) < 60
-    assert updates.note == '' and page.updates_box.status.text().startswith('This is the newest version')
+    assert updates.note == '' and page.general.updates_box.status.text().startswith('This is the newest version')
     source.text = json.dumps([a_release(NEWER)])
     updates.quiet_check()                       # the same day: GitHub is not asked again
     time.sleep(0.3)
@@ -677,7 +677,7 @@ def test_a_release_found_earlier_shows_without_asking_again(qtbot, isolated_sett
     page = make_page(isolated_settings)
     qtbot.addWidget(page)
     assert page.updates.state == runner.AVAILABLE and github.asked == 0
-    assert not page.updates_box.update_button.isHidden()
+    assert not page.general.updates_box.update_button.isHidden()
     isolated_settings.set(runner.FOUND_KEY, dataclasses.asdict(release_of(OLDER)))
     page = make_page(isolated_settings)
     qtbot.addWidget(page)
@@ -689,7 +689,7 @@ def test_update_runs_as_a_job_and_cancel_brings_update_back(qtbot, isolated_sett
                                                             no_start_check):
     page = make_page(isolated_settings)
     qtbot.addWidget(page)
-    box, updates = page.updates_box, page.updates
+    box, updates = page.general.updates_box, page.updates
     box.check_button.click()
     checked(qtbot, updates)
     github.on_piece = lambda: time.sleep(0.05)          # slow enough to press Cancel
@@ -732,7 +732,7 @@ def test_an_update_left_for_later_is_still_ready_at_the_next_start(qtbot, isolat
     questions = []
     page = next_start(qtbot, isolated_settings)
     page.updates.ready.connect(lambda: questions.append(True))
-    box, updates = page.updates_box, page.updates
+    box, updates = page.general.updates_box, page.updates
     assert updates.state == runner.READY and updates.prepared == ready and ready.new.is_dir()
     assert not box.restart_button.isHidden() and box.update_button.isHidden()
     assert updates.note == texts.NOTE_READY.format(version=NEWER) and not questions and github.asked == 0
@@ -764,7 +764,7 @@ def test_why_the_last_try_did_not_finish_stays_readable_next_to_restart_now(qtbo
     page.updates.after_update()
     page.updates.quiet_check()
     qtbot.waitUntil(lambda: page.updates.state == runner.READY, timeout=10000)
-    assert texts.RESULTS['in-use'] in page.updates_box.status.text() and not page.updates_box.restart_button.isHidden()
+    assert texts.RESULTS['in-use'] in page.general.updates_box.status.text() and not page.general.updates_box.restart_button.isHidden()
 
 
 @pytest.mark.gui
@@ -774,7 +774,7 @@ def test_a_folder_that_cannot_be_replaced_offers_the_releases_page(qtbot, isolat
                                                                                       reason='Access is denied'))
     page = make_page(isolated_settings)
     qtbot.addWidget(page)
-    box, updates = page.updates_box, page.updates
+    box, updates = page.general.updates_box, page.updates
     box.check_button.click()
     checked(qtbot, updates)
     box.update_button.click()
@@ -825,7 +825,7 @@ def test_restart_now_starts_the_finishing_step_and_quits(qtbot, isolated_setting
                                                          window, monkeypatch):
     updates = ready_window(qtbot, window)
     question = window.update_question
-    assert question.text().startswith(f'Version {NEWER} is downloaded and tested')
+    assert question.text().startswith(f'Version {NEWER} is ready')
     quit_calls, helper = [], FakeHelper()
     monkeypatch.setattr(updates, 'finish', lambda: helper)
     monkeypatch.setattr(window, '_quit_application', lambda: quit_calls.append(True))
@@ -840,13 +840,13 @@ def test_later_keeps_restart_now_and_a_refused_close_stops_the_finishing_step(
     updates = ready_window(qtbot, window)
     [later] = [b for b in window.update_question.buttons() if b.text() == texts.BUTTON_LATER]
     later.click()
-    assert updates.state == runner.READY and not window.settings_page.updates_box.restart_button.isHidden()
+    assert updates.state == runner.READY and not window.settings_page.general.updates_box.restart_button.isHidden()
     helper = FakeHelper()
     (swap.state_folder() / swap.RUNNING).write_bytes(b'{}')
     monkeypatch.setattr(updates, 'finish', lambda: helper)
     monkeypatch.setattr('app.window.confirm', lambda *a, **k: False)       # "Cancel the running jobs?" → No
     job = window.jobs.submit('Busy', 'test', lambda job: [time.sleep(0.05) or job.token.check() for _ in range(100)])
-    window.settings_page.updates_box.restart_button.click()
+    window.settings_page.general.updates_box.restart_button.click()
     assert window.isVisible() and helper.killed and not (swap.state_folder() / swap.RUNNING).exists()
     job.cancel()
     qtbot.waitUntil(lambda: not job.active, timeout=10000)
@@ -862,7 +862,7 @@ def test_a_finishing_step_that_cannot_start_leaves_the_app_open(qtbot, isolated_
         raise prepare.UpdateFailed(texts.HELPER_FAILED.format(reason='Access is denied'))
     monkeypatch.setattr(updates, 'finish', refuse)
     assert window.restart_for_update() is False
-    assert window.isVisible() and 'could not be started' in window.settings_page.updates_box.status.text()
+    assert window.isVisible() and 'could not be started' in window.settings_page.general.updates_box.status.text()
 
 
 @pytest.mark.gui
@@ -894,7 +894,7 @@ def test_after_an_update_the_new_version_confirms_and_says_so(qtbot, isolated_se
     updates.after_update()
     assert marker.read_text() == __version__
     assert window.bottom_bar.note.text() == texts.NOTE_UPDATED.format(version=shown_version())
-    assert window.settings_page.updates_box.status.text() == texts.STATUS_UPDATED.format(old='0.0.9', new=__version__)
+    assert window.settings_page.general.updates_box.status.text() == texts.STATUS_UPDATED.format(old='0.0.9', new=__version__)
     assert len(told) == system.IS_WINDOWS       # Explorer shows the new version's icon; an ordinary start does not bother it
     (swap.state_folder() / swap.RUNNING).unlink()           # as the helper does once it is confirmed
     updates.after_update()
@@ -908,7 +908,7 @@ def test_an_update_that_did_not_finish_is_explained_at_the_next_start(qtbot, iso
     updates = window.settings_page.updates
     updates.after_update()
     assert window.bottom_bar.note.text() == texts.NOTE_NOT_FINISHED.format(version=NEWER)
-    status = window.settings_page.updates_box.status
+    status = window.settings_page.general.updates_box.status
     assert texts.RESULTS['did-not-start'].format(old=__version__) in status.text()
     assert status.property('role') == 'error'
     assert any('closed at once' in line for line in window.log_view.toPlainText().splitlines())

@@ -7,7 +7,8 @@ Hidden or off-screen windows only; nothing waits for an answer.
 import pytest
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QPlainTextEdit
 
-from app import bars, parts, texts, titlebar
+from app import bars, parts, titlebar
+from app.settings.advanced import texts as advanced_texts
 from app.window import MainWindow, ToolError
 from core import jobs, programs, theme
 from tests.pages import using
@@ -42,14 +43,14 @@ def test_status_words_get_a_sign_by_their_role_and_stay_plain_text(qtbot):
 
 def test_a_missing_program_gets_the_problem_look_and_words_without_glyphs(qtbot, window):
     page = window.settings_page
-    page.show_programs(page._check_number, {'ffmpeg': (True, 'ffmpeg 8.0'), 'ffprobe': (False, 'not found')})
-    assert page.program_rows['ffprobe'].property('problem') is True
-    assert not page.program_rows['ffmpeg'].property('problem')
-    assert page.status['ffmpeg'].text() == 'ffmpeg 8.0' and page.status['ffmpeg'].icon_key() == 'check'
-    assert page.status['ffprobe'].icon_key() == 'error' and page.programs_summary.icon_key() == 'error'
-    assert page.programs_summary.text() == texts.PROGRAMS_MISSING
-    page.show_programs(page._check_number, {name: (True, '1.0') for name in programs.NEEDED})
-    assert not page.program_rows['ffprobe'].property('problem') and page.programs_summary.icon_key() == 'check'
+    page.advanced.show_programs(page.advanced._check_number, {'ffmpeg': (True, 'ffmpeg 8.0'), 'ffprobe': (False, 'not found')})
+    assert page.advanced.program_rows['ffprobe'].property('problem') is True
+    assert not page.advanced.program_rows['ffmpeg'].property('problem')
+    assert page.advanced.status['ffmpeg'].text() == 'ffmpeg 8.0' and page.advanced.status['ffmpeg'].icon_key() == 'check'
+    assert page.advanced.status['ffprobe'].icon_key() == 'error' and page.advanced.programs_summary.icon_key() == 'error'
+    assert page.advanced.programs_summary.text() == advanced_texts.PROGRAMS_MISSING
+    page.advanced.show_programs(page.advanced._check_number, {name: (True, '1.0') for name in programs.NEEDED})
+    assert not page.advanced.program_rows['ffprobe'].property('problem') and page.advanced.programs_summary.icon_key() == 'check'
 
 
 def test_the_bottom_bar_shows_problems_with_a_sign_and_progress_with_its_number(qtbot, window):

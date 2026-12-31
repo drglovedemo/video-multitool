@@ -82,7 +82,7 @@ def test_a_click_changes_the_whole_app_at_once_and_settings_follows(qtbot, empty
     step, page = setup.look_step, window.settings_page
     for mode in ('light', 'dark', 'system'):
         step.appearance.buttons[mode].click()
-        assert new_here.get('appearance') == page.appearance.currentData() == mode
+        assert new_here.get('appearance') == page.look.appearance.currentData() == mode
         assert mode == 'system' or theme.current() == mode
         assert cut_off(setup) == []
     step.appearance.buttons['dark'].click()

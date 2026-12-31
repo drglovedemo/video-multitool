@@ -38,7 +38,7 @@ headings, words that only fill space.
 - **Spline Sans** (400, 500, 600) for words; **Spline Sans Mono** (400, 500) for figures: times, sizes, percentages in lines of data,
   codes. Both under the SIL Open Font License, in `assets/fonts/`.
 - **Phosphor** icons (MIT), in `assets/icons/`; names in `core/icons.py`. Regular weight, and the filled one for the open page only
-  (`assets/icons/fill/`). Five were drawn for this app on Phosphor's grid (256, lines 16, round ends). An icon alone needs a tooltip
+  (`assets/icons/fill/`). Eight were drawn for this app on Phosphor's grid (256, lines 16, round ends). An icon alone needs a tooltip
   and an accessible name. Prefer the word: "Clear" needs no icon.
 - **The logo:** four frames on a black square with round corners (28 of 128): two white, one only an outline, one grey (`#f2f2f2`,
   `#8c8c8c` on `#000000`). Black, white and grey only, and the same picture in light and dark, on Windows and Mac
@@ -74,6 +74,8 @@ out behind "More options". There is no page title: the chosen name in the top ba
   "Change…", Activity.
 - **Files held over the window:** a 2 px line in the text colour round the open page, and at the bottom "Let go to open in Trim". If no
   page takes them, only the words, as a problem.
+- **Settings:** an overview with a row per section (picture, name, how things stand), one section at a time, and a search that shows the settings
+  themselves. A setting is its title and its control; a note only for what a title cannot say (`docs/contracts/settings.md`).
 - **Setup:** one window size for its three steps (language, light or dark, downloads), "Step 1 of 3" beside the buttons.
 - Smallest window 960 × 600; default 1280 × 800.
 

@@ -6,7 +6,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from app import autostart, texts, titlebar, tray
-from app.settings_page import SettingsPage
+from app.settings.computer import texts as computer_texts
+from app.settings.page import SettingsPage
 from app.window import MainWindow
 
 
@@ -32,10 +33,10 @@ def test_settings_switch_changes_the_start_up_list(qtbot, fake_run_registry):
     window = MainWindow()
     qtbot.addWidget(window)
     page = window.findChild(SettingsPage)
-    assert not page.start_with_windows.isChecked()
-    page.start_with_windows.setChecked(True)
+    assert not page.computer.start_with_windows.isChecked()
+    page.computer.start_with_windows.setChecked(True)
     assert autostart.state() == 'on'
-    page.start_with_windows.setChecked(False)
+    page.computer.start_with_windows.setChecked(False)
     assert autostart.state() == 'off'
 
 
@@ -48,12 +49,12 @@ def test_a_start_switched_off_in_task_manager_is_said_and_left_alone(qtbot, fake
     window = MainWindow()
     qtbot.addWidget(window)
     page = window.findChild(SettingsPage)
-    note = page.start_note
-    assert page.start_with_windows.isChecked() and note.text() == texts.START_SWITCHED_OFF and not note.isHidden()
-    page.start_with_windows.setChecked(False)
+    note = page.computer.start_note
+    assert page.computer.start_with_windows.isChecked() and note.text() == computer_texts.START_SWITCHED_OFF and not note.isHidden()
+    page.computer.start_with_windows.setChecked(False)
     assert note.isHidden()
-    page.start_with_windows.setChecked(True)                    # still switched off in Windows, so still said
-    assert note.text() == texts.START_SWITCHED_OFF and not note.isHidden()
+    page.computer.start_with_windows.setChecked(True)                    # still switched off in Windows, so still said
+    assert note.text() == computer_texts.START_SWITCHED_OFF and not note.isHidden()
     assert fake_run_registry.values[where] == off               # the user's choice in Windows is never changed
     fake_run_registry.values[where] = on                        # switched on again there
     window.show()
@@ -77,8 +78,8 @@ def test_close_to_tray_setting_adds_and_removes_the_icon(qtbot, monkeypatch):
     assert window.hides_on_close(spontaneous=True)
     assert not window.hides_on_close(spontaneous=False)        # Cmd+Q, signing out: really close
     page = window.findChild(SettingsPage)
-    page.close_to_tray.setChecked(True)
-    page.close_to_tray.setChecked(False)
+    page.computer.close_to_tray.setChecked(True)
+    page.computer.close_to_tray.setChecked(False)
     assert window.tray is None
     assert QApplication.instance().quitOnLastWindowClosed()
     assert not window.hides_on_close(spontaneous=True)

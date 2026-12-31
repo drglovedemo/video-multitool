@@ -3,6 +3,7 @@ import pytest
 from PySide6.QtWidgets import QAbstractButton, QComboBox, QLabel, QLineEdit, QWidget
 
 from app import texts, window_texts
+from app.settings.advanced import texts as advanced_texts
 from app.setup import texts as setup_texts
 from core import language, theme
 from tests.test_setup import empty_path, windows_recipes  # noqa: F401
@@ -46,18 +47,18 @@ def test_the_window_stays_in_its_language_until_the_restart(qtbot, empty_path, w
     setup.look_step.go_on.click()
     assert setup.windowTitle() == setup_texts.WINDOW_TITLE != language.english('app.setup.texts')['WINDOW_TITLE']
     window.check_programs()                     # as after an install that ended meanwhile
-    window.settings_page.check_programs()
+    window.settings_page.advanced.check_programs()
     window.settings_page.installs.changed.emit()
     assert spanish(window, setup) == []         # behind the setup that is still open, too
     {'continue': setup.done_button.click, 'close': setup.close, 'escape': setup.reject}[leave]()
     assert not setup.isVisible() and language.current() == language.ENGLISH and new_here.get(language.SETTING) == language.SPANISH
     page = window.settings_page
-    assert not page.language_restart.isHidden() and 'Español (México)' in page.language_row.note_labels[0].text()
+    assert not page.general.restart_line.isHidden() and 'Español (México)' in page.general.language_row.note_labels[0].text()
     for widget in window.tool_widgets.values():
         window.stack.setCurrentWidget(widget)
     theme.apply('light')
     window.check_programs()
-    qtbot.waitUntil(lambda: window.settings_page.programs_summary.text() != texts.CHECKING, timeout=10000)
+    qtbot.waitUntil(lambda: window.settings_page.advanced.programs_summary.text() != advanced_texts.CHECKING, timeout=10000)
     assert spanish(window, setup) == [] and window.bottom_bar.message() in (window_texts.READY, window_texts.BAR_MISSING)
 
 

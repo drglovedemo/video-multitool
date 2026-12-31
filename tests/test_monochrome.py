@@ -71,16 +71,16 @@ def colours(image: QImage) -> dict[int, int]:
 def test_no_page_keeps_anything_of_light_or_dark(window):
     """Switched while every page is open: no area in a colour of the other, on any page (a few points of that shade are the soft edges
     of letters); and back again every page is exactly as before."""
-    window.settings_page.set_appearance('light')
+    window.settings_page.look.set_appearance('light')
     pictures(window)                                                # every page has been open once: nothing is still loading
     before = pictures(window)
-    window.settings_page.set_appearance('dark')
+    window.settings_page.look.set_appearance('dark')
     for title, image in pictures(window).items():
         seen = colours(image)
         for role in ('raised', 'hover', 'pressed'):
             assert seen.get(int(theme.LIGHT[role][1:], 16), 0) < 120, f'{title}: {role} of light'
         assert seen.get(int(theme.DARK['ground'][1:], 16), 0) > 1000, title
-    window.settings_page.set_appearance('light')
+    window.settings_page.look.set_appearance('light')
     after = pictures(window)
     settings_page = window.tabs.title(len(window.tabs.pages) - 1)
     assert [title for title in before if before[title] != after[title] and title != settings_page] == []
@@ -231,7 +231,7 @@ def drawn_in(icon, mode=QIcon.Mode.Normal) -> tuple[set, int]:
 def test_the_menus_at_the_top_show_each_pages_picture(window, monkeypatch, mode):
     """Extras, and More in a narrow window; in the colour of the line's words, filled for the open page."""
     monkeypatch.setattr(QMenu, 'popup', lambda *_: None)
-    window.settings_page.set_appearance(mode)
+    window.settings_page.look.set_appearance(mode)
     window.resize(960, 700)
     QApplication.processEvents()
     tabs, seen = window.tabs, 0

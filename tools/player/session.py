@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import shiboken6
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from core import language, sendto, startlog, words
@@ -11,6 +12,7 @@ from core.awake import Awake
 from core.bus import intake_note
 from core.folders import put_among
 from core.playback import Player, equalizer
+from core.settings import MEDIA_KEYS, PLAYER, REOPEN_LIST
 from core.subtitles.files import language_of, short
 from core.widgets import shortcut_text
 
@@ -42,6 +44,8 @@ class Session(QObject):
         self.ctx = ctx
         saved = ctx.settings.section('player', logic.DEFAULTS)
         self.queue = logic.Queue()
+        if ctx.settings.get(REOPEN_LIST) is False:          # (the list is saved all the same: switched on again, the last one is there)
+            saved |= {'queue': [], 'current': -1, 'position': 0.0}
         self.queue.restore(saved)
         self.volume, self.muted = logic.percent_of(saved.get('volume')), saved.get('muted') is True
         if saved.get('volume_scale') != logic.VOLUME_SCALE:
@@ -98,6 +102,7 @@ class Session(QObject):
         self._equalize_soon = QTimer(self, singleShot=True, interval=_HEARD_AFTER, timeout=self._equalize)
         self._keep_soon = QTimer(self, interval=_PLACE_EVERY, timeout=self._keep_place)
         self._no_way_back = QTimer(self, singleShot=True, interval=_RESUMED_FOR, timeout=self._forget_resumed)
+        ctx.settings.on_change(self._setting_changed)
         self._start_at = logic.seconds_of(saved.get('position')) or 0.0
         if self.current is not None and (at := self._places.last(self.current.path)) is not None:      # newer after a power cut
             self._start_at = at
@@ -133,16 +138,17 @@ class Session(QObject):
         return next((path for path in self.current.after if str(path).casefold() not in there), None)
 
     # ----- files coming in -----
-    def add(self, paths, *, play: bool = False, rest: bool = False):
+    def add(self, paths, *, play: bool = False, rest: bool = False, quiet: bool = False):
         """Files and folders, looked for in the background. What is new stands ready if nothing plays; with ``play`` the
         first one plays, also in the place of another. ``rest``: they were chosen together with those added just before and
-        came a moment later (Explorer hands over a selection in pieces); they go to their places among those."""
+        came a moment later (Explorer hands over a selection in pieces); they go to their places among those. ``quiet``: they only join the
+        queue; what is open stays open, also when it is paused."""
         if not rest:
             self._together = []
         self.ctx.jobs.submit(texts.ADDING, texts.TITLE, lambda job: incoming.sort_out(paths, job.token),
-                             on_done=lambda result: self._found(result, play, rest), ask_before_close=False)
+                             on_done=lambda result: self._found(result, play, rest, quiet), ask_before_close=False)
 
-    def _found(self, result, play: bool = False, rest: bool = False):
+    def _found(self, result, play: bool = False, rest: bool = False, quiet: bool = False):
         if result is None or self._closed:
             return
         before = self._state()
@@ -167,7 +173,7 @@ class Session(QObject):
         self._say(' '.join(notes) or intake_note(0, 0, 0))
         if first is not None and play:
             self._play_opened(first, one_of_many=len(new or already) > 1)
-        elif first is not None and not self.playing and first is not self.current:
+        elif first is not None and not self.playing and first is not self.current and not (quiet and self.current is not None):
             self.open(first)
         self._remember()
 
@@ -711,9 +717,19 @@ class Session(QObject):
         return self._held.keys is not None
 
     def set_media_keys(self, on: bool):
-        self.media_keys = on
-        self._hold_keys()
-        self._remember()
+        """In the "…" menu. Settings → Player has a switch for the same value."""
+        self.ctx.settings.update_section(PLAYER, **{MEDIA_KEYS: on})
+        self._use_media_keys(on)
+
+    def _use_media_keys(self, on: bool):
+        if on is not self.media_keys:
+            self.media_keys = on
+            self._hold_keys()
+            self.changed.emit()
+
+    def _setting_changed(self, key: str):
+        if key == PLAYER and not self._closed and shiboken6.isValid(self):
+            self._use_media_keys(self.ctx.settings.section(PLAYER).get(MEDIA_KEYS) is not False)
 
     def _hold_keys(self):
         self._held.hold(self.media_keys and not self._closed and self.current is not None and (self.playing or self._in_sight))

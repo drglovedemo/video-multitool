@@ -11,7 +11,7 @@ from PySide6.QtGui import QColor, QImage
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractScrollArea
 
-from app import texts
+from app.settings.advanced import texts as advanced_texts
 from app.window import MainWindow
 from core import live, motion, moves, theme
 from core.playback import picture as pictures
@@ -39,7 +39,7 @@ def at_rest(qtbot):
 
 
 def answered(page) -> bool:
-    return page.created_count.text() != '' and page.programs_summary.text() not in ('', texts.CHECKING)
+    return page.files.created_count.text() != '' and page.advanced.programs_summary.text() not in ('', advanced_texts.CHECKING)
 
 
 def seen(window) -> bytes:

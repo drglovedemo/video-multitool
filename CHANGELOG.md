@@ -3,6 +3,19 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.11.0 — 2026-12-30
+
+**A new Settings**
+- It begins with six sections, each saying how things stand in it: General, Look, Player, Files, Windows (Mac) and Advanced. Open one with a click; "All
+  settings", Esc or another click on the gear leads back.
+- **Find a setting** (Ctrl+F): type a word and the settings that have to do with it are there, ready to be changed. It knows other words for them, such as
+  "dark mode" or "autostart", in English and Spanish, and accents do not matter.
+- If the video engine is missing, the first page of Settings shows it, and its section has the button to install it.
+- New under Player: **Reopen the last list when the app starts** can be switched off. The switch for the media keys is there too, besides the Player's own menu.
+- "Run setup again" and the updates are under General now, the video engine under Advanced.
+- Far fewer words in Settings, in setup and around updates. No setting is gone, and every one keeps its value.
+- While the video engine was being checked, Settings said "Checking the app". That is right now.
+
 ## v.0.10.0 — 2026-12-30
 
 - **The app has one look now: Monochrome.** The older look, Monitors, is gone, and with it the choice in Settings and in the setup window. Whoever

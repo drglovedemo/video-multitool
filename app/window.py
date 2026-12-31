@@ -19,6 +19,7 @@ from core import applog, clipboard, language, media, motion, moves, proc, progra
 from core import texts as core_texts
 from core.bus import Bus
 from core.errors import MultitoolError, TooSlow, technical
+from core.folders import in_order
 from core.jobs import DONE, FAILED, JobManager
 from core.subtitles import cues
 from core.theme import app_icon
@@ -30,8 +31,7 @@ from . import texts as app_texts
 from . import window_texts as texts
 from .activity import ACTIVITY_KEYS, ActivityDrawer, BottomBar, LogView
 from .dropframe import DropFrame
-from .parts import ProblemBlock, ask as confirm, tell_error as error_box
-from .settings_page import SettingsPage
+from .parts import ProblemBlock, QuietStrip, ask as confirm, tell_error as error_box
 from .setup import sources as setup_sources
 from .update import texts as update_texts
 
@@ -99,7 +99,7 @@ class MainWindow(QMainWindow):
 
     def __init__(self, lazy: bool = False):
         """``lazy`` (only ``app.main``): only the page shown first is built now (the page open last time,
-        ``app/placement.py``, or the first in the menu); the others wait as empty pages until
+        ``app/placement.py``, or the first in the menu); the others, and Settings after them, wait as empty pages until
         ``build_rest()`` builds them one per turn of the event loop, or until they are needed. Without it (tests,
         screenshots) every page is built at once."""
         super().__init__()
@@ -165,6 +165,8 @@ class MainWindow(QMainWindow):
         self._drawer_open = False
         self._drawer_height = ActivityDrawer.HEIGHT
         self.split.splitterMoved.connect(self._drawer_dragged)
+        self.strip = QuietStrip()               # a place for others to fill: docs/contracts/window.md
+        content.addWidget(self.strip)
         self.bottom_bar = BottomBar(self.jobs)
         self.bottom_bar.toggle.connect(self.toggle_drawer)
         self.bottom_bar.message_clicked.connect(self.show_message_in_activity)
@@ -180,10 +182,14 @@ class MainWindow(QMainWindow):
         self.tabs.before_open = self._build_at
         self.load_tools()
         startlog.note('pages loaded')
-        self.settings_page = self._build_page(SettingsPage)
-        startlog.note('Settings page')
-        self.tabs.add_page(self.settings_page, texts.SETTINGS, navigator.SETTINGS, icon='gear')
-        self.bottom_bar.change_output.connect(self.settings_page.pick_output)
+        # Settings waits too in a lazy start: nobody sees it yet, and it is the largest page (``settings_page``)
+        self._settings_page = None
+        self._settings_empty = QWidget(self.stack)
+        page(self._settings_empty)
+        self._updates_wanted = False            # start_updates() came before the page that holds the updates
+        settings_index = self.tabs.add_page(self._settings_empty, texts.SETTINGS, navigator.SETTINGS, icon='gear')
+        self.tabs.clicked_again.connect(lambda index: self.settings_page.home() if index == settings_index else None)
+        self.bottom_bar.change_output.connect(lambda: self.settings_page.pick_output())
         self.show_output()
         first = self.tool_widgets.get(self._first) if self._first else None
         self.tabs.open(self.stack.indexOf(first) if first is not None else 0)
@@ -204,17 +210,8 @@ class MainWindow(QMainWindow):
         self.programs_checked.connect(self._programs_known)
         QTimer.singleShot(200, self.check_programs_in_background)
         self.programs_tried.connect(self._programs_started)
-        self.settings_page.installs.changed.connect(self.check_programs)
-        self.settings_page.restart_wanted.connect(self.restart_app)
-        self.settings_page.shortcuts_wanted.connect(self.show_shortcuts)
-        # Self-update: its note in the bottom bar, the restart question, and closing for the restart.
         self.update_question = None
-        updates = self.settings_page.updates
-        updates.note_changed.connect(self.show_update_note)
-        updates.ready.connect(self.ask_restart_for_update)
-        updates.restart_wanted.connect(self.restart_for_update)
         self.bottom_bar.note_clicked.connect(self.show_updates)
-        self.show_update_note()
         QTimer.singleShot(1500, self.sweep_temp_folders)
         self.files_lost.connect(self.tell_lost_files)
         # Tray icon: while "Close button keeps the app running in the tray" is on, or after a hidden start.
@@ -225,6 +222,8 @@ class MainWindow(QMainWindow):
         self.ctx.settings.on_change(lambda key: self.update_tray() if key == tray.SETTING else None)
         self.update_tray()
         self.ctx.settings.on_change(lambda key: self.show_output() if key == 'output_root' else None)
+        if not lazy:
+            self._build_settings()
         # Without this Qt gives the opening focus to the first button it finds (Activity), whose keyboard ring would
         # show before anyone touched the keyboard. The first Tab press then starts from the top of the window.
         self.setFocus(Qt.FocusReason.OtherFocusReason)
@@ -278,35 +277,77 @@ class MainWindow(QMainWindow):
 
     def _build_at(self, index: int):
         """The Navigator is about to show page ``index``: build it first if it is still waiting."""
+        if self._settings_page is None and self.stack.indexOf(self._settings_empty) == index:
+            self._build_settings()
+            return
         for tool_id, (_spec, empty) in list(self._waiting.items()):
             if self.stack.indexOf(empty) == index:
                 self._build_waiting(tool_id)
                 return
 
     def _build_waiting(self, tool_id: str):
-        """Put the real page where its empty one waited: the same place in the stack, the same button."""
         spec, empty = self._waiting.pop(tool_id)
+        self._put_in_place(empty, self._make_tool(spec))
+
+    def _put_in_place(self, empty: QWidget, widget: QWidget):
+        """Put the real page where its empty one waited: the same place in the stack, the same button."""
         index = self.stack.indexOf(empty)
         current = self.stack.currentWidget() is empty
-        widget = self._make_tool(spec)
         self.stack.insertWidget(index, widget)
         if current:
             self.stack.setCurrentWidget(widget)
         self.stack.removeWidget(empty)
         empty.deleteLater()
 
+    # ----- Settings -----
+    @property
+    def settings_page(self):
+        """The Settings page, with the installs and the self-update it holds; built now if it was still waiting."""
+        if self._settings_page is None:
+            self._build_settings()
+        return self._settings_page
+
+    def _build_settings(self):
+        """Build the Settings page in its place and connect what it holds to the window."""
+        from .settings.page import SettingsPage          # with all its sections: not before the window is there
+        self._settings_page = made = self._build_page(SettingsPage)
+        startlog.note('Settings page')
+        self._put_in_place(self._settings_empty, made)
+        made.installs.changed.connect(self.check_programs)
+        made.restart_wanted.connect(self.restart_app)
+        made.shortcuts_wanted.connect(self.show_shortcuts)
+        # Self-update: its note in the bottom bar, the restart question, and closing for the restart.
+        made.updates.note_changed.connect(self.show_update_note)
+        made.updates.ready.connect(self.ask_restart_for_update)
+        made.updates.restart_wanted.connect(self.restart_for_update)
+        self.show_update_note()
+        if self._updates_wanted:
+            self._updates_wanted = False
+            made.updates.startup()
+
+    def start_updates(self):
+        """Self-update's work at the start (``app.main``): confirm an update that has just been finished, then the quiet check. Done as
+        soon as the Settings page is there, which holds it: that one is built right after the other pages."""
+        if self._settings_page is None:
+            self._updates_wanted = True
+        else:
+            self._settings_page.updates.startup()
+
     def build_rest(self):
         """Build the waiting pages, one per turn of the event loop, so the window never stops responding for long
         (``app.main`` calls it once the window is shown)."""
         if self._waiting:
             self._build_waiting(next(iter(self._waiting)))
-            if self._waiting:
-                QTimer.singleShot(0, self.build_rest)
+            QTimer.singleShot(0, self.build_rest)
+        elif self._settings_page is None:
+            self._build_settings()
 
     def build_all(self):
-        """Build every waiting page now (tests and tools that need them all)."""
+        """Build every waiting page now, Settings too (tests and tools that need them all)."""
         while self._waiting:
             self._build_waiting(next(iter(self._waiting)))
+        if self._settings_page is None:
+            self._build_settings()
 
     def current_id(self) -> str | None:
         """The open page's tool id (None on Settings or an error page)."""
@@ -367,7 +408,7 @@ class MainWindow(QMainWindow):
             self.mac_menu = macmenu.add(self)
 
     def show_shortcuts(self):
-        """F1, or Settings → App: every keyboard shortcut, page by page."""
+        """F1, or Settings → General: every keyboard shortcut, page by page."""
         keys_window.show(self)
 
     def _drawer_dragged(self, *_):
@@ -479,6 +520,16 @@ class MainWindow(QMainWindow):
         if focus.enabled(self.ctx.settings) and not more:
             self.bring_forward()
 
+    def queue_paths(self, paths: list):
+        """Files the computer hands in only to join the Player's queue (docs/contracts/window.md): nothing that plays or is open gives
+        way, no page changes and the window stays where it is. The bottom bar says how many were added."""
+        self.sink.write(f'Asked to queue {len(paths)} item(s)')
+        paths = in_order(paths)
+        handler = getattr(self.tool_widget(OPENED_FILES_GO_TO), 'queue_files', None)
+        refusal = texts.NO_PAGE_TAKES if handler is None else handler(paths) if paths else None
+        if refusal:
+            self._say_here(refusal, error=True)
+
     # ----- tray -----
     def update_tray(self):
         """Show the tray icon while it is wanted and the desktop has a tray; remove it otherwise."""
@@ -540,7 +591,7 @@ class MainWindow(QMainWindow):
             return super().focusNextPrevChild(forward)
         if self.tabs.turning:                   # the old page had it, and the stack gives it to the new one: nothing to look for
             return True
-        areas = (self.page_area, self.drawer, self.bottom_bar)
+        areas = (self.page_area, self.drawer, self.strip, self.bottom_bar)
         return taborder.move(self, forward, self.title_bar, areas) or super().focusNextPrevChild(forward)
 
     def toggle_drawer(self):
@@ -683,7 +734,8 @@ class MainWindow(QMainWindow):
             self.settings_page.open_setup(language_step=False)
 
     def _show_programs(self, missing):
-        broken = [name for name in programs.NEEDED if name in self.settings_page.installs.broken]
+        # (nothing is known to be broken before that page is there)
+        broken = [name for name in programs.NEEDED if self._settings_page is not None and name in self._settings_page.installs.broken]
         bar, said = self.bottom_bar, self._programs_said
         self._programs_said = ''
         if missing or broken:
@@ -730,7 +782,7 @@ class MainWindow(QMainWindow):
         self.bottom_bar.show_note(note, update_texts.NOTE_TIP)
 
     def show_updates(self):
-        """Settings → Updates (the bottom bar's update note)."""
+        """Settings → General → Updates (the bottom bar's update note)."""
         self.bring_forward()
         self.show_tool('settings')
         self.settings_page.show_updates()

@@ -136,11 +136,15 @@ def drawn(window) -> int:
         sheet.ensurePolished()
         window.build_all()                        # every page, also those still waiting
         pages = list(window.tool_widgets.values())
-        for widget in (window, window.settings_page, *pages):
+        overview = window.settings_page.overview
+        shows = [lambda widget=widget: widget for widget in (window, *pages, window.settings_page)]
+        shows += [lambda key=key: overview.open(key) or window.settings_page for key in overview.rows]
+        for show in shows:
             try:
-                widget.grab()
+                show().grab()
             except Exception:                     # Qt hands it back here, or to the hook
                 sys.excepthook(*sys.exc_info())
+        overview.home()
     finally:
         sys.excepthook = hook
         qInstallMessageHandler(before)

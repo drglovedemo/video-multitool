@@ -40,7 +40,8 @@ itself, offered as an optional row in the setup window: `'tools.<id>.extra:EXTRA
 |---|---|
 | `__init__(self, ctx, parent=None)` | built when first shown; keep it fast, start no program here |
 | `accept_files(paths) -> str \| None` | files dropped, opened with the app or sent here; returns why not, or None. Drops go to the open page; files opened with the app go to `OPENED_FILES_GO_TO` (`app/window.py`) |
-| `play_files(paths)` | files opened with the app, in place of `accept_files`, while **Settings → App → Play at once when I double-click a video** is on: the first one plays at once |
+| `play_files(paths)` | files opened with the app, in place of `accept_files`, while **Settings → Player → Play at once when I double-click a video** is on: the first one plays at once |
+| `queue_files(paths) -> str \| None` | files that only join a queue ([window.md](window.md)): nothing that is open gives way |
 | `can_close() -> bool` | before closing: False keeps the window open (the page shows why) |
 | `has_unsaved() -> bool` | before quitting from the tray |
 | `shutdown()` | the app closes: stop playback, threads |

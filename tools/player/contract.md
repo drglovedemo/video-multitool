@@ -10,6 +10,9 @@
   opened and stands ready. A file is in the queue once; sent again it is only chosen.
 - `play_files(paths)`: the same for files opened with the app (a double-click in Explorer or Finder), but the first one plays at once,
   also in the place of another. The file of the last time goes on where it was. The setting is the app's (`core.settings.PLAY_OPENED`).
+- `queue_files(paths)`: they only join the queue. What plays or is open, also paused, stays; with an empty queue the first one stands ready.
+- Settings → Player: `core.settings.REOPEN_LIST` (off: it begins with an empty queue; the list is saved all the same) and `media_keys` of its own
+  section, the same value as in its "…" menu.
 - With the files may come subtitle files (for the video with the same name, else for the open one) and playlists (.m3u, .m3u8: only files
   of this computer; addresses and other computers are never opened). Photos and what is neither video nor sound are left out with a sentence.
 - What cannot be played says why, is passed over when the queue goes on by itself or when several files were opened together, and offers "Send to Convert".

@@ -157,6 +157,10 @@ class PlayerPage(QWidget):
         """Files opened with the app: the first one plays at once."""
         self.session.add(paths, play=True)
 
+    def queue_files(self, paths) -> None:
+        """Files handed in from outside that only join the queue: nothing that is open or plays gives way."""
+        self.session.add(paths, quiet=True)
+
     def find(self):
         if len(self.session.queue):
             self.show_equalizer(False)

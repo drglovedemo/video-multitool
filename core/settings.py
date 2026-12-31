@@ -30,6 +30,8 @@ GONE = ('look',)                        # Monitors or Monochrome: until v.0.9 th
 KEEP_DATE = 'keep_original_date'       # new files get the date of the file they were made from (core.safety)
 TELL_WHEN_DONE = 'tell_when_done'     # a sign in the taskbar when long work is done and the window is not in front
 PLAY_OPENED = 'play_opened_files'       # files opened with the app (a double-click, "Open with") play at once in Player
+REOPEN_LIST = 'reopen_list'             # the Player begins with the list it had last
+PLAYER, MEDIA_KEYS = 'player', 'media_keys'     # the Player's own section, and the one value in it that Settings shows too
 
 DEFAULTS = {
     'output_root': str(system.videos_dir() / APP_NAME),
@@ -41,6 +43,7 @@ DEFAULTS = {
     # for reduced motion.
     'animations': True,
     PLAY_OPENED: True,
+    REOPEN_LIST: True,
     KEEP_DATE: False,
     TELL_WHEN_DONE: True,
     # Colours of the window (core.theme): 'system' (follow Windows/macOS), 'light' or 'dark'.
