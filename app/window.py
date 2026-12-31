@@ -154,7 +154,7 @@ class MainWindow(QMainWindow):
         middle.setContentsMargins(0, 0, 0, 0)
         middle.addWidget(self.split)
         content.addWidget(self.middle, 1)
-        self.drawer = ActivityDrawer(self.jobs, self.log_view, open_settings=lambda: self.show_tool('settings'))
+        self.drawer = ActivityDrawer(self.jobs, self.log_view, open_settings=self.show_programs)
         self.drawer.setVisible(False)
         self._focus_before_drawer = None        # where the focus was when Activity opened (keyboard users only)
         add_shortcut(self.drawer, 'Escape', self.toggle_drawer, what=texts.CLOSE_ACTIVITY).setContext(
@@ -448,7 +448,7 @@ class MainWindow(QMainWindow):
             raise
 
     def show_tool(self, tool_id: str):
-        """Switch to a tool's page, or to Settings (``'settings'``, used by the Open Settings fix buttons)."""
+        """Switch to a tool's page, or to Settings (``'settings'``)."""
         widget = self.settings_page if tool_id == 'settings' else self.tool_widget(tool_id)
         if widget is not None:
             self.tabs.open(self.stack.indexOf(widget))
@@ -743,6 +743,8 @@ class MainWindow(QMainWindow):
             bar.show_message(self._programs_said, error=True)
         elif bar.message() in ('', said):           # never in the place of something else that was just said
             bar.show_message(texts.READY, announce=False)
+        if self._settings_page is not None:
+            self._settings_page.advanced.programs_looked.emit(list(missing))
         self._play_when_ready(missing)
 
     def report_settings_problem(self):
@@ -780,6 +782,11 @@ class MainWindow(QMainWindow):
     def show_update_note(self):
         note = self.settings_page.updates.note
         self.bottom_bar.show_note(note, update_texts.NOTE_TIP)
+
+    def show_programs(self):
+        """Settings → Advanced, at the programs: the fix for a job that failed because one is missing (its Details)."""
+        self.show_tool('settings')
+        self.settings_page.show_programs()
 
     def show_updates(self):
         """Settings → General → Updates (the bottom bar's update note)."""

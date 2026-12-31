@@ -9,11 +9,13 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractButton, QApplication
 
 from app.settings import texts
+from app.settings.advanced import section as advanced_section
 from app.settings.advanced import texts as advanced_texts
+from app.settings.computer import texts as computer_texts
 from app.settings.look import texts as look_texts
 from app.settings.overview import WORD, plain
 from app.window import MainWindow
-from core import language, motion, moves, settings, system, widgets
+from core import language, motion, moves, programs, settings, system, widgets
 from core.settings import MEDIA_KEYS, PLAYER, REOPEN_LIST
 from tests.pages import using
 
@@ -95,7 +97,9 @@ def test_every_setting_is_in_the_overview_and_found_by_the_search(qtbot, isolate
     ('en', 'dark mode', ['Light or dark']), ('en', 'español', ['Language']), ('en', 'ffprobe', ['Video engine (ffmpeg)']),
     ('en', 'hotkeys', ['Keyboard shortcuts']), ('en', 'autostart', ['Start with Windows'] if system.IS_WINDOWS else []),
     ('es-MX', 'modo oscuro', ['Claro u oscuro']), ('es-MX', 'MODO OSCURO', ['Claro u oscuro']), ('es-MX', 'actualizacion', ['Actualizaciones']),
-    ('es-MX', 'musica', []), ('es-MX', 'telefono', [])])
+    ('en', 'modo oscuro', ['Light or dark']), ('en', 'carpeta', ['Output folder', 'Files created in this output folder']),
+    ('en', 'bandeja', ['Close button keeps the app running in the tray']), ('es-MX', 'dark mode', ['Claro u oscuro']),
+    ('es-MX', 'shortcuts', ['Atajos de teclado']), ('es-MX', 'musica', []), ('es-MX', 'telefono', [])])
 def test_other_words_and_words_without_accents_lead_to_it(qtbot, app_look, code, typed, found):
     language.use(code)
     window = MainWindow()
@@ -177,6 +181,33 @@ def test_a_section_opens_and_there_are_three_ways_back(qtbot, window, view):
     assert settings_tab.isChecked() and window.stack.currentWidget() is window.settings_page
 
 
+def test_esc_takes_back_what_was_typed_before_it_leaves(qtbot, window, view, tmp_path):
+    """A half-typed folder or path must not be saved because somebody pressed Esc."""
+    page = window.settings_page
+    window.activateWindow()
+    for key, box in (('files', page.files.output), ('advanced', page.advanced.paths['ffmpeg'])):
+        view.open(key)
+        page.advanced.programs_row.set_open(True)
+        box.setFocus()
+        saved, before = box.text(), json.dumps(settings.current()._data, sort_keys=True)
+        box.setText(str(tmp_path / 'half ty'))
+        qtbot.keyClick(box, Qt.Key.Key_Escape)
+        assert box.text() == saved and view.open_key == key
+        qtbot.keyClick(box, Qt.Key.Key_Escape)
+        assert view.open_key is None
+        qtbot.wait(100)
+        assert json.dumps(settings.current()._data, sort_keys=True) == before
+
+
+def test_esc_ends_a_search_from_one_of_its_results(qtbot, window, view):
+    window.activateWindow()
+    view.box.setText('animations')
+    control = window.settings_page.look.animations
+    control.setFocus(Qt.FocusReason.TabFocusReason)
+    qtbot.keyClick(control, Qt.Key.Key_Escape)
+    assert view.box.text() == '' and view.box.hasFocus() and view.list.isVisible()
+
+
 def test_another_click_on_settings_also_ends_a_search(window, view):
     view.box.setText('folder')
     window.tabs.pages[-1].button.click()
@@ -221,6 +252,54 @@ def test_a_missing_program_is_seen_in_the_overview_and_its_section_shows_it(qtbo
     assert view.open_key == 'advanced' and page.advanced.programs_row.is_open() and page.advanced.paths['ffprobe'].isVisible()
 
 
+def test_the_line_about_the_programs_is_true_each_time_settings_is_opened(qtbot, window, view, monkeypatch):
+    advanced, row, gone = window.settings_page.advanced, view.rows['advanced'], []
+    del advanced.check_programs                                 # the real one, with programs that are made up
+    monkeypatch.setattr(advanced_section, 'program_report', lambda: {name: (name not in gone, '8.0' if name not in gone else 'not found')
+                                                                     for name in programs.NEEDED})
+    monkeypatch.setattr(programs, 'find', lambda name: None if name in gone else 'there')
+    monkeypatch.setattr(programs, 'missing', lambda *_: list(gone))
+    advanced.check_programs()
+    qtbot.waitUntil(lambda: advanced.missing == [], timeout=5000)
+    for now in (['ffmpeg', 'ffprobe'], [], ['ffprobe']):
+        gone[:] = now
+        window.tabs.open(0)
+        window.show_tool('settings')
+        qtbot.waitUntil(lambda: advanced.missing == now, timeout=5000)
+        assert (row.now.property('role') == 'error') == bool(now) and all(name in row.now.text() for name in now)
+    gone[:] = []
+    window._show_programs([])                                   # after an install, say: Settings is open all the while
+    qtbot.waitUntil(lambda: advanced.missing == [], timeout=5000)
+    asked = []
+    monkeypatch.setattr(advanced, 'check_programs', lambda **_: asked.append(1))
+    window._show_programs([])
+    assert asked == [], 'nothing changed: nothing is started'
+
+
+def test_a_job_that_lacks_a_program_leads_straight_to_it(window, view):
+    """Whatever stood in Settings before: another section, or a search."""
+    for leave in (lambda: view.open('look'), lambda: view.box.setText('dark')):
+        leave()
+        window.tabs.open(0)
+        window.drawer.panel.open_settings()
+        advanced = window.settings_page.advanced
+        assert window.stack.currentWidget() is window.settings_page and view.open_key == 'advanced' and view.box.text() == ''
+        assert advanced.programs_row.is_open() and advanced.paths['ffmpeg'].isVisible()
+
+
+@pytest.mark.skipif(not system.IS_WINDOWS, reason='only Windows has this setting')
+def test_a_start_with_windows_that_cannot_be_changed_is_not_said_to_be_on(window, view, monkeypatch):
+    from app import autostart
+
+    def refuse():
+        raise OSError('Access is denied')
+    monkeypatch.setattr(autostart, 'turn_on', refuse)
+    computer = window.settings_page.computer
+    computer.start_with_windows.click()
+    assert not computer.start_with_windows.isChecked() and 'Access is denied' in computer.start_note.text()
+    assert computer.start_note.property('role') == 'error' and computer_texts.NOW_START not in view.rows['computer'].now.text()
+
+
 @using('player')
 def test_the_media_keys_stand_in_two_places_and_are_one_setting(window, monkeypatch):
     page, session = window.settings_page.player, window.tool_widget('player').session
@@ -246,6 +325,36 @@ def test_the_last_list_is_reopened_unless_that_is_switched_off(qtbot, isolated_s
     assert (queue.current is not None) == on
     assert queue.shuffle and window.tool_widget('player').session.volume == 40        # all else is as it was
     assert window.settings_page.player.reopen_list.isChecked() == on
+
+
+@using('player')
+def test_the_last_list_stays_saved_while_it_is_not_reopened(qtbot, isolated_settings, tmp_path):
+    """Switched off, started, closed and switched on again: it is there. New files take its place."""
+    old = [[str(tmp_path / name), 5.0] for name in ('1.mp4', '2.mp4')]
+    isolated_settings.update_section(PLAYER, queue=old, current=1, position=3.0, volume=40, volume_scale=1)
+    isolated_settings.set(REOPEN_LIST, False)
+
+    def saved():
+        return isolated_settings.section(PLAYER)
+    window = MainWindow()
+    qtbot.addWidget(window)
+    session = window.tool_widget('player').session
+    session.set_muted(True)
+    session.save()
+    window.close()
+    assert saved()['queue'] == old and saved()['current'] == 1 and saved()['position'] == 3.0 and saved()['muted'] is True
+    window = MainWindow()
+    qtbot.addWidget(window)
+    session = window.tool_widget('player').session
+    new = tmp_path / 'new.mp4'
+    new.write_bytes(b'x')
+    session.add([str(new)])
+    qtbot.waitUntil(lambda: len(session.queue) == 1, timeout=5000)
+    session.save()
+    assert [path for path, _seconds in saved()['queue']] == [str(new)]
+    session.clear()                                             # an empty list on purpose is an empty list
+    session.save()
+    assert saved()['queue'] == []
 
 
 def test_what_this_computer_does_not_have_is_never_found(qtbot, app_look, monkeypatch):

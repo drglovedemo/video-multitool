@@ -14,7 +14,7 @@ OUTPUT_CHANGED = ('Los archivos nuevos van aquí desde ahora. Los ya creados se 
                   'carpeta anterior.')
 LOG_OUTPUT_SET = 'Se cambió la carpeta de salida.'
 KEEP_DATE = 'Dar a los archivos nuevos la fecha del original'
-KEEP_DATE_NOTE = '“Quitar datos privados” siempre usa la fecha de hoy.'
+KEEP_DATE_NOTE = 'Apagado: llevan la fecha de hoy, como siempre en “Quitar datos privados”.'
 KEEP_DATE_WORDS = 'día hora modificado creado ordenar conservar'
 CREATED = 'Archivos creados en esta carpeta de salida'
 CREATED_WORDS = 'historial lista hechos resultados'

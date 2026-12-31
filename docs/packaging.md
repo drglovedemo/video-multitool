@@ -28,7 +28,7 @@ Nothing runs on GitHub's own machines, and nothing runs by itself, neither for a
   (`build/win-env`, exactly the locked packages) on half of the processors, runs the start-up check, looks for names of this computer in the
   app (home folder, user, computer) and writes `dist/windows-build.json`: version, git tree and a checksum of the whole folder. With
   `--anyway` it also makes a test copy of changes that are not committed; that one cannot be released.
-- **The Mac, on GetMac** (getmac.io, a rented Apple silicon Mac, label `getmac`; the free plan has about 100 minutes a month):
+- **The Mac, on GetMac** (getmac.io, a rented Apple silicon Mac, label `getmac`; limited minutes a month):
   `gh workflow run Mac --ref <branch> -f what=build`. The app is under the run's Artifacts for 30 days. If no machine takes the job, look on
   cloud.getmac.io whether this repository is chosen under "Connect GitHub".
 - **By hand on either system:** `python -m pip install -r packager/requirements-build.txt`, then `python packager/build.py` (on a Mac first
@@ -60,7 +60,7 @@ plain words; the technical reason of a failure goes to the log (`SetupFailed.det
 
 Why "full": it is the one with SVT-AV1, the fast AV1 encoder. "Essentials" has only libaom for AV1, which is much
 slower. It is a fallback, because gyan.dev offers the full build only as `.7z`, which Python cannot unpack. Settings ->
-Programs -> Update later replaces an essentials copy with the full build, also when both have the same version number.
+Advanced -> Update later replaces an essentials copy with the full build, also when both have the same version number.
 
 An install (`app/setup/install.py`) follows the "latest" address to one exact version, reads that version's checksum,
 downloads into a hidden folder inside `programs`, compares, takes only the two programs out of the zip, checks the
@@ -92,7 +92,8 @@ format) and the zips.
    run of a branch counts too when its files are the same as `main`'s.)
 3. With `main` checked out on the PC: `python packager/release.py <run number>` (needs `gh`, signed in). It refuses a run that did not test
    everything and then build, and any app made from other files (it compares git trees). It takes the Windows app that is there or builds it,
-   zips, publishes `v.<version>` with the CHANGELOG entries since the last published version as its text, and checks that the updater finds it.
+   zips, publishes `v.<version>` with the CHANGELOG entries since the last published version as its text (`--notes FILE`: with a shorter text of
+   one's own, when several versions come out together), and checks that the updater finds it.
 
 ## 6. Tests
 

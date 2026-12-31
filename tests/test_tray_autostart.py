@@ -41,7 +41,8 @@ def test_settings_switch_changes_the_start_up_list(qtbot, fake_run_registry):
 
 
 @pytest.mark.skipif(not titlebar.IS_WINDOWS, reason='only Windows starts it this way')
-def test_a_start_switched_off_in_task_manager_is_said_and_left_alone(qtbot, fake_run_registry):
+def test_a_start_switched_off_in_task_manager_is_said_and_left_alone(qtbot, fake_run_registry, monkeypatch):
+    monkeypatch.setattr(tray, 'available', lambda: True)        # (else the note says that there is no tray here)
     autostart.turn_on()
     where, off, on = (autostart.APPROVED_KEY, autostart.NAME), b'\x03' + bytes(11), b'\x02' + bytes(11)
     assert not autostart.switched_off_in_windows()              # Windows notes nothing until it was switched once

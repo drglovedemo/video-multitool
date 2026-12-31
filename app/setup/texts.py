@@ -74,6 +74,7 @@ JOB_INSTALLED = 'Installed: {unit}'
 
 # ----- Settings → Advanced -----
 INSTALL_TIP = 'From {publisher}, into the app\'s own folder.'
+REPLACE_TIP = 'From {publisher}. The copy you have is replaced once the new one has been tried out.'
 
 # ----- why an install failed (nothing is left behind in any of these cases) -----
 NOT_HERE = 'The app cannot install the video engine (ffmpeg) on this computer by itself. {manual}'

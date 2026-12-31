@@ -11,13 +11,14 @@ from . import texts
 
 class PlayerSection(Section):
     key, icon = 'player', 'monitor-play'
+    texts = (texts,)
 
     def name(self) -> str:
         return shared.PLAYER
 
     def build(self):
         group = self.group()
-        self.play_opened = self.saved_switch(group, texts.PLAY_OPENED, PLAY_OPENED, words=texts.PLAY_OPENED_WORDS)
+        self.play_opened = self.saved_switch(group, texts.PLAY_OPENED, PLAY_OPENED, texts.PLAY_OPENED_NOTE, texts.PLAY_OPENED_WORDS)
         # The same stored value as in the Player's "…" menu, and each follows the other. Windows only (tools/player/mediakeys.py).
         self.media_keys = self.switch(group, texts.MEDIA_KEYS, self._keys_on(), lambda on: self.settings.update_section(PLAYER, **{MEDIA_KEYS: on}),
                                       texts.MEDIA_KEYS_NOTE, texts.MEDIA_KEYS_WORDS, here=system.IS_WINDOWS)

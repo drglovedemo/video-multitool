@@ -44,7 +44,8 @@ class Session(QObject):
         self.ctx = ctx
         saved = ctx.settings.section('player', logic.DEFAULTS)
         self.queue = logic.Queue()
-        if ctx.settings.get(REOPEN_LIST) is False:          # (the list is saved all the same: switched on again, the last one is there)
+        self._list_waits = ctx.settings.get(REOPEN_LIST) is False       # the last list is not shown, and stays saved until there is another
+        if self._list_waits:
             saved |= {'queue': [], 'current': -1, 'position': 0.0}
         self.queue.restore(saved)
         self.volume, self.muted = logic.percent_of(saved.get('volume')), saved.get('muted') is True
@@ -154,6 +155,7 @@ class Session(QObject):
         before = self._state()
         new, already = self.queue.add(result.files)
         if new:
+            self._list_waits = False
             self._history.note(before)
             if rest and self._together:
                 before_them = [entry for entry in self.queue.entries if entry not in new]
@@ -752,7 +754,12 @@ class Session(QObject):
         self._save_soon.stop()
         if self._closed:                            # what was saved then is right; now nothing is open any more
             return
-        self.ctx.settings.update_section('player', **self.queue.saved(), position=round(self.position, 3), volume=self.volume,
+        listed = {**self.queue.saved(), 'position': round(self.position, 3)}
+        self._list_waits = self._list_waits and not len(self.queue)
+        if self._list_waits:
+            for name in ('queue', 'current', 'position'):
+                del listed[name]
+        self.ctx.settings.update_section('player', **listed, volume=self.volume,
                                          volume_scale=logic.VOLUME_SCALE, muted=self.muted, equalizer=self.equalizing, gains=self.gains,
                                          own=self.own, speed=self.speed, language=self._language, folder=self.folder,
                                          media_keys=self.media_keys)

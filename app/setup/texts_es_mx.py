@@ -66,6 +66,7 @@ JOB_INSTALLED = 'Instalado: {unit}'
 
 # ----- Settings → Advanced -----
 INSTALL_TIP = 'De {publisher}, a la carpeta de la app.'
+REPLACE_TIP = 'De {publisher}. La copia que tienes se reemplaza cuando la nueva ya se probó.'
 
 # ----- why an install failed -----
 NOT_HERE = 'La app no puede instalar sola el motor de video (ffmpeg) en esta computadora. {manual}'

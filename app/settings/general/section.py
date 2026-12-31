@@ -10,6 +10,7 @@ from core.widgets import SettingRow, button, set_role, shortcut_text
 from ... import keys_window, window_texts
 from ... import texts as app_texts
 from ...parts import StatusLabel
+from ...update import texts as update_texts
 from ...update.panel import UpdatesBox
 from .. import texts as shared
 from ..section import Section, joined
@@ -18,6 +19,7 @@ from . import texts
 
 class General(Section):
     key, icon = 'general', 'info'
+    texts = (texts, window_texts, update_texts)
 
     def name(self) -> str:
         return shared.GENERAL
