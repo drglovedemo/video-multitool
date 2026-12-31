@@ -6,7 +6,7 @@ One app for everyday video jobs, open source, without ads or accounts.
 [![Latest version](https://img.shields.io/github/v/release/drglovedemo/video-multitool?label=latest%20version&color=444)](https://github.com/drglovedemo/video-multitool/releases/latest)
 [![Licence: GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-444)](LICENSE)
 
-**[Download the latest release](https://github.com/drglovedemo/video-multitool/releases/latest)** · [Install](#install) · [What's new](CHANGELOG.md) · [User guide](docs/guide.md) · [Report a problem](https://github.com/drglovedemo/video-multitool/issues)
+**[Download the latest release](https://github.com/drglovedemo/video-multitool/releases/latest)** · [Install](#install) · [What's new](CHANGELOG.md) · [User guide](docs/guide.md) · [Website](https://geruiz.com/video-multitool/) · [Report a problem](https://github.com/drglovedemo/video-multitool/issues)
 
 ![Convert: a list of five videos, two done, one under way, two waiting](docs/screenshots/convert.png)
 
