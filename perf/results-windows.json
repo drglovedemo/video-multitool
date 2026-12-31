@@ -1408,5 +1408,122 @@
     "runs": 3
    }
   }
+ },
+ "before and after \"start and opening\": start": {
+  "unit": "ms",
+  "version": "0.11.0",
+  "date": "2026-12-31",
+  "rows": {
+   "packaged, new": {
+    "median": 572.81,
+    "lowest": 541.18,
+    "highest": 623.44,
+    "runs": 9
+   },
+   "packaged, v.0.11.0": {
+    "median": 598.6,
+    "lowest": 550.42,
+    "highest": 655.28,
+    "runs": 9
+   },
+   "source, new": {
+    "median": 583.12,
+    "lowest": 535.46,
+    "highest": 599.98,
+    "runs": 9
+   },
+   "source, v.0.11.0": {
+    "median": 577.21,
+    "lowest": 547.07,
+    "highest": 715.59,
+    "runs": 9
+   }
+  }
+ },
+ "before and after \"start and opening\": start with a video": {
+  "unit": "ms",
+  "version": "0.11.0",
+  "date": "2026-12-31",
+  "rows": {
+   "packaged, new: window shown": {
+    "median": 750.0,
+    "lowest": 730.0,
+    "highest": 870.0,
+    "runs": 9
+   },
+   "packaged, new: first picture": {
+    "median": 800.0,
+    "lowest": 770.0,
+    "highest": 1030.0,
+    "runs": 9
+   },
+   "packaged, v.0.11.0: window shown": {
+    "median": 770.0,
+    "lowest": 750.0,
+    "highest": 870.0,
+    "runs": 9
+   },
+   "packaged, v.0.11.0: first picture": {
+    "median": 1340.0,
+    "lowest": 1250.0,
+    "highest": 1640.0,
+    "runs": 9
+   },
+   "source, new: window shown": {
+    "median": 790.0,
+    "lowest": 710.0,
+    "highest": 890.0,
+    "runs": 9
+   },
+   "source, new: first picture": {
+    "median": 840.0,
+    "lowest": 750.0,
+    "highest": 940.0,
+    "runs": 9
+   },
+   "source, v.0.11.0: window shown": {
+    "median": 780.0,
+    "lowest": 760.0,
+    "highest": 970.0,
+    "runs": 9
+   },
+   "source, v.0.11.0: first picture": {
+    "median": 1340.0,
+    "lowest": 1250.0,
+    "highest": 1630.0,
+    "runs": 9
+   }
+  }
+ },
+ "before and after \"start and opening\": handing a file to the open app": {
+  "unit": "ms",
+  "version": "0.11.0",
+  "date": "2026-12-31",
+  "rows": {
+   "packaged, new": {
+    "median": 63.22,
+    "lowest": 41.53,
+    "highest": 86.05,
+    "runs": 12
+   },
+   "packaged, v.0.11.0": {
+    "median": 325.21,
+    "lowest": 229.94,
+    "highest": 426.25,
+    "runs": 12
+   },
+   "source, new": {
+    "median": 62.76,
+    "lowest": 46.55,
+    "highest": 103.73,
+    "runs": 12
+   },
+   "source, v.0.11.0": {
+    "median": 131.94,
+    "lowest": 95.47,
+    "highest": 172.95,
+    "runs": 12
+   }
+  }
  }
 }

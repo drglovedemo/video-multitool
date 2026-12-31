@@ -44,8 +44,8 @@ LONG_WORK_S = 30        # work that took this long is told of when it ends (``_w
 CLOSE_WAIT_S = 15               # closing waits this long at most for the cancelled jobs to end, and
 HELPER_PATIENCE_S = 20           # closing for an update took longer than this: its helper gets a new start
 SWAP_WAIT_S = 45                # this long while a file is being replaced (an update's helper waits 60 s for the app to close)
-BUILD_AFTER_MS = 3000           # started with files: the other pages wait for the first picture, at most this long,
 READ_FIRST_S, OPEN_FIRST_S = 0.06, 0.3      # started with a file: the window waits this long for it at most (open_before_shown)
+BUILD_AFTER_MS = 3000           # started with files: the other pages wait for the first picture, at most this long,
 BETWEEN_PAGES_MS = 40           # ... and then come one by one, with room for the pictures of a video that plays
 SETTLED_MS = 700                # after the window is first shown: it has its real place on the screen (app/placement.py)
 

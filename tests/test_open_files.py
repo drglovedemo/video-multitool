@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import plistlib
+import re
 import subprocess
 import sys
 import time
@@ -733,3 +734,14 @@ def test_a_copy_that_only_queues_leaves_the_front_alone(monkeypatch):
     monkeypatch.setattr(focus, 'allow_foreground', lambda: calls.append(True))
     handover.send(['a.mp4'], name='no-such-copy-running', queue=True)
     assert calls == []
+
+
+def test_only_the_macs_open_file_events_watch_the_whole_app():
+    """docs/speed.md: such a filter puts every event of every widget through Python."""
+    found = []
+    for package in ('app', 'core', 'tools'):
+        for path in (ROOT / package).rglob('*.py'):
+            if 'tests' not in path.parts:
+                found += [f'{path.relative_to(ROOT).as_posix()}: {line.strip()}' for line in path.read_text('utf-8').splitlines()
+                          if re.search(r"(?:\bapp|\bqApp|instance\(\))\.installEventFilter\(", line)]
+    assert found == ['app/single.py: app.installEventFilter(incoming)']

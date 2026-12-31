@@ -43,6 +43,26 @@ other and not with the table above):
 | Light / dark | 299 | 208 |
 | Light / dark with 200 videos in Convert | 746 | 573 |
 
+**Start and opening** (31 December 2026, after v.0.11.0; old and new in turns, 7 to 12 runs each):
+
+| What | v.0.11.0 | now | when |
+|---|---|---|---|
+| Start with a video until its first picture, from the source | 1120 | **690** | the PC nearly quiet, not in the same minutes |
+| The same, packaged | 1340 | **800** | in turns, five other programs at work |
+| The same, from the source | 1340 | **840** | in turns, five other programs at work |
+| Handing the file to the open app, packaged | 160 | **45** | the PC nearly quiet, not in the same minutes |
+| The same | 325 | **63** | in turns, five other programs at work |
+| Start without a file, from the source | 525 | 492 | in turns, the PC nearly quiet |
+| First video since the start, the Player's page open | 496 | about 400 | from the source, two comparisons put together |
+| 100 packaged copies with `--queue` at once, until all have handed over | – | 0.9 s; 1.1 s if no copy ran | one run |
+| A page under Extras, opened for the first time (it is built then) | 5–9 | 35 (31–77) | each page once |
+| Memory with the Player's page open and empty | 104 MB | 151 MB | |
+
+What it is made of, for a start with a video: the file is read while Qt loads (`core/early.py`); only the Player's page is built; the graphics driver
+loads on the side; Qt opens the video before the window is shown (`MainWindow.open_before_shown`); the other pages and Settings wait for the first picture.
+In the hand-over nothing slow is imported and Qt is not loaded at all. The 47 MB more are the graphics driver, which the first video needs anyway; it
+is not loaded in the tray, nor while another page is open.
+
 Settings is built after the window (v.0.11.0). A change between light and dark no longer lays every part out in Qt's plain look in between (v.0.10.0,
 `theme._Aside`, `theme._lay_out`); what is left is Qt putting the style on about 4,000 parts.
 
@@ -56,16 +76,31 @@ Largest first. The reasons marked "probably" come from reading the code, not fro
    is still held after clearing. Every video is a set of widgets of its own, also when it is out of sight.
 3. **Image converter, adding 2,000:** the window stands still for some seconds, very differently from run to run. Probably because `_read` goes
    through all rows again for each picture that was read.
-4. **First picture of a video opened with the app: 1.1 s.** The window is there after 0.67 s. The file is looked for and read only then (0.1 s), Qt's
-   player is loaded after that, and from there to the first picture it takes another 0.3 s, while the other pages are still being built. The sister app
-   warms its ffmpeg up at the very start and builds its other pages only after the first sound.
-5. **Handing a file to the open app, packaged:** 172 ms against 36 ms. The sister app does this before Python's larger parts are loaded.
+4. **First picture of a video opened with the app: was 1.1 s**, see "Start and opening" above. What is left: Python and Qt until the window's code is there
+   (0.27 s), the window with the Player's page (0.15 s), Qt opening the video and its decoder (0.11 s), showing the window (0.1 s).
+5. **Handing a file to the open app, packaged:** was 172 ms, see above.
 6. **Light / dark:** a quarter of a second, more than twice that with 200 videos in Convert.
-7. **After a video:** a paused one keeps 300 MB, and 140 MB stay when it is closed.
+7. **After a video:** a paused one keeps 300 MB, and 140 MB stay when it is closed. Looked at closer (31 December 2026), nothing was changed: about half of a
+   paused video's processor time is Qt's sound output, which goes on playing silence; without it 0.9 instead of 1.9 % (a busy moment). Taking it away and
+   back with every pause could click or come late, and that cannot be heard in a hidden test. The memory that stays is the graphics driver's: giving Qt's
+   player back frees none of it, giving the kept device back 10 MB, and that device is what keeps the window from standing still (`core/playback/card.py`).
+8. **Which graphics-card encoders work** is found out once in each run of the app: 0.4 s per codec, 0.8 s in all, in the background when Convert opens. Keeping the answer
+   between two runs would only show one option of Convert's 0.8 s sooner: a conversion has to try the encoder anyway. Not done.
 
 Not a problem: other pages (under 10 ms), doing nothing (almost no processor time), the lists of the Library and the Player with 2,000 files.
 
-## 3. Measuring again
+## 3. What keeps it quick: rules
+
+- **No event filter on the whole app** (`QApplication.installEventFilter`): it puts every event of every widget through Python, about 17,000 while the
+  window is built (150 ms), and every mouse move after. Watch the one widget, or the one window: a filter on `widget.window().windowHandle()` sees each click
+  in that window before any widget does (`core/timefield.py`). The Mac's open-file events are the one exception (`app/single.py`).
+  `tests/test_open_files.py` looks for others.
+- **`app/handover.py`, `app/focus.py`, `core/system.py`, `core/identity.py`, `core/__init__.py`:** nothing slow at the top (json, re, logging, pathlib, socket...).
+- **Before the first picture nothing is built that is not seen.** What a page needs for its first use goes into `warm_up()` ([contracts/pages.md](contracts/pages.md)),
+  on a thread.
+- Pages under Extras are built when they are opened. Ask `window.tool_widget(id)`, not `window.tool_widgets`.
+
+## 4. Measuring again
 
 Windows only, except `design/smooth.py`. Run them one at a time with nothing else at work; `--save` puts the numbers into the results file.
 
