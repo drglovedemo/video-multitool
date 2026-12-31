@@ -10,7 +10,7 @@ from app.window import MainWindow
 from core import texts as core_texts
 from core.toolkit import VIDEO
 from core.widgets import CELL_PAD, add_shortcut, shortcut_text
-from tests.pages import using
+from tests.pages import need, using
 
 pytestmark = pytest.mark.gui
 SPECS = [loaded.spec for loaded in registry.discover()]
@@ -110,12 +110,11 @@ def test_the_longest_key_name_is_not_cut(qtbot, app_look, keys):
 @using('player')
 def test_the_keys_of_the_players_other_windows_are_listed_too(window):
     """They are only there while the full screen or the small window is open, so they are told by the page."""
-    from tools.player import texts
+    texts, windows = need('player.texts'), need('player.windows')
     found = listed(window)[texts.OTHER_WINDOWS]
     assert found[texts.LEAVE_FULL_SCREEN] == ' / '.join(map(shortcut_text, ('Esc', 'F')))
     assert found[texts.LEAVE_SMALL] == ' / '.join(map(shortcut_text, ('Esc', 'I'))) and found[texts.KEY_LOUDER] == shortcut_text('Up')
     page = window.tool_widgets['player']
-    from tools.player import windows
     for made in (windows.BigView(page.session), windows.SmallWindow(page.session, None)):
         real = {key.whatsThis() for key in made.findChildren(QShortcut)}
         assert real <= set(found)

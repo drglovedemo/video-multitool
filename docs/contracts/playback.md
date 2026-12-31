@@ -24,6 +24,11 @@ For the Player, usable by all:
 - `not_shown()`: from `Picture`, when Qt's pictures cannot be turned into colours: `failed` says so, and ffmpeg's exact pictures remain.
 - Equalizer: `set_equalizer(gains | None)`: ten gains in dB, -12 to 12, for `core.playback.equalizer.BANDS`; stays for the
   following clips. `equalizer.available()`: whether Qt's library with the Fourier transform is there.
+  `equalizer.lowered(equalizer.boost_of(gains), volume)`: how many dB everything gets softer for a raised band, because the volume leaves no room.
+- `set_volume(volume, fade=1.0)`: `fade` is a share of it for a sound that gets softer by itself (the sleep timer); it gives a boost no room.
+- `outputs` (`outputs.py`): the sound outputs of this computer. `there`: a list of `Output(key, name)`, known from the first clip with sound on;
+  `choose(key, name)`, `''`: the system's own; `used`, `missing`; signals `listed`, `moved`. While the chosen one is not connected the system's own is
+  used, and the choice comes back with it. The computer is asked in the background, and a slow driver without Python's lock (`get_ready`).
 
 Rules:
 
@@ -51,15 +56,18 @@ Rules:
   been seen and measured on a real screen.** It is a window inside the window: whatever should lie over it needs
   `WA_NativeWindow`.
 - With the equalizer on and not flat, the sound takes a way of its own (`sound.py`): Qt hands it over piece by piece, a thread
-  filters it (`equalizer.py`) and, at another speed, keeps its pitch (`stretch.py`). It is then heard 0.16 s later than Qt thinks
-  (0.26 s at another speed), so pictures, `position` and `ended` are held back as long. Without the equalizer none of this runs.
+  filters it (`equalizer.py`) and, at another speed, keeps its pitch (`stretch.py`). It is then heard 0.165 s later than Qt thinks
+  (0.265 s at another speed), so pictures, `position` and `ended` are held back as long. Without the equalizer none of this runs.
+- On that way the equalizer applies the volume, not the speaker: only so a boost can use the room the volume leaves. Mute and less volume are heard
+  at once all the same (`_Worker._set_speaker`). `limiter.py` looks 5 ms ahead and turns loud moments down; nothing comes out above 0.95. A sample
+  that is no number, or absurdly loud, is made harmless before anything is worked out with it (`without_damage`).
 - After a seek while paused, a subtitle that began before that moment appears when playing goes on (Qt sends it only then).
 
 `core.playback.errands.Errands` is there for pages too: `send(kind, work, answer)` runs `work(cancel)` in the background and calls
 `answer(result)`, a method, on the window's thread (None: it failed). Of each kind only the newest counts: a newer one ends the older. Song to video
 draws its strip with it.
 
-Sound: goes to the system's default output, also when that changes; tests and hidden runs never open a sound device
+Sound: goes to the system's default output, also when that changes, unless another one was chosen (`outputs`); tests and hidden runs never open a sound device
 (`QT_QPA_PLATFORM=offscreen`). Tests set `player.make_speaker` to a stand-in that keeps the equalizer's samples.
 
 **Needs** `core.media`, `core.frames`, `core.strip` (`image`), QtMultimedia with its ffmpeg engine (imported when a page first

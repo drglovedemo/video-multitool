@@ -4,6 +4,7 @@ opening may last comes after it: the files that follow in the folder, a song's c
 from __future__ import annotations
 
 import threading
+import time
 from collections import deque
 
 from PySide6.QtCore import QObject, Signal
@@ -21,6 +22,7 @@ PICTURE_HEIGHT = 80             # pixels: a row's picture on a sharp screen
 MOST_WAITING = 40
 AT = 0.2                        # which part of a video stands for it
 COVER = 1200                    # pixels: a song's cover, at most
+REST_S = 0.05                   # between two lengths: thousands of them must not be noticed
 
 
 class Loader(QObject):
@@ -85,6 +87,7 @@ class Loader(QObject):
                 entry.asked = True
                 motion.let_pass()
                 self._read(entry, self._cancel, self.looked)
+                time.sleep(REST_S)
 
     def read_words(self, entry, path):
         """A subtitle file, for this video."""
