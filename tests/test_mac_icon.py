@@ -2,13 +2,13 @@
 import json
 import re
 import struct
-import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
 
 from core import theme
+from core import hidden
 from packager import mac_icon, recipe
 
 AGAIN = 'after a change of the drawing: gh workflow run Mac --ref <branch> -f what=icon, then put its files in assets/mac-icon'
@@ -73,7 +73,7 @@ def test_the_drawing_is_the_logo_four_frames_that_fill_a_square_evenly():
 def test_git_does_not_leave_the_mac_icon_out():
     """.gitignore has rules against icon files that are made on each computer."""
     for name in (*mac_icon.MADE, 'made.json', 'AppIcon.icon/icon.json'):
-        assert subprocess.run(['git', 'check-ignore', '-q', str(mac_icon.FOLDER / name)], cwd=recipe.ROOT).returncode == 1, name
+        assert hidden.run(['git', 'check-ignore', '-q', str(mac_icon.FOLDER / name)], cwd=recipe.ROOT).returncode == 1, name
 
 
 def test_the_packaged_mac_app_gets_both_icons():

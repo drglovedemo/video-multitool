@@ -336,4 +336,5 @@ def follow(saved) -> None:
 
 def under_more_options() -> bool:
     """Windows 11: the first menu has none of these lines."""
-    return system.IS_WINDOWS and sys.getwindowsversion().build >= 22000
+    asked = getattr(sys, 'getwindowsversion', None)     # (tests pretend to be on Windows)
+    return system.IS_WINDOWS and asked is not None and asked().build >= 22000

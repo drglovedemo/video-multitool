@@ -13,10 +13,12 @@ from __future__ import annotations
 import hashlib
 import json
 import plistlib
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from core import hidden  # noqa: E402
 
 FOLDER = Path(__file__).resolve().parent.parent / 'assets' / 'mac-icon'
 SOURCE = FOLDER / 'AppIcon.icon'
@@ -90,7 +92,7 @@ def paper() -> dict[str, str]:
 # ---------- on a Mac with Xcode ----------
 
 def run(*args) -> str:
-    done = subprocess.run([str(arg) for arg in args], capture_output=True, text=True)
+    done = hidden.run([str(arg) for arg in args], capture_output=True, text=True)
     if done.returncode:
         sys.exit(f'{args[0]} failed:\n{done.stdout}\n{done.stderr}')
     return done.stdout
