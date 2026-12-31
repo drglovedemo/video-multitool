@@ -15,6 +15,7 @@ from core.onevideo import OneVideoPage
 from core.playback import Picture, Player
 from core.proc import CancelToken
 from core.result import ResultRow
+from core.volume import PageVolume
 from core.widgets import (Pick, Segmented, add_shortcut, add_undo_keys, button, confirm, keep_until_closed, label, set_action, set_icon,
                           set_role)
 
@@ -25,7 +26,8 @@ from .split_window import SplitWindow
 LEFT, RIGHT, BETWEEN = 196, 190, 20         # px: the two columns and the space beside the picture
 LIMIT_WIDTH = 92                            # px: the box for "Fit under"
 FOLDER = 'Trimmed'
-ROOMY = 560                                 # px: from this height on the name may take three lines
+ROOMY = 560                                 # px: from this height on the name may take three lines, and the volume a line of its own
+KEYS_APART, KEYS_WIDE = 8, 182              # px: between the keys beside "play", and all of them
 LONG = 3600                                 # s: from here on the clock shows tenths, to fit its column
 
 
@@ -97,8 +99,8 @@ class TrimPage(OneVideoPage):
         self.another = button(texts.OPEN_ANOTHER, self.choose_file, 'words')
         self.clock = label('', 'clock')
         self.clock.setAccessibleName(texts.NOW)
-        keys = QHBoxLayout()
-        keys.setSpacing(8)
+        self.key_row = keys = QHBoxLayout()
+        keys.setSpacing(KEYS_APART)
         self.keys = {}
         for name, icon, slot in ((texts.MARK_BEFORE, 'skip-back', lambda: self._to_mark(-1)),
                                  (texts.FRAME_BACK, 'caret-left', lambda: self.step(-1)),
@@ -112,6 +114,7 @@ class TrimPage(OneVideoPage):
             keys.addWidget(key)
             self.keys[icon] = key
         keys.addStretch(1)
+        self.volume = PageVolume(self.ctx, self.player, wide=KEYS_WIDE - 34, gives_way=True)
         self.start = button(texts.START_HERE, self.start_here, 'line')
         self.end = button(texts.END_HERE, self.end_here, 'line')
         self.back, self.again = button(page_texts.UNDO, self.undo, 'words'), button(page_texts.REDO, self.redo, 'words')
@@ -123,7 +126,7 @@ class TrimPage(OneVideoPage):
         more.addStretch(1)
         more.addWidget(self.split)
         for item, space in ((self.name, 4), (self.facts, 2), (self.rate, 4), (self.another, 0), (None, 0), (self.clock, 6),
-                            (keys, 10), (self.start, 6), (self.end, 4), (more, 0)):
+                            (keys, 0), (self.volume, 10), (self.start, 6), (self.end, 4), (more, 0)):
             if item is None:
                 column.addStretch(1)
             elif item in (keys, more):
@@ -131,7 +134,19 @@ class TrimPage(OneVideoPage):
             else:
                 column.addWidget(item)
             column.addSpacing(space)
+        self.column = column
         return side
+
+    def _place_volume(self):
+        """In a low window there is no room for its line under the keys: the speaker stands beside them and the line opens over it."""
+        low = self.height() < ROOMY
+        if low != self.volume.small:
+            self.volume.be_small(low, self)
+            self.key_row.setSpacing(2 if low else KEYS_APART)
+            if low:
+                self.key_row.addWidget(self.volume)
+            else:
+                self.column.insertWidget(self.column.indexOf(self.key_row) + 2, self.volume)       # (after the key row's own space)
 
     def _right(self) -> QWidget:
         side = QWidget()
@@ -190,6 +205,7 @@ class TrimPage(OneVideoPage):
                 ('Delete', self.remove_here, texts.REMOVE_HERE, None),
                 ('Ctrl+O', self.choose_file, texts.CHOOSE_TITLE, self.another), ('Ctrl+S', self._save_key, texts.SAVE_NONE, None)):
             add_shortcut(self, keys, slot, shown_on=shown_on, what=what)
+        self.volume.add_keys(self, up_down=False)
         add_undo_keys(self, self.undo, self.redo, self.back, self.again)
 
     # ----- opening -----
@@ -218,6 +234,7 @@ class TrimPage(OneVideoPage):
         self.rate.setToolTip('')
         set_role(self.rate, 'data')
         self.strip.set_clip(clip)
+        self.volume.set_possible(bool(clip.audio))
         self.player.open(clip)
         self._player_moved(0.0)
         self.stack.setCurrentIndex(1)
@@ -232,6 +249,7 @@ class TrimPage(OneVideoPage):
 
     def resizeEvent(self, event):           # noqa: N802 (Qt's name)
         super().resizeEvent(event)
+        self._place_volume()
         if self.clip is not None:
             self._show_name()
 

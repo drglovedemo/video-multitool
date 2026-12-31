@@ -3,13 +3,12 @@ from __future__ import annotations
 
 from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QFontMetrics, QPainter
-from PySide6.QtWidgets import (QApplication, QFileDialog, QHBoxLayout, QLineEdit, QMenu, QSizePolicy, QSlider, QStyle, QStyleOptionSlider, QToolTip,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import QApplication, QFileDialog, QHBoxLayout, QLineEdit, QMenu, QSizePolicy, QToolTip, QVBoxLayout, QWidget
 
 from core import motion, moves, strip, theme, words
 from core.playback import Picture
 from core.subtitles.cues import KINDS as SUBTITLES
-from core.widgets import MenuButton, button, label, set_icon
+from core.widgets import MenuButton, key_button, label, set_icon
 
 from . import logic, texts
 from .session import Session
@@ -30,16 +29,6 @@ def choose_words(session: Session, parent):
     chosen, _ = QFileDialog.getOpenFileName(parent, texts.CHOOSE_WORDS_TITLE, str(session.current.path.parent), f'{texts.WORDS_FILES} ({kinds})')
     if chosen:
         session.add([chosen])
-
-
-def key_button(icon: str, name: str, slot, *, role: str = 'icon', width: int = 34):
-    """A button with an icon alone."""
-    made = button('', slot, role, name)
-    made.setAccessibleName(name)
-    set_icon(made, icon, theme.ICON)
-    made.setIconSize(QSize(theme.ICON, theme.ICON))
-    made.setFixedWidth(width)
-    return made
 
 
 class Screen(Picture):
@@ -330,70 +319,6 @@ class Keys(QWidget):
         self.play.setEnabled(len(self.session.queue) > 0)
         self.before.setEnabled(self.session.current is not None)
         self.next.setEnabled(self.session.can_go(1))
-
-
-class VolumeLine(QSlider):
-    """A click anywhere on it goes straight there, dragging follows the mouse, and the whole height takes clicks, not only the line."""
-
-    def __init__(self):
-        super().__init__(Qt.Orientation.Horizontal)
-        self.setFixedHeight(theme.KEY)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-
-    def value_at(self, x: float) -> int:
-        option = QStyleOptionSlider()
-        self.initStyleOption(option)
-        knob = self.style().subControlRect(QStyle.ComplexControl.CC_Slider, option, QStyle.SubControl.SC_SliderHandle, self).width()
-        return QStyle.sliderValueFromPosition(self.minimum(), self.maximum(), round(x - knob / 2), max(1, self.width() - knob))
-
-    def mousePressEvent(self, event):           # noqa: N802
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.setSliderDown(True)
-            self.setValue(self.value_at(event.position().x()))
-
-    def mouseMoveEvent(self, event):            # noqa: N802
-        if self.isSliderDown():
-            self.setValue(self.value_at(event.position().x()))
-
-    def mouseReleaseEvent(self, event):         # noqa: N802
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.setSliderDown(False)
-
-
-class Volume(QWidget):
-    def __init__(self, session: Session):
-        super().__init__()
-        self.session = session
-        self.speaker = key_button('speaker-high', texts.MUTE, lambda: session.set_muted(not session.muted))
-        self.slider = VolumeLine()
-        self.slider.setRange(0, 100)
-        self.slider.setPageStep(logic.LOUDER)
-        self.slider.setFixedWidth(80)
-        self.slider.setAccessibleName(texts.VOLUME)
-        self.slider.setToolTip(texts.VOLUME)
-        self.slider.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self.value = label('', 'data')
-        self.value.setFixedWidth(42)
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(4)
-        for part in (self.speaker, self.slider, self.value):
-            layout.addWidget(part)
-        self.slider.valueChanged.connect(session.set_volume)
-        session.changed.connect(self.refresh)
-        self.refresh()
-
-    def refresh(self):
-        self.slider.blockSignals(True)
-        self.slider.setValue(0 if self.session.muted else self.session.volume)
-        self.slider.blockSignals(False)
-        muted = self.session.muted
-        self.value.setText(texts.MUTED if muted else f'{self.session.volume}%')
-        name = texts.UNMUTE if muted else texts.MUTE
-        if name != self.speaker.accessibleName():
-            self.speaker.setToolTip(self.speaker.toolTip().replace(self.speaker.accessibleName(), name, 1))
-            self.speaker.setAccessibleName(name)
-            set_icon(self.speaker, 'speaker-x' if muted else 'speaker-high', theme.ICON)
 
 
 class Choice(MenuButton):

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from core.loudness import percent_of
 from tools.player import logic, texts, texts_es_mx
 from tools.player.logic import ALL, OFF, ONE, Queue
 
@@ -135,5 +136,5 @@ def test_presets_are_recognized_and_named_in_both_languages():
 
 
 def test_what_is_remembered_is_understood():
-    assert [logic.percent_of(value) for value in (55, 250, 'x', None, True, 12.4)] == [55, 100, 100, 100, 100, 12]
+    assert [percent_of(value) for value in (55, 250, 'x', None, True, 12.4)] == [55, 100, 100, 100, 100, 12]
     assert [logic.speed_text(speed) for speed in (0.25, 1.0, 1.5)] == ['0.25×', '1×', '1.5×']

@@ -26,11 +26,11 @@
 
 **Announces** what was added (`ctx.bus.message`). No line of its own in the bottom bar: it would hide how far a conversion is.
 
-**Owns** its settings section `player`: position, volume (`volume_scale` 1: the slider
-follows the ear; a volume saved without it is taken over once), speed, repeat, shuffle, going on with the folder, the languages chosen last,
+**Owns** its settings section `player`: position, speed, repeat, shuffle, going on with the folder, the languages chosen last,
 equalizer with the user's own settings, media keys, the small window's place, `output` (`[key, name]`; empty: the system's own), `folders` (five opened
 lately) and `row_height` (`'roomy'` or `'compact'`). Settings → Player changes `media_keys` and `row_height` too; both are obeyed at once. `queue` and `current`
-there are from before `player-list.json` and move over once.
+there are from before `player-list.json` and move over once. `volume`, `volume_scale` and `muted` in it belong to the volume of the whole app
+(`core/volume.py`), which the Player shows and steers like every other page.
 
 `player-list.json` beside the settings (`remember.py`): the queue (2000 files at most, those around the open one), one line per file: path, length, a song's
 title and artist; and which one is open. Written in the background, only when it changed. A damaged one is kept as `player-list.broken-<date>.json`.

@@ -37,6 +37,18 @@ SEND_CHOSEN = 'Send selected to… ({count})'
 PASTE = 'Paste files copied in another window'      # in the list of shortcuts (F1)
 NOTHING_TO_PASTE = 'There is no file to paste. Copy one first, for example in {manager}.'
 
+# ----- core.volume: how loud the app is heard -----
+VOLUME = 'Volume'
+MUTE = 'Sound off'
+UNMUTE = 'Sound on'
+MUTED = 'Muted'
+LISTENING_VOLUME = 'Listening volume'               # on a page that makes files
+ONLY_HEARD = 'Only for listening: the file does not change.'
+NOTHING_TO_HEAR = 'There is no sound to hear.'
+LISTEN_MUTE = 'Sound off, only for listening'       # in the list of shortcuts (F1)
+LISTEN_LOUDER = 'Louder, only for listening'
+LISTEN_QUIETER = 'Quieter, only for listening'
+
 # ----- undo and redo -----
 UNDO = 'Undo'
 REDO = 'Redo'

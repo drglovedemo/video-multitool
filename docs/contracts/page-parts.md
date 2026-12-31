@@ -89,6 +89,23 @@ The page decides what the typed time does (stops at a neighbour, goes to the nea
 `set_name`, `setEnabled(False)` while something is made, `close_field()` when something else is opened (hiding it does that too).
 `timefield.read('1:02:03.5')` gives seconds or None.
 
+## How loud it is heard (`core/volume.py`)
+
+One volume and one mute for the whole app. Every page that plays something has the control beside its play buttons:
+
+```python
+self.volume = PageVolume(self.ctx, self.player)             # the speaker and the line; all of the page's players go in, Adjust has two
+self.volume.add_keys(self, up_down=False)                   # M; with True also Up and Down, where these mean nothing else on the page
+self.volume.set_possible(bool(clip.audio))                  # False: dimmed, "There is no sound to hear."; its keys rest too
+self.volume.be_small(low, self)                             # only the speaker; the line opens above it (Trim in a low window)
+```
+
+- It changes only what is heard. Nothing that saves a file may read it, and what a page does to the sound itself stays in `player.set_volume`.
+- `volume.of(ctx)` is the `Listening` they all share: `volume` (0 to 100), `muted`, `loudness` (0 to 1, by ear), `set_volume`, `set_muted`, `changed`.
+- It is saved in the Player's section of the settings (`volume`, `volume_scale`, `muted`; `core/loudness.py`), where every version has had it.
+- The keys rest while something is typed. The Player has its own (`tools/player/keys.py`) and the larger `Volume` with the percentage.
+- `gives_way=True`, for a row of its own in a page that calls `be_small`: the window may still become lower than that row needs.
+
 ## Undo (`core/history.py`, no Qt)
 
 `History(state)`; `change(state)` after each change; `change(state, joins='crop')` while something is dragged and `settle()` when it is let go, so

@@ -7,10 +7,11 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QVBoxLayout, QWidget
 
 from core import motion, moves, theme
 from core.shortlabel import ShortLabel
-from core.widgets import button
+from core.volume import Volume
+from core.widgets import button, key_button
 
 from . import keys, texts
-from .parts import FAST_PICTURE, Clock, Keys, Screen, SeekStrip, Sign, Speed, Tracks, Volume, key_button
+from .parts import FAST_PICTURE, Clock, Keys, Screen, SeekStrip, Sign, Speed, Tracks
 from .session import Session
 
 NAME_FROM = 1100                # px: a narrower full screen has no room for the file's name
@@ -143,7 +144,7 @@ class BigView(_View):
         line.addWidget(Keys(session))
         line.addWidget(self.clock)
         line.addWidget(self.name, 1)
-        for part in (Volume(session), Speed(session), Tracks(session, 'audio'), Tracks(session, 'subtitles'), self.leave):
+        for part in (Volume(session.listening), Speed(session), Tracks(session, 'audio'), Tracks(session, 'subtitles'), self.leave):
             line.addWidget(part)
         layout = QVBoxLayout(self.bar)
         layout.setContentsMargins(theme.SIDE, 8, theme.SIDE, 12)

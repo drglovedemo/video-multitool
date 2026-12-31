@@ -29,6 +29,9 @@ For the Player, usable by all:
   following clips. `equalizer.available()`: whether Qt's library with the Fourier transform is there.
   `equalizer.lowered(equalizer.boost_of(gains), volume)`: how many dB everything gets softer for a raised band, because the volume leaves no room.
 - `set_volume(volume, fade=1.0)`: `fade` is a share of it for a sound that gets softer by itself (the sleep timer); it gives a boost no room.
+- `follow(listening)`: the app's one volume and mute (`core/volume.py`), from now on multiplied with what the page itself sets by `set_volume` and
+  `set_muted` (a song's fade, music under a video's sound). A page never calls it: `PageVolume` does. `set_volume` may then go above 1, for a sound that
+  is made louder: it is heard as far as the app's volume leaves room. `heard`: (how loud, the share a fade leaves, silent), all of it worked in.
 - `outputs` (`outputs.py`): the sound outputs of this computer. `there`: a list of `Output(key, name)`, known from the first clip with sound on;
   `choose(key, name)`, `''`: the system's own; `used`, `missing`; signals `listed`, `moved`. While the chosen one is not connected the system's own is
   used, and the choice comes back with it. The computer is asked in the background, and a slow driver without Python's lock (`get_ready`).

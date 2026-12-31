@@ -148,7 +148,7 @@ class SubtitlesPage(QWidget):
         middle.addWidget(self.still)
         middle.addWidget(self._side(), 1)
         layout.addLayout(middle, 5)
-        self.transport = Transport(self.still, self.table)
+        self.transport = Transport(self.ctx, self.still, self.table)
         self.transport.still_wanted.connect(self._draw)
         self.transport.add_keys(self)
         layout.addWidget(self.transport)

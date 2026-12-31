@@ -6,6 +6,7 @@ from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
 from PySide6.QtGui import QDropEvent, QGuiApplication, QWheelEvent
 
 from conftest import ffmpeg
+from core import page_texts
 from tools.player import mediakeys, sleep, texts
 
 from .helpers import add, new_page, page, playing, ready, stay, videos  # noqa: F401
@@ -64,7 +65,7 @@ def test_a_key_says_what_it_did(page, qtbot, videos):            # noqa: F811
     add(page, qtbot, videos)
     page.toggle_big()
     big, sign = page.big, page.big.sign
-    for key, words in ((Qt.Key.Key_Down, 'Volume 95%'), (Qt.Key.Key_M, texts.MUTED), (Qt.Key.Key_BracketRight, '1.25×'), (Qt.Key.Key_5, '0:01')):
+    for key, words in ((Qt.Key.Key_Down, 'Volume 95%'), (Qt.Key.Key_M, page_texts.MUTED), (Qt.Key.Key_BracketRight, '1.25×'), (Qt.Key.Key_5, '0:01')):
         qtbot.keyClick(big, key)
         assert sign.isVisible() and sign.text == words
     qtbot.keyClick(big, Qt.Key.Key_Right, CTRL)

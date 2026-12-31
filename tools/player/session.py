@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from core import language, playlist, sendto, startlog, words
+from core import language, page_texts, playlist, sendto, startlog, volume, words
 from core.awake import Awake
 from core.bus import intake_note
 from core.errors import MultitoolError
@@ -62,9 +62,7 @@ class Session(QObject):
         self._times: logic.Times | None = None
         self.row_height = _row_height(saved)
         self.folders = logic.folders_of(saved.get('folders'))       # opened lately, the newest first
-        self.volume, self.muted = logic.percent_of(saved.get('volume')), saved.get('muted') is True
-        if saved.get('volume_scale') != logic.VOLUME_SCALE:
-            self.volume = logic.volume_from_before(self.volume)
+        self.listening = volume.of(ctx)         # the volume and the mute, shared with every page that plays something
         self.speed = logic.speed_of(saved.get('speed'))
         self.folder = saved.get('folder') is True       # after the queue, go on with the folder of its last file
         self.own = logic.own_presets(saved.get('own'))
@@ -89,7 +87,7 @@ class Session(QObject):
         self._together: list = []       # the entries of the selection that came last
         self._places = Places(ctx.settings.path.with_name('player.json'))
         self.sleep = Sleep(self)
-        self.sleep.softer.connect(self._set_loudness)
+        self.sleep.softer.connect(self._soften)
         self.sleep.over.connect(self.pause)
         self.sleep.changed.connect(self.changed)
         self.media_keys = saved.get('media_keys') is not False
@@ -105,8 +103,9 @@ class Session(QObject):
         self._output_away = False
         self.outputs.listed.connect(self._outputs_changed)
         self.outputs.moved.connect(self._outputs_changed)
-        self._set_loudness()
-        self.player.set_muted(self.muted)
+        self._soften()
+        self.player.follow(self.listening)
+        self.listening.changed.connect(self.changed)
         self.player.set_equalizer(self.gains if self.equalizing else None)
         self.player.moved.connect(self.moved)
         self.player.state_changed.connect(self._state_changed)
@@ -654,12 +653,12 @@ class Session(QObject):
 
     # ----- for keys and the wheel: they say what they did -----
     def louder(self, way: int):
-        self.set_volume(self.volume + way * logic.LOUDER)
+        self.listening.louder(way)
         self.said.emit(texts.SAID_VOLUME.format(percent=self.volume))
 
     def toggle_sound(self):
         self.set_muted(not self.muted)
-        self.said.emit(texts.MUTED if self.muted else texts.SAID_VOLUME.format(percent=self.volume))
+        self.said.emit(page_texts.MUTED if self.muted else texts.SAID_VOLUME.format(percent=self.volume))
 
     def faster(self, way: int):
         self.change_speed(way)
@@ -687,30 +686,29 @@ class Session(QObject):
             self.said.emit(self.current.whole_name)
 
     # ----- sound, speed, tracks -----
+    @property
+    def volume(self) -> int:
+        return self.listening.volume
+
+    @property
+    def muted(self) -> bool:
+        return self.listening.muted
+
     def set_volume(self, percent: int):
-        """Touching the volume also ends the silence."""
-        self.volume, self.muted = min(100, max(0, round(percent))), False
-        self._sound_changed()
+        self.listening.set_volume(percent)
 
     def set_muted(self, muted: bool):
-        self.muted = muted
-        self._sound_changed()
+        self.listening.set_muted(muted)
 
-    def _sound_changed(self):
-        self._set_loudness()
-        self.player.set_muted(self.muted)
-        self.changed.emit()
-        self._remember()
-
-    def _set_loudness(self):
-        self.player.set_volume(logic.loudness(self.volume), self.sleep.factor)
+    def _soften(self):
+        self.player.set_volume(1.0, self.sleep.factor)
 
     @property
     def lowered(self) -> int:
         """How many dB the equalizer has to make everything softer for a raised band, because the volume leaves no room for it."""
         if not self.equalizing:
             return 0
-        return round(equalizer.lowered(equalizer.boost_of(equalizer.clean(self.gains)), logic.loudness(self.volume)))
+        return round(equalizer.lowered(equalizer.boost_of(equalizer.clean(self.gains)), self.listening.loudness))
 
     def choose_output(self, key: str, name: str = ''):
         """Where the sound goes; '': where the computer plays."""
@@ -911,8 +909,8 @@ class Session(QObject):
         self._list_waits = self._list_waits and not len(self.queue)
         place = {} if self._list_waits else {'position': round(self.position, 3)}
         self.ctx.settings.update_section('player', repeat=self.queue.repeat, shuffle=self.queue.shuffle, **place,
-                                         volume=self.volume, volume_scale=logic.VOLUME_SCALE, muted=self.muted, equalizer=self.equalizing,
-                                         gains=self.gains, own=self.own, speed=self.speed, language=self._language, folder=self.folder)
+                                         equalizer=self.equalizing, gains=self.gains, own=self.own, speed=self.speed, language=self._language, folder=self.folder)
+        self.listening.save()
         if self._list_changed:
             self._list_changed = False
             self._list.save(self.queue.saved(), wait=wait)

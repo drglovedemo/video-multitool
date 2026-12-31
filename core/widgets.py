@@ -47,6 +47,17 @@ def button(text: str, slot=None, role: str | None = None, tip: str = '', icon: s
     return widget
 
 
+def key_button(icon: str, name: str, slot, *, role: str = 'icon', width: int = 34) -> QPushButton:
+    """A button with an icon alone."""
+    from . import theme
+    made = button('', slot, role, name)
+    made.setAccessibleName(name)
+    set_icon(made, icon, theme.ICON)
+    made.setIconSize(QSize(theme.ICON, theme.ICON))
+    made.setFixedWidth(width)
+    return made
+
+
 def theme_palette() -> dict:
     from . import theme
     return theme.PALETTE

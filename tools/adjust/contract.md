@@ -30,6 +30,8 @@
   played from a louder copy in a temporary folder (`save.louder_copy`). A video with one sound channel is heard 3 dB more quietly than saved, with
   the right balance.
 - Unsaved changes are asked about after the dropped file was read, so never for one that cannot be used.
+- The volume beside the play buttons (`core.volume`) is for listening and never in the file; "Louder or quieter" and the music slider are. Both players
+  follow it, multiplied with what `_hear` sets. A sound made louder is heard so as far as that volume leaves room; at 100 % not at all.
 - A replacing sound plays at its own speed; it is cut at the picture's end or followed by silence.
 
 **Needs** `core.media`, `core.frames`, `core.strip`, `core.playback` (with its `errands`), `core.safety`, `core.jobs`, and from

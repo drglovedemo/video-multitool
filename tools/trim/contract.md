@@ -8,7 +8,7 @@ which parts of the video that is. Separate files are cut exactly (picture made a
 
 **Needs** `core.media` (`read`, `keyframes`), `core.playback` (`Player`, `Picture`), `core.strip.Frames`, `core.encode.make` for exact
 cuts, `core.encode.make_parts` for one video, `core.encode.cut` for lossless ones, `core.encode.damage.stops_at`, `core.history`
-(undo of the marks), `core.timefield` (times that are typed), `core.words`.
+(undo of the marks), `core.timefield` (times that are typed), `core.volume` (listening only; never in the file), `core.words`.
 
 **Announces** its line in the bottom bar while it saves, or for what it waits (saving is a heavy job).
 

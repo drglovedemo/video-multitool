@@ -20,6 +20,7 @@ from core.playback import Player
 from core.result import ResultRow, add_result_actions
 from core.shortlabel import ShortLabel
 from core.timefield import TimeMark
+from core.volume import PageVolume
 from core.widgets import Pick, Segmented, add_shortcut, add_undo_keys, button, label, page, set_action, set_icon, show_file
 
 from . import leftover, logic, maker, pictures, rows, sound, steps, texts
@@ -30,6 +31,7 @@ from .undoing import Undoing
 
 AT_ONCE = 2                 # songs listened through at the same time
 MANY = 20                   # songs: from here on what is read one by one is shown for several together
+APART = 6                   # px between the parts of the line under the picture
 OTHER = 'other'
 FOLDER = 'Song videos'
 
@@ -263,8 +265,9 @@ class SongVideoPage(Undoing, QWidget):
     def _playing_line(self) -> QWidget:
         outer = QWidget()
         line = QHBoxLayout(outer)
+        self.gaps: list[tuple] = []                 # between its groups: (the gap, px)
         line.setContentsMargins(theme.SIDE - 6, 0, theme.SIDE, 8)
-        line.setSpacing(6)
+        line.setSpacing(APART)
         self.back = self._key('skip-back', texts.TO_START, self.to_start)
         self.play = self._key('play', texts.PLAY, self.toggle)
         self.clock = label('', 'clock')
@@ -280,19 +283,34 @@ class SongVideoPage(Undoing, QWidget):
         self.whole = button(texts.WHOLE_SONG, self.whole_song)
         for item in (self.back, self.play):
             line.addWidget(item)
-        line.addSpacing(6)
+        self._gap(line, 6)
         line.addWidget(self.clock)
-        line.addSpacing(14)
+        self._gap(line, 14)
         line.addWidget(self.start)
         line.addWidget(self.end)
-        line.addSpacing(10)
+        self._gap(line, 10)
         for item in (self.begins, self.between, self.ends):
             line.addWidget(item)
-        line.addSpacing(6)
+        self._gap(line, 6)
         line.addWidget(self.length)
         line.addWidget(self.whole)
         line.addStretch(1)
+        self.volume = PageVolume(self.ctx, self.player)
+        line.addWidget(self.volume)
+        self.playing_line = outer
         return outer
+
+    def _gap(self, line: QHBoxLayout, wide: int):
+        line.addSpacing(wide)
+        self.gaps.append((line.itemAt(line.count() - 1).spacerItem(), wide))
+
+    def _space(self, share: float):
+        """The gaps in the line under the picture: this much of what they are with room."""
+        line = self.playing_line.layout()
+        for gap, wide in self.gaps:
+            gap.changeSize(round(wide * share), 0, QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Minimum)
+        line.setSpacing(round(APART * share))
+        line.invalidate()
 
     def _shortcuts(self):
         add_details_key(self, self._details_of_open)
@@ -305,6 +323,7 @@ class SongVideoPage(Undoing, QWidget):
                 ('Up', lambda: self._step_song(-1), texts.SONG_BEFORE, None),
                 ('Down', lambda: self._step_song(1), texts.SONG_AFTER, None)):
             add_shortcut(self, keys, slot, shown_on=shown_on, what=what)
+        self.volume.add_keys(self, up_down=False)
         add_undo_keys(self, self.undo, self.redo)
 
     # ----- choices for all songs -----
@@ -820,6 +839,8 @@ class SongVideoPage(Undoing, QWidget):
                 mark.set_seconds(seconds, most=song.seconds)
         else:
             self.clock.setText(words.clock(0, 1))
+        self.volume.set_possible(readable)
+        self._fit_volume()
         busy = self.row is not None and self.row.state == rows.WORKING
         self.strip.show_working(self.row.percent if busy else None, working)
         self._fit_preview()
@@ -827,6 +848,16 @@ class SongVideoPage(Undoing, QWidget):
         self._show_pictures()
         self._show_note()
         self._show_main()
+
+    def _fit_volume(self):
+        """Beside the long times of a song of an hour, in a narrow window, only the speaker has room, and the line stands closer together."""
+        line, song, clock, volume = self.playing_line.layout(), self.row.song if self.row else None, self.clock, self.volume
+        self._space(1)
+        longest = clock.fontMetrics().horizontalAdvance('0' * len(words.clock(song.seconds if song and song.clip else 0, 1)))
+        wide = line.minimumSize().width() - clock.sizeHint().width() + longest + (volume.freed if volume.small else 0)
+        volume.be_small(wide > self.width(), self)
+        if volume.small:
+            self._space(1 / 3)
 
     def _fit_preview(self):
         self.preview.fit(self.choice['shape'], self.width() * LARGEST_SHARE - theme.SIDE)
@@ -895,6 +926,7 @@ class SongVideoPage(Undoing, QWidget):
     def resizeEvent(self, event):           # noqa: N802 (Qt's name)
         super().resizeEvent(event)
         self._fit_preview()
+        self._fit_volume()
 
     # ----- what the window calls -----
     def hidden(self):

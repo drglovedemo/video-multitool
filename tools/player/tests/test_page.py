@@ -5,7 +5,7 @@ import pytest
 from PySide6.QtCore import QPoint, Qt
 
 from conftest import make_clip, snapshot
-from core import theme
+from core import page_texts, theme
 from core.playback import equalizer
 from tools.player import logic, texts
 from tools.player.rows import state_of
@@ -514,7 +514,7 @@ def test_the_speaker_shows_that_the_sound_is_off(page):
     before = looks()
     page.session.set_muted(True)
     name, picture = looks()
-    assert name == texts.UNMUTE and picture != before[1] and not picture.isNull()
+    assert name == page_texts.UNMUTE and picture != before[1] and not picture.isNull()
     page.session.set_muted(False)
     assert looks() == before
 

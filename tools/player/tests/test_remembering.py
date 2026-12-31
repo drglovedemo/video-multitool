@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from core import loudness
 from core.widgets import shortcut_text
 from tools.player import logic, places, session as session_module, texts
 
@@ -174,19 +175,19 @@ def test_a_very_long_queue_keeps_the_open_file():
 # ----- sound and speed -----
 
 def test_every_step_of_the_volume_is_heard_alike():
-    assert logic.loudness(100) == 1 and logic.loudness(0) == 0
-    steps = [logic.loudness(percent) for percent in range(0, 101, 5)]
-    assert steps == sorted(steps) and logic.loudness(50) == pytest.approx(0.15, abs=0.01)
+    assert loudness.loudness(100) == 1 and loudness.loudness(0) == 0
+    steps = [loudness.loudness(percent) for percent in range(0, 101, 5)]
+    assert steps == sorted(steps) and loudness.loudness(50) == pytest.approx(0.15, abs=0.01)
     for before in range(0, 101, 10):                        # what was saved sounds the same (a step of the slider at most beside it)
-        now = logic.volume_from_before(before)
-        assert min(abs(logic.loudness(now + near) - before / 100) for near in (-1, 0, 1) if 0 <= now + near <= 100) < 0.06
+        now = loudness.volume_from_before(before)
+        assert min(abs(loudness.loudness(now + near) - before / 100) for near in (-1, 0, 1) if 0 <= now + near <= 100) < 0.06
 
 
 def test_a_volume_from_before_is_taken_over_once(new_page, ctx):            # noqa: F811
     ctx.settings.update_section('player', volume=50)
     first = new_page().session
     volume = first.volume
-    assert volume == logic.volume_from_before(50) > 80
+    assert volume == loudness.volume_from_before(50) > 80
     first.save()
     assert new_page().session.volume == volume
 
