@@ -20,18 +20,6 @@ def new_here(isolated_settings, app_look):
     return settings.current()
 
 
-def go_on_from_the_options(qtbot, setup):
-    """What is switched on there is done in the background."""
-    setup.options_step.go_on.click()
-    qtbot.waitUntil(lambda: setup.options_step is None, timeout=30000)
-
-
-def options_done(qtbot, setup):
-    """From light or dark over the options to the programs."""
-    setup.look_step.go_on.click()
-    go_on_from_the_options(qtbot, setup)
-
-
 def start(qtbot, *there):
     window = window_with(qtbot, *there)
     return window, window.offer_setup()

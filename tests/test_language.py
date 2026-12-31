@@ -18,7 +18,7 @@ from PySide6.QtWidgets import QAbstractButton, QRadioButton, QApplication, QFile
 from app import registry
 from core import fonts, language, programs
 from core.language import Plural
-from tests.test_setup_steps import go_on_from_the_options, options_done
+from tests.test_setup import past_options
 
 ROOT = Path(__file__).resolve().parent.parent
 FOLDERS = ('core', 'app', 'tools')
@@ -254,7 +254,8 @@ def test_first_start_without_a_language_shows_the_language_step_first(qtbot, iso
 
     setup.language_choice.set_value(language.SPANISH)
     setup.language_continue.click()
-    options_done(qtbot, setup)
+    setup.look_step.go_on.click()
+    past_options(qtbot, setup)
     assert isolated_settings.get(language.SETTING) == language.SPANISH
     assert setup.language == language.SPANISH and language.current() == language.ENGLISH         # only setup, until the restart
     assert setup.language_step is None and setup.programs_step.isVisible() and setup.done_button.isDefault()
@@ -274,7 +275,8 @@ def test_the_language_step_starts_with_the_computers_language(qtbot, isolated_se
     setup = win.settings_page.open_setup()
     assert setup.language_choice.value() == language.SPANISH and setup.windowTitle() == 'Te damos la bienvenida a Video Multitool'
     setup.language_continue.click()                               # the same as the window: no restart needed
-    options_done(qtbot, setup)
+    setup.look_step.go_on.click()
+    past_options(qtbot, setup)
     assert isolated_settings.get(language.SETTING) == language.SPANISH
     assert setup.programs_step.isVisible() and not setup.restart_button.isVisible()
 
@@ -285,7 +287,8 @@ def test_run_setup_again_shows_the_language_step_and_a_missing_program_does_not(
     setup = win.settings_page.open_setup()                         # Run setup again
     assert setup.language_step is not None and setup.language_step.isVisible()
     setup.language_continue.click()                                # English again: nothing to restart
-    options_done(qtbot, setup)
+    setup.look_step.go_on.click()
+    past_options(qtbot, setup)
     assert setup.programs_step.isVisible() and not setup.restart_button.isVisible()
     setup.close()
     monkeypatch.setattr(programs, 'missing', lambda *names: ['ffmpeg'])
@@ -382,5 +385,5 @@ def test_the_setup_window_in_spanish_has_no_cut_off_buttons(qtbot, app_look, iso
         elif step == 'look':
             setup.look_step.go_on.click()
         elif step == 'options':
-            go_on_from_the_options(qtbot, setup)
+            past_options(qtbot, setup)
     assert setup.windowTitle() == texts.WINDOW_TITLE
