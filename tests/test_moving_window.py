@@ -161,8 +161,10 @@ def test_after_the_move_setup_goes_on_with_the_downloads(qtbot, running, stand_i
     assert setup.isVisible() and setup.programs_step.isVisible() and setup.options_step is None and setup.back_button.isVisible()
     said = []
     window.settings_page.mover.said.connect(said.append)
+    confirmed, confirm = [], arrive.confirm
+    monkeypatch.setattr(arrive, 'confirm', lambda note_: confirm(note_) or confirmed.append(note_.marker.exists()))
     window.settings_page.mover.startup()
-    assert note._path().with_name(note.MARKER).exists()          # at once: the old copy waits for it
+    assert confirmed == [True]                                  # at once: the old copy waits for it
     qtbot.waitUntil(lambda: note.read() is None, timeout=20000)
     qtbot.waitUntil(lambda: bool(said), timeout=5000)
     assert said == [mover.named(texts.MOVED)] and not running.copy.folder.exists() and len(list((stand_ins / 'Recycle Bin').iterdir())) == 1

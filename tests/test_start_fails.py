@@ -85,7 +85,7 @@ def test_no_box_holds_up_the_finishing_step_of_an_update(boxes, tmp_path):
 def test_a_copy_that_failed_takes_no_videos_from_the_next_start(monkeypatch, qapp):
     from app import handover, single
     stopped = []
-    monkeypatch.setattr(handover, 'send', lambda *a, **k: False)
+    monkeypatch.setattr(handover, 'offer', lambda *a, **k: False)
     monkeypatch.setattr(single, 'claim', lambda *a, **k: (False, None))
     monkeypatch.setattr(single.Incoming, 'stop_listening', lambda self: stopped.append(True))
     monkeypatch.setattr(app_main, 'open_window', raising_any(RuntimeError('no window')))

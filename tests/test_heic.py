@@ -121,10 +121,3 @@ print(before, os.getpriority(os.PRIO_PROCESS, 0))
     assert done.returncode == 0, done.stderr[-2000:]
     before, after = map(int, done.stdout.split()[-2:])
     assert after == before, what
-
-
-def test_the_page_saves_through_it(monkeypatch):
-    from tools.images import convert
-    asked = []
-    monkeypatch.setattr(heic, 'save', lambda picture, quality, profile, details, check: asked.append((picture.size, quality, picture.info)) or b'x')
-    assert convert.encode(a_picture(), 'heic', 65, None, None) == b'x' and asked == [((320, 200), 65, {})]

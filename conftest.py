@@ -181,6 +181,14 @@ def stand_ins(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def never_the_real_app(monkeypatch):
+    """The person's own copy may be open while the tests run. No test, and no program a test starts, can find it: here the app has another name, and a new
+    one each time."""
+    from core import identity
+    monkeypatch.setenv(identity.ENV_INSTANCE, f'vm-test-{os.getpid()}-{next(_numbers)}')
+
+
+@pytest.fixture(autouse=True)
 def fake_start_menu(tmp_path, monkeypatch):
     """The Start menu of every test is a folder of its own."""
     from app import startmenu
