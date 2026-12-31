@@ -118,14 +118,17 @@ def drop_menu(menu, button: QWidget, *, up: bool = False, right: bool = False, g
     """Open ``menu`` out of ``button``: under it, or over it (``up``, or when there is no room below), never on it. ``right``:
     their right edges meet. ``gap``: px between the two."""
     from PySide6.QtCore import QPoint
-    size, corner = menu.sizeHint(), button.mapToGlobal(QPoint(0, 0))
-    screen = button.screen().availableGeometry()
-    under, over = corner.y() + button.height() + gap, corner.y() - size.height() - gap
-    if up and over < screen.top():
-        up = False
-    elif not up and under + size.height() > screen.bottom() + 1 and over >= screen.top():
-        up = True
-    menu.popup(QPoint(corner.x() + (button.width() - size.width() if right else 0), over if up else under))
+    corner, screen = button.mapToGlobal(QPoint(0, 0)), button.screen().availableGeometry()
+
+    def spot(size: QSize) -> QPoint:
+        under, over = corner.y() + button.height() + gap, corner.y() - size.height() - gap
+        goes_over = over >= screen.top() and (up or under + size.height() > screen.bottom() + 1)
+        return QPoint(corner.x() + (button.width() - size.width() if right else 0), over if goes_over else under)
+    before = menu.sizeHint()
+    menu.popup(spot(before))
+    if menu.isVisible() and menu.size() != before:          # it got its lines only as it opened
+        place = spot(menu.size())
+        menu.move(max(screen.left(), min(place.x(), screen.right() + 1 - menu.width())), place.y())
 
 
 def on_keyboard() -> bool:

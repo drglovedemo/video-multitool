@@ -182,6 +182,22 @@ def test_a_menu_buttons_menu_is_in_line_with_it(qtbot, app_look, align):
     assert place.top() == own.bottom() + 1 + 4 and (place.left() == own.left() if align == 'left' else place.right() == own.right())
 
 
+def test_a_menu_that_is_filled_as_it_opens_finds_its_place_too(qtbot, app_look):
+    button = QPushButton('Add')
+    qtbot.addWidget(button)
+    screen = button.screen().availableGeometry()
+    button.move(400, screen.bottom() - 120)
+    button.show()
+    qtbot.waitExposed(button)
+    menu = QMenu(button)
+    menu.addAction('Files')
+    menu.aboutToShow.connect(lambda: [menu.addAction(f'A folder with a long name {number}') for number in range(6)])
+    drop_menu(menu, button, right=True)
+    own, place = on_screen(button), menu.geometry()
+    menu.close()
+    assert not place.intersects(own) and place.bottom() < own.top() and place.right() == own.right()
+
+
 def test_the_queues_menu_does_not_cover_its_button(qtbot, window):
     pytest.importorskip('tools.player')
     window.show_tool('player')
