@@ -34,6 +34,18 @@ disk. Nothing else was at work, but the PC was not locked away: small difference
 | Put away, empty again | 0.12 % | 246 MB |
 | For comparison: a video of 1920x1080 plays | 36 % | 402 MB |
 
+**Since then** (30 December 2026; the old and the new code in turns, from the source, while the PC was also used for other things, so compare the two with each
+other and not with the table above):
+
+| What | v.0.9.2 | v.0.11.0 |
+|---|---|---|
+| Start, from the source | 604 | 522 |
+| Light / dark | 299 | 208 |
+| Light / dark with 200 videos in Convert | 746 | 573 |
+
+Settings is built after the window (v.0.11.0). A change between light and dark no longer lays every part out in Qt's plain look in between (v.0.10.0,
+`theme._Aside`, `theme._lay_out`); what is left is Qt putting the style on about 4,000 parts.
+
 ## 2. Where the time goes
 
 Largest first. The reasons marked "probably" come from reading the code, not from a measurement.

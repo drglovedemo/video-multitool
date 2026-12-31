@@ -38,12 +38,13 @@ def test_every_shortcut_of_the_window_has_words(window):
 def test_the_list_goes_page_by_page(window):
     found = listed(window)
     with_keys = [spec.title for spec in SPECS if window.tool_widgets[spec.id].findChildren(QShortcut)]
-    assert list(found) == [window_texts.SHORTCUTS_EVERYWHERE, *with_keys, window_texts.ACTIVITY]
+    assert list(found) == [window_texts.SHORTCUTS_EVERYWHERE, *with_keys, window_texts.SETTINGS, window_texts.ACTIVITY]
     everywhere = found[window_texts.SHORTCUTS_EVERYWHERE]
     videos = [spec.title for spec in SPECS if spec.section == VIDEO][:9]
     assert [everywhere[title] for title in videos] == [shortcut_text(f'Ctrl+{n}') for n in range(1, len(videos) + 1)]
     assert everywhere['Settings'] == shortcut_text('Ctrl+,') and everywhere['Activity'] == shortcut_text('Ctrl+J')
     assert everywhere[window_texts.SHORTCUTS] == 'F1'
+    assert found[window_texts.SETTINGS] == {'Find a setting': shortcut_text('Ctrl+F')}
     # keys that do the same share one row
     assert found[window_texts.ACTIVITY][core_texts.DETAILS_KEY] == \
         ' / '.join(shortcut_text(keys) for keys in ('Return', 'Enter', 'Ctrl+I'))
