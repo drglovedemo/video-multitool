@@ -89,10 +89,15 @@ def until(qtbot, what):
 
 
 def rest(qtbot, updates):
-    """Everything that was begun is over."""
-    until(qtbot, lambda: updates.state not in (runner.CHECKING, runner.RUNNING)
-          and not [thread for thread in threading.enumerate() if thread.name.startswith('update-')])
-    qtbot.wait(60)
+    """Everything that was begun is over, also what its last word began: a thread's end is heard a moment later, and may start the download."""
+    def quiet():
+        return (updates.state not in (runner.CHECKING, runner.RUNNING)
+                and not [thread for thread in threading.enumerate() if thread.name.startswith('update-')])
+    while True:
+        until(qtbot, quiet)
+        qtbot.wait(60)
+        if quiet():
+            return
 
 
 def close(updates):
