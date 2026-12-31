@@ -135,7 +135,7 @@ def test_joining(the_page, qtbot, clips):
     made = media.read(the_page.made.path)
     assert the_page.made.path.name == 'b, joined.mp4' and the_page.made.path.parent.name == 'Joined'
     assert made.seconds == pytest.approx(2.4, abs=0.05)
-    assert the_page.result.show_button.isVisible() and 'b, joined.mp4' in the_page.result.text() and the_page.main.text() == texts.JOIN
+    assert the_page.result.show_button.isVisible() and 'b, joined.mp4' in the_page.result.text() and the_page.main.text() == texts.JOB_JOIN.format(count=2)
     the_page.list.rows[0].down.click()
     assert the_page.made is None and not the_page.result.show_button.isVisible()       # another order: another video
 
