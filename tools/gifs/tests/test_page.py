@@ -4,6 +4,7 @@ import threading
 import pytest
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QShortcut
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog
 
 from conftest import ffmpeg, make_clip, snapshot
@@ -301,9 +302,10 @@ def test_a_click_on_make_takes_the_time_that_still_stands_in_its_field(opened, q
     opened._mark(logic.Part(1.0, 5.0))
     opened.strip.times['end'].edit()
     opened.strip.times['end'].field.setText('0:02')
-    qtbot.mousePress(opened.make, Qt.MouseButton.LeftButton)
+    window, place = opened.make.window(), opened.make.mapTo(opened.make.window(), opened.make.rect().center())
+    QTest.mousePress(window.windowHandle(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, place)       # as the system sends it: to the window
     assert (opened.marked.start, opened.marked.end) == (1.0, 2.0)
-    qtbot.mouseRelease(opened.make, Qt.MouseButton.LeftButton, pos=QPoint(-50, -50))       # beside it: nothing is made, and no later test finds it held
+    QTest.mouseRelease(window.windowHandle(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, place - QPoint(place.x(), 60))       # beside it: nothing is made, and no later test finds it held
 
 
 def test_a_time_can_be_typed(opened, qtbot):

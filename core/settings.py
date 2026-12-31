@@ -30,6 +30,7 @@ GONE = ('look',)                        # Monitors or Monochrome: until v.0.9 th
 KEEP_DATE = 'keep_original_date'       # new files get the date of the file they were made from (core.safety)
 TELL_WHEN_DONE = 'tell_when_done'     # a sign in the taskbar when long work is done and the window is not in front
 PLAY_OPENED = 'play_opened_files'       # files opened with the app (a double-click, "Open with") play at once in Player
+PLAYER_LIST = 'player-list.json'            # the Player's list, a file beside the settings (tools/player/remember.py)
 REOPEN_LIST = 'reopen_list'             # the Player begins with the list it had last
 PLAYER, MEDIA_KEYS, ROW_HEIGHT = 'player', 'media_keys', 'row_height'         # the Player's own section, and the values in it that Settings shows too
 COMPACT, ROOMY = ROW_HEIGHTS = 'compact', 'roomy'

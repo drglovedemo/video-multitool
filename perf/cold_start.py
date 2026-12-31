@@ -25,7 +25,7 @@ def without_a_file(app: common.App) -> tuple[float, float]:
     env, _folder = app.surroundings()
     program = hidden_desktop.run(app.command(), env, cwd=app.folder)
     try:
-        shown, answered = hidden_desktop.first_window(app.title)
+        shown, answered = hidden_desktop.first_window(app.title, program)
         began = program.times()[0]
         return (shown - began) * 1000, (answered - began) * 1000
     finally:
@@ -56,7 +56,7 @@ def main():
     parser.add_argument('--save', action='store_true')
     parser.add_argument('places', nargs='*', default=[common.ROOT])
     args = parser.parse_args()
-    apps = [common.App(place) for place in args.places]
+    apps = common.apart(args.places)
     hidden_desktop.take_turn()
     bare: dict[str, list] = {}
     steps: dict[str, list[dict]] = {}

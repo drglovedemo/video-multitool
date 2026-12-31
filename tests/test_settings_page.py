@@ -10,6 +10,7 @@ from app import selftest, window_texts
 from app.settings.advanced import section as advanced
 from app.settings.files import texts as files_texts
 from app.settings.general import texts as general_texts
+from app.update import texts as update_texts
 from app.settings.advanced import texts as advanced_texts
 from app.settings.computer import texts as computer_texts
 from app.settings.look import texts as look_texts
@@ -36,15 +37,15 @@ def test_settings_are_grouped_rows_with_switches_not_boxes(window):
     page = window.settings_page
     rows = {key: [row.title.text() for group in section.groups for row in group.rows] for key, section in page.sections.items()}
     assert rows == {
-        'general': ['Language', 'Updates', window_texts.SHORTCUTS, general_texts.SETUP],
+        'general': ['Language', 'Updates', update_texts.EVERY, update_texts.THEN, window_texts.SHORTCUTS, general_texts.SETUP],
         'look': [look_texts.APPEARANCE, look_texts.ANIMATIONS],
         'player': [player_texts.PLAY_OPENED, player_texts.MEDIA_KEYS, player_texts.REOPEN_LIST, player_texts.COMPACT],
         'files': [files_texts.OUTPUT_FOLDER, files_texts.KEEP_DATE, files_texts.CREATED],
-        'computer': [computer_texts.OPEN_WITH, computer_texts.BRING_FORWARD, computer_texts.TRAY, computer_texts.START_WITH_WINDOWS,
+        'computer': [computer_texts.OPEN_WITH, computer_texts.RIGHT_CLICK, computer_texts.START_MENU, computer_texts.BRING_FORWARD, computer_texts.TRAY, computer_texts.START_WITH_WINDOWS,
                      computer_texts.TELL_WHEN_DONE],
         'advanced': [advanced_texts.PROGRAMS, advanced_texts.VIDEOS_AT_ONCE, advanced_texts.RUN_TESTS]}
     assert page.findChildren(QGroupBox) == [] and page.findChildren(QCheckBox) == []
-    assert all(switch.accessibleName() for switch in page.findChildren(Switch)) and len(page.findChildren(Switch)) == 10
+    assert all(switch.accessibleName() for switch in page.findChildren(Switch)) and len(page.findChildren(Switch)) == 12
     assert page.overview.maximumWidth() == 860
 
 

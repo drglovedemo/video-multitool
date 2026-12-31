@@ -14,6 +14,23 @@ APPEARANCE_CHOICES = {'system': 'Igual que esta computadora', 'light': 'Claro', 
 LOOK_LATER = 'Puedes cambiarlo después en Configuración › Apariencia.'
 BUTTON_BACK = 'Atrás'
 
+# ----- the third step: options -----
+OPTIONS_TITLE = 'Opciones'
+OPTION_START_MENU = 'Mostrar en el menú Inicio y en la búsqueda de Windows'
+OPTION_TRAY = 'El botón Cerrar deja la app abierta en la bandeja'
+OPTION_START = 'Iniciar con Windows'
+OPTION_OPEN_WITH = 'Abrir archivos de video con Video Multitool'
+OPEN_WITH_THEN = 'Después elígela una vez: clic derecho en un video › Abrir con.'
+OPEN_WITH_THEN_MAC = 'Después elígela una vez: selecciona un video en Finder, presiona ⌘I, “Abrir con”.'
+OPTION_RIGHT_CLICK = '“Agregar a la cola” en el menú del clic derecho del Explorador'
+RIGHT_CLICK_LABEL = 'Agregar a la cola de Video Multitool'
+OPTION_REOPEN = 'Volver a abrir la última lista en el reproductor'
+OPTIONS_LATER = 'Puedes cambiarlas después en Configuración.'
+OPTIONS_WORKING = 'Preparando…'
+OPTIONS_JOB = 'Opciones de la preparación'
+OPTIONS_FAILED = 'No se pudo: {what}. Inténtalo de nuevo en Configuración.'
+NOT_DONE = {'start_menu': 'menú Inicio', 'start': 'iniciar con Windows', 'open_with': 'abrir videos', 'right_click': 'menú del Explorador'}
+
 # ----- the setup window -----
 WINDOW_TITLE = 'Preparar la app'
 INTRO = 'Para trabajar con videos, la app necesita un programa de ayuda gratuito. Va a la carpeta de la app; nada más cambia.'
@@ -57,6 +74,7 @@ MANUAL_OTHER = 'Busca “ffmpeg” en la app con la que agregas programas a esta
 # ----- progress -----
 JOB_TITLE = 'Instalar {unit}'
 JOB_TITLE_UPDATE = 'Actualizar {unit}'
+STATUS_CONNECTING = 'Conectando…'
 STATUS_DOWNLOADING = 'Descargando… {done} de {total} MB'
 STATUS_DOWNLOADING_SIZE_UNKNOWN = 'Descargando… {done} MB'
 STATUS_CHECKING = 'Revisando la descarga…'
@@ -66,6 +84,7 @@ JOB_INSTALLED = 'Instalado: {unit}'
 
 # ----- Settings → Advanced -----
 INSTALL_TIP = 'De {publisher}, a la carpeta de la app.'
+REPLACE_TIP = 'De {publisher}. La copia que tienes se reemplaza cuando la nueva ya se probó.'
 
 # ----- why an install failed -----
 NOT_HERE = 'La app no puede instalar sola el motor de video (ffmpeg) en esta computadora. {manual}'

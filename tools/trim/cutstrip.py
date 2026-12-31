@@ -201,6 +201,11 @@ class CutStrip(QWidget):
                 mark.typed.connect(lambda seconds, side=side: self.typed.emit(number, side, seconds))
                 mark.check = lambda seconds, side=side: self.check(number, side, seconds)
                 mark.setEnabled(self.working is None)
+                if side == 'start':             # its open field may cover the word between the two, which is not painted then, but never the other time
+                    mark.after = self._to_width() - 4
+                    mark.opened.connect(lambda _open: self.update())
+                else:
+                    mark.before = 4
                 pair.append(mark)
             self._times[number] = tuple(pair)
         return self._times[number]
@@ -340,7 +345,8 @@ class CutStrip(QWidget):
         if self.working and self.working[0] == number:
             said = f'{int(self.working[1])}%'
         self._write(painter, said, data, colours['muted'], after, LABELS)
-        self._write(painter, texts.TO, body, colours['text'], round(x) + self._times[number][0].width() + 5, LABELS + 18)
+        if not self._times[number][0].editing:
+            self._write(painter, texts.TO, body, colours['text'], round(x) + self._times[number][0].width() + 5, LABELS + 18)
         if start != part.start:             # (later, too: a clip cut before can begin with a hidden key frame)
             self._write(painter, texts.WILL_START.format(time=words.clock(start, 2)), theme.font(theme.SMALL), colours['warning'],
                         x, LABELS + 36)

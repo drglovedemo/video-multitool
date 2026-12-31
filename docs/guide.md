@@ -217,7 +217,7 @@ Add subtitles to a video, make them part of the picture, or save them as a file.
 - For words on the picture you choose the **Look** (white with a black edge, or on a dark box), **Size** and **Place**.
 - If the letters of a file look wrong, choose another under **Letters in the file**.
 - **Correcting:** double-click a line to change its words or times. **Add line**, **Split**, **Delete**, and **Move** lines earlier or later. **Play this line** lets you hear whether it fits.
-- **Write yourself** types your own subtitles or a title.
+- **Write them yourself** types your own subtitles or a title.
 - **Write from speech…** writes down what is said, with the free program Whisper, on your computer. The first time, it asks before it downloads Whisper (it shows the size). Choose the sound track, **Normal** or **More exact, slower**, and the language. Check the lines afterwards, above all names.
 
 ## QR codes
@@ -281,8 +281,8 @@ The gear opens six sections, each with a line saying how things stand. Type in *
 | **Show in the Start menu and Windows search** (Windows) | A Start menu shortcut |
 | **Bring the window forward when I open files** | Shows the window when files are handed to the running app |
 | **Close button keeps the app running in the tray** | Quit is in the menu of the tray icon, which also has **Small window** while the Player has a queue |
-| **Start with Windows** (Windows) | Starts the app when you sign in |
-| **Show a sign when long work is done** | The taskbar or Dock button asks for attention, without a sound |
+| **Start with Windows** (Windows) | Starts the app hidden in the tray when you sign in, so the first video opens at once |
+| **Show a sign when long work is done** | After more than 30 seconds of work, while you use another app: the taskbar or Dock button asks for attention, without a sound |
 
 If you move the app's folder, switch these off and on again; the section tells you which.
 

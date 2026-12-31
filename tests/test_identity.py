@@ -97,10 +97,9 @@ def test_settings_live_in_this_apps_own_folder(monkeypatch):
 
 def test_the_two_apps_never_hand_files_to_each_other(qtbot, monkeypatch):
     """Both run at once for the same user: each one's files reach only itself, and neither takes the other for a second copy."""
-    import getpass
     from app import handover, single
     user = f'test-{uuid.uuid4().hex[:8]}'           # a real copy may be running here
-    monkeypatch.setattr(getpass, 'getuser', lambda: user)
+    monkeypatch.setenv('LOGNAME', user)             # read first, as getpass.getuser() does
     monkeypatch.delenv(identity.ENV_INSTANCE, raising=False)
     monkeypatch.setenv(identity.ENV_INSTANCE.removeprefix('VIDEO_'), 'shared')      # the other app's own setting: not read
     ours, others = handover.server_name(), handover.server_name().replace('Video', OTHER)

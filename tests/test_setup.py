@@ -77,12 +77,12 @@ class FakeWeb:
             raise install.SetupFailed(texts.HTTP_ERROR.format(host='example.test', code=503), unreachable=True,
                                       reason=texts.REASON_HTTP.format(code=503))
 
-    def pin(self, url):
+    def pin(self, url, cancel=None):
         self.asked.append(('pin', url))
         self._refuse(url)
         return self.redirects.get(url, url)
 
-    def text(self, url):
+    def text(self, url, cancel=None):
         self.asked.append(('text', url))
         self._refuse(url)
         if url not in self.files:
@@ -637,6 +637,15 @@ def test_a_missing_program_opens_the_setup_window_and_install_works(qtbot, empty
     assert not setup.isVisible()
 
 
+def past_options(qtbot, setup):
+    """Continue on the options step with nothing to write: a new installation has "Start menu" switched on, which these tests are
+    not about (and some of them take away the search path its shortcut is made with)."""
+    if 'start_menu' in setup.options_step.switches:
+        setup.options_step.switches['start_menu'].setChecked(False)
+    setup.options_step.go_on.click()
+    assert setup.options_step is None
+
+
 @pytest.mark.gui
 def test_setup_leads_from_the_language_over_the_look_to_the_programs(qtbot, empty_path, windows_recipes, isolated_settings):
     from app.setup.window import SetupWindow
@@ -648,7 +657,9 @@ def test_setup_leads_from_the_language_over_the_look_to_the_programs(qtbot, empt
     setup.language_continue.click()
     assert setup.language_step is None and setup.look_step.isVisible() and not setup.programs_step.isVisible()
     setup.look_step.go_on.click()
-    assert setup.look_step is None and setup.programs_step.isVisible()
+    assert setup.look_step is None and setup.options_step.isVisible() and not setup.programs_step.isVisible()
+    past_options(qtbot, setup)
+    assert setup.programs_step.isVisible()
     assert isolated_settings.get(language.SETTING) == language.SPANISH
     assert setup.windowTitle() == texts.WINDOW_TITLE and setup.restart_button.isVisible()
 

@@ -1,9 +1,13 @@
 """What the user reads when something fails: what happened and what to do. A program's own words are only in Details and the log."""
+import errno
+from types import SimpleNamespace
+
 import pytest
 
-from core import language, texts
+from core import errors, language, texts
 from core.details import job_text
 from core.errors import ConversionError, MultitoolError, ProcessFailed, TooSlow, ToolMissing, plain_failure, technical
+from core.encode.run import explain
 from core.jobs import FAILED, JobManager
 
 FFMPEG = '[in#0 @ 000001] [error] Error opening input: Invalid data found when processing input'
@@ -79,3 +83,24 @@ def test_an_error_outside_a_job_is_a_sentence_too(qtbot, monkeypatch):
     install_excepthook(window)
     sys.excepthook(KeyError, KeyError('width'), None)
     assert window.bottom_bar.message() == window_texts.UNEXPECTED_ERROR and 'width' not in window.bottom_bar.message()
+
+
+# ----- a drive whose files end at 4 GB -----
+
+@pytest.mark.parametrize('kind, free, sentence', [('FAT32', 9e9, 'TOO_LARGE'), ('FAT32', 1000, 'DISK_FULL'), ('NTFS', 9e9, 'DISK_FULL'), ('', 9e9, 'DISK_FULL')])
+def test_a_file_over_4_gb_on_fat32_is_said_plainly(monkeypatch, tmp_path, kind, free, sentence):
+    """Windows only says that the drive is full."""
+    monkeypatch.setattr(errors, 'drive_kind', lambda _folder: kind)
+    monkeypatch.setattr(errors.shutil, 'disk_usage', lambda _folder: SimpleNamespace(free=free))
+    wanted = getattr(texts, sentence).format(name='film.mp4')
+    assert str(errors.file_problem(OSError(errno.ENOSPC, 'full', str(tmp_path / 'film.mp4')))) == wanted
+    failed = ProcessFailed('av_interleaved_write_frame(): No space left on device')
+    failed.folder = tmp_path
+    assert str(explain(failed, tmp_path / 'film.mov', 'film.mp4')) == wanted
+
+
+def test_where_the_system_names_the_limit_itself(tmp_path):
+    wanted = texts.TOO_LARGE.format(name='film.mp4')
+    assert str(errors.file_problem(OSError(errno.EFBIG, 'File too large', 'film.mp4'))) == wanted
+    assert str(explain(ProcessFailed('File too large'), tmp_path, 'film.mp4')) == wanted
+    assert isinstance(errors.drive_kind(tmp_path), str) and errors.drive_kind(tmp_path) != '' and errors.drive_kind('nowhere:/at all') is not None

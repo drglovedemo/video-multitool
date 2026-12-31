@@ -12,10 +12,10 @@ import threading
 import time
 from pathlib import Path
 
-from core.settings import as_json
+from core.settings import PLAYER_LIST, as_json
 
 VERSION = 1
-NAME = 'player-list.json'
+NAME = PLAYER_LIST
 TRIES, AGAIN_S = 5, 0.05            # a file that is busy for a moment (a virus scanner, a backup)
 
 

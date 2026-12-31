@@ -13,7 +13,7 @@ import unicodedata
 
 from PySide6.QtCore import QCoreApplication, QEvent, QSize, Qt, Signal
 from PySide6.QtGui import QPainter
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QLineEdit, QScrollArea, QVBoxLayout, QWidget
 
 from core import icons, motion, moves, theme
 from core.widgets import FoldRow, SettingGroup, SettingRow, add_shortcut, button, label, on_keyboard, set_role, shortcut_text
@@ -250,7 +250,7 @@ class Overview(QWidget):
         """Does this setting have every word (or a word that begins with it) in its name, its notes, the names of what folds
         out of it, its other words, or the headings over it?"""
         inside = row.body.findChildren(SettingRow) if isinstance(row, FoldRow) else []
-        parts = [section.title, group.heading.text(), row.title.text(), section.words.get(row, ''),
+        parts = [section.title, group.heading.text(), row.title.text(), section.found_by(row),
                  *(note.text() for note in row.note_labels), *(one.title.text() for one in inside)]
         text = WORD.findall(plain(' '.join(parts)))
         return all(any(own.startswith(word) for own in text) for word in words)
@@ -262,7 +262,15 @@ class Overview(QWidget):
         return False
 
     def keyPressEvent(self, event):         # noqa: N802
-        if event.key() == Qt.Key.Key_Escape and self.open_key is not None:
-            self.home()
-            return
+        """Esc, one step at a time: what was just typed into a box is taken back, then a search ends, then a section."""
+        if event.key() == Qt.Key.Key_Escape:
+            if any(section.take_back(QApplication.focusWidget()) for section in self.sections.values()):
+                return
+            if self.box.text():
+                self.box.clear()
+                self.box.setFocus(Qt.FocusReason.OtherFocusReason)
+                return
+            if self.open_key is not None:
+                self.home()
+                return
         super().keyPressEvent(event)

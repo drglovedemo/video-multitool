@@ -10,7 +10,8 @@ from core.widgets import SettingRow, button, set_role, shortcut_text
 from ... import keys_window, window_texts
 from ... import texts as app_texts
 from ...parts import StatusLabel
-from ...update.panel import UpdatesBox
+from ...update import texts as update_texts
+from ...update.panel import UpdatesBox, every_row, then_row
 from .. import texts as shared
 from ..section import Section, joined
 from . import texts
@@ -18,6 +19,7 @@ from . import texts
 
 class General(Section):
     key, icon = 'general', 'info'
+    texts = (texts, window_texts, update_texts)
 
     def name(self) -> str:
         return shared.GENERAL
@@ -45,6 +47,9 @@ class General(Section):
             widget.setVisible(False)                         # only once they are in the page
         # The packaged app updates itself; the source version is updated with git
         self.updates_box = self.add(group, UpdatesBox(self.page.updates), texts.UPDATES_WORDS)
+        updates = self.page.updates
+        self.every_row = self.add(group, every_row(updates), update_texts.EVERY_WORDS, here=updates.supported)
+        self.then_row = self.add(group, then_row(updates), update_texts.THEN_WORDS, here=updates.supported)
         self.page.updates.changed.connect(self.changed)
         self.page.updates.note_changed.connect(self.changed)
         self.shortcuts_button = button(texts.SHORTCUTS_SHOW, self.page.shortcuts_wanted.emit, 'outlined')

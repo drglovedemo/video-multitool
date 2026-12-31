@@ -22,14 +22,14 @@ def main():
     parser.add_argument('--save', action='store_true')
     parser.add_argument('places', nargs='*', default=[common.ROOT])
     args = parser.parse_args()
-    apps, found = [common.App(place) for place in args.places], {}
+    apps, found = common.apart(args.places), {}
     hidden_desktop.take_turn()
     files, running = (common.clip('One', 20), common.clip('Two', 20)), []
     try:
         for app in apps:
             env, _folder = app.surroundings()
-            running.append((app, env, hidden_desktop.run(app.command(), env, cwd=app.folder)))
-            hidden_desktop.first_window(app.title)
+            running.append((app, env, program := hidden_desktop.run(app.command(), env, cwd=app.folder)))
+            hidden_desktop.first_window(app.title, program)
         time.sleep(4)                                       # the open windows finish building their other pages
         for turn in range(args.runs + 2):
             for app, env, first in running:

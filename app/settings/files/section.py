@@ -21,6 +21,7 @@ TABLE_HEIGHT = 220         # px: the list of created files when folded out
 
 class Files(Section):
     key, icon = 'files', 'folder'
+    texts = (texts,)
     created_read = Signal(int, object, object)  # number of the reading, output folder, its entries
     output_checked = Signal(int, object, str)   # number of the check, the folder or None, why not
 
@@ -32,6 +33,7 @@ class Files(Section):
         self.output = QLineEdit(self.settings.get('output_root'))
         self.output.setAccessibleName(texts.OUTPUT_FOLDER)
         self.output.editingFinished.connect(self.save_output)
+        self.typed[self.output] = lambda: self.settings.get('output_root')
         self._output_number, self._output_asked = 0, None       # the newest check, and the text it is about while it runs
         self.output_checked.connect(self._use_output)
         open_button = button(texts.BUTTON_OPEN, lambda: open_folder(self.ctx.guard().folder(), self.page), 'outlined', icon='folder_open')

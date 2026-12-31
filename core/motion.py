@@ -21,7 +21,7 @@ import os
 import time
 
 import shiboken6
-from PySide6.QtCore import QEasingCurve, QObject, Qt, QTimer
+from PySide6.QtCore import QEasingCurve, QEvent, QObject, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QGraphicsOpacityEffect, QWidget
 
 from . import identity
@@ -30,7 +30,7 @@ QUICK = 150                     # ms: small things (a control fading in)
 NORMAL = 200                    # ms: a panel or a picture
 LONG = 250                      # ms: the largest movement (a drawer)
 HOVER = 100                     # ms: a button's colours when the mouse comes or goes
-MENU = 120                      # ms: a menu or drop-down list opening: fades in and moves 4 px
+MENU = 120                      # ms: a menu or drop-down list opening: fades in
 PAGE = 160                      # ms: one page goes over into another
 GROW = 230                      # ms: a window that grows to the full screen, or back
 WHEEL = 130                     # ms: a page or list after one notch of the wheel
@@ -252,21 +252,22 @@ def fade_in(widget: QWidget, *, duration: int = QUICK, key: str = 'fade'):
                  done=lambda: widget.setGraphicsEffect(None))
 
 
-def popup_in(window: QWidget, *, up: bool = False, distance: int = 4, duration: int = MENU):
-    """A menu or drop-down list that is opening fades in while moving ``distance`` px towards where it opens (down for
-    one that drops down, up for one that opens above its button). Call it when the window is shown."""
+def popup_in(window: QWidget, *, duration: int = MENU):
+    """A menu or drop-down list that is opening fades in, right in its place. (A window moves by whole pixels only: a few px on the way
+    would be as many small jumps.) Call it when the window is shown."""
     stop(window, 'popup')
     if not enabled():
-        return None
-    home = window.pos()
-    offset = distance if up else -distance
-
-    def step(value):
-        window.setWindowOpacity(value)
-        window.move(home.x(), home.y() + round(offset * (1 - value)))
-
-    def done():
         window.setWindowOpacity(1.0)
-        window.move(home)
-    step(0.0)
-    return tween(window, 'popup', 0.0, 1.0, step, duration=duration, done=done)
+        return None
+    return tween(window, 'popup', 0.0, 1.0, window.setWindowOpacity, duration=duration)
+
+
+_INPUT = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick, QEvent.Type.Wheel, QEvent.Type.KeyPress)
+_MODIFIERS = (Qt.Key.Key_Control, Qt.Key.Key_Shift, Qt.Key.Key_Alt, Qt.Key.Key_Meta)
+
+
+def is_use(event: QEvent) -> bool:
+    """Is this somebody using a widget: a click, the wheel, a key? (Not Ctrl alone, maybe the beginning of a shortcut, nor a key that is only
+    held.)"""
+    kind = event.type()
+    return kind in _INPUT and (kind != QEvent.Type.KeyPress or event.key() not in _MODIFIERS and not event.isAutoRepeat())

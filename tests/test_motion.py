@@ -7,7 +7,7 @@ import time
 
 import pytest
 import shiboken6
-from PySide6.QtCore import QObject, QPoint, QPointF, QRectF, Qt
+from PySide6.QtCore import QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QEnterEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QGraphicsOpacityEffect, QLabel, QLineEdit, QWidget
@@ -220,6 +220,29 @@ def test_the_open_pages_mark_slides_to_the_next_name(qtbot, app_look, window):
     assert names.mark() == QRectF(names.lit().geometry())
 
 
+@using('convert')
+def test_the_mark_fades_over_the_empty_gap_to_settings(qtbot, app_look, window):
+    names = window.tabs
+    window.show_tool('convert')
+    qtbot.waitUntil(lambda: motion.at_rest() and not moves._sheets, timeout=5000)
+    first, before = names.lit(), window.title_bar.grab().toImage()
+    window.show_tool('settings')
+    start, there = QRectF(first.geometry()), QRectF(names.lit().geometry())
+    qtbot.waitUntil(lambda: motion.running(names, 'mark') is not None, timeout=2000)
+    middle(motion.running(names, 'mark'))
+    (gone, weak), (comes, strong) = names.marks()
+    assert (gone, comes) == (start, there) and 0 < weak < 1 and weak + strong == pytest.approx(1)      # at both ends, and nowhere between
+    assert first.opened() == pytest.approx(weak) and names.lit().opened() == pytest.approx(strong)
+    empty = QRect(QPoint(round(names.groups()[0][-1].geometry().right()) + 14, 2), QSize(40, names.height() - 6)).translated(
+        names.mapTo(window.title_bar, QPoint(0, 0)))
+    assert window.title_bar.grab(empty).toImage() == before.copy(empty)
+    finish(motion.running(names, 'mark'))
+    assert names.marks() == [(there, 1.0)] and not names.mark_moves()
+    window.show_tool('settings')
+    names.open(names.menu_pages(names.extras)[0])               # Extras stands beside Settings: there it slides
+    assert len(names.marks()) == 1
+
+
 @using('convert', 'trim')
 def test_a_new_page_takes_the_place_of_the_last_one_and_is_there_at_once(qtbot, window):
     window.show_tool('trim')
@@ -238,7 +261,7 @@ def test_a_new_page_takes_the_place_of_the_last_one_and_is_there_at_once(qtbot, 
     assert convert.isVisible() and convert.graphicsEffect() is None and convert.y() == 0
 
 
-def test_a_menu_fades_in_and_moves_4_px_as_it_opens(qtbot, moving):
+def test_a_menu_fades_in_right_in_its_place(qtbot, moving):
     from PySide6.QtWidgets import QMenu
     from core import style
     holder = QWidget()
@@ -254,8 +277,11 @@ def test_a_menu_fades_in_and_moves_4_px_as_it_opens(qtbot, moving):
     qtbot.waitUntil(menu.isVisible)
     animation = motion.running(menu, 'popup')
     assert animation is not None and animation.duration() == motion.MENU == 120
+    place = menu.pos()
+    middle(animation)
+    assert menu.pos() == place              # (a window moves by whole pixels: a few of them look like jitter)
     finish(animation)
-    assert menu.windowOpacity() == 1.0
+    assert menu.windowOpacity() == 1.0 and menu.pos() == place
     menu.close()
 
 

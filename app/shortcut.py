@@ -20,6 +20,7 @@ from core import hidden
 from core.identity import APP_ID, APP_NAME, BUNDLE_ID
 
 ROOT = Path(__file__).resolve().parent.parent
+DESCRIPTION = 'Everyday video jobs'   # in every shortcut this app makes; app.startmenu knows its own by it
 
 
 def icon_path() -> Path:
@@ -93,19 +94,57 @@ def desktop_folder() -> Path:
 
 
 def create(folder: Path) -> Path:
+    """The shortcut to this copy in ``folder``: the project's pythonw.exe with run.pyw, or the downloaded app's own program."""
+    from . import fileassoc
     link = folder / f'{APP_NAME}.lnk'
-    icon = write_icon()
-    script = (
-        '$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:MT_LINK); '
-        '$s.TargetPath = $env:MT_TARGET; $s.Arguments = $env:MT_ARGS; '
-        '$s.WorkingDirectory = $env:MT_DIR; $s.IconLocation = $env:MT_ICON; '
-        "$s.Description = 'Everyday video jobs'; $s.Save()"
-    )
-    env = dict(os.environ, MT_LINK=str(link), MT_TARGET=str(pythonw()), MT_ARGS=f'"{ROOT / "run.pyw"}"',
-               MT_DIR=str(ROOT), MT_ICON=f'{icon},0')
-    hidden.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', script], env=env, check=True,
-               capture_output=True)
+    program, script, icon = fileassoc.windows_paths()
+    _write_link(link, target=str(program), arguments=f'"{script}"' if script else '', folder=str(ROOT if script else program.parent), icon=str(icon))
     return link
+
+
+def _write_link(link: Path, *, target: str, arguments: str, folder: str, icon: str):
+    """Windows' own maker of shortcuts, called directly: the one for scripts (WScript.Shell) loses every letter the computer's old code
+    page does not have, and leaves a shortcut that leads nowhere. Raises OSError."""
+    import ctypes
+    from ctypes import HRESULT, POINTER, byref, c_int, c_ulong, c_void_p, c_wchar_p
+
+    def guid(text: str):
+        made = (ctypes.c_byte * 16)()
+        ole.CLSIDFromString(text, made)
+        return made
+
+    def call(thing, place: int, *arguments):
+        """The function at this place in the object's table; ``arguments``: (type, value)."""
+        table = ctypes.cast(thing, POINTER(POINTER(c_void_p))).contents
+        kinds = [kind for kind, _ in arguments]
+        return ctypes.WINFUNCTYPE(HRESULT, c_void_p, *kinds)(table[place])(thing, *(value for _, value in arguments))
+
+    def let_go(thing):
+        table = ctypes.cast(thing, POINTER(POINTER(c_void_p))).contents
+        ctypes.WINFUNCTYPE(c_ulong, c_void_p)(table[2])(thing)
+
+    ole = ctypes.OleDLL('ole32')
+    ole.CLSIDFromString.argtypes = (c_wchar_p, c_void_p)
+    ole.CoCreateInstance.argtypes = (c_void_p, c_void_p, c_ulong, c_void_p, POINTER(c_void_p))
+    ole.CoInitialize.restype, ole.CoUninitialize.restype = c_int, None
+    begun = ole.CoInitialize(None) >= 0             # (below 0: this thread has it already, in another way that does as well)
+    try:
+        shell_link, file = c_void_p(), c_void_p()
+        ole.CoCreateInstance(guid('{00021401-0000-0000-C000-000000000046}'), None, 1, guid('{000214F9-0000-0000-C000-000000000046}'), byref(shell_link))
+        try:
+            for place, text in ((20, target), (11, arguments), (9, folder), (7, DESCRIPTION)):      # IShellLinkW
+                call(shell_link, place, (c_wchar_p, text))
+            call(shell_link, 17, (c_wchar_p, icon), (c_int, 0))
+            call(shell_link, 0, (c_void_p, ctypes.cast(guid('{0000010B-0000-0000-C000-000000000046}'), c_void_p)), (POINTER(c_void_p), byref(file)))
+            try:
+                call(file, 6, (c_wchar_p, str(link)), (c_int, 1))       # IPersistFile.Save
+            finally:
+                let_go(file)
+        finally:
+            let_go(shell_link)
+    finally:
+        if begun:
+            ole.CoUninitialize()
 
 
 # ---------- Mac ----------

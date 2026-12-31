@@ -69,6 +69,7 @@ $From = __FROM__
 $To = __TO__
 $StartFile = __START_FILE__
 $StartArgs = @(__START_ARGS__)
+$Own = @(__OWN__)
 $CloseSeconds = __CLOSE_S__
 $MoveSeconds = __MOVE_S__
 $StartSeconds = __START_S__
@@ -128,6 +129,15 @@ try {
         Note 'it did not close'
         Finish 'not-closed' ''
         exit 1
+    }
+    if ($Own.Count) {           # put there while the app was closing: the old folder is deleted whole in the end
+        $others = @(Get-ChildItem -LiteralPath $Install -Force | Where-Object { $Own -notcontains $_.Name -and $_.Name -notlike '.update-probe-*' })
+        if ($others.Count) {
+            Note "there are $($others.Count) other file(s) in the app's folder"
+            Finish 'not-alone' ''
+            Start-App | Out-Null
+            exit 1
+        }
     }
     if (-not (Move-Folder $Install $Old)) {
         Finish 'in-use' ''
@@ -324,6 +334,7 @@ class Plan:
     new_version: str
     start: tuple[str, ...]
     windows: bool = system.IS_WINDOWS
+    own: tuple[str, ...] = ()       # Windows: all there may be in the app's folder; anything else is the user's, and nothing is moved then
 
     @property
     def marker(self) -> Path:
@@ -346,6 +357,7 @@ def script_text(plan: Plan, close_s: int = CLOSE_S, move_s: int = MOVE_S, start_
         values['__START_FILE__'] = quote(plan.start[0])
         # Start-Process joins the arguments with spaces, so each is quoted the Windows way first (paths have spaces).
         values['__START_ARGS__'] = ', '.join(quote(subprocess.list2cmdline([arg])) for arg in plan.start[1:])
+        values['__OWN__'] = ', '.join(quote(name) for name in plan.own)
         text = WINDOWS_SCRIPT
     else:
         values['__START__'] = ' '.join(quote(arg) for arg in plan.start)

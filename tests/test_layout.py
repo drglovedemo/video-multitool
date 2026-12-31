@@ -6,13 +6,15 @@ the top is measured with all the planned pages too.
 """
 import importlib
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QObject, QPoint, Qt, Signal
 from PySide6.QtGui import QFontMetrics, QTextDocument
 from PySide6.QtWidgets import QAbstractButton, QApplication, QFileDialog, QLabel, QPushButton, QTreeWidget, QWidget
 
 from app import registry, titlebar
+from app.update import panel, runner
 from app.window import MINIMUM_SIZE, MainWindow
 from core import motion, settings, texts
 from core.columns import Columns
@@ -91,6 +93,26 @@ def cut_off(part: QWidget) -> list[str]:
     return found
 
 
+class _Ready(QObject):
+    """Updates with a version that is ready, for the line over the bottom bar."""
+    changed = Signal()
+    state, finishing, prepared = runner.READY, False, SimpleNamespace(release=SimpleNamespace(version='99.5.0'))
+
+    def restart_now(self):
+        pass
+
+
+def with_the_line(qtbot, window) -> list[str]:
+    """What is cut off on the open page while "Version … is ready" stands over the bottom bar, in the smallest window."""
+    panel.show_line(window.strip, _Ready(window))
+    resize(qtbot, window, SIZES[0])
+    found = cut_off(window.stack.currentWidget()) + cut_off(window.strip)
+    if window.page_area.mapTo(window, QPoint(0, window.page_area.height())).y() > window.strip.mapTo(window, QPoint()).y():
+        found.append('the page reaches under the line')
+    window.strip.clear()
+    return found
+
+
 def settle(qtbot):
     """A control shown for the first time gets its look only then, and what changes its height in a new size is laid out once more: on a
     slow computer that takes longer."""
@@ -135,6 +157,7 @@ def test_no_words_are_cut_off_on_any_page(qtbot, in_language, window, name):
     for size in SIZES:
         resize(qtbot, window, size)
         assert cut_off(window.stack.currentWidget()) == [], size
+    assert with_the_line(qtbot, window) == []
 
 
 def scenes_of(name: str) -> dict:
@@ -156,6 +179,8 @@ def test_no_words_are_cut_off_in_any_state_a_page_has_pictures_of(qtbot, in_lang
             resize(qtbot, window, size)
             if found := cut_off(window.stack.currentWidget()):
                 problems[scene, size] = found
+        if found := with_the_line(qtbot, window):
+            problems[scene, 'with the line'] = found
     for job in window.jobs.active():
         job.cancel()
     assert problems == {}

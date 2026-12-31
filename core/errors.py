@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import errno
 import os
+import shutil
+import sys
 from pathlib import PurePath
 
 from . import texts
@@ -69,10 +71,11 @@ class FileProblem(MultitoolError):
 # happened to.
 _DISK_FULL, _ACCESS, _IN_USE, _TOO_LONG, _READ_ONLY = 'DISK_FULL', 'ACCESS', 'IN_USE', 'TOO_LONG', 'READ_ONLY'
 _GONE, _LOST, _DRIVE, _BAD_NAME = 'FILE_GONE', 'CONNECTION_LOST', 'DRIVE_ERROR', 'BAD_NAME'
+_TOO_LARGE = 'TOO_LARGE'
 # Windows error codes (OSError.winerror). Checked first: Windows also sets an errno, but a less exact one
 # (a file in use shows up as "permission denied").
 _WINDOWS = {112: _DISK_FULL, 39: _DISK_FULL, 5: _ACCESS, 32: _IN_USE, 33: _IN_USE, 206: _TOO_LONG,
-            19: _READ_ONLY,
+            19: _READ_ONLY, 223: _TOO_LARGE,
             # not there: file, folder, drive letter, drive not ready, network path or name, device unplugged
             2: _GONE, 3: _GONE, 15: _GONE, 21: _GONE, 53: _GONE, 67: _GONE, 433: _GONE, 1167: _GONE,
             # network: unexpected error, name gone, resource gone, timed out, unreachable, aborted
@@ -83,7 +86,7 @@ _WINDOWS = {112: _DISK_FULL, 39: _DISK_FULL, 5: _ACCESS, 32: _IN_USE, 33: _IN_US
 # errno values (macOS, Linux; Windows sets them too). Some names don't exist everywhere.
 _ERRNO = {code: text for name, text in (('ENOSPC', _DISK_FULL), ('EDQUOT', _DISK_FULL), ('EACCES', _ACCESS),
                                          ('EPERM', _ACCESS), ('EBUSY', _IN_USE), ('ETXTBSY', _IN_USE),
-                                         ('ENAMETOOLONG', _TOO_LONG), ('EROFS', _READ_ONLY),
+                                         ('ENAMETOOLONG', _TOO_LONG), ('EROFS', _READ_ONLY), ('EFBIG', _TOO_LARGE),
                                          ('ENOENT', _GONE), ('ENXIO', _GONE), ('ENODEV', _GONE),
                                          ('ETIMEDOUT', _LOST), ('ESTALE', _LOST), ('ENOTCONN', _LOST),
                                          ('ENETDOWN', _LOST), ('ENETUNREACH', _LOST), ('EHOSTDOWN', _LOST),
@@ -103,13 +106,49 @@ def _file_name(error: OSError) -> str:
     return path.name or str(path)
 
 
-def file_problem(error: OSError) -> FileProblem | None:
-    """The plain-language FileProblem for an expected disk or permission error, else None (a bug)."""
+_SMALL_FILES = {'FAT', 'FAT16', 'FAT32', 'MSDOS'}      # drives, mostly USB sticks and cards, whose files end at 4 GB
+_ROOM_LEFT = 64 * 1024 * 1024       # bytes: with so much free, a drive that takes no more is not full
+
+
+def drive_kind(folder) -> str:
+    """How the drive of a folder is formatted: 'NTFS', 'FAT32', 'APFS'… '' where the system does not say."""
+    try:
+        import ctypes
+        if os.name == 'nt':
+            root = PurePath(os.path.abspath(folder)).anchor
+            name = ctypes.create_unicode_buffer(64)
+            done = ctypes.windll.kernel32.GetVolumeInformationW(ctypes.c_wchar_p(root), None, 0, None, None, None, name, len(name))
+            return name.value.upper() if done else ''
+        if sys.platform == 'darwin':
+            about = ctypes.create_string_buffer(4096)           # struct statfs: the kind is 16 letters from byte 72 on
+            done = ctypes.CDLL(None).statfs(os.fsencode(os.path.abspath(folder)), about) == 0
+            return about.raw[72:88].split(b'\0')[0].decode('ascii', 'replace').upper() if done else ''
+    except (OSError, AttributeError, ValueError):
+        pass
+    return ''
+
+
+def _file_limit_reached(folder) -> bool:
+    """The drive says it is full, but it is not: it is one that holds no file larger than 4 GB."""
+    try:
+        return drive_kind(folder) in _SMALL_FILES and shutil.disk_usage(folder).free >= _ROOM_LEFT
+    except OSError:
+        return False
+
+
+def file_problem(error: OSError, folder=None) -> FileProblem | None:
+    """The plain-language FileProblem for an expected disk or permission error, else None (a bug). ``folder``: where it was being written,
+    if the error does not say it."""
     kind = _WINDOWS.get(getattr(error, 'winerror', None)) or _ERRNO.get(error.errno)
     if kind is None and error.errno == errno.EINVAL and isinstance(error.filename, (str, bytes)):
         kind = _BAD_NAME                    # opening a name Windows does not accept says only "invalid argument"
     if kind is None:
         return None
+    if kind is _DISK_FULL:
+        if folder is None and isinstance(error.filename, (str, bytes)):
+            folder = os.path.dirname(os.fsdecode(error.filename))
+        if folder and _file_limit_reached(folder):
+            kind = _TOO_LARGE
     problem = FileProblem(getattr(texts, kind).format(name=_file_name(error)))
     problem.__cause__ = error
     return problem

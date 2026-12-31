@@ -28,9 +28,12 @@ Nothing runs on GitHub's own machines, and nothing runs by itself, neither for a
   (`build/win-env`, exactly the locked packages) on half of the processors, runs the start-up check, looks for names of this computer in the
   app (home folder, user, computer) and writes `dist/windows-build.json`: version, git tree and a checksum of the whole folder. With
   `--anyway` it also makes a test copy of changes that are not committed; that one cannot be released.
-- **The Mac, on GetMac** (getmac.io, a rented Apple silicon Mac, label `getmac`; the free plan has about 100 minutes a month):
+- **The Mac, on GetMac** (getmac.io, a rented Apple silicon Mac, label `getmac`; limited minutes a month):
   `gh workflow run Mac --ref <branch> -f what=build`. The app is under the run's Artifacts for 30 days. If no machine takes the job, look on
   cloud.getmac.io whether this repository is chosen under "Connect GitHub".
+- **Before PyInstaller's own preparations (Windows):** `packager/hooks/first_hand_over.py` gives a double-clicked file to the copy that is open and ends, before
+  Qt is loaded. It, `app/handover.py`, `app/focus.py` and `core/system.py` import nothing slow at the top (`tests/test_open_files.py`). PyInstaller's step for
+  `multiprocessing` is left out (`recipe.NEEDLESS_HOOKS`): the app uses none, and a test keeps it so.
 - **By hand on either system:** `python -m pip install -r packager/requirements-build.txt`, then `python packager/build.py` (on a Mac first
   `python packager/whisper_mac.py`). The result is in `dist/`.
 - **Check any copy:** `python packager/check.py` (the source version) or with the path of a built app.
@@ -74,11 +77,27 @@ ffmpeg on PATH.
 
 ## 4. Updates
 
-`app/update/` reads the releases of the repository named in `core/identity.py`, at most once a day by itself. A release
+`app/update/` reads the releases of the repository named in `core/identity.py`, by itself as often as Settings says (`update_every`; every day if
+nobody chose). A release
 is tagged `v.<version>` and carries `Video-Multitool-<version>-windows.zip` and `Video-Multitool-<version>-mac.zip`; on
 Windows the zip holds the folder `Video Multitool/`, on the Mac `Video Multitool.app`. The new copy is downloaded next
 to the old one, compared with GitHub's SHA-256, started once off-screen, and swapped in after the app closes. If the new
 copy does not start, the old one is put back. The source version is updated with `git pull`.
+
+**By itself** (`update_then`; "Download it" if nobody chose): what the app's own look finds is made ready in a quiet job (`core/jobs.py`). A failure stands only
+in Activity, and the next look tries again. When it is ready, a line above the bottom bar offers "Restart to update" (`panel.RestartLine`); nothing ever restarts
+by itself. "Check for updates" only looks; "Update" stays a press.
+
+- **Closing the app** stops it. The download stays in the temporary folder (`.Video Multitool-update-…`) with `download.json` beside it, and the next start goes on
+  with it (`update_under_way`): the rest is fetched with an HTTP range, and the checksum is compared over the whole. After the start check, `ready.json` takes their place.
+- **Without internet** (`prepare.only_the_line`) the part stays too, and the app goes on with it at the next look or start, until "Just tell me" or "Never" is chosen. A try that brought something never counts as failed.
+- **Never by itself again** (`update_refused`): a version that was put in place and did not start, and one that was cancelled. One that fails for another reason than the
+  connection or the room is tried three times (`update_tries`): each time is a whole download. "Update" still does all of them, and a newer version starts afresh.
+- **Restart** first compares every file of the new copy with what was tested (`still_ready`): it may have waited for weeks. If it is not the same, it is fetched again.
+- **Before anything is moved** the helper looks once more for files of the user's in the app's folder (Windows, its top level) and then changes nothing (`not-alone`).
+- The temporary folder is hidden, says whose account it is (`whose`), and another account leaves it alone for 30 days.
+- While the finishing step waits for the app to close (`Updates.finishing`) nothing is looked for, fetched or replaced.
+- All downloads (updates, ffmpeg, Whisper) connect through `core/web.py`: a site's addresses race, and Cancel is heard in every phase.
 
 To try an update without publishing: set `VIDEO_MULTITOOL_UPDATE_SOURCE` to a folder with a `releases.json` (GitHub's
 format) and the zips.
@@ -92,7 +111,8 @@ format) and the zips.
    run of a branch counts too when its files are the same as `main`'s.)
 3. With `main` checked out on the PC: `python packager/release.py <run number>` (needs `gh`, signed in). It refuses a run that did not test
    everything and then build, and any app made from other files (it compares git trees). It takes the Windows app that is there or builds it,
-   zips, publishes `v.<version>` with the CHANGELOG entries since the last published version as its text, and checks that the updater finds it.
+   zips, publishes `v.<version>` with the CHANGELOG entries since the last published version as its text (`--notes FILE`: with a shorter text of
+   one's own, when several versions come out together), and checks that the updater finds it.
 
 ## 6. Tests
 

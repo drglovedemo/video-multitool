@@ -8,14 +8,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QCursor, QPainter
 from PySide6.QtWidgets import QApplication, QMenu, QPushButton, QScrollArea, QStackedWidget, QWidget
 
 from core import motion, moves, theme
 from core.live import between
 from core.toolkit import EXTRAS, VIDEO
-from core.widgets import SteadyButton, on_keyboard, tab_focus
+from core.widgets import SteadyButton, drop_menu, on_keyboard, on_press, opens_menu, tab_focus
 
 from . import bars
 from . import window_texts as texts
@@ -79,14 +79,12 @@ class PageButton(SteadyButton):
     def has_keyboard(self) -> bool:
         return self.hasFocus() and on_keyboard()
 
-    def covered(self) -> QRectF:
-        """What of it the mark lies over."""
-        mark = self.parentWidget().mark()
-        return QRectF() if mark is None else mark.translated(QPointF(-self.pos())).intersected(QRectF(self.rect()))
-
     def opened(self) -> float:
         """How much of it the mark lies over: 1 for the open page at rest."""
-        return self.covered().width() / max(1, self.width()) if self.parentWidget().mark_moves() else float(self.isChecked())
+        if not self.parentWidget().mark_moves():
+            return float(self.isChecked())
+        here = QRectF(self.geometry())
+        return sum(strength * mark.intersected(here).width() for mark, strength in self.parentWidget().marks()) / max(1, self.width())
 
     def sizeHint(self) -> QSize:        # noqa: N802 (Qt's name)
         return QSize(bars.BAR.width(self, self.with_icon), bars.BAR.key)
@@ -111,8 +109,9 @@ class Navigator(QWidget):
         self.turning = False                # one page is just going over into another
         self.more = self._menu_button(texts.MORE, texts.MORE_TIP, 'dots-three')
         self.extras = self._menu_button(texts.EXTRAS, '', 'toolbox')
-        self.more.clicked.connect(lambda: self.open_menu(self.more))
-        self.extras.clicked.connect(lambda: self.open_menu(self.extras))
+        for button in (self.more, self.extras):
+            opens_menu(button, lambda button=button: self.open_menu(button))
+            button.clicked.connect(self._mark)          # (a screen reader's click switches the button over)
 
     def _button(self, text: str, tip: str, icon: str = '', opens_menu: bool = False) -> PageButton:
         button = PageButton(text.replace('&', '&&'), self, icon, opens_menu)
@@ -134,7 +133,8 @@ class Navigator(QWidget):
         page = _Page(title, section, tip, icon)
         if section != EXTRAS:
             page.button = self._button(title, tip, icon)
-            page.button.clicked.connect(lambda: self._clicked(index))
+            on_press(page.button, lambda: self._pressed(index))
+            page.button.clicked.connect(self._mark)
             page.button.show()
         self.pages.append(page)
         self._mark()
@@ -146,14 +146,16 @@ class Navigator(QWidget):
     def current(self) -> int:
         return self.stack.currentIndex()
 
-    def _clicked(self, index: int):
+    def _pressed(self, index: int):
+        """The page is there as the mouse button goes down; letting it go does nothing more."""
         again = index == self.current()
-        self.open(index)
+        self.pages[index].button.setDown(False)
+        self.open(index, pressed=True)
         if again:
             self.clicked_again.emit(index)
 
-    def open(self, index: int):
-        """Show a page. The buttons are set in any case: a click has already switched the pressed one over."""
+    def open(self, index: int, *, pressed: bool = False):
+        """Show a page. The buttons are set in any case: a click may have switched one over. ``pressed``: the mouse button is still down."""
         if not 0 <= index < len(self.pages):
             return
         if self.before_open is not None:
@@ -161,7 +163,7 @@ class Navigator(QWidget):
         switched, marked = index != self.stack.currentIndex(), self.mark()
         self.turning = True
         try:
-            moves.open_page(self.stack, index)
+            moves.open_page(self.stack, index, pressed=pressed)
         finally:
             self.turning = False
         self._mark()
@@ -180,6 +182,7 @@ class Navigator(QWidget):
 
     # ----- the mark under the open page's name -----
     _mark_from, _mark_part = None, 1.0      # where it comes from while it slides, and how far it is
+    _mark_fades = False                     # it does not slide: it goes there and comes here
 
     def mark_moves(self) -> bool:
         return self._mark_from is not None
@@ -190,15 +193,33 @@ class Navigator(QWidget):
         if lit is None:
             return None
         there = QRectF(lit.geometry())
-        return there if self._mark_from is None else between(self._mark_from, there, self._mark_part)
+        if self._mark_from is None:
+            return there
+        if self._mark_fades:
+            return there if self._mark_part >= 0.5 else self._mark_from
+        return between(self._mark_from, there, self._mark_part)
+
+    def marks(self) -> list[tuple[QRectF, float]]:
+        """All that is seen of it, and how strongly: two while it fades from one end of the bar to the other."""
+        mark = self.mark()
+        if mark is None:
+            return []
+        if self._mark_from is None or not self._mark_fades:
+            return [(mark, 1.0)]
+        return [(self._mark_from, 1 - self._mark_part), (QRectF(self.lit().geometry()), self._mark_part)]
 
     def _slide_mark(self, start: QRectF):
         if self.lit() is None or start == QRectF(self.lit().geometry()) or not motion.enabled():
             self._mark_rests()
             return
         motion.stop(self, 'mark')
-        self._mark_from, self._mark_part = start, 0.0
+        self._mark_from, self._mark_part, self._mark_fades = start, 0.0, self._over_the_gap(start)
         QTimer.singleShot(0, self, self._mark_goes)         # after the page's own start, so that both move together
+
+    def _over_the_gap(self, start: QRectF) -> bool:
+        """Does the way lead over the empty middle of the bar, between the pages and what stands at its end? There is nothing to slide over."""
+        ends = min((button.x() for button in self.groups()[1]), default=self.width())
+        return (start.center().x() >= ends) != (self.lit().geometry().center().x() >= ends)
 
     def _mark_goes(self):
         if self.mark_moves() and motion.running(self, 'mark') is None:
@@ -231,7 +252,7 @@ class Navigator(QWidget):
         return [number for number, page in enumerate(self.pages) if page.section == VIDEO and page.button.isHidden()]
 
     def open_menu(self, button: QPushButton) -> QMenu:
-        self._mark()                        # the click switched the button's look: put it right
+        self._mark()
         menu = QMenu(button)
         menu.setToolTipsVisible(True)
         menu.setProperty('pictures', True)
@@ -244,7 +265,7 @@ class Navigator(QWidget):
                 action.setIcon(bars.menu_icon(page.icon, filled=number == self.current()))
                 action.setIconVisibleInMenu(True)           # (a Mac leaves them out otherwise)
             action.triggered.connect(lambda _checked=False, number=number: self.open(number))
-        menu.popup(button.mapToGlobal(button.rect().bottomLeft()) + QPoint(0, theme.MENU_GAP))
+        drop_menu(menu, button, gap=theme.MENU_GAP)
         return menu
 
     # ----- where everything stands -----

@@ -41,7 +41,8 @@ def test_settings_switch_changes_the_start_up_list(qtbot, fake_run_registry):
 
 
 @pytest.mark.skipif(not titlebar.IS_WINDOWS, reason='only Windows starts it this way')
-def test_a_start_switched_off_in_task_manager_is_said_and_left_alone(qtbot, fake_run_registry):
+def test_a_start_switched_off_in_task_manager_is_said_and_left_alone(qtbot, fake_run_registry, monkeypatch):
+    monkeypatch.setattr(tray, 'available', lambda: True)        # (else the note says that there is no tray here)
     autostart.turn_on()
     where, off, on = (autostart.APPROVED_KEY, autostart.NAME), b'\x03' + bytes(11), b'\x02' + bytes(11)
     assert not autostart.switched_off_in_windows()              # Windows notes nothing until it was switched once
@@ -143,3 +144,49 @@ def test_the_tray_menu_brings_the_window_back_and_quits(qtbot, monkeypatch):
     assert window.isVisible() and quits == []
     entries[texts.TRAY_QUIT].trigger()
     assert quits == [1] and window.tray is None
+
+
+# ----- "Small window" (the Player's) -----
+def entries(window) -> list:
+    window.tray.menu.aboutToShow.emit()
+    return [action.text() for action in window.tray.menu.actions() if action.text()]
+
+
+def test_the_tray_menu_offers_the_small_window_while_something_is_in_the_queue(qtbot, monkeypatch, tmp_path):
+    window = tray_window(qtbot, monkeypatch)
+    window.show()
+    assert entries(window) == [texts.TRAY_SHOW, texts.TRAY_QUIT]
+    clips = [tmp_path / name for name in ('one.mp4', 'two.mp4')]
+    for clip in clips:
+        clip.write_bytes(b'not really a video')
+    window.queue_paths([str(clip) for clip in clips])
+    page = window.tool_widget('player')
+    qtbot.waitUntil(lambda: len(page.session.queue) == 2, timeout=10000)
+    assert entries(window) == [texts.TRAY_SHOW, texts.TRAY_SMALL, texts.TRAY_QUIT]
+    assert entries(window).count(texts.TRAY_SMALL) == 1        # opened again: still one
+    window.hide()                                              # closed to the tray
+    window.tray.small.trigger()
+    assert page.small is not None and page.small.isVisible() and not window.isVisible()
+    assert page.session.current is not None and not page.session.playing
+    opened = page.small
+    window.tray.small.trigger()                                # a second time: it stays, it is not switched off
+    assert page.small is opened and opened.isVisible()
+    opened.close()
+    page.session.clear()
+    assert entries(window) == [texts.TRAY_SHOW, texts.TRAY_QUIT]
+
+
+def test_the_tray_knows_the_queue_of_a_player_that_is_not_made_yet(qtbot, monkeypatch):
+    from core.settings import PLAYER, PLAYER_LIST, REOPEN_LIST
+    window = tray_window(qtbot, monkeypatch)
+    window.tool_widgets.pop('player', None)
+    kept = window.settings.path.with_name(PLAYER_LIST)
+    kept.unlink(missing_ok=True)
+    assert texts.TRAY_SMALL not in entries(window)
+    window.settings.update_section(PLAYER, queue=[['C:/clips/one.mp4', 5.0]], current=0)       # as v.0.9 kept it
+    assert texts.TRAY_SMALL in entries(window)
+    window.settings.update_section(PLAYER, queue=[], current=-1)
+    kept.write_text('{"version": 1, "current": 0, "files": [["C:/clips/one.mp4", 5.0]]}', encoding='utf-8')
+    assert texts.TRAY_SMALL in entries(window)
+    window.settings.set(REOPEN_LIST, False)                    # it will not come back: nothing to show
+    assert texts.TRAY_SMALL not in entries(window)

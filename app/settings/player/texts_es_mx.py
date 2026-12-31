@@ -1,6 +1,7 @@
 """Spanish (Mexico) texts of ``app/settings/player/texts.py``."""
 
 PLAY_OPENED = 'Reproducir de inmediato al hacer doble clic en un video'
+PLAY_OPENED_NOTE = 'Apagado: se abre en pausa.'
 PLAY_OPENED_WORDS = 'reproducción automática empezar abrir explorador finder pausa abierto'
 MEDIA_KEYS = 'Usar las teclas multimedia del teclado'
 MEDIA_KEYS_NOTE = 'También mientras usas otra app.'

@@ -12,6 +12,7 @@ from . import logic, texts
 
 ROW, GAP = theme.KEY, 8                             # px: every row's box is this high, and all of them are as wide as the widest
 ROW_LOW, GAP_LOW = theme.SMALL_KEY + 2, 6           # in a low window, where a long result has to fit under them
+TWO_LINES = 32                                      # "Frames per second" beside a scroll bar
 BOX = 124                    # px: at least so wide
 
 
@@ -127,8 +128,8 @@ class Options(QWidget):
             return
         self._close = close
         self.grid.setVerticalSpacing(GAP_LOW if close else GAP)
-        for words, control in self.rows.values():
-            words.setMinimumHeight(ROW_LOW if close else ROW)       # (it gives the row its height: a box alone could be lower)
+        for key, (words, control) in self.rows.items():
+            words.setMinimumHeight((TWO_LINES if key == 'rate' else ROW_LOW) if close else ROW)       # (it gives the row its height: a box alone could be lower)
             control.setMaximumHeight(ROW_LOW if close else ROW)
 
     def _stepper(self, choice: dict, key: str, low: int, high: int, name: str) -> Stepper:

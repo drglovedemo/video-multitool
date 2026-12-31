@@ -3,7 +3,7 @@
 The change itself is done at once: the window is in its new place, and takes the keys and the mouse, from the first moment on. Until the
 movement is over it is there without being seen (``_UNSEEN``), and what is seen is a picture of it on a sheet over the whole screen that
 lets every click through. So the window is laid out once, nothing flashes while the system changes its frame, and turning round half-way
-only sends the picture back from where it is.
+only sends the picture back from where it is. Whoever uses the window (a click, a key, the wheel) has it at once.
 
     flight = fullscreen.Flight()
     flight.window(window, switch)                       # a window: its old look goes over into its new one
@@ -20,7 +20,7 @@ from __future__ import annotations
 import sys
 
 import shiboken6
-from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter, QRegion
 from PySide6.QtWidgets import QWidget
 
@@ -76,6 +76,32 @@ class _Sheet(QWidget):
         self.draw(painter)
 
 
+class _InUse(QObject):
+    """While a window flies: is it used, or given its last few pixels?"""
+
+    def __init__(self, window: QWidget, used, settled):
+        super().__init__(window)
+        self.window, self.used = window, used
+        self.settled = QTimer(self, singleShot=True, interval=0, timeout=settled)
+        self._watched = [window, *filter(None, [window.windowHandle()])]       # the system's window hears clicks and keys before any widget does
+        for one in self._watched:
+            one.installEventFilter(self)
+
+    def eventFilter(self, obj, event):          # noqa: N802 (Qt's name)
+        if motion.is_use(event):
+            self.used()
+        elif obj is self.window and event.type() in (QEvent.Type.Resize, QEvent.Type.Move):
+            self.settled.start()
+        return False
+
+    def end(self):
+        for one in self._watched:
+            if shiboken6.isValid(one):
+                one.removeEventFilter(self)
+        self.settled.stop()
+        self.deleteLater()
+
+
 class Flight:
     """The movements of one window, one at a time: a new one starts from where the last one is seen."""
 
@@ -88,6 +114,7 @@ class Flight:
         self._stays: QTimer | None = None
         self._then = None                       # what happens once the window is seen
         self._quiet: tuple = ()                 # they paint nothing until then
+        self._watch: _InUse | None = None
         self._video = self._ahead = None        # where the video lies on the whole screen, and who makes its pictures on the way
 
     @property
@@ -99,23 +126,46 @@ class Flight:
         return between(self._from, self._to, self._part)
 
     # ----- a window -----
-    def window(self, window: QWidget, switch):
-        """``switch()`` changes it, to the full screen or back."""
+    def window(self, window: QWidget, switch, seen_at=on_screen):
+        """``switch()`` changes it, to the full screen or back. ``seen_at(window)``: where its contents are on the screens (Windows knows
+        that better than Qt)."""
         if not moves_here(window) or not window.isVisible():
             self.end()
             switch()
             return
-        start = self.place() if self.under_way else on_screen(window)
+        start = self.place() if self.under_way else seen_at(window)
         playing = self._playing = self._playing or live.Playing(window)
         before = self._last if self.under_way else self._look_of(window)
         self._start(window.screen(), start, start, lambda painter: self._draw_window(painter, before, None))
         window.setWindowOpacity(_UNSEEN)        # before the change, so that nothing of it is seen
         self._hold(window)
         switch()
-        after = self._last = self._look_of(window)
+        self._last = self._look_of(window)
         self._be_quiet((window,))               # nobody sees it: what it paints would only slow down what is seen
-        self._sheet.draw = lambda painter: (playing.into(after), self._draw_window(painter, before, after))
-        self._fly(start, on_screen(window), window.screen())
+        self._sheet.draw = lambda painter: (playing.into(self._last), self._draw_window(painter, before, self._last))
+        self._leave_watch()
+        self._watch = _InUse(window, self.hurry, lambda: self._look_again(window, seen_at))
+        self._fly(start, seen_at(window), window.screen())
+
+    def _look_again(self, window: QWidget, seen_at):
+        """Windows gave the window its last few pixels a moment after the change: that is where it goes, and how it looks."""
+        if self._sheet is not None and motion.running(self._sheet, 'flies') is not None and window in self._quiet:
+            window.setUpdatesEnabled(True)      # (a window that paints nothing gives an empty picture)
+            self._last = self._look_of(window)
+            window.setUpdatesEnabled(False)
+            self._to = seen_at(window)
+
+    def hurry(self):
+        """Somebody uses the window: it is there now."""
+        if self._sheet is not None and motion.stop(self._sheet, 'flies'):
+            self._part = 1.0
+            self._sheet.bring(self.place())
+            self._landed()
+
+    def _leave_watch(self):
+        watch, self._watch = self._watch, None
+        if watch is not None and shiboken6.isValid(watch):
+            watch.end()
 
     _last = _playing = None     # its newest look; what plays on its pages goes on in that
 
@@ -259,6 +309,7 @@ class Flight:
             timer.stop()
 
     def _landed(self):
+        self._leave_watch()
         if self._window is None:
             self.end()
             return
@@ -268,6 +319,7 @@ class Flight:
 
     def end(self):
         """It is over: only the window itself is there."""
+        self._leave_watch()
         self._let_see()
         self._stop(self._guard)
         self._stop(self._stays)

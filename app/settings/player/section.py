@@ -11,13 +11,14 @@ from . import texts
 
 class PlayerSection(Section):
     key, icon = 'player', 'monitor-play'
+    texts = (texts,)
 
     def name(self) -> str:
         return shared.PLAYER
 
     def build(self):
         group = self.group()
-        self.play_opened = self.saved_switch(group, texts.PLAY_OPENED, PLAY_OPENED, words=texts.PLAY_OPENED_WORDS)
+        self.play_opened = self.saved_switch(group, texts.PLAY_OPENED, PLAY_OPENED, texts.PLAY_OPENED_NOTE, texts.PLAY_OPENED_WORDS)
         # The same stored value as in the Player's "…" menu, and each follows the other. Windows only (tools/player/mediakeys.py).
         self.media_keys = self.switch(group, texts.MEDIA_KEYS, self._keys_on(), lambda on: self.settings.update_section(PLAYER, **{MEDIA_KEYS: on}),
                                       texts.MEDIA_KEYS_NOTE, texts.MEDIA_KEYS_WORDS, here=system.IS_WINDOWS)
@@ -28,11 +29,16 @@ class PlayerSection(Section):
     def _keys_on(self) -> bool:
         return self.settings.section(PLAYER).get(MEDIA_KEYS) is not False
 
+    def _reopens(self) -> bool:
+        return self.settings.get(REOPEN_LIST) is not False
+
     def _is_compact(self) -> bool:
         return self.settings.section(PLAYER).get(ROW_HEIGHT) == COMPACT
 
     def setting_changed(self, key: str):
-        for switch, on in ((self.media_keys, self._keys_on), (self.compact, self._is_compact)) if key == PLAYER else ():
+        """Setup's options step and the Player's "…" menu change some of these too."""
+        same = {REOPEN_LIST: ((self.reopen_list, self._reopens),), PLAYER: ((self.media_keys, self._keys_on), (self.compact, self._is_compact))}
+        for switch, on in same.get(key, ()):
             if switch.isChecked() != on():
                 switch.blockSignals(True)
                 switch.setChecked(on())

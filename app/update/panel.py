@@ -1,13 +1,14 @@
-"""Settings → General → Updates and the restart question. Shows ``runner.Updates``; does no work itself."""
+"""Settings → General → Updates, the restart question, and the quiet line about an update made ready in the background. Shows ``runner.Updates``; does no work itself."""
 from __future__ import annotations
 
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QHBoxLayout, QMessageBox, QProgressBar, QTextBrowser, QWidget
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QMessageBox, QProgressBar, QTextBrowser, QWidget
 
-from core import shown_version
+from core import __version__, shown_version, theme
 from core.widgets import SettingRow, button, keep_until_closed, label, set_icon, set_role
 
+from ..activity import tell_reader
 from ..parts import StatusLabel, box_icon
 from . import releases, runner, texts
 
@@ -76,7 +77,7 @@ class UpdatesBox(SettingRow):
         running = state == runner.RUNNING
         job = updates.job
         if running and job is not None:
-            self.status.setText(job.message or texts.STEP_DOWNLOADING_SIZE_UNKNOWN.format(done=0))
+            self.status.setText(job.message or texts.STEP_CONNECTING)
             set_role(self.status, 'dim')
             if job.progress is None:
                 self.bar.setRange(0, 0)
@@ -122,12 +123,72 @@ class UpdatesBox(SettingRow):
         self.notes.setFixedHeight(max(NOTES_MIN_HEIGHT, min(NOTES_HEIGHT, wanted)))
 
 
+def _choice(updates: runner.Updates, key: str, choices: dict, chosen: str, name: str) -> SettingRow:
+    """A drop-down for one of the two settings; saved at once."""
+    box = QComboBox()
+    for value, words in choices.items():
+        box.addItem(words, value)
+    box.setCurrentIndex(box.findData(chosen))
+    box.setAccessibleName(name)
+    box.currentIndexChanged.connect(lambda: updates.ctx.settings.set(key, box.currentData()))
+    row = SettingRow(name, '', box, buddy=box)
+    row.box = box
+    return row
+
+
+def every_row(updates: runner.Updates) -> SettingRow:
+    """How often the app looks for updates."""
+    return _choice(updates, runner.EVERY_KEY, texts.EVERY_CHOICES, updates.every, texts.EVERY)
+
+
+def then_row(updates: runner.Updates) -> SettingRow:
+    """What it does when it finds one."""
+    return _choice(updates, runner.THEN_KEY, texts.THEN_CHOICES, updates.then, texts.THEN)
+
+
+class RestartLine(QWidget):
+    """For ``window.strip``: a version is ready. It takes no focus and waits for as long as it likes; Later puts it away until the next start."""
+
+    def __init__(self, updates: runner.Updates, strip):
+        super().__init__()
+        self.updates, self.strip = updates, strip
+        line = QHBoxLayout(self)
+        line.setContentsMargins(theme.SIDE, 6, theme.SIDE - 9, 6)
+        line.setSpacing(8)
+        self.words = label(texts.LINE_READY.format(version=updates.prepared.release.version))
+        self.later = button(texts.BUTTON_LATER, self.put_away, tip=texts.LATER_TIP)
+        self.restart = button(texts.LINE_RESTART, updates.restart_now, 'outlined', texts.RESTART_TIP)
+        line.addWidget(self.words, 1)
+        line.addWidget(self.restart)
+        line.addWidget(self.later)
+        updates.changed.connect(self._changed)
+
+    def put_away(self):
+        if self.strip.line is self:
+            self.strip.clear()
+
+    def _changed(self):
+        prepared = self.updates.prepared
+        self.restart.setEnabled(not self.updates.finishing)     # its files are being looked at, or the app closes
+        if self.updates.state not in (runner.READY, runner.CHECKING) or prepared is None:       # a newer one was found meanwhile
+            self.put_away()
+
+
+def show_line(strip, updates: runner.Updates):
+    """The place is only taken when it is free: the bottom bar's note says the same."""
+    if updates.prepared is None or strip.line is not None and not isinstance(strip.line, RestartLine):
+        return
+    line = RestartLine(updates, strip)
+    strip.show_line(line)
+    tell_reader(line.words, line.words.text())
+
+
 def ask_restart(parent, updates: runner.Updates) -> QMessageBox:
     """"Restart to finish the update?" It does not wait (the window keeps working); Later leaves Restart now in
     Settings → General."""
     version = updates.prepared.release.version if updates.prepared else ''
     box = QMessageBox(QMessageBox.Icon.Question, texts.RESTART_TITLE,
-                      texts.RESTART_QUESTION.format(version=version), parent=parent)
+                      texts.RESTART_QUESTION.format(version=version, old=__version__), parent=parent)
     restart = box.addButton(texts.BUTTON_RESTART, QMessageBox.ButtonRole.AcceptRole)
     box.addButton(texts.BUTTON_LATER, QMessageBox.ButtonRole.RejectRole)
     box.setDefaultButton(restart)

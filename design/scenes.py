@@ -119,6 +119,15 @@ def problem(window, _temp):
     return page
 
 
+def update_ready(window, _temp):
+    """The quiet line over the bottom bar: a new version waits for the restart."""
+    from tests.test_layout import _Ready
+
+    from app.update import panel
+    window.show_tool('convert')
+    panel.show_line(window.strip, _Ready(window))
+
+
 def setup(window, _temp):
     """The first start: choosing the language."""
     return window.settings_page.open_setup()
@@ -167,6 +176,14 @@ def setup_look(window, _temp):
     """The first start: the second step."""
     setup = window.settings_page.open_setup()
     setup.language_continue.click()
+    return setup
+
+
+def setup_options(window, _temp):
+    """The first start: the third step."""
+    setup = window.settings_page.open_setup()
+    setup.language_continue.click()
+    setup.look_step.go_on.click()
     return setup
 
 
@@ -298,5 +315,5 @@ def controls(window, _temp):
 SCENES = {'settings': settings_page, 'settings-section': settings_section,
           **{f'settings-{key}': _section(key) for key in ('general', 'look', 'player', 'files', 'computer', 'advanced')},
           'settings-find': settings_find, 'settings-find-many': settings_find_many, 'settings-find-nothing': settings_find_nothing,
-          'settings-missing': settings_missing, 'controls': controls, 'activity': activity, 'problem': problem,
-          'setup': setup, 'setup-look': setup_look, 'setup-programs': setup_programs}
+          'settings-missing': settings_missing, 'controls': controls, 'activity': activity, 'problem': problem, 'update-ready': update_ready,
+          'setup': setup, 'setup-look': setup_look, 'setup-options': setup_options, 'setup-programs': setup_programs}

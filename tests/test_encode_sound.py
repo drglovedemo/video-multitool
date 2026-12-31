@@ -180,3 +180,12 @@ def test_what_is_before_the_damage_can_be_saved(kind, long_clip, tmp_path, guard
     assert save(source, kind, guard, end=4.0).seconds == pytest.approx(4, abs=0.1)
     with pytest.raises(ConversionError):
         save(source, kind, guard, end=5.0)
+
+
+def test_a_small_file_is_never_made_larger_where_the_video_does_not_say_how_big_its_sound_is(tmp_path):
+    """MKV files often keep that to themselves: then what the whole file holds says that its sound cannot be big."""
+    path = noisy(tmp_path / 'small.mp4', extra=('-b:a', '64k'))
+    from conftest import ffmpeg
+    ffmpeg('-i', path, '-map', '0:a', '-c', 'copy', tmp_path / 'small.mkv')
+    clip = media.read(tmp_path / 'small.mkv')
+    assert sound_only._stated_kbps(clip, clip.audio[0]) is None and not sound_only.plan(clip, SoundOnly('m4a', quality='small')).encoder

@@ -3,6 +3,7 @@ import threading
 
 import pytest
 from PySide6.QtCore import QPoint, Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QColorDialog, QFileDialog
 
 from conftest import snapshot
@@ -181,9 +182,10 @@ def test_a_click_on_make_takes_the_time_that_still_stands_in_its_field(page, qtb
     add(page, qtbot, folder / 'a.mp3')
     qtbot.mouseClick(page.ends, Qt.MouseButton.LeftButton)
     qtbot.keyClicks(page.ends.field, '0:01')
-    qtbot.mousePress(page.main, Qt.MouseButton.LeftButton)
+    window, place = page.main.window(), page.main.mapTo(page.main.window(), page.main.rect().center())
+    QTest.mousePress(window.windowHandle(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, place)       # as the system sends it: to the window
     assert page.row.song.end == 1.0 and not page.ends.editing
-    qtbot.mouseRelease(page.main, Qt.MouseButton.LeftButton, pos=QPoint(-50, -50))       # beside it: nothing is made, and no later test finds it held
+    QTest.mouseRelease(window.windowHandle(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, place - QPoint(place.x(), 60))       # beside it: nothing is made, and no later test finds it held
 
 
 def test_a_wrong_time_is_said_and_nothing_is_made(page, qtbot, folder):

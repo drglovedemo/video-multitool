@@ -3,6 +3,59 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.13.0 — 2026-12-31
+
+- **Videos open faster.** A video you double-click while the app is closed shows its first picture sooner, and one opened while the app runs is handed over
+  almost at once.
+- **Updates get themselves ready.** The app downloads and tests a new version in the background; a quiet line at the bottom then offers **Restart to
+  update**, or **Later**. How often it looks, and whether it only tells you, is in Settings → General. A download that was cut off goes on where it stopped.
+- **Setup has a new step, Options:** Start menu, tray, start with Windows, opening videos, Explorer and the last list, in one place. The same switches are in
+  Settings.
+- **New for Windows:** the app can be in the Start menu, and "Add to Video Multitool's queue" in Explorer's right-click menu. Both are in Settings → Windows.
+- The tray icon's menu opens the Player's **small window**.
+- **Clicks and menus:** buttons and page names react as the mouse button goes down, up to the edge of the window. Menus and lists open beside their button and
+  never cover it. The mouse wheel only scrolls: it no longer changes a choice it happens to pass over.
+- Questions and other windows of the app have its own title bar (Windows). A click, a key or the wheel ends the way to the full screen (F11).
+- A plain sentence says so when a drive cannot hold a file over 4 GB.
+
+## v.0.12.0 — 2026-12-31
+
+**Player**
+- The queue shows how many files it has, how long they are and how much is left. It follows the playing file; Ctrl+L goes back to it.
+- "Play next" and "Take out" on the row under the mouse, compact rows (in the "…" menu and in Settings), and a search that ignores accents and finds
+  titles and artists.
+- Save the queue as a playlist, open one of the last five folders again, and see everything about a file with **File info** (Ctrl+I).
+- Songs show their title and artist, and one cover goes softly over into the next.
+- **Choose where the sound goes** (Sound › Play on). When that output is unplugged, the computer's own is used until it is back.
+- An equalizer boost is really louder where the volume leaves room, and loud moments are no longer distorted. Own presets can be renamed.
+
+**Library**
+- **Edits wait until you save them**, also while you look at other videos. They can be undone, and they survive a crash.
+- Saving again updates the copy the Library made before, in place of making another one. Your own files are only read, as always.
+- Tidy names, number episodes, rename the files the app made, edit show, season and year of many videos at once, and save the list for a spreadsheet.
+- A cover can also be pasted or dropped, from almost any kind of picture.
+
+**Convert**
+- Two thousand videos are in the list at once and cleared at once. That took half a minute and two minutes before.
+- Select several videos to convert, send, play or take out only those. Undo brings back what was taken out.
+- "Only the sound" also makes Opus, FLAC and WAV, with a choice of quality.
+
+**Everywhere**
+- Undo and Redo work in every list: Convert, Join, Song to video, Image converter, Library and Player. Subtitles has Redo too.
+- Ctrl+A selects the whole list. After a batch, "Send all to…" hands on all results.
+- Join keeps its list until the next start.
+- Far fewer words on every page.
+
+## v.0.11.1 — 2026-12-30
+
+A second look at the new Settings found these, all put right:
+- With **Reopen the last list** switched off, the last list stays saved. It is there again when you switch it on, as long as you added nothing in between.
+- **Esc** in a text box of Settings takes back what you typed. It used to save the half-typed folder on the way out. In a search, Esc ends the search from anywhere.
+- The first page of Settings says right away when the video engine is gone, or back. "Open Settings" in the details of a failed job leads straight to it.
+- **Find a setting** knows the words of both languages, whichever the app is in.
+- If "Start with Windows" cannot be changed, its switch shows how things really are.
+- Some useful words are back, such as that the app starts hidden in the tray, and that the old version returns if an update goes wrong.
+
 ## v.0.11.0 — 2026-12-30
 
 **A new Settings**

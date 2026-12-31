@@ -9,7 +9,7 @@ import time
 import traceback
 
 import shiboken6
-from PySide6.QtCore import QObject, QRect, Qt, QTimer, Signal
+from PySide6.QtCore import QEventLoop, QObject, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QAccessible, QGuiApplication
 from PySide6.QtWidgets import (QApplication, QMainWindow, QPlainTextEdit, QSplitter, QVBoxLayout,
                                QWidget)
@@ -23,7 +23,7 @@ from core.folders import in_order
 from core.jobs import DONE, FAILED, JobManager
 from core.subtitles import cues
 from core.theme import app_icon
-from core.toolkit import VIDEO, Context
+from core.toolkit import EXTRAS, VIDEO, Context
 from core.widgets import add_shortcut, label, page
 
 from . import focus, keys_window, launch, lostfiles, made, navigator, placement, registry, taborder, titlebar, tray
@@ -44,6 +44,9 @@ LONG_WORK_S = 30        # work that took this long is told of when it ends (``_w
 CLOSE_WAIT_S = 15               # closing waits this long at most for the cancelled jobs to end, and
 HELPER_PATIENCE_S = 20           # closing for an update took longer than this: its helper gets a new start
 SWAP_WAIT_S = 45                # this long while a file is being replaced (an update's helper waits 60 s for the app to close)
+READ_FIRST_S, OPEN_FIRST_S = 0.06, 0.3      # started with a file: the window waits this long for it at most (open_before_shown)
+BUILD_AFTER_MS = 3000           # started with files: the other pages wait for the first picture, at most this long,
+BETWEEN_PAGES_MS = 40           # ... and then come one by one, with room for the pictures of a video that plays
 SETTLED_MS = 700                # after the window is first shown: it has its real place on the screen (app/placement.py)
 
 
@@ -95,13 +98,15 @@ class MainWindow(QMainWindow):
     programs_checked = Signal(object)       # the start-up program check's answer: the missing programs (None: failed)
     programs_tried = Signal(object, object)     # programs that started: {name: version}; the ones that did not: [name]
     settings_not_saved = Signal(str)        # saving settings.json keeps failing (any thread): the reason
+    _picture_seen = Signal()                # started with a video: its first picture was painted (core/startlog.py)
     files_lost = Signal(object)             # lostfiles.find()'s answer, when there is anything to say
 
-    def __init__(self, lazy: bool = False):
+    def __init__(self, lazy: bool = False, files=(), queue: bool = False):
         """``lazy`` (only ``app.main``): only the page shown first is built now (the page open last time,
         ``app/placement.py``, or the first in the menu); the others, and Settings after them, wait as empty pages until
         ``build_rest()`` builds them one per turn of the event loop, or until they are needed. Without it (tests,
-        screenshots) every page is built at once."""
+        screenshots) every page is built at once. ``files``: what the app was started with (``open_paths`` or, with ``queue``,
+        ``queue_paths`` gets them a moment later): the page they go to is the first one then."""
         super().__init__()
         self.setWindowTitle(f'Video Multitool {core.shown_version()}')
         self.setWindowIcon(app_icon())
@@ -127,6 +132,9 @@ class MainWindow(QMainWindow):
         # Only the real start opens on the page of last time (not the tests and pictures); never Settings, which starts
         # every program to ask for its version when it is shown
         self._lazy, self._first = lazy, placement.last_page(self.settings) if lazy else None
+        self._files, self._queueing = list(files), queue
+        self._warmed_up = self._rest_begun = False
+        self._not_shown_yet = bool(self._files)         # (open_before_shown)
         self._last_tool: str | None = None
         self._page_lines: dict[str, str] = {}           # tool id → its own line for the bottom bar (bus.status)
         self._page_places: dict[str, str] = {}          # tool id → where it saves, when not in the output folder (bus.saves)
@@ -154,7 +162,7 @@ class MainWindow(QMainWindow):
         middle.setContentsMargins(0, 0, 0, 0)
         middle.addWidget(self.split)
         content.addWidget(self.middle, 1)
-        self.drawer = ActivityDrawer(self.jobs, self.log_view, open_settings=lambda: self.show_tool('settings'))
+        self.drawer = ActivityDrawer(self.jobs, self.log_view, open_settings=self.show_programs)
         self.drawer.setVisible(False)
         self._focus_before_drawer = None        # where the focus was when Activity opened (keyboard users only)
         add_shortcut(self.drawer, 'Escape', self.toggle_drawer, what=texts.CLOSE_ACTIVITY).setContext(
@@ -192,6 +200,8 @@ class MainWindow(QMainWindow):
         self.bottom_bar.change_output.connect(lambda: self.settings_page.pick_output())
         self.show_output()
         first = self.tool_widgets.get(self._first) if self._first else None
+        if first is not None and self._files and not self._queueing:
+            self._tell(first, 'expect_files')
         self.tabs.open(self.stack.indexOf(first) if first is not None else 0)
         self._add_shortcuts()
         self._add_mac_menu()
@@ -214,6 +224,7 @@ class MainWindow(QMainWindow):
         self.bottom_bar.note_clicked.connect(self.show_updates)
         QTimer.singleShot(1500, self.sweep_temp_folders)
         self.files_lost.connect(self.tell_lost_files)
+        self._picture_seen.connect(self._begin_rest, Qt.ConnectionType.QueuedConnection)
         # Tray icon: while "Close button keeps the app running in the tray" is on, or after a hidden start.
         self.tray = None
         self._started_hidden = False
@@ -237,19 +248,23 @@ class MainWindow(QMainWindow):
                 self.sink.write(f'The page {loaded.name} failed to load:\n{loaded.error}')
                 continue
             self.bus.tools.append(spec)
-            if self._lazy and self._waiting_allowed(spec.id):
+            if self._lazy:
                 widget = QWidget(self.stack)                # the page (and its code) comes later
                 page(widget)
                 self._waiting[spec.id] = (spec, widget)
             else:
                 widget = self._make_tool(spec)
             self.tabs.add_page(widget, spec.title, spec.section, spec.description, spec.icon)
+        if self._lazy and self._waiting:
+            self._build_waiting(self._first_page())
 
-    def _waiting_allowed(self, tool_id: str) -> bool:
-        """In a lazy start, every page waits but the one shown first (``first``, else the first tool found)."""
-        if self._first:
-            return tool_id != self._first
-        return bool(self.tool_widgets or self._waiting)
+    def _first_page(self) -> str:
+        """In a lazy start, the one page that does not wait: the one the files go to, else the one of last time, else the first in the menu."""
+        if self._files:
+            target = OPENED_FILES_GO_TO if self._queueing else self.taker(self._files, OPENED_FILES_GO_TO)
+            if target in self._waiting:
+                self._first = target
+        return self._first if self._first in self._waiting else next(iter(self._waiting))
 
     def _tool_error(self, spec, details: str) -> QWidget:
         self.sink.write(f'Tool {spec.title} failed to start:\n{details}')
@@ -319,6 +334,7 @@ class MainWindow(QMainWindow):
         # Self-update: its note in the bottom bar, the restart question, and closing for the restart.
         made.updates.note_changed.connect(self.show_update_note)
         made.updates.ready.connect(self.ask_restart_for_update)
+        made.updates.ready_quietly.connect(lambda: self.settings_page.updates.show_line(self.strip))
         made.updates.restart_wanted.connect(self.restart_for_update)
         self.show_update_note()
         if self._updates_wanted:
@@ -333,14 +349,38 @@ class MainWindow(QMainWindow):
         else:
             self._settings_page.updates.startup()
 
-    def build_rest(self):
+    def build_rest(self, after_picture: bool = False):
         """Build the waiting pages, one per turn of the event loop, so the window never stops responding for long
-        (``app.main`` calls it once the window is shown)."""
-        if self._waiting:
-            self._build_waiting(next(iter(self._waiting)))
-            QTimer.singleShot(0, self.build_rest)
+        (``app.main`` calls it once the window is shown), and Settings after them. Those under Extras go on waiting until somebody opens
+        them or sends them files. ``after_picture``: the app was started with files, so all this waits for the first picture (``BUILD_AFTER_MS``
+        at most) and does not hold it up."""
+        if after_picture and startlog.when_finished(self._picture_seen.emit):
+            QTimer.singleShot(BUILD_AFTER_MS, self, self._begin_rest)
+        else:
+            self._begin_rest()
+
+    def _begin_rest(self):
+        """Once: the first picture came, or was waited for long enough."""
+        if not self._rest_begun:
+            self._rest_begun = True
+            QTimer.singleShot(BETWEEN_PAGES_MS if self._files else 0, self, self._build_next)
+
+    def _build_next(self):
+        extras = {spec.id for spec in self.bus.tools if spec.section == EXTRAS}
+        waiting = next((tool_id for tool_id in self._waiting if tool_id not in extras), None)
+        if waiting is not None:
+            self._build_waiting(waiting)
+            QTimer.singleShot(BETWEEN_PAGES_MS if self._files else 0, self, self._build_next)
         elif self._settings_page is None:
             self._build_settings()
+
+    def warm_up(self):
+        """Let the open page get ready for its first use (a page may have ``warm_up()``: docs/contracts/pages.md). ``app.main`` calls it, at once
+        when files were opened with the app, else a moment after the window is there; never the tests. Only the first call does anything, and
+        none while the app sits in the tray."""
+        if not self._warmed_up and (self._files or self.isVisible()):
+            self._warmed_up = True
+            self._tell(self.stack.currentWidget(), 'warm_up')
 
     def build_all(self):
         """Build every waiting page now, Settings too (tests and tools that need them all)."""
@@ -448,7 +488,7 @@ class MainWindow(QMainWindow):
             raise
 
     def show_tool(self, tool_id: str):
-        """Switch to a tool's page, or to Settings (``'settings'``, used by the Open Settings fix buttons)."""
+        """Switch to a tool's page, or to Settings (``'settings'``)."""
         widget = self.settings_page if tool_id == 'settings' else self.tool_widget(tool_id)
         if widget is not None:
             self.tabs.open(self.stack.indexOf(widget))
@@ -517,8 +557,18 @@ class MainWindow(QMainWindow):
         if play and self._lacking != []:         # programs not looked for yet, or missing: see _play_when_ready
             self._opened = list(paths)
         self.take_files(paths, first=OPENED_FILES_GO_TO, play=play, rest=more)
-        if focus.enabled(self.ctx.settings) and not more:
+        if focus.enabled(self.ctx.settings) and not more and not self._not_shown_yet:
             self.bring_forward()
+
+    def open_before_shown(self):
+        """The app was started with a file, and ``open_paths`` has it: go on, without mouse and keyboard, until its page has opened it, so
+        that the window appears with the picture. A page says how far it is with ``opening_first() -> 'reading', 'opening' or ''``. What takes
+        longer (a slow disk) does not hold the window back."""
+        asked = getattr(self.stack.currentWidget(), 'opening_first', None)
+        begun = time.monotonic()
+        while asked is not None and (step := asked()) and time.monotonic() - begun < (READ_FIRST_S if step == 'reading' else OPEN_FIRST_S):
+            QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents, 5)
+        self._not_shown_yet = False
 
     def queue_paths(self, paths: list):
         """Files the computer hands in only to join the Player's queue (docs/contracts/window.md): nothing that plays or is open gives
@@ -568,7 +618,7 @@ class MainWindow(QMainWindow):
         self._again = again
         try:
             unsaved = [getattr(widget, 'has_unsaved', None) for widget in self.tool_widgets.values()]
-            if self.jobs.active() or any(check() for check in unsaved if check is not None):
+            if self.jobs.at_work() or any(check() for check in unsaved if check is not None):
                 self.bring_forward()            # the question must be seen
             return self.close()
         finally:
@@ -743,6 +793,8 @@ class MainWindow(QMainWindow):
             bar.show_message(self._programs_said, error=True)
         elif bar.message() in ('', said):           # never in the place of something else that was just said
             bar.show_message(texts.READY, announce=False)
+        if self._settings_page is not None:
+            self._settings_page.advanced.programs_looked.emit(list(missing))
         self._play_when_ready(missing)
 
     def report_settings_problem(self):
@@ -781,6 +833,11 @@ class MainWindow(QMainWindow):
         note = self.settings_page.updates.note
         self.bottom_bar.show_note(note, update_texts.NOTE_TIP)
 
+    def show_programs(self):
+        """Settings → Advanced, at the programs: the fix for a job that failed because one is missing (its Details)."""
+        self.show_tool('settings')
+        self.settings_page.show_programs()
+
     def show_updates(self):
         """Settings → General → Updates (the bottom bar's update note)."""
         self.bring_forward()
@@ -809,8 +866,9 @@ class MainWindow(QMainWindow):
             updates.abort_finish(helper)
             try:
                 updates.finish()
-            except MultitoolError as error:
+            except MultitoolError as error:                     # everything is closed already: then the app as it was comes back
                 self.sink.write(str(error))
+                self._start_again()
         self._quit_application()
         return True
 
@@ -871,6 +929,11 @@ class MainWindow(QMainWindow):
         after all, nothing happens."""
         if not self.quit_app(again=self.restart_app):
             return False
+        self._start_again()
+        self._quit_application()
+        return True
+
+    def _start_again(self):
         if self.listener is not None:
             self.listener.stop_listening()          # else the new copy would hand its start back to this one
         self.settings.flush()                       # it reads them: the new language, say
@@ -878,8 +941,6 @@ class MainWindow(QMainWindow):
             launch.start_new_copy()
         except OSError as problem:
             error_box(None, 'Video Multitool', app_texts.RESTART_FAILED.format(reason=problem))
-        self._quit_application()
-        return True
 
     def sweep_temp_folders(self):
         """Delete temp folders a crash or force-quit left in the output folder and in the system's, then look for a file it left without its

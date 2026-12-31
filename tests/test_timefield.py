@@ -143,12 +143,48 @@ def test_a_click_on_a_button_that_takes_no_keyboard_takes_the_time_first(mark):
     save.show()
     mark.click()
     write(mark, '0:02')
-    QTest.mouseClick(mark.field, Qt.MouseButton.LeftButton)
+    window = mark.held.windowHandle()                           # as the system sends them: to the window
+
+    def click(widget):
+        QTest.mouseClick(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, widget.mapTo(mark.held, widget.rect().center()))
+    click(mark.field)
     assert mark.editing and mark.got == []                      # a click in the field itself only moves its cursor
-    QTest.mouseClick(save, Qt.MouseButton.LeftButton)
+    click(save)
     assert said == [[2.0]] and not mark.editing
-    QTest.mouseClick(save, Qt.MouseButton.LeftButton)
+    click(save)
     assert mark.got == [2.0]
+
+
+@pytest.mark.gui
+def test_only_the_marks_own_window_is_watched_and_only_while_the_field_is_open(mark, monkeypatch):
+    """A filter on the app puts every event of every widget through Python (docs/speed.md)."""
+    seen = []
+    real = timefield._Field.eventFilter
+    monkeypatch.setattr(timefield._Field, 'eventFilter', lambda self, watched, event: seen.append(watched) or real(self, watched, event))
+    mark.click()
+    other = QPushButton('Other', mark.held)
+    other.show()
+    QTest.mouseMove(other)
+    QTest.mouseClick(mark.held.windowHandle(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, mark.held.rect().bottomRight())
+    assert not mark.editing and seen and all(watched is mark.held.windowHandle() for watched in seen)
+    del seen[:]
+    QTest.mouseClick(mark.held.windowHandle(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, mark.held.rect().bottomRight())
+    assert seen == []
+
+
+@pytest.mark.gui
+def test_the_field_keeps_off_what_stands_beside_the_time(mark):
+    said = []
+    mark.opened.connect(said.append)
+    mark.move(120, 40)
+    mark.after = 5
+    mark.click()
+    words = mark.geometry()
+    assert said == [True] and mark.field.geometry().right() == words.right() + 5 and mark.field.geometry().left() < words.left() - 9
+    mark.field.leave()
+    mark.before, mark.after = 4, None
+    mark.click()
+    assert mark.field.geometry().left() == words.left() - 4 and said == [True, False, True]
 
 
 @pytest.mark.gui

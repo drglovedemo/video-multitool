@@ -2,6 +2,7 @@
 from core import language
 
 PLAY_OPENED = 'Play at once when I double-click a video'
+PLAY_OPENED_NOTE = 'Off: it opens paused.'
 PLAY_OPENED_WORDS = 'autoplay start open explorer finder paused opened'
 MEDIA_KEYS = 'Use the keyboard’s media keys'
 MEDIA_KEYS_NOTE = 'Also while you use another app.'

@@ -82,9 +82,10 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | `safety.py` | `OutputGuard`: workspaces, final names (`longest_name`), free space, clean-up after a crash |
 | `media.py` | finding videos, reading them (`Clip`), key frames and packets |
 | `encode/` | making videos (section 4): `engine` what this ffmpeg can do, `presets`, `settings`, `limits`, `plan`, `fit`, `picture`, `codecs`, `tracks`, `make`, `cut`, `parts`, `sound_only`, `checks`, `damage`, `run`, `progress`, `problems` |
-| `tags/`, `proof/` | the details inside video files: reading, writing, saving into a copy; proving that picture and sound stayed the same |
+| `tags/`, `proof/`, `tidynames.py` | the details inside video files: reading, writing, saving into a copy, covers; proving that picture and sound stayed the same; what a file's name says |
+| `playlist.py` | playlists (.m3u8): reading and saving them |
 | `frames.py`, `strip.py` | pictures out of a video; the strip of frames |
-| `playback/` | `Player`, `Picture`; `equalizer`, `sound`, `stretch` the Player's sound; `surface` its large pictures; `shrink` makes large pictures small before they become colours; `errands` small background jobs of which only the newest counts; `card` keeps Windows' graphics driver loaded; `ahead` makes a playing video's pictures on its own thread while it moves |
+| `playback/` | `Player`, `Picture`; `equalizer`, `limiter`, `sound`, `stretch` the Player's sound; `outputs` which sound output is used; `surface` its large pictures; `shrink` makes large pictures small before they become colours; `errands` small background jobs of which only the newest counts; `card` keeps Windows' graphics driver loaded; `ahead` makes a playing video's pictures on its own thread while it moves |
 | `jobs.py`, `parallel.py` | background jobs with progress and Cancel (`heavy=True`: one video is made at a time, the next job waits in line; every page that makes a video uses it); one step for many files |
 | `latest.py`, `ingroups.py`, `history.py` | slow work of which only the newest answer counts; many rows put in a few at a time; undo |
 | `awake.py`, `running.py`, `unfinished.py` | keeps the computer (and its screen) awake while someone needs it; which copies of the app run and the temporary folders of each (`running/` beside the settings); work a crash cut off (`unfinished/`, holds file names, gone after the answer) |
@@ -121,25 +122,28 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 **`tools/<id>/`: the pages.** `tool.py` what the app must know, `contract.md`, `logic.py` the work, `ui.py` the page, `texts*.py`, `tests/`
 (`tests/scenes.py`: its pictures).
 
-- `convert/`: `options.py` the command line (presets, "Fit under", More options), `rows.py` a video's row, `logic.py` the presets' settings, the
-  expected size, folders and `Queue`, which converts one after the other and accepts more while it works; `leftover.py` notes what a queue still has
-  to make, for the offer after a crash. The page adds rows in turns of a few ms.
+- `convert/`: `options.py` the command line (presets, "Fit under", More options), `videos.py` one video as plain data, `listing.py` the list, `rows.py` a row: only
+  those in sight are widgets, about ten, given other videos while it scrolls. `logic.py` the presets' settings, the expected size, folders and `Queue`, which
+  converts one after the other and accepts more while it works; `leftover.py` notes what a queue still has to make, for the offer after a crash.
 - `trim/`: `cutstrip.py` the strip with the parts, `logic.py` `Parts` (never overlapping), what is saved of them (`wanted`: files, one video, or all but the
   marks), the real start of a lossless cut, saving; `split_window.py` equal pieces.
 - `song_video/`: `sound.py` listens through a song (length, loudness, cover), `pictures.py` puts a picture into the video's shape (page and video
   use the same one), `logic.py` the ffmpeg command, `maker.py` the jobs, `drawer.py`, `preview.py`, `songstrip.py`, `rows.py` what is seen;
-  `leftover.py` the offer after a crash.
+  `steps.py`, `undoing.py` Undo and Redo of its list; `leftover.py` the offer after a crash.
 - `gifs/`: `animate.py` GIF and WebP under a wanted size, `readback.py` checks them, `stills.py` and `paint.py` still pictures and the sheet,
   `partstrip.py` the strip with the part, `options.py` the choices.
 - `qr/`: `content.py` what a code holds, `draw.py` makes it (segno, Pillow), `readback.py` reads it back (zxing-cpp), `logic.py` preview and saving,
   `forms.py` and `look.py` the two halves of the page. What is typed goes into no log and no settings.
 - `library/`: `background.py` reads folders and files beside the window, `table.py` the list, `panel.py` and `form.py` the chosen video and its details,
-  `plays.py` where a file may not play and why, `work.py` saving through `core.tags.save`.
+  `plays.py` where a file may not play and why. `edits.py` what was typed and not saved, with Undo; `notes.py`, `recovery.py` keep it for the case of a crash.
+  `saving.py`, `work.py` save through `core.tags.save`: into a copy, or into a copy the page made before while nobody else changed it; `copies.py` which copy belongs
+  to which file. `names.py`, `windows.py`, `tidy.py`, `rename.py` (only files this app made), `listing.py` (CSV) work on many; `pasted.py` a cover from the clipboard.
 - `adjust/`: `logic.py` choices, sizes and filters, `save.py` the one encode, `preview.py` the exact frame with the same filters, `view.py` the picture
   with the crop frame, `timeline.py`, `options.py`.
-- `player/`: `session.py` is what plays, `ui.py` and `windows.py` (full screen, small window) only show it; `parts.py`, `keys.py`, `queue_list.py`,
-  `loader.py` reads the rows in sight, `equalizer_panel.py`, `incoming.py` what files are, `places.py` where long films were left,
-  `mediakeys.py`, `sleep.py`, `names.py`.
+- `player/`: `session.py` is what plays, `ui.py` and `windows.py` (full screen, small window) only show it; `parts.py`, `keys.py`, `equalizer_panel.py`. The list:
+  `queue_list.py`, `rows.py`, `rowbuttons.py`, `listhead.py` (how long it is), `follow.py` (stays with the playing file). `loader.py` reads the rows in sight first, then
+  quietly the lengths of the others; `remember.py` the queue between two starts, `places.py` where long films were left, `incoming.py` what files are,
+  `fileinfo.py`, `mediakeys.py`, `sleep.py`, `names.py`.
 - `join/`: `plan.py` decides whether clips can be copied and says why, `work.py` makes the video and proves a copy, `rows.py` the list and dragging,
   `about.py` its date, title and chapters, `leftover.py` the offer after a crash. ffmpeg gets the list of chapters as one input more, after the others.
 - `subtitles/` (files are read and written by `core/subtitles`): `drawn.py` the words on the picture, `fonts.py` and `fonts/` which font has which letters,
@@ -159,10 +163,11 @@ the four pages with a list; `idle_cpu.py` doing nothing. `common.py` made-up fil
 
 - Settings, logs, the installed ffmpeg: `%APPDATA%\Video Multitool` (Windows), `~/Library/Application Support/Video Multitool` (Mac).
 - Results: `Videos/Video Multitool` (Mac: `Movies`) by default, one folder per page: `Converted`, `Trimmed`, `Song videos`,
-  `GIFs and frames`, `QR codes`, `Library`, `Adjusted`, `Joined`, `Subtitles`, `Images`, `Palettes`, `Without private info`. Convert can save next to
+  `GIFs and frames`, `QR codes`, `Library`, `Adjusted`, `Joined`, `Subtitles`, `Images`, `Palettes`, `Playlists`, `Without private info`. Convert can save next to
   the originals instead.
 - `speech` beside the settings: Whisper's programs (Windows) and models, once somebody asked for them. The app removes them again there.
-- `library.json` beside the settings: what the Library read from each file, only to have the list at once. `player.json`: where long films were left.
+- Beside the settings: `library.json` what the Library read from each file, only to have the list at once; `library-copies.json` which copy was made from which file;
+  `player-list.json` the Player's queue, `player.json` where long films were left.
 - The environment variable `VIDEO_MULTITOOL_CONFIG` puts the settings somewhere else (tests do this).
 
 ## 8. Running, testing, pictures

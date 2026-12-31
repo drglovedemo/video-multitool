@@ -45,6 +45,9 @@ itself, offered as an optional row in the setup window: `'tools.<id>.extra:EXTRA
 | `can_close() -> bool` | before closing: False keeps the window open (the page shows why) |
 | `has_unsaved() -> bool` | before quitting from the tray |
 | `shutdown()` | the app closes: stop playback, threads |
+| `warm_up()` | the page is open a second after the start, or files come to it at the start: load what its first use needs, on a thread. Once, or never |
+| `expect_files()` | the app was started with files for this page; `play_files` or `accept_files` gets them in a moment. Do not open something else first |
+| `opening_first() -> str` | how far the first of these files is: `'reading'`, `'opening'` or `''`. The window waits a moment for it before it appears |
 | `hidden()` / `shown()` | another page was opened / this page was opened (stop playing, refresh) |
 
 **What a page gets:** `ctx` (`core.toolkit.Context`): `settings`, `jobs`, `bus`, `log`, `guard(root)` (inside jobs, see [safety.md](safety.md)).

@@ -1,16 +1,22 @@
-"""Draw the main window up to its top edge while keeping the operating system's window frame."""
+"""Draw the app's windows up to their top edge while keeping the operating system's window frame: the main window here, every
+window that opens from it in ``dialogbar.py``.
+
+Windows asks "what is under the mouse?" (WM_NCHITTEST) at every mouse move. ``native_event`` always answers it itself. Qt's own
+answer (6.12) for such windows takes clicks away: it makes the outer 8 to 11 px of the window an edge to resize by, over the window
+buttons and the pages' names too, and it makes up mouse presses and releases of its own from the state of the mouse button, 3 px
+beside the real ones. Those are the clicks that "arrive twice"."""
 from __future__ import annotations
 
 from collections.abc import Callable
 from functools import cache
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSlider, QApplication, QComboBox, QHBoxLayout, QLineEdit,
                                QMainWindow, QPushButton, QWidget)
 
-from core import icons, system, theme
-from core.fullscreen import Flight
+from core import blocked, icons, style, system, theme
+from core.fullscreen import Flight, on_screen
 
 from . import bars
 from . import window_texts as texts
@@ -20,6 +26,8 @@ ACTIVE = IS_WINDOWS or IS_MAC       # the app draws its own top strip
 GLYPH = 12                          # px: the buttons' symbols
 MAC_BUTTONS = 78                    # px kept free at the left for the Mac's three coloured buttons
 RESIZE = 5                          # px at the top edge that resize the window (Windows)
+CORNER = 16                         # px from a corner that resize both ways
+FRAME = 16                          # px: Qt's and Windows' idea of a window's size never differ by more than its frame
 INTERACTIVE = (QAbstractButton, QAbstractSlider, QLineEdit, QComboBox)
 
 
@@ -29,6 +37,7 @@ class CaptionButton(QPushButton):
     def __init__(self, sign: str):
         super().__init__()
         self.sign = sign                    # its picture (core/icons.py)
+        self.setAutoDefault(False)          # Enter in a dialog must not press it
 
     def paintEvent(self, _event):       # noqa: N802 (Qt's name)
         painter = QPainter(self)
@@ -37,31 +46,24 @@ class CaptionButton(QPushButton):
         painter.end()
 
 
-class TitleBar(QWidget):
-    """The bar at the top: the pages' names (``pages``, app/navigator.py), then the window buttons (Windows). Its free room
-    drags the window."""
+class Strip(QWidget):
+    """A strip at the top of a window: what it says (``inside``), and its buttons at the right (Windows). Its free room drags the window."""
 
-    def __init__(self, window: QMainWindow, pages: QWidget, close: Callable[[], None]):
+    def __init__(self, window: QWidget, inside: QWidget, buttons):
         super().__init__(window)
         self.window_ = window
-        self.flight = Flight()              # between the window's place and the full screen
-        self._windowed_placement = None
-        self._was_maximized = False
         self.setObjectName('TitleBar')
         self.setProperty('drag_area', True)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         # The custom buttons occupy the area Qt normally reserves for its own caption.
         self.setAttribute(Qt.WidgetAttribute.WA_ContentsMarginsRespectsSafeArea, False)
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(MAC_BUTTONS if IS_MAC else 0, 0, 0, 0)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        layout.addWidget(pages, 1)
-        self.pages = pages
+        layout.addWidget(inside, 1)
         self.buttons: dict[str, QPushButton] = {}
         if IS_WINDOWS:
-            for key, text, slot in (('minimize', texts.MINIMIZE, self.minimize),
-                                    ('maximize', texts.MAXIMIZE, self.toggle_maximized),
-                                    ('close', texts.CLOSE, close)):
+            for key, text, slot in buttons:
                 widget = CaptionButton(key)
                 widget.setProperty('role', 'caption_close' if key == 'close' else 'caption')
                 widget.setIconSize(QSize(GLYPH, GLYPH))
@@ -73,6 +75,27 @@ class TitleBar(QWidget):
         self.setFixedHeight(bars.BAR.height)
         for button in self.buttons.values():
             button.setFixedSize(bars.BAR.caption, bars.BAR.height)
+
+    def _label(self, key: str, text: str):
+        """Symbol, tooltip and spoken name; ``restore`` is the maximize button while the window is maximized."""
+        widget = self.buttons.get(key) or self.buttons['maximize']
+        widget.sign = key
+        theme.bind(widget, lambda: widget.setIcon(icons.line_icon(key, theme.PALETTE['text'], GLYPH)))
+        widget.setIconSize(QSize(GLYPH, GLYPH))
+        widget.setToolTip(text)
+        widget.setAccessibleName(text)
+
+
+class TitleBar(Strip):
+    """The main window's: the pages' names (``pages``, app/navigator.py), then the window buttons."""
+
+    def __init__(self, window: QMainWindow, pages: QWidget, close: Callable[[], None]):
+        self.pages = pages
+        super().__init__(window, pages, (('minimize', texts.MINIMIZE, self.minimize), ('maximize', texts.MAXIMIZE, self.toggle_maximized),
+                                         ('close', texts.CLOSE, close)))
+        self.flight = Flight()              # between the window's place and the full screen
+        self._windowed_placement = None
+        self._was_maximized = False
         self.refresh()
 
     def paintEvent(self, event):        # noqa: N802 (Qt's name; the style sheet has drawn the bar's colour before)
@@ -102,7 +125,7 @@ class TitleBar(QWidget):
 
     def toggle_fullscreen(self):
         """Windows fullscreen and back: the window grows from its place, or returns to it (``core/fullscreen.py``)."""
-        self.flight.window(self.window_, self._switch_fullscreen)
+        self.flight.window(self.window_, self._switch_fullscreen, contents_place)
 
     def _switch_fullscreen(self):
         """Switch to Windows fullscreen or restore the prior window placement."""
@@ -120,6 +143,8 @@ class TitleBar(QWidget):
                     # A regular expanded client area still reserves frame pixels in Qt fullscreen.
                     window.windowHandle().setFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
             window.showFullScreen()
+        if QApplication.platformName() == 'windows':
+            fit(window)                     # now, not a moment later: the movement takes a picture of it
 
     def was_maximized(self) -> bool:
         """In fullscreen: whether the window behind it was maximized."""
@@ -131,15 +156,6 @@ class TitleBar(QWidget):
             if _user32().PostMessageW(int(self.window_.winId()), WM_SYSCOMMAND, command, 0):
                 return
         fallback()
-
-    def _label(self, key: str, text: str):
-        """Symbol, tooltip and spoken name; ``restore`` is the maximize button while the window is maximized."""
-        widget = self.buttons.get(key) or self.buttons['maximize']
-        widget.sign = key
-        theme.bind(widget, lambda: widget.setIcon(icons.line_icon(key, theme.PALETTE['text'], GLYPH)))
-        widget.setIconSize(QSize(GLYPH, GLYPH))
-        widget.setToolTip(text)
-        widget.setAccessibleName(text)
 
 
 def install(window: QMainWindow, bar: TitleBar):
@@ -156,6 +172,8 @@ def install(window: QMainWindow, bar: TitleBar):
         mover = _Mover(window)
         bar.installEventFilter(mover)
     window.installEventFilter(_Watch(window, bar))
+    from . import dialogbar
+    style.dress_dialog = dialogbar.dress        # from now on the windows that open from this one have the same strip
 
 
 class _Watch(QObject):
@@ -177,12 +195,12 @@ class _Watch(QObject):
                                                   QEvent.Type.DevicePixelRatioChange, QEvent.Type.WinIdChange):
             if kind == QEvent.Type.Show and not event.spontaneous():
                 # Qt sends an explicit show event before Windows makes the window visible.
-                _hide_frame_border(int(window.winId()))
+                hide_frame_border(int(window.winId()))
             self.fit_timer.start()
         return False
 
     def fit(self):
-        _fit(self.window)
+        fit(self.window)
 
 
 class _Mover(QObject):
@@ -223,7 +241,8 @@ WM_NCHITTEST = 0x0084
 WM_NCRBUTTONDOWN, WM_NCRBUTTONUP = 0x00A4, 0x00A5
 WM_SYSCOMMAND, SC_MOUSEMENU = 0x0112, 0xF090
 SC_MINIMIZE, SC_MAXIMIZE, SC_RESTORE = 0xF020, 0xF030, 0xF120
-HT = {'caption': 2, 'top': 12, 'topleft': 13, 'topright': 14}
+HT = {'client': 1, 'caption': 2, 'left': 10, 'right': 11, 'top': 12, 'topleft': 13, 'topright': 14, 'bottom': 15, 'bottomleft': 16,
+      'bottomright': 17}
 GWL_STYLE = -16
 WS_CAPTION = 0x00C00000
 WS_MINIMIZEBOX, WS_MAXIMIZEBOX = 0x20000, 0x10000
@@ -257,6 +276,7 @@ def _user32():
                                   ctypes.c_int, ctypes.c_uint]
     user.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
     user.ScreenToClient.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+    user.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
     user.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
     placement_args = [wintypes.HWND, ctypes.POINTER(_placement_type())]
     user.GetWindowPlacement.argtypes = placement_args
@@ -273,15 +293,29 @@ def _window_placement(window: QMainWindow):
     return None
 
 
+def contents_place(window: QMainWindow) -> QRectF:
+    """Where the window's contents really are on the screens. With our own top strip, Qt's answer is up to 2 px beside it."""
+    screen = window.screen()
+    if QApplication.platformName() != 'windows' or screen is None:
+        return on_screen(window)
+    from ctypes import byref, wintypes
+    hwnd, corner, size = int(window.winId()), wintypes.POINT(0, 0), wintypes.RECT()
+    if not _user32().ClientToScreen(hwnd, byref(corner)) or not _user32().GetClientRect(hwnd, byref(size)):
+        return on_screen(window)
+    origin, ratio = QPointF(screen.geometry().topLeft()), window.devicePixelRatioF()    # (a screen's corner is not scaled)
+    place = origin + (QPointF(corner.x, corner.y) - origin) / ratio
+    return QRectF(place.x(), place.y(), size.right / ratio, size.bottom / ratio)
+
+
 def _restore_windowed(window: QMainWindow, placement) -> bool:
     from ctypes import byref
     window.showNormal()
     window.windowHandle().setFlags(window.windowFlags())
-    _fit(window)
+    fit(window)
     return bool(_user32().SetWindowPlacement(int(window.winId()), byref(placement)))
 
 
-def _hide_frame_border(hwnd: int):
+def hide_frame_border(hwnd: int):
     """Suppress the Windows 11 border colour and keep the system's frame and rounded corners."""
     from ctypes import byref, c_void_p, sizeof, windll, wintypes
     set_attribute = windll.dwmapi.DwmSetWindowAttribute
@@ -291,7 +325,7 @@ def _hide_frame_border(hwnd: int):
     set_attribute(hwnd, DWMWA_BORDER_COLOR, byref(colour), sizeof(colour))
 
 
-def _fit(window: QMainWindow):
+def fit(window: QWidget):
     """Restore caption styles and account for any difference between Qt and Windows' client sizes."""
     if not window.isVisible() or window.isMinimized():
         return
@@ -301,60 +335,75 @@ def _fit(window: QMainWindow):
     if not window.isFullScreen():
         style = user.GetWindowLongPtrW(hwnd, GWL_STYLE)
         # Keep the native caption style for window animations. Qt lays out and draws our caption.
-        caption_styles = WS_CAPTION | WS_MINIMIZEBOX | WS_MAXIMIZEBOX
+        main = isinstance(window, QMainWindow)
+        caption_styles = WS_CAPTION | (WS_MINIMIZEBOX | WS_MAXIMIZEBOX if main else 0)
         if style and style & caption_styles != caption_styles:
             user.SetWindowLongPtrW(hwnd, GWL_STYLE, style | caption_styles)
             user.SetWindowPos(hwnd, None, 0, 0, 0, 0,
                               SWP_FRAMECHANGED | SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE)
-    central = window.centralWidget()
+    central = window.centralWidget() if isinstance(window, QMainWindow) else window
     rect = wintypes.RECT()
     if central is None or not user.GetClientRect(hwnd, byref(rect)) or not rect.right or not rect.bottom:
         return
     ratio = window.devicePixelRatioF()
     right = max(0, central.width() - int(rect.right / ratio))
     bottom = max(0, central.height() - int(rect.bottom / ratio))
+    if central is window and max(right, bottom) > FRAME:        # Windows has not given this window its size yet
+        return
     margins = central.contentsMargins()
     if (margins.right(), margins.bottom()) != (right, bottom):
         central.setContentsMargins(margins.left(), margins.top(), right, bottom)
 
 
-def _hit_test(window: QMainWindow, hwnd: int, x: int, y: int) -> int | None:
-    """Answer native drag and resize hit tests. Let Qt handle the rest of the client area."""
-    if window.isFullScreen():
-        return None
+def _hit_test(window: QWidget, hwnd: int, x: int, y: int) -> int | None:
+    """What is at this place of the screen: an edge to resize by, a place to drag the window by, or the page. Always an answer,
+    so that Qt never gives its own (see the top of this file)."""
     from ctypes import byref, wintypes
+    if window.isMinimized():
+        return None
+    if window.isFullScreen():
+        return HT['client']
     user = _user32()
     point = wintypes.POINT(x, y)
     rect = wintypes.RECT()
     if not user.ScreenToClient(hwnd, byref(point)) or not user.GetClientRect(hwnd, byref(rect)):
-        return None
+        return HT['client']
     ratio = window.devicePixelRatioF()
-    if point.y < RESIZE * ratio and not window.isMaximized():
-        # Windows and Qt already hit-test the other edges of the retained frame.
-        corner = 16 * ratio
-        if point.x < corner:
-            return HT['topleft']
-        if point.x >= rect.right - corner:
-            return HT['topright']
-        return HT['top']
-    if not (0 <= point.x < rect.right and 0 <= point.y < rect.bottom):
-        return None
-    local = QPoint(int(point.x / ratio), int(point.y / ratio))
-    widget = window.childAt(local)
-    while widget is not None and widget is not window:
-        if isinstance(widget, INTERACTIVE):
-            return None
-        if widget.property('drag_area'):
-            return HT['caption']
-        widget = widget.parentWidget()
-    return None
+    fixed = window.isMaximized() or window.minimumSize() == window.maximumSize()
+    inside = 0 <= point.x < rect.right and 0 <= point.y < rect.bottom
+    drags = False
+    if inside:
+        widget = window.childAt(QPoint(int(point.x / ratio), int(point.y / ratio)))
+        while widget is not None and widget is not window:
+            if isinstance(widget, INTERACTIVE):
+                return HT['client']                     # a button counts up to its last pixel, at the window's edge too
+            if widget.property('drag_area'):
+                drags = True
+                break
+            widget = widget.parentWidget()
+    edge = '' if fixed else _edge(point.x, point.y, rect.right, rect.bottom, RESIZE * ratio, CORNER * ratio)
+    return HT[edge or ('caption' if drags else 'client')]
 
 
-def native_event(window: QMainWindow, kind, message) -> tuple[bool, int]:
+def _edge(x: int, y: int, width: int, height: int, top: float, corner: float) -> str:
+    """The edge to resize by at this place of the window's contents ('': none). Left, right and below, the frame's own edge
+    lies outside the contents; at the top there is none, so the first ``top`` px of the contents are it."""
+    if y < top or y >= height:
+        side = 'left' if x < corner else 'right' if x >= width - corner else ''
+        return ('top' if y < top else 'bottom') + side
+    if 0 <= x < width:
+        return ''
+    side = 'left' if x < 0 else 'right'
+    return ('top' if y < corner else 'bottom' if y >= height - corner else '') + side
+
+
+def native_event(window: QWidget, kind, message) -> tuple[bool, int]:
     if not IS_WINDOWS or bytes(kind) != b'windows_generic_MSG':
         return False, 0
     from ctypes import c_short, wintypes
     msg = wintypes.MSG.from_address(int(message))
+    if msg.message == blocked.WM_SETCURSOR:
+        return blocked.quiet_click(msg), 1
     if msg.wParam == HT['caption']:
         if msg.message == WM_NCRBUTTONDOWN:
             return True, 0

@@ -130,6 +130,7 @@ def main(argv=None) -> int:
         if window._drawer_open:
             window.toggle_drawer()
             settle(app)
+        window.strip.clear()
     print('saved', len(names) - len(failed), 'pictures in', out, *(['without', ', '.join(failed)] if failed else []))
     for page in window.tool_widgets.values():
         page.can_close = lambda: True       # nobody is there to answer a question about unsaved parts
