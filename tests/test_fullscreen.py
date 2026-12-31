@@ -3,8 +3,8 @@ seen here. The window is in its new place at once; what flies is a picture; and 
 from __future__ import annotations
 
 import pytest
-from PySide6.QtCore import QRect, QRectF, Qt
-from PySide6.QtGui import QImage, QPainter
+from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt
+from PySide6.QtGui import QImage, QPainter, QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel, QMainWindow
 
@@ -135,3 +135,33 @@ def test_between_two_places():
     small, large = QRectF(10, 20, 100, 50), QRectF(QRect(0, 0, 1920, 1080))
     assert fullscreen.between(small, large, 0) == small and fullscreen.between(small, large, 1) == large
     assert small.width() < fullscreen.between(small, large, 0.5).width() < large.width()
+
+
+@pytest.mark.parametrize('how', ['click', 'key', 'wheel'])
+def test_whoever_uses_the_window_has_it_at_once(window, qtbot, moving, how):
+    flight, page = fullscreen.Flight(), window.centralWidget()
+    flight.window(window, window.showFullScreen)
+    sheet = flight._sheet
+    QTest.keyClick(page, Qt.Key.Key_Control)                    # maybe the beginning of a shortcut
+    assert motion.running(sheet, 'flies') is not None and window.seen[-1] < 0.01
+    if how == 'click':
+        QTest.mousePress(page, Qt.MouseButton.LeftButton)
+        QTest.mouseRelease(page, Qt.MouseButton.LeftButton)
+    elif how == 'key':
+        QTest.keyClick(page, Qt.Key.Key_A)
+    else:
+        QApplication.sendEvent(page, QWheelEvent(QPointF(9, 9), QPointF(9, 9), QPoint(), QPoint(0, -120), Qt.MouseButton.NoButton,
+                                                 Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False))
+    assert motion.running(sheet, 'flies') is None and window.seen[-1] == 1.0 and window.updatesEnabled() and window.isFullScreen()
+    over(qtbot, flight)
+    assert flying() == [] and flight._watch is None
+
+
+def test_it_starts_and_ends_where_the_window_really_is(window, qtbot, moving):
+    """Windows knows the place better than Qt, and gives the window its last few pixels only a moment later."""
+    flight, places = fullscreen.Flight(), [QRectF(61, 51, 398, 299), QRectF(0, 0, 790, 790), QRectF(0, 0, 800, 800)]
+    flight.window(window, window.showFullScreen, lambda _window: places.pop(0) if len(places) > 1 else places[0])
+    assert flight._from == QRectF(61, 51, 398, 299)
+    qtbot.waitUntil(lambda: flight._to == QRectF(0, 0, 800, 800), timeout=1000)
+    over(qtbot, flight)
+    assert window.updatesEnabled() and window.seen[-1] == 1.0
