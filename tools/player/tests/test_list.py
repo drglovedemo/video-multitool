@@ -6,6 +6,7 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QColor
 
 from core import motion, theme
+from core.widgets import shortcut_text
 from conftest import ffmpeg
 from tools.player import logic, rows, texts
 from tools.player.listhead import said
@@ -77,7 +78,8 @@ def test_lengths_out_of_sight_are_read_too(page, qtbot, videos):            # no
     qtbot.waitUntil(lambda: page.session.times.complete, timeout=20000)
     qtbot.waitUntil(lambda: '10 s' in page.queue.times.text(), timeout=5000)
     assert [round(entry.seconds) for entry in page.session.queue.entries] == [2, 2, 6]
-    assert page.session.loader._measuring is None and page.session.queue.entries[2] not in page.session.pictures
+    qtbot.waitUntil(lambda: page.session.loader._measuring is None, timeout=5000)
+    assert page.session.queue.entries[2] not in page.session.pictures
 
 
 # ----- following -----
@@ -178,7 +180,7 @@ def test_the_open_file_is_not_played_next_and_comes_back_after_taking_it_out(pag
     assert not keys.next.isVisible() and keys.take.isVisible()
     page.session.seek(0.5)
     keys.take.click()
-    assert page.session.current is None and said_[-1] == texts.TAKEN_OUT.format(keys='Ctrl+Z')
+    assert page.session.current is None and said_[-1] == texts.TAKEN_OUT.format(keys=shortcut_text('Ctrl+Z'))
     page.session.undo()
     ready(page, qtbot)
     assert page.session.current.name == 'a.mp4' and page.session.position == pytest.approx(0.5, abs=0.1)

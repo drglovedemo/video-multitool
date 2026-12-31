@@ -128,6 +128,7 @@ class SetupWindow(QDialog):
         self.language_step: QWidget | None = None
         self.look_step: LookStep | None = None
         self.options_step: OptionsStep | None = None
+        self._chosen = False
         self._welcoming = self._whole = False       # the first start; from the first step on (with Back)
         self.programs_step: QWidget | None = None
         self._programs_language = None
@@ -146,6 +147,7 @@ class SetupWindow(QDialog):
         missing)."""
         self._whole = language_step
         self._welcoming = language.saved(self.installs.ctx.settings) is None
+        self._chosen = False
         self._tall = 0
         if language_step and self.isVisible():
             self._measure()
@@ -218,8 +220,12 @@ class SetupWindow(QDialog):
     def _show_options(self):
         self._clear()
         with self._borrowed():
-            self.options_step = step = OptionsStep(self.installs.ctx, self._welcoming, self.show_look, self.show_programs, self._where(3))
+            self.options_step = step = OptionsStep(self.installs.ctx, self._welcoming and not self._chosen, self.show_look, self._options_chosen, self._where(3))
         self._show_step(step, step.go_on, texts.OPTIONS_TITLE)
+
+    def _options_chosen(self):
+        self._chosen = True             # Back shows what was chosen, not what a new installation begins with
+        self.show_programs()
 
     def _show_step(self, step: QWidget, go_on, title: str):
         """One of the steps before the programs, which wait hidden (what they are downloading goes on)."""

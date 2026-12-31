@@ -258,7 +258,7 @@ SEND_SAVE = 'Guardar y enviar'
 SEND_AS_IS = 'Enviar lo ya guardado'
 SEND_WRONG = 'No se envió: “{name}” tiene un cambio que no se puede guardar. {reason}'
 SEND_NOT = 'No se envió: no se pudieron guardar todos los cambios.'
-REMOVE_QUESTION = Plural('Los cambios de {count} video en “{name}” no están guardados. ¿Quitarlo de la lista y perderlos?',
+REMOVE_QUESTION = Plural('Los cambios de {count} video en “{name}” no están guardados. ¿Quitarla de la lista y perderlos?',
                          'Los cambios de {count} videos en “{name}” no están guardados. ¿Quitarla de la lista y perderlos?')
 REMOVE_YES = 'Quitar y perder los cambios'
 

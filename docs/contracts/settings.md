@@ -54,3 +54,5 @@ A new row: add it in the section's `build`, its texts in both files, its title t
 
 `core/settings.py`, one JSON file. A key that sections and other code both use is a constant there. `PLAYER`/`MEDIA_KEYS` and
 `PLAYER`/`ROW_HEIGHT` are the only values in a page's own section that Settings changes too: both write them with `update_section`, and both follow `on_change`.
+`REOPEN_LIST` has one place: Settings, setup's options and the Player use that key. The list itself is `PLAYER_LIST`, a file beside the settings that the Player writes
+(`tools/player/remember.py`) and the tray looks into. A switch that setup changes too follows in `setting_changed`; what lies outside the app is read again in `shown`.

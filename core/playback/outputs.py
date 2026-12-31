@@ -107,8 +107,11 @@ def _question():
         if os.name == 'nt':
             found = getattr(ctypes.CDLL(str(folder / 'Qt6Multimedia.dll')), '?minimumSampleRate@QAudioDevice@@QEBAHXZ')
         else:
-            library = 'QtMultimedia.framework/QtMultimedia' if sys.platform == 'darwin' else 'libQt6Multimedia.so.6'
-            found = getattr(ctypes.CDLL(str(folder / 'Qt' / 'lib' / library)), '_ZNK12QAudioDevice17minimumSampleRateEv')
+            inside = 'Qt/lib/QtMultimedia.framework/**/QtMultimedia' if sys.platform == 'darwin' else 'Qt/lib/libQt6Multimedia.so.6'
+            library = next((file for file in sorted(folder.glob(inside)) if file.is_file()), None)
+            if library is None:
+                return None
+            found = getattr(ctypes.CDLL(str(library)), '_ZNK12QAudioDevice17minimumSampleRateEv')
         found.argtypes, found.restype = (ctypes.c_void_p,), ctypes.c_int
         return found
     except (OSError, AttributeError):

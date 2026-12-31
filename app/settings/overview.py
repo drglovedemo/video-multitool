@@ -13,7 +13,7 @@ import unicodedata
 
 from PySide6.QtCore import QCoreApplication, QEvent, QSize, Qt, Signal
 from PySide6.QtGui import QPainter
-from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QLineEdit, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QAbstractButton, QApplication, QHBoxLayout, QLabel, QLineEdit, QScrollArea, QVBoxLayout, QWidget
 
 from core import icons, motion, moves, theme
 from core.widgets import FoldRow, SettingGroup, SettingRow, add_shortcut, button, label, on_keyboard, set_role, shortcut_text
@@ -248,10 +248,11 @@ class Overview(QWidget):
 
     def _has(self, row: SettingRow, words: list[str], section: Section, group: SettingGroup) -> bool:
         """Does this setting have every word (or a word that begins with it) in its name, its notes, the names of what folds
-        out of it, its other words, or the headings over it?"""
+        out of it, its other words, the words on its buttons, or the headings over it?"""
         inside = row.body.findChildren(SettingRow) if isinstance(row, FoldRow) else []
         parts = [section.title, group.heading.text(), row.title.text(), section.found_by(row),
-                 *(note.text() for note in row.note_labels), *(one.title.text() for one in inside)]
+                 *(note.text() for note in row.note_labels), *(one.title.text() for one in inside),
+                 *(key.text() for key in row.findChildren(QAbstractButton) if key.isVisibleTo(row))]
         text = WORD.findall(plain(' '.join(parts)))
         return all(any(own.startswith(word) for own in text) for word in words)
 

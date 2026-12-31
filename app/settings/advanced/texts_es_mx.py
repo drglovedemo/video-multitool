@@ -31,7 +31,7 @@ AUTOMATIC = 'Automático ({count})'
 
 # ----- the line in the overview -----
 NOW_FOUND = 'Motor de video instalado'
-NOW_MISSING = 'Falta {names}, o no arranca'
+NOW_MISSING = Plural('Falta {names}, o no arranca', 'Faltan {names}, o no arrancan')
 NOW_AT_ONCE = Plural('{count} video a la vez', '{count} videos a la vez')
 
 # ----- Run tests -----

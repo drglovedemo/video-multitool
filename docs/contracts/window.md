@@ -4,7 +4,7 @@ What others may use of it, so that they can add something without editing it. Pa
 
 ## A quiet line above the bottom bar: `window.strip`
 
-For one line that can wait ("Restart to finish the update"). `app.parts.QuietStrip`:
+For one line that can wait ("Version … is ready"). `app.parts.QuietStrip`:
 
 - `window.strip.show_line(widget)`: a widget as wide as the window, as high as it wants to be. The one before it is deleted. It takes no focus.
 - `window.strip.clear()`: it goes, and the page gets the room back. `window.strip.line`: the widget that is there, or None.
@@ -20,12 +20,12 @@ For one line that can wait ("Restart to finish the update"). `app.parts.QuietStr
 | `queue_paths(paths)` | **only adds them to the Player's queue.** What plays or is open, also paused, stays; no page changes; the window stays where it is, also in the tray. The bottom bar says how many were added. If the queue was empty, the first one stands ready, paused | `--queue` on the command line |
 
 `queue_paths` calls the page's `queue_files(paths) -> str | None` (why not, or None): [pages.md](pages.md). How the files get to the running copy is not the
-window's business: `app/handover.py` sends them, `app/single.py` receives them (`Incoming.ready(paths, more)`), `app/main.py` connects the two.
+window's business: `app/handover.py` sends them, `app/single.py` receives them (`Incoming.ready(paths, more)`, `Incoming.queued(paths)`), `app/main.py` connects the two.
 
 **On the command line** (`app/handover.py`, `files_in`; paths that are not there are left out, relative ones are completed):
 
 - `"Video Multitool.exe" <paths>` (from source `pythonw run.pyw <paths>`): `open_paths`. A selection of several files, one copy each, comes as one.
-- `"Video Multitool.exe" --queue <paths>` (`pythonw run.pyw --queue <paths>`): `queue_paths`, for files and folders. For an entry in Explorer's menu, which starts
+- `"Video Multitool.exe" --queue <paths>` (`pythonw run.pyw --queue <paths>`): `queue_paths`, for files and folders. For the entry in Explorer's menu (`app/rightclick.py`), which starts
   one copy per file: all that come within half a second of each other are added together, in name order. If no copy runs, the app starts with the Player open
   and the files in its queue; the others, started at the same moment, wait for that one and hand theirs over.
 

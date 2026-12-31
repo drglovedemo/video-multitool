@@ -25,15 +25,18 @@ Join, Subtitles and, in the menu Extras, QR codes, Image converter, Remove priva
 5. **Colours, sizes and corners only from `core/theme.py`**, controls only from `core/widgets.py`, frame strips only from `core/strip.py`.
 6. **Texts** people read stand in a `texts.py` (English) with a twin `texts_es_mx.py` (Spanish, Mexico): same names, same `{fields}`. A test
    compares them. Counts use `Plural`.
-7. **Fast start:** nothing slow before the window is up. QtMultimedia loads when the first video is opened, a page when it is first shown.
+7. **Fast start:** nothing slow before the window is up, nothing unseen before the first picture (`docs/speed.md`, 3). **No event filter on the whole app:**
+   it puts every event of every widget through Python; watch the one widget or the one window (`tests/test_open_files.py` looks for others).
 8. **Logs hold no file names.** Error messages say what happened and what to do, in everyday words.
 9. **Every code change gets a new version** (`core/__init__.py`, `CHANGELOG.md`); `tests/test_version.py` checks it.
 
 ## 3. How a start goes
 
-`run.pyw` → `app/handover.py` (a second start only hands its files to the running copy) → `app/main.py` (language, fonts, style, window) →
-`app/window.py`. `app/registry.py` finds the pages in `tools/`; `app/navigator.py` builds the bar at the top from them. After the window is up:
-the other pages and then Settings are built one by one, the setup window comes if ffmpeg or ffprobe is missing (`app/setup/`), the once-a-day look for a
+`run.pyw` → `app/handover.py` (a second start only hands its files to the running copy, before Qt; in the packaged app even before that,
+`packager/hooks/first_hand_over.py`) → `app/main.py` (language, fonts, style, window) → `app/window.py`. `core/early.py` reads the first file while Qt loads.
+`app/registry.py` finds the pages in `tools/`; `app/navigator.py` builds the bar at the top from them. Only the first page is built before the window is seen:
+the one the files go to, else the one of last time. After the window is up, or after the first picture when files were opened:
+the other pages (those under Extras when somebody opens them) and then Settings are built one by one, the setup window comes if ffmpeg or ffprobe is missing (`app/setup/`), the look for a
 new version (`app/update/`), a check for files left behind by a crash. A start with a video notes its steps up to the first picture in `startup-times.log` (`core/startlog.py`). If the start fails, `app/startfail.py` writes a log and says so in a small window.
 
 ## 4. How a video is made
@@ -99,6 +102,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | `toolkit.py`, `bus.py`, `sendto.py`, `intake.py` | what a page declares and gets; news and files between pages, with the words for adding them; what was handed to a page, and one sentence about what it cannot use |
 | `words.py` | sizes, times and time left, written the same everywhere |
 | `language.py` | English or Spanish; `Plural`; `use_only`, `speaking`: some texts in another language, as setup does until the restart |
+| `early.py`, `blocked.py` | what a start with a video reads while Qt loads; a click on a window that waits for an answer brings the question forward, without a sound |
 | `errors.py`, `applog.py`, `startlog.py`, `system.py`, `folders.py`, `web.py` | errors (`details` is the technical part, never in the sentence), logs, Windows/macOS differences, the order of files, how downloads connect (an address that does not answer costs 4 seconds) |
 
 **`app/`: the window around the pages**
@@ -115,9 +119,11 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | `selftest.py`, `keys_window.py`, `parts.py` | Run tests; the list of shortcuts; small parts |
 | `single.py`, `handover.py`, `focus.py`, `launch.py` | one running copy; files handed to it; what starts it |
 | `taborder.py` | where Tab goes in the main window: as the window is read |
-| `tray.py`, `autostart.py`, `fileassoc.py`, `shortcut.py`, `placement.py` | tray, start with Windows, "Open with", shortcut, window place |
+| `tray.py`, `autostart.py`, `fileassoc.py`, `shortcut.py`, `placement.py` | tray (with the Player's small window), start with Windows, "Open with", shortcut, window place |
+| `rightclick.py`, `startmenu.py` | Explorer's "Add to queue" (starts the app with `--queue`) and the Start menu's shortcut; both take away only what the app made |
+| `dialogbar.py` | the title bar of every window that opens from the app (Windows); the style puts it there, no window asks for it |
 | `lostfiles.py`, `startcheck.py`, `startfail.py` | originals left out of place; the packaged app's own check; a start that failed |
-| `setup/`, `update/` | the first start in three steps: language, light or dark (`look_step.py`), installing ffmpeg and what pages offer to download (`core.toolkit.Extra`); the app's own updates ([`docs/packaging.md`](docs/packaging.md)) |
+| `setup/`, `update/` | the first start in four steps: language, light or dark (`look_step.py`), options (`options_step.py`), installing ffmpeg and what pages offer to download (`core.toolkit.Extra`); the app's own updates, made ready in the background ([`docs/packaging.md`](docs/packaging.md)) |
 
 **`tools/<id>/`: the pages.** `tool.py` what the app must know, `contract.md`, `logic.py` the work, `ui.py` the page, `texts*.py`, `tests/`
 (`tests/scenes.py`: its pictures).
@@ -157,7 +163,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 `preview.py` makes the pictures of the app in README.md (`docs/screenshots/`), with footage it draws itself (`drawn.py`).
 **`perf/`** (what it measured and how to use it: [`docs/speed.md`](docs/speed.md)): `cold_start.py`, `warm_open.py`, `open_timing/` (`drive.py`, and the probe it puts into the app) starts and opening a video; `in_use.py` pages, light and dark; `bench.py` 2,000 files on
 the four pages with a list; `idle_cpu.py` doing nothing. `common.py` made-up files and saving, `hidden_desktop.py` an invisible desktop, `inside.py` measuring inside the real window, `memory.py`. `results-windows.json`: the numbers.
-**`packager/`:** the packaged app, its release and how all tests are run ([`docs/packaging.md`](docs/packaging.md)): `run_tests.py` in parts, `share.py` on half of a PC; `build.py`, `recipe.py`, `check.py` the build and its start check; `windows_build.py` the Windows app on a PC, `whisper_mac.py` whisper.cpp for the Mac app; `release.py` publishes. **`.github/workflows/mac.yml`:** the only workflow: tests and the app on a rented Mac, on request. **`tests/`:** tests of `core/` and `app/`, and what all pages have in common (`tests/pages.py`: pages that may be deleted). **`assets/`:** fonts, icons (`regular`; `fill` for the open page), the app icon.
+**`packager/`:** the packaged app, its release and how all tests are run ([`docs/packaging.md`](docs/packaging.md)): `run_tests.py` in parts, `share.py` on half of a PC; `build.py`, `recipe.py`, `check.py` the build and its start check; `hooks/` what the packaged program does first; `windows_build.py` the Windows app on a PC, `whisper_mac.py` whisper.cpp for the Mac app; `release.py` publishes. **`.github/workflows/mac.yml`:** the only workflow: tests and the app on a rented Mac, on request. **`tests/`:** tests of `core/` and `app/`, and what all pages have in common (`tests/pages.py`: pages that may be deleted). **`assets/`:** fonts, icons (`regular`; `fill` for the open page), the app icon.
 
 ## 7. Where data is kept
 

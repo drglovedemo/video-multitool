@@ -110,7 +110,7 @@ HINT_TIP = ('Consultado el {date}; puede cambiar. YouTube bloquea un Short de m�
 # ----- after a crash -----
 LEFT_ALL = Plural('La última vez quedó {count} video sin terminar.', 'La última vez quedaron {count} videos sin terminar.')
 LEFT_SOME = Plural('La última vez quedó {count} de {total} videos sin terminar.', 'La última vez quedaron {count} de {total} videos sin terminar.')
-PUT_BACK = Plural('Recuperarla', 'Recuperarlas')
+PUT_BACK = Plural('Recuperarlo', 'Recuperarlos')
 PUT_BACK_TIP = 'Como estaban. Nada empieza hasta que presiones Crear'
 FORGET = 'No, gracias'
 

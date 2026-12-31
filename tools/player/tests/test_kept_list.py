@@ -175,7 +175,8 @@ def test_a_playlist_somebody_changed_is_not_the_apps_own_any_more(page, tmp_path
     assert not page.session._own_playlist(file) and not page.session._own_playlist(tmp_path / 'foreign.m3u8')
 
 
-@pytest.mark.parametrize('name', ['plain.mp4', 'Canción, día 1.mp4', '#1 hit.mp4', 'a%20b.mp4', 'x\ud83d.mp4'])
+@pytest.mark.parametrize('name', ['plain.mp4', 'Canción, día 1.mp4', '#1 hit.mp4', 'a%20b.mp4', pytest.param('x\ud83d.mp4', marks=pytest.mark.skipif(
+    os.name != 'nt', reason='only Windows takes half a letter in a name'))])
 def test_every_name_comes_back(tmp_path, name):
     there = tmp_path / name
     there.write_bytes(b'x')

@@ -12,7 +12,7 @@ from core import encode, motion, moves, theme
 from core.encode import limits
 from core.errors import MultitoolError
 from core.flow import FlowRow
-from core.widgets import MenuButton, Segmented, Switch, button, chevron_icon, drop_menu, label, set_action
+from core.widgets import MenuButton, Segmented, Switch, button, chevron_icon, drop_menu, label, opens_menu, set_action
 
 from . import logic, texts
 
@@ -91,7 +91,7 @@ class CommandLine(QWidget):
         for key in self.fit.findChildren(QToolButton):         # the button Qt makes for it: the app's look for one in a box
             key.setProperty('fieldbutton', True)
             key.setAccessibleName(texts.FIT_USUAL)
-        self.usual.triggered.connect(self._usual_sizes)
+            opens_menu(key, self._usual_sizes)
         theme.bind(self, self._draw_arrow)
         down = QShortcut(QKeySequence(Qt.Key.Key_Down), self.fit, context=Qt.ShortcutContext.WidgetShortcut)
         down.setWhatsThis(texts.FIT_USUAL)
