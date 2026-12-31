@@ -57,6 +57,7 @@ def told_details(video) -> list[str]:
 class Look(QWidget):
     """What the file says. Built anew for each video: what it shows depends on what is in the file."""
     play, edit, convert, show_file, put_back = Signal(), Signal(), Signal(), Signal(), Signal()
+    original = Signal(bool)         # the original is meant from now on, or its edited copy again
 
     def __init__(self, bus):
         super().__init__()
@@ -118,12 +119,15 @@ class Look(QWidget):
             self._edit(lines, busy)
         lines.addStretch(1)
 
-    def tell(self, opened, outcome, can_convert: bool, busy: bool, can_play: bool = False):
+    def tell(self, opened, outcome, can_convert: bool, busy: bool, can_play: bool = False, meant: str = '', folder: str = ''):
+        """``meant``: where a video has an edited copy, whether that ('copy', in ``folder``) or the 'original' is shown."""
         lines = self._anew()
+        if meant:
+            lines.addLayout(self._meant(meant, folder, busy))
         if can_play:
             self._play(lines)
         if outcome is not None:
-            lines.addWidget(self._outcome(outcome))
+            lines.addWidget(self._outcome(outcome) if outcome.several is None else self._several_outcome(outcome))
         lines.addLayout(self._details(opened, busy))
         if opened.change is not None:
             lines.addWidget(self._changed_here(opened.change, busy))
@@ -141,6 +145,19 @@ class Look(QWidget):
         lines.addStretch(1)
 
     # ----- its parts -----
+    def _meant(self, meant: str, folder: str, busy: bool) -> QVBoxLayout:
+        column, head = QVBoxLayout(), Sign(None)
+        column.setSpacing(6)
+        copy = meant == 'copy'
+        head.say(texts.IS_COPY.format(folder=folder) if copy else texts.IS_ORIGINAL, 'check' if copy else 'info')
+        self.meant_words = head.words
+        self.other_key = button(texts.USE_ORIGINAL if copy else texts.USE_COPY, lambda: self.original.emit(copy), 'outlined',
+                                texts.BUSY if busy else texts.USE_ORIGINAL_TIP if copy else '')
+        self.other_key.setEnabled(not busy)
+        column.addWidget(head)
+        column.addWidget(self.other_key, 0, Qt.AlignmentFlag.AlignLeft)
+        return column
+
     def _outcome(self, outcome) -> QWidget:
         box = QWidget()
         column = QVBoxLayout(box)
@@ -150,7 +167,7 @@ class Look(QWidget):
         self.outcome_head = head
         column.addWidget(head)
         if outcome.problem is None:
-            head.say(texts.DONE[kind])
+            head.say(texts.DONE['updated' if kind == work.COPY and saved.updated else kind])
             replaced = saved.replaced if kind == work.ORIGINAL else saved
             if kind == work.COPY:
                 note = texts.DONE_NOTE['rebuilt' if saved.rebuilt else 'copy'].format(name=saved.path.name)
@@ -192,7 +209,7 @@ class Look(QWidget):
         if result.same:
             notes.append(texts.SEVERAL_SAME.format(count=result.same))
         if result.failed:
-            notes.append(texts.SEVERAL_NOT)
+            notes.append(texts.SEVERAL_NOT[kind])
             notes += [texts.SEVERAL_FAILED.format(name=name, reason=reason) for name, reason in result.failed[:MOST_FAILED]]
             if len(result.failed) > MOST_FAILED:
                 notes.append(texts.MORE_TRACKS.format(count=len(result.failed) - MOST_FAILED))
@@ -208,7 +225,7 @@ class Look(QWidget):
             words = label(note, 'dim', wrap=True)
             words.setContentsMargins(26, 0, 0, 0)
             column.addWidget(words)
-        if kind == work.COPY and result.done:
+        if kind in (work.COPY, work.RENAME) and result.done:
             column.addLayout(self._made([saved.path for saved in result.done]))
         return box
 
@@ -341,7 +358,7 @@ class Panel(QWidget):
     def __init__(self, bus):
         super().__init__()
         self.strip, self.name, self.figures = Strip(), short_label('row'), label('', 'data')
-        self.cancel = button(texts.CANCEL, None, 'outlined')
+        self.cancel = button(texts.CANCEL, None, 'outlined', texts.CANCEL_TIP)
         self.look, self.form, self.working = Look(bus), Form(), Working()
         head = QVBoxLayout()
         head.setContentsMargins(theme.SIDE, 0, theme.SIDE, 0)
@@ -395,9 +412,9 @@ class Panel(QWidget):
         self.look.several(outcome, can_play, can_edit, busy)
         self._show(self.look)
 
-    def edit_several(self, text: str, videos, left_out: int, draft: dict | None):
+    def edit_several(self, text: str, videos, left_out: int):
         self._several(text)
-        self.form.fill_several(videos, left_out, draft)
+        self.form.fill_several(videos, left_out)
         self._show(self.form)
 
     def work_several(self, text: str, kind: str, at: str, share: float, stopping: bool):
@@ -408,7 +425,7 @@ class Panel(QWidget):
     def reading(self, video):
         self.strip.setVisible(True)
         self.strip.show_clip(None)
-        self.head(video)
+        self.head(video.now)
         self.look.say(video, texts.READING)
         self._show(self.look)
 
@@ -416,20 +433,22 @@ class Panel(QWidget):
         self.reading(video)
         self.look.say(video, text, 'warning')
 
-    def tell(self, opened, outcome, can_convert: bool, busy: bool, can_play: bool = False):
+    def tell(self, opened, outcome, can_convert: bool, busy: bool, can_play: bool = False, meant: str = '', folder: str = ''):
         self.strip.setVisible(True)
         if self.strip.frames is None or self.strip.frames.clip is not opened.clip:
             self.strip.show_clip(opened.clip)
         failed = outcome is not None and outcome.problem is not None and not outcome.stopped
         self.strip.set_state('failed' if failed else 'done')
         self.head(opened.video)
-        self.look.tell(opened, outcome, can_convert, busy, can_play)
+        self.look.tell(opened, outcome, can_convert, busy, can_play, meant, folder)
         self._show(self.look)
 
-    def edit(self, opened, draft: dict | None):
+    def edit(self, opened, draft: dict | None, copy: bool = False):
         self.strip.setVisible(True)
+        if self.strip.frames is None or self.strip.frames.clip is not opened.clip:
+            self.strip.show_clip(opened.clip)
         self.strip.set_state('done')
-        self.form.fill(opened, draft)
+        self.form.fill(opened, draft, copy)
         self._show(self.form)
 
     def work(self, kind: str, share: float, stopping: bool):
@@ -437,6 +456,11 @@ class Panel(QWidget):
         self.strip.set_state('working', share)
         self.working.tell(kind, share, stopping)
         self._show(self.working)
+
+    def let_go(self):
+        """The file is written to or renamed now: no picture is read out of it any more."""
+        if self.strip.frames is not None:
+            self.strip.set_state('working', 0.0)
 
     def release(self):
         self.strip.release()

@@ -13,15 +13,18 @@ from pathlib import Path
 
 from ..errors import MultitoolError
 from . import avi, matroska, mp4, texts
-from .model import FIELDS, NUMBERS, BadDetail, Cover, Details, checked, given, read_cover
+from .model import FIELDS, NUMBERS, BadDetail, Cover, Details, checked, given
+from .pictures import cover_of, read_cover
 from .pieces import Unusual, assemble
 
-__all__ = ['FIELDS', 'NUMBERS', 'BadDetail', 'CannotHold', 'Cover', 'Details', 'Unusual', 'checked', 'check_kind', 'cover_pictures', 'family', 'from_clip', 'given', 'read',
-           'read_cover', 'stores', 'write']
+__all__ = ['FIELDS', 'NUMBERS', 'BadDetail', 'CannotHold', 'Cover', 'Details', 'Unusual', 'checked', 'check_kind', 'cover_of', 'cover_pictures', 'family', 'from_clip',
+           'given', 'read', 'read_cover', 'stores', 'stores_by_name', 'write']
 
 # What each kind of file can hold, by what is in the file and not by its name.
 _HOLDS = {'mp4': frozenset(FIELDS), 'mkv': frozenset(FIELDS), 'webm': frozenset(FIELDS) - {'cover'},
           'mov': frozenset(('title', 'year')), 'avi': frozenset(('title', 'year')), '': frozenset()}
+_ENDINGS = {'.mp4': 'mp4', '.m4v': 'mp4', '.f4v': 'mp4', '.3gp': 'mp4', '.3g2': 'mp4', '.mov': 'mov', '.qt': 'mov', '.mkv': 'mkv', '.mk3d': 'mkv',
+            '.webm': 'webm', '.avi': 'avi', '.divx': 'avi'}
 _EDITORS = {'mp4': mp4, 'mov': mp4, 'mkv': matroska, 'webm': matroska, 'avi': avi}
 _FIRST_BOXES = (b'ftyp', b'moov', b'mdat', b'wide', b'free', b'skip', b'pnot')
 
@@ -55,6 +58,11 @@ def _well_built():
 def stores(family_or_path) -> frozenset[str]:
     """The details a file can hold (names from ``FIELDS``)."""
     return _HOLDS[family_or_path if family_or_path in _HOLDS else family(family_or_path)]
+
+
+def stores_by_name(path) -> frozenset[str]:
+    """The same without looking into the file, from its ending: for a list of thousands. Saving looks into it."""
+    return _HOLDS[_ENDINGS.get(os.path.splitext(path)[1].lower(), '')]
 
 
 def read(path) -> Details:

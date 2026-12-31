@@ -12,6 +12,7 @@ from core.errors import MultitoolError
 from core.shortlabel import ShortLabel
 from core.widgets import label
 
+from . import logic
 from .background import Background
 
 LIST_PICTURE = 64, 36           # px: a picture in the list
@@ -188,7 +189,7 @@ class Pictures(QObject):
 
     @staticmethod
     def _key(video) -> tuple:
-        return 'picture', video.key, video.changed
+        return 'picture', video.key, video.now.changed, video.now is video
 
     def of(self, video) -> tuple[QImage | None, bool]:
         """(the picture or None while it is not there, whether it is the cover)."""
@@ -197,8 +198,8 @@ class Pictures(QObject):
             self._made.move_to_end(key)
             return self._made[key]
         if video.ready and not video.away and not video.problem and video.key not in self.leave_alone:
-            path, cover, seconds = video.path, video.cover, video.seconds
-            self.background.ask(key, lambda cancel: _picture(path, cover, seconds, cancel), self._arrived)
+            file = video.now
+            self.background.ask(key, lambda cancel: _picture(file, cancel), self._arrived)
         return None, False
 
     def _arrived(self, key, result):
@@ -208,14 +209,15 @@ class Pictures(QObject):
         self.arrived.emit(key[1])
 
 
-def _picture(path, cover: bool, seconds, cancel) -> tuple[QImage | None, bool]:
-    height = LIST_PICTURE[1] * SHARPNESS
-    if cover:
+def _picture(video, cancel) -> tuple[QImage | None, bool]:
+    """ffprobe is asked only about a file of which too little was kept."""
+    path, height = video.path, LIST_PICTURE[1] * SHARPNESS
+    if video.cover:
         try:
             if tags.family(path) and (image := fitted(tags.read(path).cover, LIST_PICTURE[0] * SHARPNESS)) is not None:
                 return image, True
         except MultitoolError:
             pass                                # no cover this app can read: a frame instead
-    clip = media.read(path, cancel=cancel)
-    picture = frames.small(clip, (seconds or 0) * 0.3, height=height, cancel=cancel) if clip.video else None
+    clip = logic.clip_of(video) or media.read(path, cancel=cancel)
+    picture = frames.small(clip, (video.seconds or 0) * 0.3, height=height, cancel=cancel) if clip.video else None
     return (strip.image(picture) if picture else None), False

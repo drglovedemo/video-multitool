@@ -4,8 +4,8 @@ NO_PLACE = ('Este tipo de archivo no puede guardar datos. Conviértelo a MP4 o M
 NOT_THESE = 'Este tipo de archivo no puede guardar: {fields}.'
 UNUSUAL = 'Este archivo está armado de una forma poco común, así que sus datos no se pueden cambiar ahí mismo.'
 NOT_READ_BACK = 'La app no pudo leer los datos en el archivo nuevo, así que no se conservó.'
-COVER_NOT_PICTURE = 'La portada tiene que ser una imagen JPG o PNG.'
-COVER_TOO_BIG = 'Esa imagen es demasiado grande para una portada ({size}). Lo máximo es {most}.'
+COVER_NOT_PICTURE = 'Este archivo no es una imagen que la app pueda leer.'
+COVER_TOO_BIG = 'Esa imagen es demasiado grande para una portada ({size}).'
 BAD_YEAR = 'El año debe tener cuatro cifras, como 2024.'
 BAD_NUMBER = 'La temporada y el episodio deben ser números enteros de 0 a 9999.'
 FIELD_NAMES = {'title': 'título', 'year': 'año', 'show': 'serie', 'season': 'temporada', 'episode': 'episodio',
@@ -19,6 +19,8 @@ DIFFERS = {'tracks': 'las pistas no son las mismas', 'data': 'la imagen o el son
            'details': 'cambió un dato que no editaste', 'build': 'el archivo está armado de una forma poco común',
            'reading': 'el archivo no se puede leer completo'}
 COPY_DIFFERS = 'La copia no tenía la misma imagen y el mismo sonido, así que no se conservó.'
+COPY_OPEN = '“{name}” está abierto en otro programa. Ciérralo ahí e inténtalo de nuevo.'
+NOT_OURS = '“{name}” se cambió con otro programa, así que se queda como está.'
 
 SWITCHED_OFF = 'Esta versión de la app todavía no puede cambiar los originales. Mejor guarda una copia.'
 READ_ONLY = '“{name}” o su carpeta es de solo lectura, así que no se cambió. Mejor guarda una copia.'
