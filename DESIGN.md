@@ -76,7 +76,10 @@ out behind "More options". There is no page title: the chosen name in the top ba
   page takes them, only the words, as a problem.
 - **Settings:** an overview with a row per section (picture, name, how things stand), one section at a time, and a search that shows the settings
   themselves. A setting is its title and its control; a note only for what a title cannot say (`docs/contracts/settings.md`).
-- **Setup:** one window size for its three steps (language, light or dark, downloads), "Step 1 of 3" beside the buttons.
+- **Setup:** one window size for its four steps (language, light or dark, options, downloads), "Step 1 of 4" beside the buttons.
+- **Windows that open from the app** (Windows): the app's own bar, with the title at the left margin and the close key; none where the contents begin with the
+  same words. On a Mac the system's own.
+- **The line about a ready update** (40 px) stands above the bottom bar, one sentence and two keys. It never takes the keyboard and covers nothing.
 - Smallest window 960 × 600; default 1280 × 800.
 
 ## States every page shows
@@ -98,15 +101,15 @@ Things move only where something would otherwise jump: it appears, goes, changes
 | What | Time | How |
 |---|---|---|
 | A button's colours under the mouse | 100 ms | its two looks are mixed |
-| A menu or drop-down list | 120 ms | fades in, moves 4 px |
+| A menu or drop-down list | 120 ms | fades in at its place beside the button, never over it |
 | One notch of the mouse wheel | 130 ms | the page goes as far as it would have jumped; notches add up |
 | Other words in the bottom bar, the line round the page | 120 ms | the words go over into the new ones; news of the same job are there at once |
 | Small things: a message, a picture that arrives, a row that changes | 150 ms | fades, or glides to its new place |
 | Another step of setup, Jobs and Log | 160 ms | as another page |
-| Another page | 160 ms | the page that is seen goes over straight into the new one, never through an empty ground (in the dark that is a black flash); the mark under its name slides there at the same time |
+| Another page | 160 ms | the page that is seen goes over straight into the new one, never through an empty ground (in the dark that is a black flash); the mark under its name slides there at the same time, and fades over the empty gap to Extras and Settings |
 | A panel, a list, rows that come and go | 200 ms | the parts glide, new ones fade in, what goes is gone after 60 % of the time |
 | Light and dark | 200 ms | the whole window goes over into its new colours |
-| To the full screen and back, window or video | 230 ms | grows from its place and returns there |
+| To the full screen and back, window or video | 230 ms | grows from its place and returns there; whoever clicks, types or scrolls has the window at once |
 | Activity | 250 ms | slides over the page; the page's parts go along (words in the middle of a box too), a video gets its new size on the way |
 
 - Fast at the start, soft at the end. No bounce, no glow, nothing that loops, nothing at start-up.
