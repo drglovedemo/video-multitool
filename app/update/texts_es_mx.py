@@ -42,7 +42,8 @@ STEP_READY = 'Lista: presiona Reiniciar ahora para terminar'
 
 # ----- the restart question -----
 RESTART_TITLE = 'Actualización lista'
-RESTART_QUESTION = 'La versión {version} está lista. ¿Reiniciar ahora para terminar de actualizar?'
+RESTART_QUESTION = ('La versión {version} está lista. ¿Reiniciar ahora para terminar de actualizar? Si algo sale mal, se regresa la '
+                    'versión {old}.')
 BUTTON_LATER = 'Más tarde'
 
 # ----- the bottom bar -----

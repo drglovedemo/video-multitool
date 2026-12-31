@@ -17,6 +17,7 @@ from . import texts
 
 class Computer(Section):
     key, icon = 'computer', 'monitor'
+    texts = (texts,)
 
     def name(self) -> str:
         return shared.WINDOWS if system.IS_WINDOWS else shared.MAC if system.IS_MAC else shared.COMPUTER
@@ -58,7 +59,10 @@ class Computer(Section):
         return joined(on) or shared.NOTHING_ON, 'dim'
 
     def shown(self):
-        self._show_switched_off()                  # it may have been changed in Task Manager meanwhile
+        """All of it may have been changed outside the app meanwhile."""
+        if self.open_with_setup.isEnabled():        # else it is just being set up
+            self._show_open_with_state()
+        self._show_start_state()
         self.start_note.setVisible(bool(self.start_note.text()))
 
     # ----- opening video files -----
@@ -68,9 +72,9 @@ class Computer(Section):
         self.changed.emit()
 
     def _show_open_with_state(self):
-        """Windows: say whether it is set up for this folder. (A Mac has nothing to read back.)"""
+        """Windows: say whether it is set up for this folder. (A Mac has nothing to read back: what was done since the start.)"""
         if system.IS_MAC:
-            self._say_open_with(texts.OPEN_WITH_MAC_ABOUT)
+            self._say_open_with(texts.OPEN_WITH_MAC_DONE if self.open_with_state == 'on' else texts.OPEN_WITH_MAC_ABOUT)
         elif system.IS_WINDOWS:
             try:
                 self.open_with_state = fileassoc.windows_state()
@@ -113,8 +117,8 @@ class Computer(Section):
 
     # ----- start and close -----
     def _show_start_state(self):
-        if not tray.available():
-            self.start_note.setText(texts.NO_TRAY)
+        self.start_note.setText('' if tray.available() else texts.NO_TRAY)
+        set_role(self.start_note, 'dim')
         if not system.IS_WINDOWS:
             return
         try:
@@ -145,8 +149,13 @@ class Computer(Section):
         try:
             autostart.turn_on() if on else autostart.turn_off()
         except OSError as error:
+            self.start_with_windows.blockSignals(True)          # it says how things are, not what was wanted
+            self.start_with_windows.setChecked(not on)
+            self.start_with_windows.blockSignals(False)
             self.start_note.setText(texts.START_CHANGE_FAILED.format(error=error))
+            set_role(self.start_note, 'error')
             self.start_note.setVisible(True)
+            self.changed.emit()
             return
         self.start_note.setText('')
         self._show_switched_off()

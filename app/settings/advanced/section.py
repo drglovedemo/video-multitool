@@ -46,7 +46,9 @@ def program_report() -> dict[str, tuple[bool, str]]:
 
 class Advanced(Section):
     key, icon = 'advanced', 'terminal'
+    texts = (texts,)
     programs_checked = Signal(int, object)      # check number, program_report()
+    programs_looked = Signal(list)              # the programs that are not there, from a quick look (on any thread)
 
     def name(self) -> str:
         return shared.ADVANCED
@@ -57,6 +59,7 @@ class Advanced(Section):
         self.checked_once = False
         self.missing: list[str] | None = None       # the programs that are missing or do not start; None: not known yet
         self.programs_checked.connect(self.show_programs)
+        self.programs_looked.connect(self._looked)
         self.installs = self.page.installs
         self.installs.changed.connect(self._installs_changed)
         self._installing: set[str] = set()
@@ -79,6 +82,21 @@ class Advanced(Section):
     def shown(self):
         if not self.checked_once:
             self.check_programs(after=self.page.coming_in())        # programs that start now would hold the page up
+        else:
+            threading.Thread(target=self._look, name='check-programs', daemon=True).start()
+
+    def _look(self):
+        """Are they still where they were, or there again? Nothing is started for that."""
+        gone = programs.missing()
+        try:
+            self.programs_looked.emit(gone)
+        except RuntimeError:            # the window was closed meanwhile
+            pass
+
+    def _looked(self, gone: list):
+        """Asked again in full only if that is not what the page says."""
+        if self.missing is not None and set(gone) != set(self.missing) - self.installs.broken:
+            self.check_programs()
 
     # ----- programs -----
     def _build_programs(self, group):
@@ -101,6 +119,7 @@ class Advanced(Section):
             edit.setToolTip(texts.PATH_TIP)
             edit.setFixedWidth(PATH_WIDTH)
             edit.editingFinished.connect(self.save_paths)
+            self.typed[edit] = lambda n=name: (self.settings.get('tool_paths') or {}).get(n, '')
             self.paths[name] = edit
             browse = button(texts.BUTTON_BROWSE, lambda _=False, n=name: self.pick_exe(n), 'outlined', icon='folder')
             browse.setAccessibleName(texts.BROWSE_NAME.format(name=name))
@@ -154,8 +173,8 @@ class Advanced(Section):
     def show_programs(self, number: int, report: dict):
         if number != self._check_number:        # an older check finished after a newer one started
             return
-        self.installs.set_broken(name for name in programs.NEEDED
-                                 if not report[name][0] and programs.find(name) is not None)
+        self.missing = [name for name in programs.NEEDED if not report[name][0]]
+        self.installs.set_broken(name for name in self.missing if programs.find(name) is not None)
         for name in programs.NEEDED:
             ok, text = report[name]
             if ok:
@@ -166,7 +185,6 @@ class Advanced(Section):
             set_problem(self.program_rows[name], not ok)
         self.show_install_buttons()
         # The summary row: both found, or what's missing; then it folds out by itself.
-        self.missing = [name for name in programs.NEEDED if not report[name][0]]
         self.programs_summary.setText(texts.PROGRAMS_MISSING if self.missing else texts.PROGRAMS_ALL_FOUND)
         set_role(self.programs_summary, 'error' if self.missing else 'ok')
         if self.missing:

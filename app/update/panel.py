@@ -5,7 +5,7 @@ from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QHBoxLayout, QMessageBox, QProgressBar, QTextBrowser, QWidget
 
-from core import shown_version
+from core import __version__, shown_version
 from core.widgets import SettingRow, button, keep_until_closed, label, set_icon, set_role
 
 from ..parts import StatusLabel, box_icon
@@ -127,7 +127,7 @@ def ask_restart(parent, updates: runner.Updates) -> QMessageBox:
     Settings → General."""
     version = updates.prepared.release.version if updates.prepared else ''
     box = QMessageBox(QMessageBox.Icon.Question, texts.RESTART_TITLE,
-                      texts.RESTART_QUESTION.format(version=version), parent=parent)
+                      texts.RESTART_QUESTION.format(version=version, old=__version__), parent=parent)
     restart = box.addButton(texts.BUTTON_RESTART, QMessageBox.ButtonRole.AcceptRole)
     box.addButton(texts.BUTTON_LATER, QMessageBox.ButtonRole.RejectRole)
     box.setDefaultButton(restart)

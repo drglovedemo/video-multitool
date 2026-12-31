@@ -1,13 +1,13 @@
 """Publish the GitHub release of the version on ``main`` in one step (docs/packaging.md, "Publishing a release"). On a Windows PC:
 
-    python packager/release.py <mac-run-id> [--target <commit>]
+    python packager/release.py <mac-run-id> [--target <commit>] [--notes <file>]
 
 The Mac app comes from a green **Mac** run (GetMac) that ran all tests and then built the app. The Windows app is built here
 (packager/windows_build.py), unless it already was from the same files. Both must be made of exactly the target's files (default:
 ``origin/main``); a branch's run counts when its files are the same. It zips the Windows folder with ``Video Multitool/`` at the top (what the
-self-update expects), uses the CHANGELOG entries since the last published version as the notes, publishes ``v.<version>`` (a normal,
-stable release) on the target and checks that the self-update finds it. Prints a few short lines; stops with a plain message if
-anything is off. Needs ``gh`` signed in. Not part of the app.
+self-update expects), uses the CHANGELOG entries since the last published version as the notes (or the text in ``--notes``), publishes
+``v.<version>`` (a normal, stable release) on the target and checks that the self-update finds it. Prints a few short lines; stops with a plain
+message if anything is off. Needs ``gh`` signed in. Not part of the app.
 """
 from __future__ import annotations
 
@@ -116,9 +116,11 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument('run_id')
     parser.add_argument('--target', default='origin/main')
+    parser.add_argument('--notes', type=Path, help='a file with the text of the release, in place of the CHANGELOG entries')
     args = parser.parse_args()
     from core import __version__ as version
     from app.update import releases
+    own_notes = args.notes.read_text('utf-8').strip() + '\n' if args.notes else ''         # first: a wrong name is not found out at the end
 
     run('git', 'fetch', '-q', '--tags', 'origin', retries=4)
     target = run('git', 'rev-parse', args.target)
@@ -142,7 +144,7 @@ def main() -> None:
         if not mac.is_file():
             sys.exit(f'The Mac download has no {mac.name}.')
         zip_windows(app, windows)
-        (work / 'notes.md').write_bytes(notes(version, published).encode('utf-8'))
+        (work / 'notes.md').write_bytes((own_notes or notes(version, published)).encode('utf-8'))
         run('gh', 'release', 'create', tag, '--target', target, '--title', f'{APP_NAME} {tag}',
             '--notes-file', str(work / 'notes.md'), str(windows), str(mac), retries=2)
 

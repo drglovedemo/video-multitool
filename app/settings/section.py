@@ -3,8 +3,9 @@ are found by."""
 from __future__ import annotations
 
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QLineEdit, QWidget
 
+from core import language
 from core.widgets import SettingGroup, SettingRow, Switch
 
 
@@ -13,6 +14,7 @@ class Section(QObject):
     sections share (``installs``, ``open_setup``); another section is never asked."""
     key = ''                        # its name in the code; the title follows the language
     icon = ''                       # core.icons
+    texts = ()                      # the modules its titles and words are from
     changed = Signal()              # something in ``now`` changed, other than a setting
 
     def __init__(self, page):
@@ -22,6 +24,7 @@ class Section(QObject):
         self.groups: list[SettingGroup] = []
         self.words: dict[SettingRow, str] = {}      # other words a row is found by; they are never shown
         self.absent: set[SettingRow] = set()        # rows this computer has no use for: never shown, never found
+        self.typed: dict[QLineEdit, object] = {}    # its text boxes -> () -> what is saved
         self.build()
 
     def name(self) -> str:
@@ -36,6 +39,24 @@ class Section(QObject):
 
     def shown(self):
         """The Settings page was opened (also when it was there before): what may have changed outside the app is looked at again."""
+
+    # ----- for the overview -----
+    def found_by(self, row: SettingRow) -> str:
+        """The row's other words, and its title and words in the other language: who has the app in English may look for "modo oscuro"."""
+        said = {row.title.text(), self.words[row]}
+        for module in self.texts:
+            for key, english in language.english(module.__name__).items():
+                if isinstance(english, str) and english and getattr(module, key) in said:
+                    said = said | {english, getattr(language.translation(module.__name__), key, '')}
+        return ' '.join(said)
+
+    def take_back(self, box) -> bool:
+        """Esc in one of its text boxes: what was typed and is not in use yet gives way to what is saved. False: there was nothing."""
+        saved = self.typed.get(box)
+        if saved is None or box.text() == saved():
+            return False
+        box.setText(saved())
+        return True
 
     # ----- making rows -----
     def group(self, heading: str = '') -> SettingGroup:

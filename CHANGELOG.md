@@ -31,6 +31,16 @@ breaking change raises MINOR.
 - Join keeps its list until the next start.
 - Far fewer words on every page.
 
+## v.0.11.1 — 2026-12-30
+
+A second look at the new Settings found these, all put right:
+- With **Reopen the last list** switched off, the last list stays saved. It is there again when you switch it on, as long as you added nothing in between.
+- **Esc** in a text box of Settings takes back what you typed. It used to save the half-typed folder on the way out. In a search, Esc ends the search from anywhere.
+- The first page of Settings says right away when the video engine is gone, or back. "Open Settings" in the details of a failed job leads straight to it.
+- **Find a setting** knows the words of both languages, whichever the app is in.
+- If "Start with Windows" cannot be changed, its switch shows how things really are.
+- Some useful words are back, such as that the app starts hidden in the tray, and that the old version returns if an update goes wrong.
+
 ## v.0.11.0 — 2026-12-30
 
 **A new Settings**

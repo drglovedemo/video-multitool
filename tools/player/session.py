@@ -52,7 +52,8 @@ class Session(QObject):
         saved = ctx.settings.section('player', logic.DEFAULTS)
         self._list = remember.ListFile(ctx.settings.path.with_name(remember.NAME), ctx.log)
         listed = self._list.load(ctx.settings)
-        if ctx.settings.get(REOPEN_LIST) is False:      # (the list is saved all the same: switched on again, the last one is there)
+        self._list_waits = ctx.settings.get(REOPEN_LIST) is False       # the last list is not shown, and stays saved until there is another
+        if self._list_waits:
             listed = {}
         self.queue = logic.Queue()
         self.queue.restore({**saved, 'queue': [], 'current': -1, **listed})
@@ -196,6 +197,7 @@ class Session(QObject):
         before = self._state()
         new, already = self.queue.add(result.files)
         if new:
+            self._list_waits = False
             self._history.note(before)
             if rest and self._together:
                 before_them = [entry for entry in self.queue.entries if entry not in new]
@@ -889,7 +891,9 @@ class Session(QObject):
         self._save_soon.stop()
         if self._closed:                            # what was saved then is right; now nothing is open any more
             return
-        self.ctx.settings.update_section('player', repeat=self.queue.repeat, shuffle=self.queue.shuffle, position=round(self.position, 3),
+        self._list_waits = self._list_waits and not len(self.queue)
+        place = {} if self._list_waits else {'position': round(self.position, 3)}
+        self.ctx.settings.update_section('player', repeat=self.queue.repeat, shuffle=self.queue.shuffle, **place,
                                          volume=self.volume, volume_scale=logic.VOLUME_SCALE, muted=self.muted, equalizer=self.equalizing,
                                          gains=self.gains, own=self.own, speed=self.speed, language=self._language, folder=self.folder)
         if self._list_changed:
