@@ -198,23 +198,55 @@ def _stale(registry, offered, values) -> list[str]:
 
 
 def _changes(registry, on, label, icon) -> tuple[list[str], list[Value]]:
-    """What has to go and what has to be written so that exactly these entries are on, all of them for this copy of the app."""
+    """What has to go and what has to be written so that exactly these entries are on, all of them for this copy of the app. A page that could not be
+    loaded this time keeps its lines as they are."""
     offered = entries(label)
     chosen = [entry for entry in offered if entry.id in on]
     values = _values(chosen, _names(offered), icon or windows_paths()[2]) if chosen else []
+    broken = {loaded.name for loaded in pages.discover() if loaded.spec is None and loaded.error} & set(on)
+    if broken:
+        values = _with_broken(registry, values, broken)
     return _stale(registry, offered, values), [value for value in values if registry.get(value.key, value.name) != value.data]
 
 
+def _with_broken(registry, values, broken: set[str]) -> list[Value]:
+    """``values``, and with them what stands there for these pages."""
+    listed = {(value.key, value.name): value for value in values}
+    for key in (RECORD, *(rf'{place}\{MENU}' for place in _places())):
+        kept = [name for name in (registry.get(key, HOLDS) or '').split() if _id(name) in broken]
+        if not kept:
+            continue
+        there = listed.get((key, HOLDS))
+        listed[key, HOLDS] = Value(key, HOLDS, ' '.join(dict.fromkeys([*(there.data.split() if there else []), *kept])))
+        lines = [rf'{place}\{_alone(name)}' for name in kept for place in _places()] if key == RECORD else [rf'{key}\{INSIDE}\{name}' for name in kept]
+        for line in lines:
+            for where, name in ((line, ''), (line, 'Icon'), (line, 'MultiSelectModel'), (rf'{line}\command', '')):
+                if (data := registry.get(where, name)) is not None:
+                    data = this_command(_id(line.rpartition('\\')[2].removeprefix(f'{identity.APP_ID}.To.'))) if where != line else data      # (it may have moved)
+                    listed.setdefault((where, name), Value(where, name, data))
+        for name in ('MUIVerb', 'ExtendedSubCommandsKey', 'Icon', 'MultiSelectModel') if key != RECORD else ():
+            if (data := registry.get(key, name)) is not None:
+                listed.setdefault((key, name), Value(key, name, data))
+    return list(listed.values())
+
+
 def _write(registry, on, label=None, icon=None) -> bool:
-    """Returns whether anything had to change."""
+    """Returns whether anything had to change. It can be cut short at any moment (the app is closed, the power goes): first the names of the old and
+    the new lines are noted together, then the new ones are written, then the old ones go, and only then the names of the new ones stand alone. So
+    nothing is left behind that nobody knows, and ``keep_up`` finishes it at the next start with everything that was on."""
     stale, values = _changes(registry, on, label, icon)
-    before = _recorded(registry)
-    both = sorted({*before, *(name for value in values if value.key == RECORD for name in value.data.split())})
-    if both != before:                                  # first of all, so that whatever cuts this short leaves nothing behind that nobody knows
-        registry.set(Value(RECORD, HOLDS, ' '.join(both)))
+    names = [value for value in values if value.name == HOLDS]
+    for value in names:
+        before = (registry.get(value.key, HOLDS) or '').split()
+        both = list(dict.fromkeys([*before, *value.data.split()]))
+        if both != before:
+            registry.set(Value(value.key, HOLDS, ' '.join(both)))
+    for value in values:
+        if value.name != HOLDS:
+            registry.set(value)
     for key in stale:
         registry.delete_tree(key)
-    for value in values:
+    for value in names:
         registry.set(value)
     for place in _places() if stale else ():            # what is left of a type nobody else has an entry for
         registry.delete_if_empty(place)
@@ -259,7 +291,7 @@ def keep_up(label: str | None = None, registry=None) -> bool:
     registry = registry or default_registry()
     with _writing:
         found = _found(registry, entries())
-        if not found or any(commands != {this_command(entry)} for entry, commands in found.items()):
+        if not found or any(commands - {'', this_command(entry)} for entry, commands in found.items()):      # ('': a write that was cut short)
             return False
         return _write(registry, set(found), label)
 
@@ -274,7 +306,7 @@ def keep_up_in_background():
             keep_up()
         except OSError as error:
             applog.write(f'The lines in Explorer could not follow: {error}')
-    threading.Thread(target=work, name='right-click-words', daemon=True).start()
+    threading.Thread(target=work, name='right-click-words').start()         # no daemon: the app ends when it is done, well under a second
 
 
 def follow(saved) -> None:

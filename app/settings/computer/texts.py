@@ -1,6 +1,7 @@
 """Texts of Settings, Windows (or Mac), also for ``app/fileassoc.py``. The WORDS are what else people may type to find a row; they are
 never shown."""
 from core import language
+from core.language import Plural
 
 OPEN_WITH = 'Open video files with Video Multitool'
 OPEN_WITH_WORDS = 'default app player double-click associate association explorer finder extension'
@@ -20,7 +21,7 @@ OPEN_WITH_REMOVED = 'Removed. Other apps were not changed.'
 RIGHT_CLICK = 'Right-click menu'
 RIGHT_CLICK_WORDS = 'explorer context menu shell folder playlist player add send'
 RIGHT_CLICK_MORE = 'In Windows 11 under “Show more options”, or with Shift + right-click.'
-RIGHT_CLICK_ON = '{count} on'
+RIGHT_CLICK_ON = Plural('{count} on', '{count} on')
 RIGHT_CLICK_OFF = 'Off'
 RIGHT_CLICK_QUEUE = 'Add to queue'
 RIGHT_CLICK_LABEL = 'Add to Video Multitool’s queue'

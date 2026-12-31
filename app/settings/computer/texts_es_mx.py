@@ -1,4 +1,6 @@
 """Spanish (Mexico) texts of ``app/settings/computer/texts.py``."""
+from core.language import Plural
+
 
 OPEN_WITH = 'Abrir archivos de video con Video Multitool'
 OPEN_WITH_WORDS = 'app predeterminada reproductor doble clic asociar explorador finder extensión'
@@ -18,7 +20,7 @@ OPEN_WITH_REMOVED = 'Listo. Las otras apps no cambiaron.'
 RIGHT_CLICK = 'Menú del clic derecho'
 RIGHT_CLICK_WORDS = 'explorador menú contextual carpeta lista reproductor añadir enviar'
 RIGHT_CLICK_MORE = 'En Windows 11, en “Mostrar más opciones” o con Mayús + clic derecho.'
-RIGHT_CLICK_ON = '{count} activas'
+RIGHT_CLICK_ON = Plural('{count} activa', '{count} activas')
 RIGHT_CLICK_OFF = 'Apagado'
 RIGHT_CLICK_QUEUE = 'Agregar a la cola'
 RIGHT_CLICK_LABEL = 'Agregar a la cola de Video Multitool'

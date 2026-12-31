@@ -249,6 +249,77 @@ def test_what_was_cut_short_can_still_be_taken_away(reg, isolated_settings, monk
     assert reg.values == {}
 
 
+class Cut(BaseException):
+    """The app was closed, or the power went: nothing more is written."""
+
+
+@pytest.mark.parametrize('together', [True, False])
+@pytest.mark.parametrize('what', ['another order', 'grouped or not'])
+def test_a_change_that_is_cut_short_anywhere_is_finished_at_the_next_start(reg, isolated_settings, monkeypatch, together, what):
+    """Everything that was on is on again, in the new order, and nothing of the old lines is left."""
+    chosen = [entry.id for entry in rightclick.entries()][:4]
+    isolated_settings.set(rightclick.GROUP, together)
+    switch_on(reg, *chosen)
+    before = dict(reg.values)
+
+    def change():
+        if what == 'another order':
+            line = [entry.id for entry in rightclick.entries() if entry.id != 'queue']
+            isolated_settings.set(rightclick.ORDER, {'bar': line[::-1], 'extras': []})
+        else:
+            isolated_settings.set(rightclick.GROUP, not together)
+    change()
+    rightclick.write_again(reg)
+    after, real = dict(reg.values), (FakeRegistry.set, FakeRegistry.delete_tree)
+    steps, number = 1, 0
+    while number < steps:
+        reg.values = dict(before)
+        done = [0]
+
+        def counted(function):
+            def step(self, *args):
+                if done[0] >= number:
+                    raise Cut
+                done[0] += 1
+                function(self, *args)
+            return step
+        with monkeypatch.context() as power:
+            power.setattr(FakeRegistry, 'set', counted(real[0]))
+            power.setattr(FakeRegistry, 'delete_tree', counted(real[1]))
+            try:
+                rightclick.write_again(reg)
+                break
+            except Cut:
+                pass
+        rightclick.keep_up(registry=reg)
+        assert reg.values == after, number
+        number += 7                                     # (about five hundred steps: every seventh)
+        steps = number + 1
+    assert number > 20
+
+
+@using('trim', 'convert', 'join')
+@pytest.mark.parametrize('together', [True, False])
+def test_a_page_that_does_not_load_once_keeps_its_line(reg, isolated_settings, monkeypatch, together):
+    isolated_settings.set(rightclick.GROUP, together)
+    switch_on(reg, 'trim', 'convert')
+    before, found = dict(reg.values), pages.discover()
+    with monkeypatch.context() as broken:
+        broken.setattr(pages, 'discover', lambda: [pages.LoadedTool('trim', None, 'it broke') if one.name == 'trim' else one for one in found])
+        rightclick.keep_up(registry=reg)
+        switch_on(reg, 'join')
+        moved(broken, 'new.exe')
+        rightclick.write_again(reg)
+        assert any('--to trim' in str(value) and 'new.exe' in str(value) for value in reg.values.values())
+        assert not any(str(PROGRAM) in str(value) for (key, _name), value in reg.values.items() if key.endswith('\\command'))
+    rightclick.write_again(reg)
+    assert {entry for entry, state in rightclick.states(reg).items() if state == 'on'} == {'trim', 'convert', 'join'}
+    rightclick.turn_off(reg, 'join')
+    assert reg.values == before
+    rightclick.turn_off(reg)
+    assert reg.values == {}
+
+
 @using('trim', 'convert')
 @pytest.mark.parametrize('on', [('trim',), ('queue', 'trim', 'convert')])
 def test_after_a_move_the_same_call_puts_all_of_them_right(reg, monkeypatch, on):

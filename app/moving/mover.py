@@ -155,13 +155,13 @@ class Mover(QObject):
         self.failed.emit('')
         self.changed.emit()
 
-    def go(self, **options) -> bool:
-        """The window is closed and no other start is listened to. False: this copy must come back; the note tells it why."""
+    def go(self, also=(), **options) -> bool:
+        """``also``: files for a page that came at the last moment. The window is closed and no other start is listened to. False: this copy must come back; the note tells it why."""
         from . import work
         ready = self.ready
         try:
             said = work.put_in_place(ready, self.then)
-            if work.start_there(ready, said, **options):
+            if work.start_there(ready, said, also=also, **options):
                 return True
             why = texts.DID_NOT_START
         except MultitoolError as error:

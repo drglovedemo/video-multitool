@@ -290,6 +290,37 @@ def test_a_file_that_is_gone_is_named(window, tmp_path):
 
 
 @using('trim')
+def test_when_the_answer_is_a_restart_the_files_go_along(qtbot, window, two, monkeypatch):
+    from app import window as module
+    started = []
+    monkeypatch.setattr(window.tool_widget('trim'), 'accept_files', lambda files: pytest.fail('the old copy took them'))
+    monkeypatch.setattr(module.launch, 'start_new_copy', started.append)
+    monkeypatch.setattr(MainWindow, '_quit_application', lambda self: None)
+    question = QDialog(window)
+    question.setModal(True)
+    question.show()
+    right_click(window, 'trim', two)
+    qtbot.waitUntil(lambda: len(window._files_wait) == 1, timeout=5000)
+    question.reject()
+    assert window.restart_app()
+    qtbot.wait(300)
+    assert started == [[handover.TO, 'trim', *two]] and handover.files_in(started[0]) == [str(path) for path in two] and handover.page_in(started[0]) == 'trim'
+
+
+@using('trim')
+def test_files_that_come_just_before_an_update_wait_for_the_new_copy(qtbot, window, two, monkeypatch):
+    given = []
+    monkeypatch.setattr(window.tool_widget('trim'), 'accept_files', given.append)
+    window.settings_page.updates.finishing = True
+    right_click(window, 'trim', two)
+    qtbot.wait(300)
+    assert given == [] and window.carried()[:2] == [handover.TO, 'trim']
+    window.settings_page.updates.finishing = False                  # it did not come to that
+    qtbot.waitUntil(lambda: given == [two], timeout=5000)
+    assert window.carried() == []
+
+
+@using('trim')
 def test_while_a_question_is_open_the_files_wait_for_the_answer(qtbot, window, two, monkeypatch):
     given = []
     monkeypatch.setattr(window.tool_widget('trim'), 'accept_files', given.append)
