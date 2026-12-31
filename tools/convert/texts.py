@@ -4,6 +4,7 @@ from core.language import Plural
 
 TITLE = 'Convert'
 DESCRIPTION = 'Make videos smaller or change their format'
+EXPLORER = 'Convert with Video Multitool'
 
 # ----- the command line -----
 PRESETS = {'smaller': 'Smaller', 'phone': 'Phone', 'discord': 'Discord', 'tv': 'TV', 'custom': 'Custom'}

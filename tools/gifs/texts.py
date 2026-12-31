@@ -5,6 +5,7 @@ from core.language import Plural
 
 TITLE = 'GIFs & frames'
 DESCRIPTION = 'GIFs, pictures and picture sheets from a video'
+EXPLORER = 'Make a GIF with Video Multitool'
 
 # ----- nothing open -----
 DROP_HERE = 'Drop a video here'

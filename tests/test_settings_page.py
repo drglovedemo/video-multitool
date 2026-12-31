@@ -6,7 +6,7 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QCheckBox, QGroupBox
 
-from app import selftest, window_texts
+from app import rightclick, selftest, window_texts
 from app.settings.advanced import section as advanced
 from app.settings.files import texts as files_texts
 from app.settings.general import texts as general_texts
@@ -45,7 +45,7 @@ def test_settings_are_grouped_rows_with_switches_not_boxes(window):
                      computer_texts.TELL_WHEN_DONE],
         'advanced': [advanced_texts.PROGRAMS, advanced_texts.VIDEOS_AT_ONCE, advanced_texts.RUN_TESTS]}
     assert page.findChildren(QGroupBox) == [] and page.findChildren(QCheckBox) == []
-    assert all(switch.accessibleName() for switch in page.findChildren(Switch)) and len(page.findChildren(Switch)) == 12
+    assert all(switch.accessibleName() for switch in page.findChildren(Switch)) and len(page.findChildren(Switch)) == 12 + len(rightclick.entries())
     assert page.overview.maximumWidth() == 860
 
 

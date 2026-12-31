@@ -3,6 +3,7 @@ from core.language import Plural
 
 TITLE = 'Reproductor'
 DESCRIPTION = 'Mira videos y escucha música'
+EXPLORER = 'Reproducir con Video Multitool'
 
 # ----- nothing open -----
 DROP_HERE = 'Arrastra aquí videos o música'

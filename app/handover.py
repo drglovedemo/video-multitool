@@ -27,6 +27,7 @@ from . import focus
 
 NAME_ENV = identity.ENV_INSTANCE          # another name for the socket (tests, a test copy of the app)
 QUEUE = '--queue'                         # on the command line: the files after it only join the Player's queue
+TO = '--to'                               # ... and '--to trim': they go to that page
 CONNECT_S = 1.0                           # reaching the running copy
 BUSY_S = 10.0                             # ... while it is there but many others hand their files over too (Windows)
 REPLY_S = 3.0                             # waiting for its "ok" (it has the files)
@@ -52,20 +53,34 @@ def _user() -> str:
 
 
 def files_in(args) -> list[str]:
-    """What the command line asks to open, in full: the running copy has another folder."""
+    """What the command line asks to open, in full: the running copy has another folder. Files for one page (``TO``) also when they are not
+    there any more: the window says so."""
+    if TO in args:
+        after = args.index(TO) + 1
+        return [os.path.abspath(arg) for arg in (*args[:after], *args[after + 1:]) if arg and not arg.startswith('--')]
     return [os.path.abspath(arg) for arg in args if os.path.exists(arg)]
 
 
-def message(paths, queue: bool = False, leave: bool = False) -> bytes:
+def page_in(args) -> str:
+    """The id of the page the files are for; '' when the command line names none, '?' when the name was left out."""
+    if TO not in args:
+        return ''
+    after = args[args.index(TO) + 1:]
+    return after[0] if after and after[0] else '?'
+
+
+def message(paths, queue: bool = False, leave: bool = False, page: str = '') -> bytes:
     """One JSON line: the files and when this copy started (``Incoming`` uses it to keep a selection together).
-    ``queue``: they only join the end of the queue. ``leave``: the running copy is asked to close. A packaged copy that was started without
-    files says which one it is."""
+    ``queue``: they only join the end of the queue. ``page``: they are for this page. ``leave``: the running copy is asked to close. A packaged
+    copy that was started without files says which one it is."""
     try:
         from _json import encode_basestring_ascii as quoted         # what json itself writes text with, without the rest of json and re
     except ImportError:
         from json import dumps as quoted
     files = ', '.join(quoted(str(path)) for path in paths)
     more = ', "queue": true' if queue else ', "leave": true' if leave else ''
+    if page:
+        more += f', "to": {quoted(page)}'
     if not files and not more and getattr(sys, 'frozen', False):
         more = f', "from": {quoted(sys.executable)}'
     return f'{{"files": [{files}], "started": {system.process_started()!r}{more}}}\n'.encode()
@@ -81,17 +96,17 @@ def socket_path(name: str) -> str | None:
 def first(args) -> bool:
     """The whole hand-over for a command line. True: the running copy has the files, quit now. False: start normally. The packaged Windows
     program asks this as its very first step, and ``app.main`` once more: another copy may have started listening by then."""
-    files, queue = files_in(args), QUEUE in args
-    if not files and not queue and _older_one_runs(args):
+    files, queue, page = files_in(args), QUEUE in args, page_in(args)
+    if not files and not queue and not page and _older_one_runs(args):
         return False                                    # ``app.main`` asks what to do about it
-    if send(files, queue=queue):
+    if send(files, queue=queue, page=page):
         return True
     if not system.IS_WINDOWS or _starts_first():
         return False
     end = time.monotonic() + START_S
     while time.monotonic() < end:                       # another copy is just starting, for the same selection perhaps
         time.sleep(0.02)
-        if send(files, queue=queue):
+        if send(files, queue=queue, page=page):
             return True
         if _starts_first():                             # it gave up, or cannot listen
             return False
@@ -179,10 +194,10 @@ def _ask_to_leave(name: str) -> str:
         return ''
 
 
-def send(paths, name: str | None = None, queue: bool = False) -> bool:
+def send(paths, name: str | None = None, queue: bool = False, page: str = '') -> bool:
     """Give the running copy ``paths`` (an empty list brings its window forward). True: it has them, quit now."""
     name = name or server_name()
-    data = message(paths, queue)
+    data = message(paths, queue, page=page)
     if not queue:
         focus.allow_foreground()             # this copy was just started by a click: the running one may take the front
     if system.IS_WINDOWS:

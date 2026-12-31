@@ -4,6 +4,7 @@ from core.language import Plural
 
 TITLE = 'Library'
 DESCRIPTION = 'Your videos and their details'
+EXPLORER = 'Open in Video Multitool’s Library'
 
 # ----- the line at the top -----
 SEARCH = 'Search'

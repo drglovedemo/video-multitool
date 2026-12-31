@@ -2,6 +2,7 @@
 
 TITLE = 'Quitar datos privados'
 DESCRIPTION = 'Copias sin lugar, aparato, fechas ni nombres'
+EXPLORER = 'Quitar datos privados con Video Multitool'
 
 # ----- the command line -----
 CHOOSE = 'Elegir archivos…'

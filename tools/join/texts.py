@@ -4,6 +4,7 @@ from core.language import Plural
 
 TITLE = 'Join'
 DESCRIPTION = 'Put clips together into one video'
+EXPLORER = 'Join with Video Multitool'
 
 # ----- the command line -----
 JOIN = 'Join'

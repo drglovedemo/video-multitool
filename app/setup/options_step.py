@@ -92,8 +92,9 @@ def options(settings, new: bool, mover=None) -> list[Option]:
                             note=_opens_now() or (texts.OPEN_WITH_THEN if system.IS_WINDOWS else texts.OPEN_WITH_THEN_MAC)))
     if system.IS_WINDOWS:
         line = texts.RIGHT_CLICK_LABEL          # read now, in the language setup speaks: the change runs later
-        found.append(Option('right_click', texts.OPTION_RIGHT_CLICK, _state(rightclick.state),
-                            lambda on: rightclick.turn_on(line) if on else rightclick.turn_off()))
+        found.append(Option('right_click', texts.OPTION_RIGHT_CLICK, _state(lambda: rightclick.state(entry=rightclick.QUEUE_ID)),
+                            lambda on: rightclick.turn_on(line, entry=rightclick.QUEUE_ID) if on else rightclick.turn_off(entry=rightclick.QUEUE_ID),
+                            note=texts.RIGHT_CLICK_MORE))
     found.append(_saved(settings, 'reopen_list', REOPEN_LIST, texts.OPTION_REOPEN, True))
     return found
 

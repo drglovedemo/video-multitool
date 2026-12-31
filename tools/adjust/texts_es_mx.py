@@ -2,6 +2,7 @@
 
 TITLE = 'Ajustar'
 DESCRIPTION = 'Encuadra, gira, voltea, reduce; cambia velocidad o sonido'
+EXPLORER = 'Ajustar con Video Multitool'
 
 # ----- nothing open -----
 DROP_HERE = 'Arrastra aquí un video'

@@ -364,7 +364,7 @@ def test_a_second_start_waits_for_the_new_copy_and_hands_its_files_over(running,
     from app import main
     answers, sent = iter([True, True, True, False]), []
     monkeypatch.setattr(note, 'under_way', lambda folder: next(answers))
-    monkeypatch.setattr(handover, 'send', lambda files, queue=False: sent.append((files, queue)) or len(sent) == 2)
+    monkeypatch.setattr(handover, 'send', lambda files, queue=False, page='': sent.append((files, queue)) or len(sent) == 2)
     assert main.wait_while_moving(['a.mp4'], False) and sent == [(['a.mp4'], False)] * 2
     sent.clear()
     monkeypatch.setattr(note, 'under_way', lambda folder: False)

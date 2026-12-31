@@ -162,6 +162,28 @@ def test_the_menu_line_is_in_the_language_chosen_in_setup(qtbot, made, fake_run_
     assert computer_texts.RIGHT_CLICK_LABEL == 'Add to Video Multitool’s queue'           # the window keeps its language
 
 
+@windows
+def test_its_right_click_switch_is_the_queues_alone(qtbot, made, fake_run_registry, empty_path, windows_recipes):  # noqa: F811
+    """What was switched on in Settings for the pages stays, and is not shown here as "Add to queue"."""
+    pages = [entry.id for entry in rightclick.entries() if entry.id != 'queue'][:3]
+    for page in pages:
+        rightclick.turn_on(entry=page)
+
+    def on():
+        return [key for key, state in rightclick.states().items() if state == 'on']
+    _window, setup, step = reach(qtbot)
+    assert 'right_click' not in switched(step)
+    step.switches['right_click'].click()
+    carried_on(qtbot, setup, step)
+    assert on() == ['queue', *pages]
+    setup.back_button.click()
+    step = setup.options_step
+    assert 'right_click' in switched(step)
+    step.switches['right_click'].click()
+    carried_on(qtbot, setup, step)
+    assert on() == pages
+
+
 def test_a_mac_shows_only_what_it_has(qtbot, isolated_settings, monkeypatch):
     monkeypatch.setattr(options_step.system, 'IS_WINDOWS', False)
     monkeypatch.setattr(options_step.system, 'IS_MAC', True)

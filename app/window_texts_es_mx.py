@@ -86,6 +86,7 @@ SHORTCUTS_EVERYWHERE = 'En toda la app'
 # ----- the window's own messages -----
 PAGE_FAILED = 'No se pudo cargar la página “{name}”. Las demás páginas siguen funcionando.'
 NO_PAGE_TAKES = 'Ninguna página puede usar estos archivos.'
+NO_SUCH_PAGE = 'Esta versión de la app no tiene esa página. No se abrió ningún archivo.'
 LET_GO = 'Suelta para abrir en {page}'
 LET_GO_TO_TRY = 'Tipo de archivo desconocido. Suelta para probarlo en {page}'
 READY = 'Listo'

@@ -10,7 +10,7 @@ Finder may also start it, or send files to the copy already running. So:
 - ``Incoming`` gathers what arrives (the command line, other copies, the Mac's open-file events). The first file of a
   selection is handed on at once so it shows without delay; the rest of the selection follows in a sensible order (by
   folder, then by name, with numbers in number order) and joins it. Files that are only to join the queue (``--queue``, one copy per file
-  too) are gathered in the same way and handed on once.
+  too) or are for one page (``--to trim``) are gathered in the same way and handed on once.
 
 A copy first tries ``handover.send``, the same message through Python's own socket or pipe, before Qt is even
 loaded (about 0.13 s faster on the Mac). ``claim`` is the fallback and the way the first copy starts listening.
@@ -57,7 +57,7 @@ def weakly(method):
     return call
 
 
-def send(name: str, paths, queue: bool = False) -> bool:
+def send(name: str, paths, queue: bool = False, page: str = '') -> bool:
     """Give the running copy our files and process start time. Return True on handover."""
     if not queue:
         focus.allow_foreground()                 # see app.focus: lets the running copy take the front
@@ -65,7 +65,7 @@ def send(name: str, paths, queue: bool = False) -> bool:
     socket.connectToServer(name)
     if not socket.waitForConnected(CONNECT_MS):
         return False
-    socket.write(handover.message(paths, queue))
+    socket.write(handover.message(paths, queue, page=page))
     socket.flush()
     written = socket.waitForBytesWritten(CONNECT_MS) or socket.bytesToWrite() == 0
     if written:
@@ -86,7 +86,7 @@ def watch_file_open(app, incoming: 'Incoming') -> bool:
     return True
 
 
-def claim(paths, name: str | None = None, queue: bool = False) -> tuple[bool, QLocalServer | None]:
+def claim(paths, name: str | None = None, queue: bool = False, page: str = '') -> tuple[bool, QLocalServer | None]:
     """``(True, None)``: a running copy took ``paths``; this copy should quit. ``(False, server)``: this copy is the
     running one now and ``server`` listens for the next ones (None if it could not listen: the app still works, only a
     second start opens a second window)."""
@@ -95,7 +95,7 @@ def claim(paths, name: str | None = None, queue: bool = False) -> tuple[bool, QL
     lock.setStaleLockTime(LOCK_MS)
     locked = lock.tryLock(LOCK_MS)
     try:
-        if send(name, paths, queue):
+        if send(name, paths, queue, page):
             return True, None
         QLocalServer.removeServer(name)          # what a copy that crashed left behind (nobody answered)
         server = QLocalServer()
@@ -118,10 +118,14 @@ class Incoming(QObject):
     then runs). A copy started a second or two after, by another double-click, is a new selection. A file from Finder or
     the command line belongs to it when it arrives while the selection is still coming in. ``wake()`` brings the window
     forward when another copy starts without files. ``queued(paths)``: files that only join the end of the queue; they are gathered for
-    ``BATCH_MS`` and never touch a selection that is being opened. ``leave()``: see ``app.moving.meet``. With ``held=True`` nothing is handed on until ``release()`` (the
-    window exists)."""
+    ``BATCH_MS`` and never touch a selection that is being opened. ``coming(page)``, ``sent(page, paths)``: files for one page; the first is
+    said at once, and they are handed on together when no more have come for ``BATCH_MS``: a page that opens one file must get the first of all.
+    ``leave()``: see
+    ``app.moving.meet``. With ``held=True`` nothing is handed on until ``release()`` (the window exists)."""
     ready = Signal(list, bool)
     queued = Signal(list)
+    coming = Signal(str)
+    sent = Signal(str, list)
     wake = Signal()
     leave = Signal()                        # another copy, a newer one, asks this one to close
     came = Signal(str)                      # another copy was started without files: its program
@@ -137,6 +141,8 @@ class Incoming(QObject):
         self._timer.timeout.connect(self._flush)
         self._queued: list[str] = []
         self._queue_timer = QTimer(self, singleShot=True, interval=BATCH_MS, timeout=self._flush_queued)
+        self._for_pages: dict[str, list[str]] = {}
+        self._pages_timer = QTimer(self, singleShot=True, interval=BATCH_MS, timeout=self._flush_pages)
         self._buffers: dict[int, bytes] = {}
         self._last_handed: float | None = None          # when the current selection was handed on
         self._selection_first: float | None = None      # when its first copy started (or when it arrived)
@@ -162,6 +168,9 @@ class Incoming(QObject):
             self._begin([p for paths, _ in waiting for p in paths], min(started) if started else None)
         if self._queued:
             self._queue_timer.start()
+        for page in list(self._for_pages):
+            self.coming.emit(page)
+            self._pages_timer.start()
 
     def add(self, paths, started: float | None = None, queue: bool = False):
         """``started``: when the copy of the app that sent them started (None: the command line or Finder). ``queue``: see ``queued``."""
@@ -179,6 +188,15 @@ class Incoming(QObject):
             self._timer.start()                  # restarted by each arrival: the rest ends when they stop coming
         else:
             self._begin(paths, started)
+
+    def add_for(self, page: str, paths):
+        """Files for one page (``--to``)."""
+        first = page not in self._for_pages
+        self._for_pages.setdefault(page, []).extend(str(path) for path in paths)
+        if not self._held:
+            self._pages_timer.start()            # restarted by each arrival
+            if first:
+                self.coming.emit(page)
 
     def _belongs(self, started) -> bool:
         """Is a file arriving now part of the selection handed on last?"""
@@ -225,6 +243,7 @@ class Incoming(QObject):
             return
         line = data.split(b'\n', 1)[0]
         self._buffers[id(connection)] = b''
+        page = None
         try:
             message = json.loads(line.decode('utf-8'))
             files = message.get('files', [])
@@ -233,12 +252,15 @@ class Incoming(QObject):
             leave, program = message.get('leave') is True, message.get('from')
             if type(started) not in (int, float):
                 started = None
+            page = message.get('to')
         except (ValueError, AttributeError, UnicodeDecodeError):
             files, started, queue, leave, program = [], None, False, False, None
         busy = leave and not self.may_leave()
         connection.write(b'busy\n' if busy else b'ok\n')
         connection.flush()
-        if files:
+        if page and isinstance(page, str):
+            self.add_for(page, files)
+        elif files:
             self.add(files, started, queue)
         elif leave:
             (self.wake if busy else self.leave).emit()
@@ -261,3 +283,8 @@ class Incoming(QObject):
         queued, self._queued = self._queued, []
         if queued:
             self.queued.emit(in_order(queued))
+
+    def _flush_pages(self):
+        pages, self._for_pages = self._for_pages, {}
+        for page, paths in pages.items():
+            self.sent.emit(page, in_order(paths))

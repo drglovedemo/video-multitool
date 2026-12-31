@@ -12,7 +12,7 @@ from core.errors import MultitoolError
 from core.settings import TELL_WHEN_DONE
 from core.widgets import SettingRow, button, set_role
 
-from ... import autostart, fileassoc, focus, rightclick, startmenu, tray
+from ... import autostart, fileassoc, focus, startmenu, tray
 from ...moving import texts as moving_texts
 from ...moving.panel import MoveRow
 from ...openwith import standard
@@ -20,6 +20,7 @@ from ...parts import StatusLabel
 from .. import texts as shared
 from ..section import Section, joined, row_of
 from . import texts
+from .right_click import RightClickRow
 
 
 class Computer(Section):
@@ -51,13 +52,12 @@ class Computer(Section):
         else:
             self._say_open_with(texts.OPEN_WITH_MAC_ABOUT)
         # Explorer's right-click menu, and the Start menu with it Windows search (Windows only)
-        self.right_click = self.switch(group, texts.RIGHT_CLICK, False, self.set_right_click, words=texts.RIGHT_CLICK_WORDS,
-                                       here=system.IS_WINDOWS)
-        self.right_click_note = row_of(self.right_click).add_note(StatusLabel())
+        self.right_click_row = self.add(group, RightClickRow(self.settings, self.changed.emit, system.IS_WINDOWS), texts.RIGHT_CLICK_WORDS,
+                                        here=system.IS_WINDOWS)
+        self.right_click = self.right_click_row.switches['queue']       # "Add to queue", the one that setup has too
         self.start_menu = self.switch(group, texts.START_MENU, False, self.set_start_menu, words=texts.START_MENU_WORDS,
                                       here=system.IS_WINDOWS)
         self.start_menu_note = row_of(self.start_menu).add_note(StatusLabel())
-        self._show_right_click_state()
         self._show_start_menu_state()
         self.bring_forward = self.switch(group, texts.BRING_FORWARD, focus.enabled(self.settings),
                                          lambda on: self.settings.set(focus.SETTING, on), words=texts.BRING_FORWARD_WORDS)
@@ -73,19 +73,22 @@ class Computer(Section):
     def now(self) -> tuple[str, str]:
         starts = self.start_with_windows.isChecked()
         wrong = [words for words, here in ((texts.NOW_OPEN_WITH_MOVED, self.open_with_state == 'moved'),
-                                           (texts.NOW_RIGHT_CLICK_MOVED, self.right_click_state == 'moved'),
+                                           (texts.NOW_RIGHT_CLICK_MOVED, self.right_click_row.state == 'moved'),
                                            (texts.NOW_START_MENU_MOVED, self.start_menu_state == 'moved'),
                                            (texts.NOW_START_MOVED, starts and self.start_note.text() == texts.START_MOVED),
                                            (texts.NOW_START_OFF, starts and self.start_note.text() == texts.START_SWITCHED_OFF)) if here]
         if wrong:
             return joined(wrong), 'warning'
         on = [words for words, here in ((texts.NOW_OPENS, self.opens > 0), (texts.NOW_OPEN_WITH, self.open_with_state == 'on' and not self.opens),
-                                        (texts.NOW_RIGHT_CLICK, self.right_click.isChecked()),
+                                        (texts.NOW_RIGHT_CLICK, self.right_click_row.state == 'on'),
                                         (texts.NOW_START_MENU, self.start_menu.isChecked()),
                                         (texts.NOW_BRING_FORWARD, self.bring_forward.isChecked()),
                                         (texts.NOW_TRAY, self.close_to_tray.isChecked() and self.close_to_tray.isEnabled()),
                                         (texts.NOW_START, starts), (texts.NOW_TELL_WHEN_DONE, self.tell_when_done.isChecked())) if here]
         return joined(on) or shared.NOTHING_ON, 'dim'
+
+    def found_by(self, row) -> str:
+        return super().found_by(row) + (' ' + row.found_by() if row is self.right_click_row else '')
 
     def shown(self):
         self.move_row.shown()
@@ -99,7 +102,7 @@ class Computer(Section):
             _show(switch, chosen if isinstance(chosen, bool) else usual)
         if self.open_with_setup.isEnabled():       # not while it is being set up
             self._show_open_with_state()
-        self._show_right_click_state()
+        self.right_click_row.read()
         if self.start_menu.isEnabled():
             self._show_start_menu_state()
         self._show_start_state()
@@ -195,27 +198,6 @@ class Computer(Section):
         set_role(note, role)
         note.setVisible(bool(text))
         self.changed.emit()
-
-    def _show_right_click_state(self):
-        self.right_click_state = 'off'
-        if system.IS_WINDOWS:
-            try:
-                self.right_click_state = rightclick.state()
-            except OSError as error:
-                self._say(self.right_click_note, texts.START_READ_FAILED.format(error=error), 'error')
-                return
-        _show(self.right_click, self.right_click_state != 'off')
-        self._say(self.right_click_note, texts.START_MOVED if self.right_click_state == 'moved' else '')
-
-    def set_right_click(self, on: bool):
-        try:
-            rightclick.turn_on(texts.RIGHT_CLICK_LABEL) if on else rightclick.turn_off()
-        except (OSError, RuntimeError) as error:
-            _show(self.right_click, not on)
-            self._say(self.right_click_note, texts.START_CHANGE_FAILED.format(error=error), 'error')
-            return
-        self.right_click_state = 'on' if on else 'off'
-        self._say(self.right_click_note, '')
 
     def _show_start_menu_state(self):
         self.start_menu_state = 'off'

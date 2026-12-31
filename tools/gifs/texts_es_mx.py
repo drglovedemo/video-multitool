@@ -3,6 +3,7 @@ from core.language import Plural
 
 TITLE = 'GIF y cuadros'
 DESCRIPTION = 'GIF, fotos y hojas de fotos de un video'
+EXPLORER = 'Crear un GIF con Video Multitool'
 
 # ----- nothing open -----
 DROP_HERE = 'Arrastra aquí un video'

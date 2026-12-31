@@ -4,6 +4,7 @@ from core import language
 
 TITLE = 'Colour palette'
 DESCRIPTION = 'Main colours of a picture or video'
+EXPLORER = 'Get the colours with Video Multitool'
 
 # ----- the command line -----
 CHOOSE = 'Choose file…'

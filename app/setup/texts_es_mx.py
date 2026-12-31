@@ -26,6 +26,7 @@ OPEN_WITH_THEN = 'Al final se abre la página de Windows. Ahí lo eliges una vez
 OPEN_WITH_THEN_MAC = 'macOS puede pedirte que lo confirmes.'
 OPTION_RIGHT_CLICK = '“Agregar a la cola” en el menú del clic derecho del Explorador'
 RIGHT_CLICK_LABEL = 'Agregar a la cola de Video Multitool'
+RIGHT_CLICK_MORE = 'Más opciones, una por página: Configuración › Windows.'
 OPTION_REOPEN = 'Volver a abrir la última lista en el reproductor'
 OPTIONS_LATER = 'Puedes cambiarlas después en Configuración.'
 OPTIONS_WORKING = 'Preparando…'

@@ -4,6 +4,7 @@ from core import language
 
 TITLE = 'Remove private info'
 DESCRIPTION = 'Copies without place, device, dates or names'
+EXPLORER = 'Remove private info with Video Multitool'
 
 # ----- the command line -----
 CHOOSE = 'Choose files…'

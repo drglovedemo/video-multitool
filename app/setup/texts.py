@@ -33,6 +33,7 @@ OPEN_WITH_THEN = 'Windows’ own page opens at the end. You choose it there once
 OPEN_WITH_THEN_MAC = 'macOS may ask you to confirm it.'
 OPTION_RIGHT_CLICK = '“Add to queue” in Explorer’s right-click menu'
 RIGHT_CLICK_LABEL = 'Add to Video Multitool’s queue'          # the line in Explorer's menu
+RIGHT_CLICK_MORE = 'More entries, one for each page: Settings › Windows.'
 OPTION_REOPEN = 'Reopen the last list in the Player'
 OPTIONS_LATER = 'You can change these later in Settings.'
 OPTIONS_WORKING = 'Setting up…'

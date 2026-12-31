@@ -4,6 +4,7 @@ from core.language import Plural
 
 TITLE = 'Player'
 DESCRIPTION = 'Watch videos and listen to music'
+EXPLORER = 'Play with Video Multitool'
 
 # ----- nothing open -----
 DROP_HERE = 'Drop videos or music here'
