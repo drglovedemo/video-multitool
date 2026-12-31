@@ -42,8 +42,7 @@ LIBRARY = [
 # what is said in the film of the Subtitles picture: from, to (seconds), words
 SPOKEN = [(4.0, 6.5, 'I thought you would be asleep by now.'), (7.2, 10.4, 'The last bus left at ten past one.\nI walked.'),
           (12.5, 15.0, 'All the way from the harbour?'), (16.1, 19.3, 'It is not that far. And the rain stopped.'),
-          (24.0, 26.2, 'You could have called, you know.'), (27.0, 28.6, 'My phone was off.'), (41.5, 43.9, 'There is soup on the stove.'),
-          (58.0, 60.8, 'What time do you leave tomorrow?'), (61.5, 63.4, "Early. Don't get up."), (95.0, 98.2, 'Look, the lamp is on again.'),
+          (58.0, 60.8, 'What time do you leave tomorrow?'), (95.0, 98.2, 'Look, the lamp is on again.'),
           (112.4, 115.0, 'Somebody is still out there.')]
 
 
