@@ -5,6 +5,7 @@ A desktop made with CreateDesktop is a separate surface nobody sees; windows ope
 from __future__ import annotations
 
 import ctypes
+import os
 import subprocess
 import sys
 import threading
