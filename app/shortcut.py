@@ -20,6 +20,7 @@ from core import hidden
 from core.identity import APP_ID, APP_NAME, BUNDLE_ID
 
 ROOT = Path(__file__).resolve().parent.parent
+DESCRIPTION = 'Everyday video jobs'   # in every shortcut this app makes; app.startmenu knows its own by it
 
 
 def icon_path() -> Path:
@@ -93,17 +94,19 @@ def desktop_folder() -> Path:
 
 
 def create(folder: Path) -> Path:
+    """The shortcut to this copy in ``folder``: the project's pythonw.exe with run.pyw, or the downloaded app's own program."""
+    from . import fileassoc
     link = folder / f'{APP_NAME}.lnk'
-    icon = write_icon()
-    script = (
+    program, script, icon = fileassoc.windows_paths()
+    script_text = (
         '$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:MT_LINK); '
         '$s.TargetPath = $env:MT_TARGET; $s.Arguments = $env:MT_ARGS; '
         '$s.WorkingDirectory = $env:MT_DIR; $s.IconLocation = $env:MT_ICON; '
-        "$s.Description = 'Everyday video jobs'; $s.Save()"
+        f"$s.Description = '{DESCRIPTION}'; $s.Save()"
     )
-    env = dict(os.environ, MT_LINK=str(link), MT_TARGET=str(pythonw()), MT_ARGS=f'"{ROOT / "run.pyw"}"',
-               MT_DIR=str(ROOT), MT_ICON=f'{icon},0')
-    hidden.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', script], env=env, check=True,
+    env = dict(os.environ, MT_LINK=str(link), MT_TARGET=str(program), MT_ARGS=f'"{script}"' if script else '',
+               MT_DIR=str(ROOT if script else program.parent), MT_ICON=f'{icon},0')
+    hidden.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', script_text], env=env, check=True,
                capture_output=True)
     return link
 

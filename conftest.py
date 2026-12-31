@@ -162,11 +162,21 @@ def in_language(request):
 
 @pytest.fixture(autouse=True)
 def fake_run_registry(monkeypatch):
-    """Start with Windows uses a fake registry in every test."""
-    from app import autostart
+    """Start with Windows, "Open with" and Explorer's right-click entry use a fake registry in every test."""
+    from app import autostart, fileassoc, rightclick
     fake = FakeRegistry()
-    monkeypatch.setattr(autostart, 'default_registry', lambda: fake)
+    for module in (autostart, fileassoc, rightclick):
+        monkeypatch.setattr(module, 'default_registry', lambda: fake)
     return fake
+
+
+@pytest.fixture(autouse=True)
+def fake_start_menu(tmp_path, monkeypatch):
+    """The Start menu of every test is a folder of its own."""
+    from app import startmenu
+    folder = tmp_path / 'Start menu'
+    monkeypatch.setattr(startmenu, 'folder', lambda: folder)
+    return folder
 
 
 @pytest.fixture(autouse=True)

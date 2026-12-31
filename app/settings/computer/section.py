@@ -1,14 +1,18 @@
-"""Settings, Windows or Mac. What Windows itself keeps (``app/fileassoc.py``, ``app/autostart.py``) is read each time the page is opened."""
+"""Settings, Windows or Mac. What Windows itself keeps (``app/fileassoc.py``, ``app/rightclick.py``, ``app/startmenu.py``,
+``app/autostart.py``) is read each time the page is opened."""
 from __future__ import annotations
+
+import subprocess
 
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
 
 from core import system
+from core.errors import MultitoolError
 from core.settings import TELL_WHEN_DONE
 from core.widgets import SettingRow, button, set_role
 
-from ... import autostart, fileassoc, focus, tray
+from ... import autostart, fileassoc, focus, rightclick, startmenu, tray
 from ...parts import StatusLabel
 from .. import texts as shared
 from ..section import Section, joined, row_of
@@ -34,6 +38,15 @@ class Computer(Section):
         self.open_with_remove.setVisible(system.IS_WINDOWS)
         self.open_with_state = 'off'
         self._show_open_with_state()
+        # Explorer's right-click menu, and the Start menu with it Windows search (Windows only)
+        self.right_click = self.switch(group, texts.RIGHT_CLICK, False, self.set_right_click, words=texts.RIGHT_CLICK_WORDS,
+                                       here=system.IS_WINDOWS)
+        self.right_click_note = row_of(self.right_click).add_note(StatusLabel())
+        self.start_menu = self.switch(group, texts.START_MENU, False, self.set_start_menu, words=texts.START_MENU_WORDS,
+                                      here=system.IS_WINDOWS)
+        self.start_menu_note = row_of(self.start_menu).add_note(StatusLabel())
+        self._show_right_click_state()
+        self._show_start_menu_state()
         self.bring_forward = self.switch(group, texts.BRING_FORWARD, focus.enabled(self.settings),
                                          lambda on: self.settings.set(focus.SETTING, on), words=texts.BRING_FORWARD_WORDS)
         self.close_to_tray = self.saved_switch(group, texts.TRAY, tray.SETTING, texts.TRAY_NOTE, texts.TRAY_WORDS, usual=False)
@@ -48,18 +61,37 @@ class Computer(Section):
     def now(self) -> tuple[str, str]:
         starts = self.start_with_windows.isChecked()
         wrong = [words for words, here in ((texts.NOW_OPEN_WITH_MOVED, self.open_with_state == 'moved'),
+                                           (texts.NOW_RIGHT_CLICK_MOVED, self.right_click_state == 'moved'),
+                                           (texts.NOW_START_MENU_MOVED, self.start_menu_state == 'moved'),
                                            (texts.NOW_START_MOVED, starts and self.start_note.text() == texts.START_MOVED),
                                            (texts.NOW_START_OFF, starts and self.start_note.text() == texts.START_SWITCHED_OFF)) if here]
         if wrong:
             return joined(wrong), 'warning'
-        on = [words for words, here in ((texts.NOW_OPEN_WITH, self.open_with_state == 'on'), (texts.NOW_BRING_FORWARD, self.bring_forward.isChecked()),
+        on = [words for words, here in ((texts.NOW_OPEN_WITH, self.open_with_state == 'on'),
+                                        (texts.NOW_RIGHT_CLICK, self.right_click.isChecked()),
+                                        (texts.NOW_START_MENU, self.start_menu.isChecked()),
+                                        (texts.NOW_BRING_FORWARD, self.bring_forward.isChecked()),
                                         (texts.NOW_TRAY, self.close_to_tray.isChecked() and self.close_to_tray.isEnabled()),
                                         (texts.NOW_START, starts), (texts.NOW_TELL_WHEN_DONE, self.tell_when_done.isChecked())) if here]
         return joined(on) or shared.NOTHING_ON, 'dim'
 
     def shown(self):
-        self._show_switched_off()                  # it may have been changed in Task Manager meanwhile
+        self.read_again()                          # it may have been changed outside this page meanwhile: setup, Task Manager
+
+    def read_again(self):
+        """Every row as things are now."""
+        for switch, key, usual in ((self.close_to_tray, tray.SETTING, False), (self.tell_when_done, TELL_WHEN_DONE, True),
+                                   (self.bring_forward, focus.SETTING, True)):
+            chosen = self.settings.get(key)
+            _show(switch, chosen if isinstance(chosen, bool) else usual)
+        if self.open_with_setup.isEnabled():       # not while it is being set up
+            self._show_open_with_state()
+        self._show_right_click_state()
+        if self.start_menu.isEnabled():
+            self._show_start_menu_state()
+        self._read_start_state()
         self.start_note.setVisible(bool(self.start_note.text()))
+        self.changed.emit()
 
     # ----- opening video files -----
     def _say_open_with(self, text: str, role: str = 'dim'):
@@ -111,10 +143,82 @@ class Computer(Section):
         self.open_with_state = 'off'
         self._say_open_with(texts.OPEN_WITH_REMOVED)
 
+    # ----- the right-click menu and the Start menu -----
+    def _say(self, note: StatusLabel, text: str, role: str = 'warning'):
+        note.setText(text)
+        set_role(note, role)
+        note.setVisible(bool(text))
+        self.changed.emit()
+
+    def _show_right_click_state(self):
+        self.right_click_state = 'off'
+        if system.IS_WINDOWS:
+            try:
+                self.right_click_state = rightclick.state()
+            except OSError as error:
+                self._say(self.right_click_note, texts.START_READ_FAILED.format(error=error), 'error')
+                return
+        _show(self.right_click, self.right_click_state != 'off')
+        self._say(self.right_click_note, texts.START_MOVED if self.right_click_state == 'moved' else '')
+
+    def set_right_click(self, on: bool):
+        try:
+            rightclick.turn_on(texts.RIGHT_CLICK_LABEL) if on else rightclick.turn_off()
+        except (OSError, RuntimeError) as error:
+            _show(self.right_click, not on)
+            self._say(self.right_click_note, texts.START_CHANGE_FAILED.format(error=error), 'error')
+            return
+        self.right_click_state = 'on' if on else 'off'
+        self._say(self.right_click_note, '')
+
+    def _show_start_menu_state(self):
+        self.start_menu_state = 'off'
+        if system.IS_WINDOWS:
+            try:
+                self.start_menu_state = startmenu.state()
+            except OSError as error:
+                self._say(self.start_menu_note, texts.START_READ_FAILED.format(error=error), 'error')
+                return
+        _show(self.start_menu, self.start_menu_state != 'off')
+        self._say(self.start_menu_note, texts.START_MOVED if self.start_menu_state == 'moved' else '')
+
+    def set_start_menu(self, on: bool):
+        if not on:
+            try:
+                startmenu.turn_off()
+            except OSError as error:
+                self._start_menu_failed(error)
+                _show(self.start_menu, True)
+                return
+            self.start_menu_state = 'off'
+            self._say(self.start_menu_note, '')
+            return
+        if startmenu.foreign():
+            _show(self.start_menu, False)
+            self._say(self.start_menu_note, texts.START_MENU_OTHER)
+            return
+        self.start_menu.setEnabled(False)           # Windows takes a moment to write the shortcut: not on this thread
+        self.ctx.jobs.submit(texts.START_MENU_JOB, 'settings', _make_shortcut, on_done=self._start_menu_made,
+                             on_failed=self._start_menu_failed, ask_before_close=False)
+
+    def _start_menu_made(self, result):
+        self.start_menu.setEnabled(True)
+        if result is None:                       # it failed (``_start_menu_failed`` says why) or was cancelled
+            _show(self.start_menu, False)
+            self.changed.emit()
+            return
+        self._show_start_menu_state()
+
+    def _start_menu_failed(self, error):
+        self._say(self.start_menu_note, texts.START_CHANGE_FAILED.format(error=error), 'error')
+
     # ----- start and close -----
     def _show_start_state(self):
         if not tray.available():
             self.start_note.setText(texts.NO_TRAY)
+        self._read_start_state()
+
+    def _read_start_state(self):
         if not system.IS_WINDOWS:
             return
         try:
@@ -122,11 +226,11 @@ class Computer(Section):
         except OSError as error:
             state = 'off'
             self.start_note.setText(texts.START_READ_FAILED.format(error=error))
-        self.start_with_windows.blockSignals(True)          # only shown, not chosen
-        self.start_with_windows.setChecked(state != 'off')
-        self.start_with_windows.blockSignals(False)
+        _show(self.start_with_windows, state != 'off')
         if state == 'moved':
             self.start_note.setText(texts.START_MOVED)
+        elif self.start_note.text() == texts.START_MOVED:
+            self.start_note.setText('')                     # put right meanwhile
         self._show_switched_off()
 
     def _show_switched_off(self):
@@ -152,3 +256,17 @@ class Computer(Section):
         self._show_switched_off()
         self.start_note.setVisible(bool(self.start_note.text()))
         self.changed.emit()
+
+def _make_shortcut(job):
+    try:
+        startmenu.turn_on()
+    except subprocess.SubprocessError as error:     # PowerShell's own words are no use to anybody
+        raise MultitoolError(texts.SHORTCUT_REFUSED) from error
+    return True
+
+
+def _show(switch, on: bool):
+    """Only shown, not chosen."""
+    switch.blockSignals(True)
+    switch.setChecked(on)
+    switch.blockSignals(False)
