@@ -35,7 +35,8 @@ window's business: `app/handover.py` sends them, `app/single.py` receives them (
 
 **Explorer's menu** (`app/rightclick.py`; without Qt): `entries()` what there is, `states()` and `state(entry=None)` 'off', 'on' or 'moved', `turn_on(label, entry=)`,
 `turn_off(entry=)`, `write_again()`. Without `entry` they mean all of them: `turn_on(label)` writes everything that is on anew for this copy of the app (nothing on: the
-queue), `turn_off()` removes everything. The setting `right_click_group` decides whether more than two stand in one submenu.
+queue), `turn_off()` removes everything. The setting `right_click_group`: True or False as it was chosen, at any number of entries; nothing chosen: one submenu from three
+on. `order(specs)` alone decides the order, that of the app's tabs; `follow(settings)` writes the menu anew when that order (`ORDER`) changes.
 
 ## A start with files
 

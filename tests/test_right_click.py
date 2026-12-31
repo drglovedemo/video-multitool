@@ -141,6 +141,7 @@ def test_more_than_two_stand_together_under_one_line_with_short_names(reg, isola
     isolated_settings.set(rightclick.GROUP, True)
     rightclick.write_again(reg)
     assert list(menu_on(reg, of('.mp4'))) == ['Video Multitool']
+    isolated_settings.set(rightclick.GROUP, None)                                # nobody chose
     for key in ('convert', 'images', 'gifs'):                                    # two are left: each on its own again
         rightclick.turn_off(reg, key)
     assert set(menu_on(reg, of('.mp4'))) == {texts.RIGHT_CLICK_LABEL, 'Trim with Video Multitool'} and menu_on(reg, of('.jpg')) == {}
@@ -161,6 +162,91 @@ def test_switching_off_removes_only_its_own_entries(reg, isolated_settings, toge
     for entry in rightclick.entries():                              # one after the other
         rightclick.turn_off(reg, entry.id)
     assert reg.values == others and rightclick.state(reg) == 'off'
+
+
+def settle_on(reg, on) -> None:
+    rightclick.turn_off(reg)
+    switch_on(reg, *on)
+
+
+@pytest.mark.parametrize('chosen', [None, True, False])
+def test_any_combination_works_also_one_or_none_and_leaves_nothing(reg, isolated_settings, chosen):
+    """Every switch on its own, together or not as the person wants it at any number."""
+    import random
+    every = rightclick.entries()
+    ids = [entry.id for entry in every]
+    draw = random.Random(7)
+    isolated_settings.set(rightclick.GROUP, chosen)
+    for on in ([], *[[one] for one in ids], *[draw.sample(ids, draw.randint(2, len(ids))) for _ in range(12)], ids):
+        settle_on(reg, on)
+        assert {key for key, state in rightclick.states(reg).items() if state == 'on'} == set(on)
+        together = bool(on) and (chosen if chosen is not None else len(on) > 2)
+        for place, kind in ((of('.mp4'), 'video'), (of('.mp3'), 'audio'), (of('.jpg'), 'image'), (DIRECTORY, None)):
+            here = [entry for entry in every if entry.id in on and (entry.folders if kind is None else kind in entry.kinds)]
+            lines = [(entry.name if together else entry.line).replace('&', '&&') for entry in here]
+            seen = menu_on(reg, place)
+            assert list(seen.get('Video Multitool', {}) if together else seen) == lines, (on, place)            # and in the tabs' order
+            assert not together or list(seen) == ['Video Multitool'] * bool(here)
+        for one in draw.sample(on, len(on)):
+            rightclick.turn_off(reg, one)
+        assert reg.values == {}, on
+
+
+@using('trim', 'convert', 'gifs')
+@pytest.mark.parametrize('together', [True, False])
+def test_the_menu_goes_with_the_order_of_the_tabs(reg, isolated_settings, monkeypatch, together):
+    isolated_settings.set(rightclick.GROUP, together)
+
+    def lines():
+        seen = menu_on(reg, of('.mp4'))
+        return [word.split()[0] for word in (seen['Video Multitool'] if together else seen)]
+    switch_on(reg, 'queue', 'gifs', 'trim', 'convert')
+    assert lines() == (['Add', 'Convert', 'Trim', 'GIFs'] if together else ['Add', 'Convert', 'Trim', 'Make'])
+    size, standard = len(reg.values), rightclick.order
+    monkeypatch.setattr(rightclick, 'order', lambda specs: ['gifs', 'trim', *[one for one in standard(specs) if one not in ('gifs', 'trim')]])
+    assert rightclick.state(reg) == 'on'                                # nothing is lost before it has followed
+    old = {reg.get(rf'{key}\command', '') for key in rightclick.keys(reg)} - {None}
+    assert len(old) == 4                                                # a move in between finds all of them
+    assert rightclick.keep_up(registry=reg) and not rightclick.keep_up(registry=reg)
+    assert lines() == (['Add', 'GIFs', 'Trim', 'Convert'] if together else ['Add', 'Make', 'Trim', 'Convert']) and len(reg.values) == size
+    monkeypatch.setattr(rightclick, 'order', standard)                  # switched off in an order other than the one they were written in
+    rightclick.turn_off(reg)
+    assert reg.values == {}
+
+
+@windows
+@pytest.mark.gui
+def test_a_new_order_in_the_settings_is_followed_at_once(qtbot, reg, isolated_settings, monkeypatch, fake_run_registry):
+    switch_on(fake_run_registry, 'queue', *[spec.id for spec in PAGES])
+    before = list(menu_on(fake_run_registry, of('.mp4'))['Video Multitool'])
+    rightclick.follow(isolated_settings)
+    standard = rightclick.order
+    monkeypatch.setattr(rightclick, 'order', lambda specs: standard(specs)[::-1])
+    isolated_settings.set('something_else', 1)
+    qtbot.wait(100)
+    assert list(menu_on(fake_run_registry, of('.mp4'))['Video Multitool']) == before
+    isolated_settings.set(rightclick.ORDER, {'bar': [], 'extras': []})
+    qtbot.waitUntil(lambda: not rightclick.keep_up() and list(menu_on(fake_run_registry, of('.mp4'))['Video Multitool'])
+                    == [before[0], *before[:0:-1]], timeout=5000)
+
+
+@pytest.mark.parametrize('together', [True, False])
+def test_what_was_cut_short_can_still_be_taken_away(reg, isolated_settings, monkeypatch, together):
+    isolated_settings.set(rightclick.GROUP, together)
+    real, left = FakeRegistry.set, [150]
+
+    def full(self, value):
+        left[0] -= 1
+        if left[0] < 0:
+            raise OSError('no more')
+        real(self, value)
+    monkeypatch.setattr(FakeRegistry, 'set', full)
+    with pytest.raises(OSError):
+        rightclick.turn_all_on(reg)
+    monkeypatch.setattr(FakeRegistry, 'set', real)
+    assert reg.values
+    rightclick.turn_off(reg)
+    assert reg.values == {}
 
 
 @using('trim', 'convert')
@@ -235,12 +321,13 @@ def shown(row):
 @using('trim', 'convert')
 def test_the_row_says_how_many_are_on_and_opens_to_a_switch_for_each(row, fake_run_registry, isolated_settings):
     assert not row.is_open() and row.summary.text() == texts.RIGHT_CLICK_OFF and rightclick.state() == 'off'       # off until somebody asks
-    assert list(row.switches) == [entry.id for entry in rightclick.entries()] and row.group.isChecked()
+    assert list(row.switches) == [entry.id for entry in rightclick.entries()] and not row.group.isChecked()
     assert row.switches['queue'].accessibleName() == 'Add to queue' and row.switches['trim'].accessibleName() == 'Trim with Video Multitool'
     assert row.switches['trim'].toolTip() == 'On videos' and row.switches['convert'].toolTip() == 'On videos, and on folders'
     for number, key in enumerate(('queue', 'trim', 'convert'), 1):
         row.switches[key].click()
         assert row.summary.text() == f'{number} on' and rightclick.states()[key] == 'on'
+        assert row.group.isChecked() == (number == 3)               # by itself, as long as nobody chose
     assert texts.NOW_RIGHT_CLICK in row.window().settings_page.computer.now()[0].lower()
     assert list(menu_on(fake_run_registry, of('.mp4'))) == ['Video Multitool']
     row.group.click()
@@ -248,6 +335,39 @@ def test_the_row_says_how_many_are_on_and_opens_to_a_switch_for_each(row, fake_r
     for key in ('queue', 'trim', 'convert'):
         row.switches[key].click()
     assert fake_run_registry.values == {} and row.summary.text() == texts.RIGHT_CLICK_OFF
+
+
+@windows
+@pytest.mark.gui
+def test_all_on_all_off_and_one_alone_in_a_submenu(row, fake_run_registry, isolated_settings):
+    row.window().settings_page.overview.open('computer')
+    assert row.all_on.isHidden() and row.all_off.isHidden()                         # only in the open row
+    row.toggle()
+    assert not row.all_on.isHidden() and row.all_on.isEnabled() and not row.all_off.isEnabled()
+    row.all_on.click()
+    assert len(row.on()) == len(row.switches) and set(rightclick.states().values()) == {'on'} and not row.all_on.isEnabled()
+    row.all_off.click()
+    assert fake_run_registry.values == {} and row.on() == [] and not row.all_off.isEnabled()
+    row.switches['queue'].click()
+    row.group.click()                                                               # one, and yet in the submenu
+    assert row.group.isChecked() and menu_on(fake_run_registry, of('.mp4')) == {'Video Multitool': {'Add to queue': rightclick.this_command()}}
+    row.all_on.click()
+    row.group.click()                                                               # all, and yet each on its own
+    assert not row.group.isChecked() and len(menu_on(fake_run_registry, of('.mp4'))) > 5
+    row.toggle()
+    assert row.all_on.isHidden() and row.all_off.isHidden()
+
+
+@windows
+@pytest.mark.gui
+def test_the_switches_stand_in_the_order_of_the_tabs(row, monkeypatch):
+    standard = rightclick.order
+    monkeypatch.setattr(rightclick, 'order', lambda specs: standard(specs)[::-1])
+    before = list(row.switches)
+    shown(row)
+    assert list(row.switches) == ['queue', *before[:0:-1]]
+    seen = [row.body_layout.itemAt(at).widget().title.text() for at in range(row.body_layout.count())]
+    assert seen == [switch.accessibleName() for switch in row.switches.values()] + [texts.RIGHT_CLICK_GROUP]
 
 
 @windows
