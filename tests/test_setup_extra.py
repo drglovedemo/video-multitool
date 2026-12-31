@@ -14,7 +14,7 @@ from app.setup import install, sources, texts, texts_es_mx
 from core import language, programs
 from core.errors import MultitoolError
 from core.toolkit import Extra
-from tests.test_setup import cut_off, empty_path, fake_install, finished, make_program, own, window_with, windows_recipes  # noqa: F401
+from tests.test_setup import cut_off, empty_path, fake_install, finished, make_program, own, past_options, window_with, windows_recipes  # noqa: F401
 from tests.pages import need
 
 speech_texts, speech_texts_es_mx = need('subtitles.texts'), need('subtitles.texts_es_mx')
@@ -102,6 +102,7 @@ def test_run_setup_again_shows_what_is_there(qtbot, setup, whisper):
     assert page.open_setup() is setup and setup.windowTitle() == texts.LANGUAGE_TITLE      # no welcome a second time
     setup.language_continue.click()
     setup.look_step.go_on.click()
+    past_options(qtbot, setup)
     assert [row.status.text() for row in setup.rows.values()] == [texts.STATUS_INSTALLED] * 2
     assert setup.summary.text() == texts.ALL_READY
 
@@ -133,6 +134,7 @@ def test_the_first_start_says_welcome(qtbot, empty_path, windows_recipes, whispe
     assert any(not shown.pixmap().isNull() for shown in setup.language_step.findChildren(QLabel))
     setup.language_continue.click()
     setup.look_step.go_on.click()
+    past_options(qtbot, setup)
     assert setup.windowTitle() == texts.WINDOW_TITLE and setup.rows['ffmpeg'].action.isDefault()
 
 

@@ -152,6 +152,10 @@ class WindowsRegistry:
             pass
 
 
+def default_registry():
+    return WindowsRegistry()
+
+
 def notify_shell():
     """Tell Explorer the associations changed (SHChangeNotify with SHCNE_ASSOCCHANGED), so menus and icons update now."""
     import ctypes
@@ -169,7 +173,7 @@ def windows_paths() -> tuple[Path, Path | None, Path]:
 
 
 def set_up_windows(registry=None, names: Names = Names(), extensions=None, paths=None) -> None:
-    registry = registry or WindowsRegistry()
+    registry = registry or default_registry()
     pythonw, script, icon = paths or windows_paths()
     for value in windows_values(pythonw, script, icon, extensions, names):
         registry.set(value)
@@ -178,7 +182,7 @@ def set_up_windows(registry=None, names: Names = Names(), extensions=None, paths
 
 
 def remove_windows(registry=None, names: Names = Names(), extensions=None) -> None:
-    registry = registry or WindowsRegistry()
+    registry = registry or default_registry()
     keys, values = windows_removal(extensions, names)
     for key, name in values:
         registry.delete_value(key, name)
@@ -190,7 +194,7 @@ def remove_windows(registry=None, names: Names = Names(), extensions=None) -> No
 
 def windows_state(registry=None, names: Names = Names(), pythonw: Path | None = None) -> str:
     """'off' (not set up), 'on' (set up for this project), or 'moved' (set up for another folder or Python)."""
-    registry = registry or WindowsRegistry()
+    registry = registry or default_registry()
     command = registry.get(CLASSES + names.prog_id + r'\shell\open\command', '')
     if command is None:
         return 'off'

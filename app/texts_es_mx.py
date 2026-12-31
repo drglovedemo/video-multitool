@@ -21,6 +21,7 @@ START_LOG = 'Los detalles, para mostrárselos a quien te ayude con la app, está
 # ----- the tray menu -----
 TRAY_SHOW = 'Mostrar Video Multitool'
 TRAY_QUIT = 'Salir'
+TRAY_SMALL = 'Ventana pequeña'
 
 # ----- a file the app was replacing when it was stopped (app/lostfiles.py) -----
 LOST_TITLE = 'Un archivo no está en su carpeta'

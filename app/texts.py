@@ -26,6 +26,7 @@ START_LOG = 'The details, to show to whoever helps you with the app, are in:\n\n
 # ----- the tray menu -----
 TRAY_SHOW = 'Show Video Multitool'
 TRAY_QUIT = 'Quit'
+TRAY_SMALL = 'Small window'               # the Player's, while something is in its queue
 
 # ----- a file the app was replacing when it was stopped (app/lostfiles.py) -----
 LOST_TITLE = 'A file is not in its folder'

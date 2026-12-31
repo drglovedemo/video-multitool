@@ -28,11 +28,16 @@ class PlayerSection(Section):
     def _keys_on(self) -> bool:
         return self.settings.section(PLAYER).get(MEDIA_KEYS) is not False
 
+    def _reopens(self) -> bool:
+        return self.settings.get(REOPEN_LIST) is not False
+
     def _is_compact(self) -> bool:
         return self.settings.section(PLAYER).get(ROW_HEIGHT) == COMPACT
 
     def setting_changed(self, key: str):
-        for switch, on in ((self.media_keys, self._keys_on), (self.compact, self._is_compact)) if key == PLAYER else ():
+        """Setup's options step and the Player's "…" menu change some of these too."""
+        same = {REOPEN_LIST: ((self.reopen_list, self._reopens),), PLAYER: ((self.media_keys, self._keys_on), (self.compact, self._is_compact))}
+        for switch, on in same.get(key, ()):
             if switch.isChecked() != on():
                 switch.blockSignals(True)
                 switch.setChecked(on())

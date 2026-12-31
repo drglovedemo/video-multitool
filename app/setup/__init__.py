@@ -5,5 +5,5 @@ user into the app's own programs folder (``core.programs``), from their official
 - ``sources.py``  where the programs come from on Windows and on a Mac with Apple silicon (no Qt)
 - ``install.py``  download, checksum, unpack, signature (Mac), test start, move in (no Qt)
 - ``runner.py``   runs installs as background jobs; tells the window and Settings when anything changes
-- ``window.py``   the setup window: the language, then the program
+- ``window.py``   the setup window: the language, light or dark (``look_step.py``), the options (``options_step.py``), the programs
 """

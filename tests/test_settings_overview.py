@@ -76,7 +76,7 @@ def test_every_setting_is_in_the_overview_and_found_by_the_search(qtbot, isolate
     view = page.overview
     before = json.dumps(settings.current()._data, sort_keys=True)
     rows = every_row(view)
-    assert len(rows) == 21 - (0 if system.IS_WINDOWS else 2) and len({id(row) for _, row in rows}) == len(rows)
+    assert len(rows) == 23 - (0 if system.IS_WINDOWS else 4) and len({id(row) for _, row in rows}) == len(rows)
     for key, row in rows:
         view.home()
         view.rows[key].go.click()
@@ -295,3 +295,13 @@ def test_a_section_goes_over_as_a_page_does(qtbot, window, view, monkeypatch):
     assert id(view.scroll) in moves._sheets and view.open_key == 'look'
     qtbot.waitUntil(lambda: motion.at_rest() and not moves._sheets, timeout=5000)
     assert window.settings_page.look.appearance.isVisible()
+
+
+def test_every_row_has_search_words_in_both_languages(window, view):
+    from app.settings import page as settings_page
+    assert all(section.words.get(row, '').strip() for section in view.sections.values() for group in section.groups for row in group.rows)
+    import importlib
+    for section in view.sections:
+        for code in ('texts', 'texts_es_mx'):
+            module = importlib.import_module(f'{settings_page.__package__}.{section}.{code}')
+            assert all(value.strip() for name, value in vars(module).items() if name.endswith('_WORDS'))
