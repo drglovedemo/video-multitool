@@ -32,8 +32,9 @@ def setup_waits() -> note.Note | None:
     copy, said = where.this_copy(), note.read()
     if copy is None or said is None or said.then.get('setup') is not True:
         return None
-    mine = said.source if said.step == note.FAILED else said.target
-    return said if mine and place.same(mine, copy.folder) else None
+    if said.step == note.FAILED:
+        return said if said.source and place.same(said.source, copy.folder) else None
+    return note.for_copy(copy.folder, __version__)
 
 
 class Mover(QObject):
@@ -75,7 +76,7 @@ class Mover(QObject):
         """A moment after the window is there (``app.main``): this copy has just arrived in its place, or a move was cut off, or it is offered."""
         if self.copy is None:
             return
-        said = note.for_copy(self.copy.folder)
+        said = note.for_copy(self.copy.folder, __version__)
         if said is not None:
             self._arrived(said)
             return
@@ -115,8 +116,11 @@ class Mover(QObject):
     # ----- moving -----
     def start(self, then: dict | None = None) -> Job | None:
         """``then``: what goes on in the new copy (``note.Note.then``)."""
-        if self.copy is None or not self.offered or self.working:
+        if self.copy is None or not self.offered:
             return None
+        if self.working:                        # it was asked for elsewhere already: what was chosen here goes along
+            self.then = then or self.then
+            return self.job
         if self.ctx.jobs.at_work():
             self.failed.emit(texts.AT_WORK)
             return None
@@ -165,6 +169,8 @@ class Mover(QObject):
         except OSError as error:
             applog.write(f'The app could not be moved: {type(error).__name__}: {error}')
             why = texts.NOT_FINISHED
+        if (left := note.read()) is not None and left.step != note.FAILED:
+            return False                        # the older copy could not be put back yet: that note is needed for it, and says enough
         try:
             note.write(note.Note(note.FAILED, str(self.copy.folder), why=why, then=self.then))
         except OSError:
@@ -198,7 +204,8 @@ class Mover(QObject):
         if self.copy is None or self.standing != place.THERE or not program:
             return
         path = Path(program)
-        other = where.Copy(path.parents[2] if system.IS_MAC and len(path.parents) > 2 else path.parent, path)
+        bundle = next((folder for folder in path.parents if folder.suffix == '.app'), None)
+        other = where.Copy(bundle or path.parent, path)
         if self.unneeded(other):
             self.tell.emit('opened', other.folder)
 

@@ -622,7 +622,7 @@ def test_settings_set_up_on_a_mac_makes_it_the_app_for_videos(qtbot, settings_pa
     monkeypatch.setattr(module.system, 'IS_MAC', True)
     monkeypatch.setattr(module.system, 'IS_WINDOWS', False)
     done = []
-    def make():
+    def make(stop):
         done.append(True)
         stand_ins.mkdir()
         (stand_ins / 'opens.json').write_text('[".mp4", ".mkv", ".mov"]')          # what macOS says afterwards
@@ -663,7 +663,7 @@ def test_settings_says_plainly_when_setting_up_fails(qtbot, settings_page, monke
     from app.settings.computer import section as module
     monkeypatch.setattr(module.system, 'IS_MAC', True)
 
-    def refuse():
+    def refuse(stop):
         raise MultitoolError('macOS did not accept the app as a choice for video files.')
     monkeypatch.setattr(module.fileassoc, 'make_standard_mac', refuse)
     settings_page.computer.open_with_setup.click()

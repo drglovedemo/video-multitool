@@ -156,8 +156,7 @@ class Computer(Section):
     def set_up_open_with(self):
         self.open_with_setup.setEnabled(False)
         self._say_open_with(texts.OPEN_WITH_SETTING_UP)
-        work = fileassoc.make_standard_mac if system.IS_MAC else fileassoc.set_up_windows
-        self.ctx.jobs.submit(texts.OPEN_WITH_JOB, 'settings', lambda job: work() or True,
+        self.ctx.jobs.submit(texts.OPEN_WITH_JOB, 'settings', _open_videos,
                              on_done=self._open_with_set_up, on_failed=self._open_with_failed,
                              ask_before_close=False)
 
@@ -303,6 +302,14 @@ class Computer(Section):
         self._show_switched_off()
         self.start_note.setVisible(bool(self.start_note.text()))
         self.changed.emit()
+
+def _open_videos(job):
+    if system.IS_MAC:
+        fileassoc.make_standard_mac(lambda: job.token.cancelled)
+    else:
+        fileassoc.set_up_windows()
+    return True
+
 
 def _make_shortcut(job):
     try:

@@ -277,7 +277,7 @@ def test_only_a_copy_that_is_really_not_needed_is_spoken_of(qtbot, running, stan
     assert window.strip.line is None
 
 
-def test_a_running_copy_is_asked_to_leave_and_says_when_it_is_busy(qtbot):
+def test_a_running_copy_is_asked_to_leave_and_says_when_it_is_busy(qtbot, monkeypatch):
     name = f'vm-test-{os.getpid()}'
     _gone, server = single.claim([], name=name)
     incoming = single.Incoming(server)
@@ -296,6 +296,11 @@ def test_a_running_copy_is_asked_to_leave_and_says_when_it_is_busy(qtbot):
     incoming.may_leave = lambda: False
     ask()
     assert answers == ['ok', 'busy'] and seen == ['leave', 'wake']
+    monkeypatch.setattr(handover, 'REPLY_S', 0.3)
+    monkeypatch.setattr(handover, 'CONNECT_S', 0.3)
+    monkeypatch.setattr(incoming, '_read', lambda connection: None)          # a copy that hangs: it takes the message and says nothing
+    server.newConnection.disconnect()
+    assert handover.ask_to_leave(name) == ''                    # on this thread, so nobody reads
     incoming.stop_listening()
     assert handover.ask_to_leave(name) == ''
 

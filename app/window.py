@@ -879,6 +879,8 @@ class MainWindow(QMainWindow):
 
     def _tell_of_move(self, kind: str, what):
         from .moving.panel import show
+        if kind == 'offer' and not self.isVisible():
+            return                              # started in the tray: nobody would see it, and it is said only once
         show(self.strip, self.settings_page.mover, kind, what)
 
     def restart_for_move(self):

@@ -154,7 +154,7 @@ class Mac:
     def opens(self, extension):
         return self.has.get(extension, '')
 
-    def make(self, extension, app):
+    def make(self, extension, app, stop=None):
         if self.opens(extension):
             self.asked.append(extension)
         if extension == self.no:
@@ -177,10 +177,14 @@ def test_a_mac_is_asked_one_after_the_other_and_a_no_ends_it(tmp_path):
 
 
 @pytest.mark.skipif(sys.platform != 'darwin' or not os.environ.get('GITHUB_ACTIONS'), reason='it changes the Mac: only on the rented one')
-def test_a_real_mac_gives_the_app_a_type_that_nobody_has(tmp_path):
+def test_a_real_mac_gives_the_app_a_type_that_nobody_has():
+    from pathlib import Path
+
     from app import fileassoc, shortcut
     from core import hidden
-    app = shortcut.create_mac(tmp_path)
+    home = Path.home() / 'Applications' / 'vm-trial'            # macOS takes no app from a temporary folder for this
+    home.mkdir(parents=True, exist_ok=True)
+    app = shortcut.create_mac(home)
     hidden.run(['/usr/bin/codesign', '-s', '-', '--force', '--deep', str(app)], check=True, capture_output=True)
     fileassoc.set_up_mac(app)
     free = [extension for extension in standard.types() if not mac.opens_with(extension)]

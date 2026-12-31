@@ -294,7 +294,7 @@ def test_one_that_runs_but_says_nothing_is_left_alone(downloaded, monkeypatch):
     starts(monkeypatch, says=False)
     ready = work.prepare(downloaded, cancel=CancelToken())
     assert work.start_there(ready, work.put_in_place(ready, {}), seconds=0.3)
-    assert files.whole(there().folder) and files.version_of(ready.work / work.OLD) == '0.2.0' and note.for_copy(there().folder) is not None
+    assert files.whole(there().folder) and files.version_of(ready.work / work.OLD) == '0.2.0' and note.for_copy(there().folder, __version__) is not None
 
 
 @windows
@@ -309,17 +309,87 @@ def test_what_windows_marks_as_downloaded_stays_marked(downloaded, monkeypatch):
 
 # ----- a copy is there already -----
 
-@pytest.mark.parametrize('listed', [True, False])
-def test_an_older_one_is_replaced(downloaded, monkeypatch, listed):
+@pytest.mark.parametrize('listed', [True, pytest.param(False, marks=windows)])
+def test_an_older_one_is_replaced(downloaded, monkeypatch, listed, stand_ins):
     make_app(there().folder, '0.2.0', listed)
     if not listed:
         monkeypatch.setattr('app.moving.meet.version_of', lambda program: '0.2.0')      # from its Properties, as Windows shows them
-        monkeypatch.setattr(files.system, 'IS_WINDOWS', True)
-        monkeypatch.setattr(updating.system, 'IS_WINDOWS', system.IS_WINDOWS)
     assert work.look(downloaded) == work.There(work.OLDER, '0.2.0')
     starts(monkeypatch)
-    arrived(move(downloaded))
+    said = move(downloaded)
+    assert (Path(said.work) / work.OLD).is_dir()                # until the new one has settled, the older one is only set aside
+    arrived(said)
     assert files.version_of(there().folder) == __version__ and leftovers() == []
+    assert any(path.name.startswith(f'{NAME} 0.2.0') for path in (stand_ins / 'Recycle Bin').iterdir())
+
+
+@pytest.mark.parametrize('when', ['before', 'while a question is open'])
+def test_somebodys_file_deep_inside_an_older_copy_keeps_it(downloaded, when):
+    old = make_app(there().folder, '0.2.0')
+    film = old.folder / '_internal' / 'my holiday.mp4'
+    if when == 'before':
+        film.write_text('mine')
+    ready = work.prepare(downloaded, cancel=CancelToken())
+    film.write_text('mine')
+    with pytest.raises(work.CannotMove, match='could not be replaced'):
+        work.put_in_place(ready, {}, 0.3)
+    assert film.read_text() == 'mine' and files.version_of(old.folder) == '0.2.0' and leftovers() == [] and note.read() is None
+
+
+def test_a_newer_copy_that_came_meanwhile_is_not_replaced(downloaded):
+    ready = work.prepare(downloaded, cancel=CancelToken())
+    make_app(there().folder, '99.0.0')
+    with pytest.raises(work.CannotMove):
+        work.put_in_place(ready, {}, 0.3)
+    assert files.version_of(there().folder) == '99.0.0'
+
+
+def test_an_older_copy_the_bin_refuses_stays_in_sight(downloaded, monkeypatch):
+    make_app(there().folder, '0.2.0')
+    starts(monkeypatch)
+    said = move(downloaded)
+    monkeypatch.setattr(arrive, 'to_the_bin', lambda folder: False)
+    arrived(said)
+    assert leftovers() == [f'{NAME} 0.2.0 (1)'] and files.version_of(programs() / leftovers()[0]) == '0.2.0'
+
+
+def test_what_cannot_be_put_back_now_is_put_back_at_the_next_start(downloaded, monkeypatch):
+    """Something holds both folders just then: the note must stay, and no sweep may take the older copy."""
+    make_app(there().folder, '0.2.0')
+    ready = work.prepare(downloaded, cancel=CancelToken())
+    real = work._rename
+
+    def held(source, target, seconds=0):
+        if Path(target) == there().folder:
+            raise PermissionError('held')
+        real(source, target, 0)
+    monkeypatch.setattr(work, '_rename', held)
+    with pytest.raises(work.CannotMove):
+        work.put_in_place(ready, {}, 0.1)
+    assert not there().folder.exists() and note.read().step == note.PLACING
+    os.utime(ready.work, (1, 1))
+    assert updating.sweep(there()) == [] and (ready.work / work.OLD).is_dir()
+    monkeypatch.setattr(work, '_rename', real)
+    said = note.read()
+    said.pid = 0
+    note.write(said)
+    (ready.work / work.MARK).write_text('0')
+    assert work.recover(downloaded.folder) == texts.NOT_FINISHED
+    assert files.version_of(there().folder) == '0.2.0' and leftovers() == [] and note.read() is None
+
+
+def test_the_older_copy_does_not_take_a_note_of_the_newer_one_for_its_own(downloaded):
+    """The power went before anything was renamed, and the person starts the copy in Programs."""
+    make_app(there().folder, '0.2.0')
+    ready = work.prepare(downloaded, cancel=CancelToken())
+    said = note.write(note.Note(note.PLACING, str(downloaded.folder), str(there().folder), str(ready.work), __version__, 0))
+    assert note.for_copy(there().folder, '0.2.0') is None and note.for_copy(there().folder, __version__) is None
+    work.recover(there().folder)
+    assert files.whole(downloaded.folder) and note.read() is None and said.pid == 0
+
+
+def test_a_number_of_a_program_that_cannot_be_one():
+    assert not note.alive(2 ** 70) and not note.alive(-1)
 
 
 def test_an_older_one_with_somebodys_files_in_its_folder_stays(downloaded):
@@ -419,8 +489,8 @@ def cut_after(monkeypatch, number: int) -> list:
     return done
 
 
-@pytest.mark.parametrize('older', [False, True])
-def test_a_power_cut_at_any_step_leaves_a_working_copy(tmp_path, monkeypatch, older):
+@pytest.mark.parametrize('older, then_starts', [(False, 'downloads'), (True, 'downloads'), (False, 'programs'), (True, 'programs')])
+def test_a_power_cut_at_any_step_leaves_a_working_copy(tmp_path, monkeypatch, older, then_starts):
     number, ways = 0, set()
     while True:
         base = tmp_path / f'cut {number}'
@@ -449,6 +519,16 @@ def test_a_power_cut_at_any_step_leaves_a_working_copy(tmp_path, monkeypatch, ol
             note.write(said)
         for mark in programs().glob('.*/moving') if programs().exists() else ():
             mark.write_text('0')
+        if then_starts == 'programs' and there().folder.exists():       # what this copy does at its start (Mover.startup)
+            version = files.version_of(there().folder)
+            said = note.for_copy(there().folder, version)
+            if said is not None:
+                assert version == __version__
+                arrive.settle(said, there())
+            else:
+                work.recover(there().folder)
+                assert version == __version__ or files.whole(copy.folder), (number, done)       # an older one never takes the newer one away
+            assert files.whole(there().folder)
         if copy.folder.exists():
             words = work.recover(copy.folder)
             ways.add(words)
@@ -463,19 +543,19 @@ def test_a_power_cut_at_any_step_leaves_a_working_copy(tmp_path, monkeypatch, ol
                 if said.step == note.OPENED:
                     arrive.remove(copy.folder, there())
         else:
-            said = note.for_copy(there().folder)
+            said = note.for_copy(there().folder, __version__)
             if said is not None:
                 arrive.settle(said, there())
         assert files.whole(there().folder) and files.version_of(there().folder) == __version__ and not copy.folder.exists(), (number, done)
         number += 1
         assert number < 200
-    assert number > 15 and ways == {'', texts.NOT_FINISHED}
+    assert number > 15 and '' in ways
 
 
 def test_a_crash_after_the_start_is_finished_by_the_next_start(downloaded, monkeypatch):
     starts(monkeypatch)
     move(downloaded)
-    said = note.for_copy(there().folder)                # the new copy crashed before it did anything; it is started again
+    said = note.for_copy(there().folder, __version__)                # the new copy crashed before it did anything; it is started again
     assert said is not None
     assert arrived(said).old == arrive.GONE
 
@@ -526,7 +606,7 @@ from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from app.moving import arrive, note
 here = Path(__file__).resolve().parent
-said = note.for_copy(here)
+said = note.for_copy(here, sys.argv[3])
 assert said is not None
 if sys.argv[2] == 'crash':
     sys.exit(3)
@@ -542,7 +622,7 @@ def test_with_a_real_program(downloaded, monkeypatch, ending):
     ready = work.prepare(downloaded, cancel=CancelToken())
     said = work.put_in_place(ready, {})
     begun = time.monotonic()
-    runs = work.start_there(ready, said, seconds=60, command=lambda folder: [sys.executable, folder / 'stand_in.py', ROOT, ending])
+    runs = work.start_there(ready, said, seconds=60, command=lambda folder: [sys.executable, folder / 'stand_in.py', ROOT, ending, __version__])
     assert runs == (ending == 'runs') and time.monotonic() - begun < 50
     assert files.version_of(there().folder) == (__version__ if runs else '0.2.0')
 

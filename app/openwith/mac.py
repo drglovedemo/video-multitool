@@ -51,10 +51,10 @@ def same(one, other) -> bool:
     return bool(one and other) and os.path.realpath(one) == os.path.realpath(other)
 
 
-def set_all(extensions, app: Path | str, make=make_standard, opens=opens_with) -> list[str]:
+def set_all(extensions, app: Path | str, make=make_standard, opens=opens_with, stop=lambda: False) -> list[str]:
     """Make ``app`` the one for every type, in this order, those that no app opens before the others. Returns the types it opens afterwards."""
     left = [extension for extension in extensions if not same(opens(extension), app)]
     for extension in sorted(left, key=lambda extension: bool(opens(extension))):
-        if not same(opens(extension), app) and not make(extension, app):        # (two names can be one type: that is settled then)
+        if not same(opens(extension), app) and (stop() or not make(extension, app, stop=stop)):        # (two names can be one type: that is settled then)
             break
     return [extension for extension in extensions if same(opens(extension), app)]

@@ -30,7 +30,7 @@ def _registration():
             ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(calls[_RELEASE])(made)
     finally:
         if entered:
-            ole.CoUninitialize()
+            ctypes.windll.ole32.CoUninitialize()
 
 
 def opens_with(extensions) -> dict[str, str]:

@@ -81,7 +81,7 @@ def alive(pid: int) -> bool:
     if not system.IS_WINDOWS:
         try:
             os.kill(pid, 0)
-        except ProcessLookupError:
+        except (ProcessLookupError, OverflowError):
             return False
         except OSError:
             pass
@@ -89,7 +89,7 @@ def alive(pid: int) -> bool:
     import _winapi
     try:
         handle = _winapi.OpenProcess(0x00100000, False, pid)            # SYNCHRONIZE
-    except OSError:
+    except (OSError, OverflowError):
         return False
     try:
         return _winapi.WaitForSingleObject(handle, 0) == 0x102          # WAIT_TIMEOUT: it has not ended
@@ -107,10 +107,16 @@ def ended(pid: int, seconds: float) -> bool:
     return True
 
 
-def for_copy(folder: Path) -> Note | None:
-    """The note, if it is for the copy in ``folder``: it was put there, or opened there."""
+def for_copy(folder: Path, version: str) -> Note | None:
+    """The note, if it is for the copy in ``folder``: it was put there, or opened there. Not when a power cut came before that and this is still the
+    copy that was there before."""
     note = read()
-    return note if note is not None and note.step in (PLACING, STARTING, OPENED) and note.target and same(note.target, folder) else None
+    if note is None or not note.target or not same(note.target, folder):
+        return None
+    if note.step == OPENED:
+        return note
+    waits = bool(note.work) and os.path.lexists(Path(note.work) / 'new' / folder.name)
+    return note if note.step in (PLACING, STARTING) and note.version == version and not waits else None
 
 
 def under_way(folder: Path) -> bool:

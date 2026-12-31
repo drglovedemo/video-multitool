@@ -14,6 +14,7 @@ from pathlib import Path
 
 from core import __version__, hidden, system, words
 from core.errors import MultitoolError
+from core.identity import APP_NAME as NAME
 
 from ..update import prepare as updating
 from ..update import releases, swap
@@ -24,7 +25,7 @@ NOTHING, OLDER, AS_NEW = 'nothing', 'older', 'as new'       # what is in the app
 SPARE = 100 * 1024 * 1024                       # bytes free beyond what is copied
 RENAME_S = 15                                   # a virus scanner or Explorer may hold a file for a moment
 START_S = 90                                    # waiting for the new copy to say that it runs
-OLD, NEW, FAILED, MARK = 'old', 'new', 'failed', 'moving'      # in the temporary folder; the last one holds the number of the program that works in it
+OLD, NEW, FAILED, MARK = 'old', 'new', 'failed', updating.MOVING      # in the temporary folder; the last one holds the number of the program that works in it
 
 
 class CannotMove(MultitoolError):
@@ -151,6 +152,7 @@ def put_in_place(ready: Ready, then: dict, seconds: float = RENAME_S) -> note.No
         if ready.work is None:
             said.step = note.OPENED
             return note.write(said)
+        _still_the_same(ready)
         if not files.whole(ready.new):                  # it may have waited for an answer to a question for hours
             raise CannotMove(texts.DAMAGED)
         note.write(said)
@@ -168,8 +170,64 @@ def put_in_place(ready: Ready, then: dict, seconds: float = RENAME_S) -> note.No
         raise
 
 
+def _still_the_same(ready: Ready) -> None:
+    """What is in the place now, looked at once more: a question may have been open for hours. An older copy with anything else in its folder stays."""
+    folder = ready.target.folder
+    now = look(ready.source, ready.version)
+    if now != ready.there:
+        raise CannotMove(texts.PLACE_TAKEN.format(folder=folder))
+    if now.kind != NOTHING:
+        if problem := updating.cannot_write(ready.target):          # also: files of somebody's beside the program
+            raise CannotMove(texts.CANNOT_REPLACE.format(folder=folder), details=problem)
+        # A copy from before v.0.14 does not say what belongs to it, and a damaged one is not whole: those go to the Recycle Bin like all others.
+        if files.listed(folder) is not None and now.kind == OLDER and (found := files.others(folder)):
+            raise CannotMove(texts.CANNOT_REPLACE.format(folder=folder), details=', '.join(found[:5]))
+        if system.IS_MAC and _runs_from(folder):                    # another account's: macOS would let it be renamed all the same
+            raise CannotMove(texts.IN_USE.format(folder=folder))
+
+
+def _runs_from(folder: Path) -> bool:
+    try:
+        said = hidden.run(['/bin/ps', '-axo', 'comm='], capture_output=True, text=True, errors='replace', timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return any(line.startswith(f'{folder}/') for line in said.splitlines())
+
+
+def finish(work: Path) -> None:
+    """The new copy runs: the older one that waited in ``work`` goes to the Recycle Bin. Where that is refused it stays beside the app, in sight."""
+    from .arrive import to_the_bin
+    old = work / OLD
+    if os.path.lexists(old):
+        shown = work / old_name(old)
+        name, ending = (shown.stem, '.app') if shown.suffix == '.app' else (shown.name, '')
+        with contextlib.suppress(OSError):
+            os.rename(old, shown)
+            old = shown
+        try:
+            gone = to_the_bin(old)
+        except OSError:
+            gone = False
+        if not gone and os.path.lexists(old):
+            for number in range(1, 100):
+                beside = work.parent / f'{name} ({number}){ending}'
+                if not os.path.lexists(beside):
+                    os.rename(old, beside)
+                    break
+    if not any(os.path.lexists(path) for path in (old, work / OLD)):
+        updating.remove_tree(work)
+
+
+def old_name(old: Path) -> str:
+    """What it is called in the Recycle Bin."""
+    version = files.version_of(old) or ''
+    ending = '.app' if (old / 'Contents').is_dir() else ''
+    return f'{NAME} {version}'.strip() + ending
+
+
 def take_back(ready: Ready, placed: bool) -> None:
-    """All is as before: the older copy in its place again, or nothing there. ``placed``: what stands there is the new copy."""
+    """All is as before: the older copy in its place again, or nothing there. ``placed``: what stands there is the new copy. When the older one cannot
+    be put back just now, the note stays, and the next start does it (``recover``)."""
     if ready.work is None:
         note.clear()
         return
@@ -207,8 +265,8 @@ def start_there(ready: Ready, said: note.Note, *, seconds: float = START_S, comm
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         if marker.exists():
-            if ready.work is not None:
-                updating.remove_tree(ready.work)        # with the older copy; what stays is swept by the new copy later
+            if ready.work is not None and not os.path.lexists(ready.work / OLD):
+                updating.remove_tree(ready.work)        # (an older copy in it is the new one's business: ``finish``)
             return True
         if started.poll() is not None:
             if marker.exists():
@@ -235,7 +293,7 @@ def recover(here: Path | None = None) -> str:
             return texts.NOT_FINISHED                   # held by something: the next start tries again
         note.clear()
         words_for_it = '' if said.step == note.OPENED else texts.NOT_FINISHED
-    _sweep()
+    _sweep(here)
     return words_for_it
 
 
@@ -245,8 +303,8 @@ def _is_ours(work: Path, target: Path) -> bool:
         and work.is_dir() and not work.is_symlink()
 
 
-def _sweep() -> None:
-    """Copies that were cut off before anything was changed. One with an older copy in it stays until the app runs in its place (``prepare.sweep``)."""
+def _sweep(here: Path | None) -> None:
+    """Copies that were cut off before anything was changed. One with an older copy in it stays until the app runs in its place (``finish``)."""
     try:
         left = [path for path in place.programs_folder().iterdir() if path.name.startswith(updating.WORK_PREFIX) and (path / MARK).is_file()]
     except OSError:
@@ -254,5 +312,9 @@ def _sweep() -> None:
     for work in left:
         with contextlib.suppress(OSError, ValueError):
             pid = int((work / MARK).read_text())
-            if not work.is_symlink() and not os.path.lexists(work / OLD) and pid != os.getpid() and not note.alive(pid):
+            if work.is_symlink() or pid == os.getpid() or note.alive(pid):
+                continue
+            if not os.path.lexists(work / OLD):
                 updating.remove_tree(work)
+            elif here is not None and place.same(here.parent, work.parent):     # this copy runs in that place
+                finish(work)

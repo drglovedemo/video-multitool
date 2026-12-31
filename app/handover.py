@@ -143,8 +143,18 @@ def listening():
 
 
 def ask_to_leave(name: str | None = None) -> str:
-    """Ask the running copy to close. Its answer: 'ok', 'busy' (it is making something), or '' (none)."""
-    name, data = name or server_name(), message([], leave=True)
+    """Ask the running copy to close. Its answer: 'ok', 'busy' (it is making something), or '' (none). A copy that hangs takes nothing from the pipe, and
+    writing would wait for it for ever: so beside this thread."""
+    import threading
+    said = []
+    asks = threading.Thread(target=lambda: said.append(_ask_to_leave(name or server_name())), name='ask-to-leave', daemon=True)
+    asks.start()
+    asks.join(CONNECT_S + REPLY_S)
+    return said[0] if said else ''
+
+
+def _ask_to_leave(name: str) -> str:
+    data = message([], leave=True)
     try:
         if system.IS_WINDOWS:
             import _winapi

@@ -40,19 +40,30 @@ def settle(said: note.Note, copy: Copy, carry=lambda options: None) -> Result:
     ended = note.ended(said.pid, ENDS_S)
     old = Path(said.source) if said.source else None
     entries.follow(str(program_in(old)) if old else '')
-    if options := said.then.get('options'):
-        carry(options)
     if said.step == note.OPENED:
-        note.clear()
-        return Result(NOTHING)                          # asked first: that one was not just copied from here
-    if old is None:
+        result = Result(NOTHING)                        # asked first: that one was not just copied from here
+    elif old is None:
         result = Result(UNKNOWN)
     elif not ended:
         result = Result(KEPT, str(old), 'in use')
     else:
         result = remove(old, copy)
+    if said.step != note.OPENED and said.work:
+        _older_one(Path(said.work), copy)
+    if options := said.then.get('options'):
+        carry(options)                                  # last: macOS may ask the person something here
     note.clear()
     return result
+
+
+def _older_one(folder: Path, copy: Copy) -> None:
+    """The copy that was in this place before."""
+    from . import work
+    if work._is_ours(folder, copy.folder):
+        try:
+            work.finish(folder)
+        except OSError as error:
+            applog.write(f'The older copy could not be taken away: {type(error).__name__}')
 
 
 def may_go(old: Path, copy: Copy) -> bool:

@@ -247,12 +247,12 @@ def lsregister_command(bundle: Path) -> list[str]:
     return [system.LSREGISTER, '-f', str(bundle)]
 
 
-def make_standard_mac() -> list[str]:
+def make_standard_mac(stop=lambda: False) -> list[str]:
     """The app becomes the one that opens every video type, with the call Apple documents for it. Where another app has a type, macOS asks the person.
-    Returns the types it opens now."""
+    Returns the types it opens now. ``stop()``: nobody waits for the answers any more."""
     from .openwith import mac, standard
     bundle = set_up_mac()
-    return mac.set_all(standard.types(), bundle)
+    return mac.set_all(standard.types(), bundle, stop=stop)
 
 
 def set_up_mac(bundle: Path | None = None, run=hidden.run) -> Path:

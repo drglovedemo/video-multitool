@@ -70,7 +70,13 @@ def test_a_file_put_into_the_old_app_keeps_it(stand_ins, tmp_path, where):
 def test_an_app_that_macos_runs_from_a_random_place_is_known_by_its_real_one(tmp_path, monkeypatch):
     """As after the person has allowed it: macOS still runs it from elsewhere, also a copy of it in Applications. The mark stays on both."""
     log = tmp_path / 'log'
-    copy = little_app(tmp_path / 'Landing', log)
+    copy = little_app(Path.home() / f'vm-trial-{os.getpid()}', log)
+    source = tmp_path / 'main.c'                        # macOS wants a real program here, not a script
+    source.write_text('#include <stdio.h>\n#include <mach-o/dyld.h>\nint main(void) { char p[4096]; unsigned n = 4096; _NSGetExecutablePath(p, &n); '
+                      f'FILE *f = fopen("{log}", "a"); fprintf(f, "%s\\n", p); fclose(f); return 0; }}\n')
+    copy.program.unlink()
+    hidden.run(['cc', '-o', str(copy.program), str(source)], check=True, capture_output=True)
+    hidden.run(['/usr/bin/codesign', '-s', '-', '--force', '--deep', str(copy.folder)], check=True, capture_output=True)
     for path in (copy.folder, copy.program):
         hidden.run(['/usr/bin/xattr', '-w', 'com.apple.quarantine', '00c3;66000000;Safari;', str(path)], check=True)
     hidden.run(['/usr/bin/open', '-g', str(copy.folder)], timeout=30)

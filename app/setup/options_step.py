@@ -55,10 +55,10 @@ def _saved(settings, name: str, key: str, title: str, usual: bool) -> Option:
     return Option(name, title, 'on' if on else 'off', lambda now: settings.set(key, now), outside=False)
 
 
-def _open_with(on: bool):
+def _open_with(on: bool, stop=lambda: False):
     if system.IS_MAC:
         if on:                          # a Mac has nothing to take back
-            fileassoc.make_standard_mac()
+            fileassoc.make_standard_mac(stop)
     else:
         fileassoc.set_up_windows() if on else fileassoc.remove_windows()
 
