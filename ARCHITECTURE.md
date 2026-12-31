@@ -120,7 +120,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | `dropframe.py`, `folds.py`, `macmenu.py`, `checkup.py` | the line round the page while files are held over the window; the folds in Settings; the Mac's menu; "Check the app" of the downloaded app |
 | `settings/` | Settings ([`docs/contracts/settings.md`](docs/contracts/settings.md)): `page.py`, `overview.py` the overview and the search, `section.py`; a folder per section with its rows and texts: `general`, `look`, `player`, `files`, `computer` (Windows or Mac), `advanced` |
 | `selftest.py`, `keys_window.py`, `parts.py` | Run tests; the list of shortcuts; small parts |
-| `single.py`, `handover.py`, `focus.py`, `launch.py` | one running copy; files handed to it; what starts it |
+| `single.py`, `handover.py`, `focus.py`, `launch.py`, `latefiles.py` | one running copy; files handed to it; what starts it; files that came while a restart was being asked about |
 | `taborder.py` | where Tab goes in the main window: as the window is read |
 | `tray.py`, `autostart.py`, `fileassoc.py`, `shortcut.py`, `placement.py` | tray (with the Player's small window), start with Windows, "Open with", shortcut, window place |
 | `moving/` | the downloaded app moves itself to Programs or Applications: `place`, `files`, `work`, `arrive`, `entries`, `note`, `meet` without Qt, `mover`, `panel`, `ask` for the window ([`docs/packaging.md`](docs/packaging.md), 5) |

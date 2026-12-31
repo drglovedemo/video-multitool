@@ -247,7 +247,7 @@ def _give_back_old(work: Path, folder: Path) -> bool:
     return not os.path.lexists(old)
 
 
-def start_there(ready: Ready, said: note.Note, *, seconds: float = START_S, command=None, also=()) -> bool:
+def start_there(ready: Ready, said: note.Note, *, seconds: float = START_S, command=None) -> bool:
     """Start the copy in its place and wait until it says that it runs. False: it ended without a word, and all is as before. One that runs but
     says nothing is left alone, and so is everything it may need."""
     marker = said.marker
@@ -255,7 +255,7 @@ def start_there(ready: Ready, said: note.Note, *, seconds: float = START_S, comm
         marker.unlink(missing_ok=True)
     folder = ready.target.folder
     try:
-        started = hidden.on_its_own([str(part) for part in (command(folder) if command else [program_in(folder), *also])], cwd=str(folder),
+        started = hidden.on_its_own([str(part) for part in (command(folder) if command else [program_in(folder)])], cwd=str(folder),
                                     env=updating.child_env(_readable(ready.source)))
     except OSError:
         take_back(ready, True)

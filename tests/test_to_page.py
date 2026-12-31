@@ -289,35 +289,50 @@ def test_a_file_that_is_gone_is_named(window, tmp_path):
     assert 'gone ñ.mp4' in said(window) and window.current_id() == 'trim'
 
 
-@using('trim')
-def test_when_the_answer_is_a_restart_the_files_go_along(qtbot, window, two, monkeypatch):
+@using('trim', 'convert')
+@pytest.mark.parametrize('restart', [True, False])
+def test_when_the_answer_is_a_restart_the_files_wait_for_the_next_copy(qtbot, window, two, monkeypatch, restart):
+    """For every page they were sent to, and once. Who just quits does not find them at the next start."""
+    from app import latefiles
     from app import window as module
-    started = []
-    monkeypatch.setattr(window.tool_widget('trim'), 'accept_files', lambda files: pytest.fail('the old copy took them'))
-    monkeypatch.setattr(module.launch, 'start_new_copy', started.append)
+    for page in ('trim', 'convert'):
+        monkeypatch.setattr(window.tool_widget(page), 'accept_files', lambda files: pytest.fail('the old copy took them'))
+    monkeypatch.setattr(module.launch, 'start_new_copy', lambda: None)
     monkeypatch.setattr(MainWindow, '_quit_application', lambda self: None)
     question = QDialog(window)
     question.setModal(True)
     question.show()
     right_click(window, 'trim', two)
-    qtbot.waitUntil(lambda: len(window._files_wait) == 1, timeout=5000)
+    right_click(window, 'convert', two[:1])
+    qtbot.waitUntil(lambda: len(window._files_wait) == 2, timeout=5000)
     question.reject()
-    assert window.restart_app()
+    assert window.restart_app() if restart else window.quit_app()
     qtbot.wait(300)
-    assert started == [[handover.TO, 'trim', *two]] and handover.files_in(started[0]) == [str(path) for path in two] and handover.page_in(started[0]) == 'trim'
+    assert latefiles.take() == ([('trim', [str(path) for path in two]), ('convert', [str(two[0])])] if restart else [])
+    assert latefiles.take() == []
+
+
+def test_files_that_were_kept_too_long_or_are_damaged_are_forgotten(monkeypatch):
+    from app import latefiles
+    latefiles.keep([('trim', ['a.mp4'])])
+    monkeypatch.setattr(latefiles.time, 'time', lambda real=latefiles.time.time: real() + 3600)
+    assert latefiles.take() == [] and not latefiles._path().exists()
+    for broken in ('', '[]', '{"at": "x", "files": 3}', '{"at": 1}'):
+        latefiles._path().write_text(broken)
+        assert latefiles.take() == [] and not latefiles._path().exists()
 
 
 @using('trim')
-def test_files_that_come_just_before_an_update_wait_for_the_new_copy(qtbot, window, two, monkeypatch):
+def test_files_that_come_just_before_an_update_wait_until_it_is_clear(qtbot, window, two, monkeypatch):
     given = []
     monkeypatch.setattr(window.tool_widget('trim'), 'accept_files', given.append)
     window.settings_page.updates.finishing = True
     right_click(window, 'trim', two)
     qtbot.wait(300)
-    assert given == [] and window.carried()[:2] == [handover.TO, 'trim']
+    assert given == [] and len(window._files_wait) == 1
     window.settings_page.updates.finishing = False                  # it did not come to that
     qtbot.waitUntil(lambda: given == [two], timeout=5000)
-    assert window.carried() == []
+    assert window._files_wait == []
 
 
 @using('trim')

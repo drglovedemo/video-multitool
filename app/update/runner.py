@@ -463,8 +463,8 @@ class Updates(QObject):
         self.ctx.log(said)
         self.ctx.bus.message.emit(said)
 
-    def finish(self, also=(), **timeouts):
-        """Start the finishing step (it waits for this copy to close). ``also``: what the new copy finds on its command line. Raises UpdateFailed if it cannot start."""
+    def finish(self, **timeouts):
+        """Start the finishing step (it waits for this copy to close). Raises UpdateFailed if it cannot start."""
         from . import prepare, swap
         prepared = self.prepared
         if prepared is None or self.copy is None:
@@ -473,7 +473,7 @@ class Updates(QObject):
             raise prepare.CannotReplace(problem)
         plan = swap.Plan(pid=os.getpid(), install=prepared.copy.folder, new=prepared.new, work=prepared.work,
                          old_version=__version__, new_version=prepared.release.version,
-                         start=(str(where.program_in(prepared.copy.folder)), *also), own=prepare.OWN_NAMES if system.IS_WINDOWS else ())
+                         start=(str(where.program_in(prepared.copy.folder)),), own=prepare.OWN_NAMES if system.IS_WINDOWS else ())
         self.finishing = False                                  # whatever goes wrong now
         helper = swap.start_helper(plan, prepare.child_env(prepared.copy.folder), **timeouts)
         self.finishing = True

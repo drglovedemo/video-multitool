@@ -190,7 +190,7 @@ def hidden_window(window, monkeypatch):
     window.show()
     window.hide()
     monkeypatch.setattr(window, '_quit_application', lambda: window.ended.append('quit'))
-    monkeypatch.setattr(window_module.launch, 'start_new_copy', lambda *_: window.ended.append('new copy'))
+    monkeypatch.setattr(window_module.launch, 'start_new_copy', lambda: window.ended.append('new copy'))
     yield window
     window.answer = True                                        # so it can be closed after the test
 
@@ -204,7 +204,7 @@ def test_no_keeps_the_app_open_when_it_restarts_from_the_tray(hidden_window):
 def test_no_stops_the_update_when_the_app_is_in_the_tray(hidden_window, monkeypatch):
     window, stopped = hidden_window, []
     updates = window.settings_page.updates
-    monkeypatch.setattr(updates, 'finish', lambda **_: 'helper')
+    monkeypatch.setattr(updates, 'finish', lambda: 'helper')
     monkeypatch.setattr(updates, 'abort_finish', stopped.append)
     assert window.restart_for_update() is False
     assert stopped == ['helper'] and window.ended == []
@@ -253,7 +253,7 @@ def test_an_update_ends_the_job_that_works_and_the_one_that_waits(window, qtbot,
     asked, ended, begun = [], [], []
     monkeypatch.setattr(window_module, 'confirm', lambda *a, **k: asked.append(1) or True)
     monkeypatch.setattr(window, '_quit_application', lambda: ended.append('quit'))
-    monkeypatch.setattr(window.settings_page.updates, 'finish', lambda **_: 'helper')
+    monkeypatch.setattr(window.settings_page.updates, 'finish', lambda: 'helper')
 
     def works(job):
         while True:

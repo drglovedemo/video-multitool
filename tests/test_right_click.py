@@ -254,23 +254,24 @@ class Cut(BaseException):
 
 
 @pytest.mark.parametrize('together', [True, False])
-@pytest.mark.parametrize('what', ['another order', 'grouped or not'])
+@pytest.mark.parametrize('what', ['another order', 'grouped or not', 'one off', 'all off', 'one on'])
 def test_a_change_that_is_cut_short_anywhere_is_finished_at_the_next_start(reg, isolated_settings, monkeypatch, together, what):
-    """Everything that was on is on again, in the new order, and nothing of the old lines is left."""
+    """What was on is on again, in the new order; what was switched off is off; and nothing of the old lines is left."""
     chosen = [entry.id for entry in rightclick.entries()][:4]
     isolated_settings.set(rightclick.GROUP, together)
     switch_on(reg, *chosen)
     before = dict(reg.values)
 
-    def change():
-        if what == 'another order':
-            line = [entry.id for entry in rightclick.entries() if entry.id != 'queue']
-            isolated_settings.set(rightclick.ORDER, {'bar': line[::-1], 'extras': []})
-        else:
-            isolated_settings.set(rightclick.GROUP, not together)
+    if what == 'another order':
+        line = [entry.id for entry in rightclick.entries() if entry.id != 'queue']
+        isolated_settings.set(rightclick.ORDER, {'bar': line[::-1], 'extras': []})
+    elif what == 'grouped or not':
+        isolated_settings.set(rightclick.GROUP, not together)
+    change = {'one off': lambda: rightclick.turn_off(reg, chosen[1]), 'all off': lambda: rightclick.turn_off(reg),
+              'one on': lambda: rightclick.turn_on(registry=reg, entry='join')}.get(what, lambda: rightclick.write_again(reg))
     change()
-    rightclick.write_again(reg)
-    after, real = dict(reg.values), (FakeRegistry.set, FakeRegistry.delete_tree)
+    after, real = dict(reg.values), {name: getattr(FakeRegistry, name) for name in ('set', 'delete_tree', 'delete_value')}
+    assert after == {} if what == 'all off' else after and not any(name == rightclick.GOING for _key, name in after)
     steps, number = 1, 0
     while number < steps:
         reg.values = dict(before)
@@ -284,18 +285,23 @@ def test_a_change_that_is_cut_short_anywhere_is_finished_at_the_next_start(reg, 
                 function(self, *args)
             return step
         with monkeypatch.context() as power:
-            power.setattr(FakeRegistry, 'set', counted(real[0]))
-            power.setattr(FakeRegistry, 'delete_tree', counted(real[1]))
+            for name, function in real.items():
+                power.setattr(FakeRegistry, name, counted(function))
             try:
-                rightclick.write_again(reg)
+                change()
                 break
             except Cut:
                 pass
         rightclick.keep_up(registry=reg)
-        assert reg.values == after, number
-        number += 7                                     # (about five hundred steps: every seventh)
+        if what == 'one on' and reg.values != after:    # cut before it was noted: it was not switched on, and all others are
+            assert reg.values == before, number
+        elif what in ('one off', 'all off') and number == 0:
+            assert reg.values == before
+        else:
+            assert reg.values == after, number
+        number += 1 if number < 12 else 7               # (about five hundred steps: the first ones, then every seventh)
         steps = number + 1
-    assert number > 20
+    assert number > 20 or what in ('one off', 'all off') and number > 5
 
 
 @using('trim', 'convert', 'join')

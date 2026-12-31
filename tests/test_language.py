@@ -336,7 +336,7 @@ def test_settings_language_saves_the_choice_and_offers_a_restart(qtbot, isolated
 
     page.general.language.setCurrentIndex(page.general.language.findData(language.SPANISH))
     started, quit_ = [], []
-    monkeypatch.setattr(launch, 'start_new_copy', lambda *_: started.append(True))
+    monkeypatch.setattr(launch, 'start_new_copy', lambda: started.append(True))
     monkeypatch.setattr(win, '_quit_application', lambda: quit_.append(True))
     listener = types.SimpleNamespace(stopped=False)
     listener.stop_listening = lambda: setattr(listener, 'stopped', True)
@@ -350,7 +350,7 @@ def test_restart_now_does_nothing_when_the_window_stays_open(qtbot, window, monk
     win = window()
     win.show()
     started = []
-    monkeypatch.setattr(launch, 'start_new_copy', lambda *_: started.append(True))
+    monkeypatch.setattr(launch, 'start_new_copy', lambda: started.append(True))
     monkeypatch.setattr(win, 'close', lambda: None)               # e.g. "Cancel running jobs?" answered No
     assert win.restart_app() is False and started == []
 

@@ -27,7 +27,7 @@ from core.settings import TAB_ORDER
 from core.toolkit import EXTRAS, Context
 from core.widgets import add_shortcut, label, page, shortcut_tip
 
-from . import focus, handover, keys_window, launch, lostfiles, made, navigator, pageorder, placement, registry, taborder, titlebar, tray
+from . import focus, keys_window, latefiles, launch, lostfiles, made, navigator, pageorder, placement, registry, taborder, titlebar, tray
 from . import texts as app_texts
 from . import window_texts as texts
 from .activity import ACTIVITY_KEYS, ActivityDrawer, BottomBar, LogView, tell_reader
@@ -37,7 +37,6 @@ from .setup import sources as setup_sources
 from .update import texts as update_texts
 
 
-MOST_CARRIED = 25000            # letters: Windows takes about 32,000 on a command line
 ANSWER_MS = 200                 # files for a page wait while a question is open: how often it is looked whether it is answered
 OPENED_FILES_GO_TO = 'player'     # the page for files opened with the app ("Open with", a double-click, the Dock)
 DEFAULT_SIZE = (1440, 900)
@@ -655,18 +654,10 @@ class MainWindow(QMainWindow):
         return page is not None and (page.updates.finishing or page.mover.working)
 
     def _give_now(self, waits: tuple[str, list]):
-        if self._closed:                        # they go along: ``carried``
+        if self._closed:                        # the next copy shows them (``closeEvent``)
             return
         self._files_wait.remove(waits)
         self.give_to(*waits)
-
-    def carried(self) -> list[str]:
-        """The answer to the open question was a restart: files that waited for it go along to the new copy, on its command line."""
-        if not self._files_wait:
-            return []
-        page = self._files_wait[0][0]
-        paths = [path for name, waiting in self._files_wait if name == page for path in waiting]
-        return [handover.TO, page, *paths] if sum(map(len, paths)) < MOST_CARRIED else []
 
     def _has_page(self, page_id: str) -> bool:
         return any(spec.id == page_id for spec in self.bus.tools)
@@ -970,7 +961,7 @@ class MainWindow(QMainWindow):
         questions, e.g. about running jobs, still come). If the window stays open after all, the step is stopped."""
         updates, begun = self.settings_page.updates, time.monotonic()
         try:
-            helper = updates.finish(also=self.carried())
+            helper = updates.finish()
         except MultitoolError as error:
             updates.finish_failed(str(error))
             self.show_updates()
@@ -981,7 +972,7 @@ class MainWindow(QMainWindow):
         if time.monotonic() - begun > HELPER_PATIENCE_S:        # it waits a minute only, and the questions took long
             updates.abort_finish(helper)
             try:
-                updates.finish(also=self.carried())
+                updates.finish()
             except MultitoolError as error:                     # everything is closed already: then the app as it was comes back
                 self.sink.write(str(error))
                 self._start_again()
@@ -1002,7 +993,7 @@ class MainWindow(QMainWindow):
             if self._again is None:             # (else a page saves first, and asks again)
                 mover.stay()
             return False
-        if not mover.go(also=self.carried()):
+        if not mover.go():
             self._start_again()
         self._quit_application()
         return True
@@ -1090,7 +1081,7 @@ class MainWindow(QMainWindow):
             self.listener.stop_listening()          # else the new copy would hand its start back to this one
         self.settings.flush()                       # it reads them: the new language, say
         try:
-            launch.start_new_copy(self.carried())
+            launch.start_new_copy()
         except OSError as problem:
             error_box(None, 'Video Multitool', app_texts.RESTART_FAILED.format(reason=problem))
 
@@ -1211,6 +1202,8 @@ class MainWindow(QMainWindow):
         if tray_icon is not None:
             self._anyway(tray_icon.remove)
         self._anyway(self.finish_work)
+        if self._files_wait and self._again is not None:            # a restart, not just closing
+            self._anyway(lambda: latefiles.keep(self._files_wait))
         event.accept()
         if tray_icon is not None:               # with a tray the app does not end by itself when its window closes
             QApplication.instance().quit()

@@ -851,7 +851,7 @@ def test_restart_now_starts_the_finishing_step_and_quits(qtbot, isolated_setting
     question = window.update_question
     assert question.text().startswith(f'Version {NEWER} is ready')
     quit_calls, helper = [], FakeHelper()
-    monkeypatch.setattr(updates, 'finish', lambda **_: helper)
+    monkeypatch.setattr(updates, 'finish', lambda: helper)
     monkeypatch.setattr(window, '_quit_application', lambda: quit_calls.append(True))
     [restart] = [b for b in question.buttons() if b.text() == texts.BUTTON_RESTART]
     restart.click()
@@ -868,7 +868,7 @@ def test_later_keeps_restart_now_and_a_refused_close_stops_the_finishing_step(
     assert updates.state == runner.READY and not window.settings_page.general.updates_box.restart_button.isHidden()
     helper = FakeHelper()
     (swap.state_folder() / swap.RUNNING).write_bytes(b'{}')
-    monkeypatch.setattr(updates, 'finish', lambda **_: helper)
+    monkeypatch.setattr(updates, 'finish', lambda: helper)
     monkeypatch.setattr('app.window.confirm', lambda *a, **k: False)       # "Cancel the running jobs?" → No
     job = window.jobs.submit('Busy', 'test', lambda job: [time.sleep(0.05) or job.token.check() for _ in range(100)])
     window.settings_page.general.updates_box.restart_button.click()
@@ -884,7 +884,7 @@ def test_a_finishing_step_that_cannot_start_leaves_the_app_open(qtbot, isolated_
     updates = ready_window(qtbot, window)
     window.update_question.close()
 
-    def refuse(**_):
+    def refuse():
         raise prepare.UpdateFailed(texts.HELPER_FAILED.format(reason='Access is denied'))
     monkeypatch.setattr(updates, 'finish', refuse)
     assert window.restart_for_update() is False
@@ -898,7 +898,7 @@ def test_a_long_look_at_the_closing_question_gives_the_finishing_step_a_new_star
     updates = ready_window(qtbot, window)
     window.update_question.close()
     steps = []
-    monkeypatch.setattr(updates, 'finish', lambda **_: steps.append('start'))
+    monkeypatch.setattr(updates, 'finish', lambda: steps.append('start'))
     monkeypatch.setattr(updates, 'abort_finish', lambda helper: steps.append('stop'))
     monkeypatch.setattr(window, 'quit_app', lambda again: True)
     monkeypatch.setattr(window, '_quit_application', lambda: steps.append('quit'))

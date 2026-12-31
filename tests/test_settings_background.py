@@ -167,7 +167,7 @@ def test_a_new_copy_reads_the_newest_values(qtbot, slow, monkeypatch):
             read.append(saved(window.settings.path)['appearance'])
     window.listener = Listener()
     monkeypatch.setattr(window, '_quit_application', lambda: None)
-    monkeypatch.setattr(launch, 'start_new_copy', lambda *_: read.append(saved(window.settings.path)['appearance']))
+    monkeypatch.setattr(launch, 'start_new_copy', lambda: read.append(saved(window.settings.path)['appearance']))
     window.settings.set('appearance', 'dark')
     assert window.restart_app()
     assert len(read) >= 2 and set(read) == {'dark'}

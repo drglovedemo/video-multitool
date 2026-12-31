@@ -30,14 +30,14 @@ def command_line(program: Path, script: Path | None, *args: str) -> str:
     return ' '.join([f'"{program}"'] + ([f'"{script}"'] if script else []) + list(args))
 
 
-def start_new_copy(also=()):
+def start_new_copy():
     """Start another copy of the app the way the user starts it, on its own (Restart now after a new
-    language). The caller then quits; the new copy waits for nothing (``also``: files for a page, that came at the last moment), so this copy must already have stopped listening
+    language). The caller then quits; the new copy waits for nothing, so this copy must already have stopped listening
     for other copies (``single.Incoming.stop_listening``)."""
     from core import hidden
     program_path, script = program()
     bundle = mac_bundle()
-    args = ['open', '-n', str(bundle), *(['--args', *also] if also else [])] if bundle else [str(program_path), *([str(script)] if script else []), *also]
+    args = ['open', '-n', str(bundle)] if bundle else [str(program_path)] + ([str(script)] if script else [])
     return hidden.on_its_own(args, cwd=str(ROOT))
 
 

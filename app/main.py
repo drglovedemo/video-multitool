@@ -193,6 +193,9 @@ def open_window(app, incoming, files: list[str], *, queue: bool, hidden: bool, p
         incoming.add_for(page, files)
     else:
         incoming.add(files, queue=queue)        # they go to window.OPENED_FILES_GO_TO, and are looked at while the window appears
+    from . import latefiles
+    for asked, late in latefiles.take():        # they came while the copy before this one asked something
+        incoming.add_for(asked, late)
     incoming.release()
     if files:
         window.open_before_shown()

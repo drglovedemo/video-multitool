@@ -37,6 +37,7 @@ VERB = f'{identity.APP_ID}.Queue'
 MENU = f'{identity.APP_ID}.Menu'
 INSIDE = 'shell'
 HOLDS = 'Entries'               # a value of this app's own: the names, "01.queue 03.trim", in a menu or in RECORD
+GOING = 'Going'                 # in RECORD, while lines are taken away: whose. A switch-off that is cut short is finished, not undone
 RECORD = rf'{CLASSES}{identity.APP_ID}.RightClick'       # which pages have a line of their own; not there when none has
 FLAG = QUEUE                    # run.pyw's argument for "only add this to the Player's queue"
 QUEUE_ID = 'queue'
@@ -126,6 +127,16 @@ def grouped(count: int) -> bool:
 
 def _found(registry, offered) -> dict[str, set[str]]:
     """What is switched on: an entry's id -> the commands written for it ('' for one that is missing)."""
+    going = _going(registry)
+    return {entry: commands for entry, commands in _written(registry, offered).items() if entry not in going}
+
+
+def _going(registry) -> set[str]:
+    return set((registry.get(RECORD, GOING) or '').split())
+
+
+def _written(registry, offered) -> dict[str, set[str]]:
+    """The same, with those that are just being switched off."""
     found: dict[str, set[str]] = {}
     for name in (_names(offered)[QUEUE_ID], *_recorded(registry)):
         for place in _places():
@@ -187,7 +198,7 @@ def _stale(registry, offered, values) -> list[str]:
     menus = [rf'{place}\{MENU}' for place in _places()]
     if not values:
         return [*lines, *menus, RECORD]                 # whatever is left of them
-    gone = [key for key in lines if (key, '') not in wanted and registry.get(rf'{key}\command', '') is not None]
+    gone = [key for key in lines if (key, '') not in wanted and (registry.get(rf'{key}\command', '') is not None or registry.get(key, '') is not None)]
     for menu in menus:
         held = registry.get(menu, HOLDS)
         if held is None:
@@ -235,6 +246,13 @@ def _write(registry, on, label=None, icon=None) -> bool:
     the new lines are noted together, then the new ones are written, then the old ones go, and only then the names of the new ones stand alone. So
     nothing is left behind that nobody knows, and ``keep_up`` finishes it at the next start with everything that was on."""
     stale, values = _changes(registry, on, label, icon)
+    going = set(_written(registry, entries())) - set(on)
+    if going and going != _going(registry):
+        registry.set(Value(RECORD, GOING, ' '.join(sorted(going))))
+    elif not going and _going(registry):        # switched on again after all
+        registry.delete_value(RECORD, GOING)
+    if RECORD in stale:                         # last of all: it says what is going
+        stale = [*(key for key in stale if key != RECORD), RECORD]
     names = [value for value in values if value.name == HOLDS]
     for value in names:
         before = (registry.get(value.key, HOLDS) or '').split()
@@ -248,6 +266,8 @@ def _write(registry, on, label=None, icon=None) -> bool:
         registry.delete_tree(key)
     for value in names:
         registry.set(value)
+    if _going(registry):
+        registry.delete_value(RECORD, GOING) if _recorded(registry) else registry.delete_tree(RECORD)
     for place in _places() if stale else ():            # what is left of a type nobody else has an entry for
         registry.delete_if_empty(place)
         registry.delete_if_empty(place.rpartition('\\')[0])
@@ -291,8 +311,8 @@ def keep_up(label: str | None = None, registry=None) -> bool:
     registry = registry or default_registry()
     with _writing:
         found = _found(registry, entries())
-        if not found or any(commands - {'', this_command(entry)} for entry, commands in found.items()):      # ('': a write that was cut short)
-            return False
+        if not found and not _going(registry) or any(commands - {'', this_command(entry)} for entry, commands in found.items()):
+            return False                                # ('' and GOING: a change that was cut short, which is finished here)
         return _write(registry, set(found), label)
 
 
