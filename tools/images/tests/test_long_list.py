@@ -41,7 +41,8 @@ def test_reading_many_brings_the_page_up_to_date_a_few_times(qtbot, tmp_path, pa
     page.accept_files([tmp_path])
     qtbot.waitUntil(lambda: not page.reading and not len(page.coming), timeout=120_000)
     assert len(page.rows) == MANY == page.tree.topLevelItemCount() and len(page.ready()) == MANY
-    assert page.main.isEnabled() and page.main.text() == texts.CONVERT_MANY.format(count=MANY)
+    qtbot.waitUntil(page.main.isEnabled, timeout=5000)           # the last ones are shown a moment (``SOON``) after they were read
+    assert page.main.text() == texts.CONVERT_MANY.format(count=MANY)
     assert len(calls) < MANY // 10                              # (once for every 100 ms, not once for every picture)
 
 
