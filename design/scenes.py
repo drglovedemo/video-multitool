@@ -312,8 +312,61 @@ def controls(window, _temp):
     return _photo(sheet)
 
 
+def _from_downloads(window):
+    """As the app that was just unpacked in Downloads."""
+    from pathlib import Path
+
+    from app.update.where import Copy, program_in
+    folder = Path.home() / 'Downloads' / 'Video-Multitool-0.14.0-windows' / 'Video Multitool'
+    mover = window.settings_page.mover
+    mover.copy, mover.standing = Copy(folder, program_in(folder)), 'loose'
+    return mover
+
+
+def setup_moves(window, _temp):
+    """The first start of the downloaded app: the third step, with the row about its place."""
+    _from_downloads(window)
+    setup = setup_options(window, _temp)
+    setup.options_step.switches['move'].setChecked(True)
+    return setup
+
+
+def move_line(window, _temp):
+    from app.moving import panel, work
+    window.show_tool('convert')
+    window.strip.clear()
+    panel.show(window.strip, _from_downloads(window), 'offer', work.There(work.NOTHING))
+
+
+def move_kept(window, _temp):
+    from app.moving import arrive, panel
+    mover = _from_downloads(window)
+    window.show_tool('convert')
+    window.strip.clear()
+    panel.show(window.strip, mover, 'arrived', arrive.Result(arrive.KEPT, str(mover.copy.folder), 'others', ('film.mp4',)))
+
+
+def move_row(window, _temp):
+    from app.moving.panel import MoveRow
+    row = MoveRow(_from_downloads(window))
+    row.resize(820, row.sizeHint().height())
+    return _photo(_bare(row))
+
+
+def open_with(window, _temp):
+    """The small window beside Windows' own page."""
+    from app.openwith import beside, standard
+    every = standard.types()
+    ours = ('.mp4', '.mkv', '.mov', '.3g2', '.f4v', '.m4v', '.mpeg')
+    made = beside.Beside(window, ask=lambda: standard.Now(tuple(e for e in every if e in ours), tuple(e for e in every if e not in ours)), page=lambda: None,
+                         open_page=lambda: None)
+    made.begin()
+    return made
+
+
 SCENES = {'settings': settings_page, 'settings-section': settings_section,
           **{f'settings-{key}': _section(key) for key in ('general', 'look', 'player', 'files', 'computer', 'advanced')},
           'settings-find': settings_find, 'settings-find-many': settings_find_many, 'settings-find-nothing': settings_find_nothing,
           'settings-missing': settings_missing, 'controls': controls, 'activity': activity, 'problem': problem, 'update-ready': update_ready,
-          'setup': setup, 'setup-look': setup_look, 'setup-options': setup_options, 'setup-programs': setup_programs}
+          'setup': setup, 'setup-look': setup_look, 'setup-options': setup_options, 'setup-programs': setup_programs,
+          'setup-moves': setup_moves, 'move-line': move_line, 'move-kept': move_kept, 'move-row': move_row, 'open-with': open_with}

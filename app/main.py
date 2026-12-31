@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -71,6 +72,35 @@ def leave(code: int, window) -> int:
     return code
 
 
+def wait_while_moving(files, queue: bool) -> bool:
+    """The app is just moving to its place (``app.moving``): a second start would come between the two copies. It waits for the new one and hands its
+    files over. True: done, quit."""
+    from . import handover
+    from .update import where
+    copy = where.this_copy()
+    if copy is None:
+        return False
+    from .moving import note
+    while note.under_way(copy.folder):
+        time.sleep(0.2)
+        if handover.send(files, queue=queue):
+            return True
+    return False
+
+
+def may_go_on(app, other) -> bool:
+    """An older copy of the app is open (``app.moving.meet``): the person says whether it closes. In the app's look and language."""
+    from core import fonts, settings, theme
+    from core.style import AppStyle
+    from .moving import ask
+    use_language(app)
+    app.setWindowIcon(theme.app_icon())
+    fonts.load()
+    app.setStyle(AppStyle())
+    theme.apply(settings.current().get('appearance') or 'system')
+    return ask.go_on(other)
+
+
 def main(argv=None) -> int:
     args = argv if argv is not None else sys.argv
     hidden = '--background' in args[1:]         # started at sign-in (app.autostart): only the tray icon, no window
@@ -80,6 +110,8 @@ def main(argv=None) -> int:
     if handover.first(args[1:]):
         return 0
     files, queue = handover.files_in(args[1:]), handover.QUEUE in args[1:]      # --queue: they only join the Player's queue
+    if wait_while_moving(files, queue):
+        return 0
     if os.name == 'nt':
         # Own taskbar icon instead of Python's.
         import ctypes
@@ -96,6 +128,8 @@ def main(argv=None) -> int:
 
     app = QApplication.instance() or QApplication(args)
     startlog.note('Qt loaded')
+    if handover.older is not None and not may_go_on(app, handover.older):
+        return 0
     # One running copy: under a lock, hand over (if a copy started listening meanwhile) or start listening.
     # Done before the window is built.
     from . import single
@@ -146,6 +180,9 @@ def open_window(app, incoming, files: list[str], *, queue: bool, hidden: bool) -
     incoming.ready.connect(window.open_paths)
     incoming.queued.connect(window.queue_paths)
     incoming.wake.connect(window.bring_forward)
+    incoming.may_leave = window.may_make_way
+    incoming.leave.connect(window.make_way)
+    incoming.came.connect(window.other_started)
     incoming.add(files, queue=queue)            # they go to window.OPENED_FILES_GO_TO, and are looked at while the window appears
     incoming.release()
     if files:

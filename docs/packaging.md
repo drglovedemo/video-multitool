@@ -102,7 +102,41 @@ by itself. "Check for updates" only looks; "Update" stays a press.
 To try an update without publishing: set `VIDEO_MULTITOOL_UPDATE_SOURCE` to a folder with a `releases.json` (GitHub's
 format) and the zips.
 
-## 5. Publishing a release
+## 5. The app moves itself to its place (`app/moving/`)
+
+`%LOCALAPPDATA%\Programs\Video Multitool` on Windows, `/Applications` (or `~/Applications`) on a Mac. Setup's options offer it, switched on for a new installation, unless
+the app is on a stick or another drive; others get one line in the window, once, and a row in Settings (`place.standing`). The source version never moves.
+
+1. **Get ready** (`work.prepare`, a job): enough room; a hidden folder beside the place, with the updates' prefix; every file of the app's own is copied, compared by checksum and
+   written to the disk; the copy is started once with its start check. Until here nothing has changed.
+2. **Close** as Quit does, with the usual questions. Not while something is made.
+3. **Put in place** (`work.put_in_place`): what is there is looked at once more, and an older copy with anybody else's file in its folder stops the move. An older copy is renamed into the hidden folder, the new one into its place. `app-move.json` beside the settings says how far it is (`note.py`).
+4. **Start there** (`work.start_there`): the old copy waits until the new one says that it runs. If that one ends without a word, everything is renamed back and the old copy opens
+   again with the reason.
+5. **The new copy** (`arrive.settle`) waits for the old one to end, lets the entries follow (`entries.py`: Start menu, the app's own desktop shortcut, Explorer, "Open with", Start with
+   Windows; only those that led to the old place or nowhere), moves the old folder to the Recycle Bin, and an older copy that was here too (`work.finish`; one from before v.0.14 cannot say
+   what belongs to it), then does what was chosen in setup. The note goes last: after a crash the next start does it again.
+
+- **What is the app's own** is written down by the build: `_internal/app-files.json`, every file with its checksum (`files.write_list`). A file that is not in it, or not as it was built,
+  keeps the old folder where it is. On a Mac the app's signature answers that.
+- **After a power cut** at any step one whole copy is there; `work.recover` puts an older copy back that was set aside. `tests/test_moving.py` cuts at every single step.
+- **A copy as new or newer** is there: it is opened instead, and offers to take this one away.
+- **A second start** while the app moves waits for the new copy (`app.main.wait_while_moving`).
+- **An older copy that runs** (`meet.py`): a start without files knows from the pipe or socket which program listens there. It asks, then lets it close: a copy from v.0.14 on with the
+  message `leave`, an older one by its X (Windows) or `terminate` (Mac).
+- **Marks of downloads stay** on the copies, on both systems. On a Mac such an app runs from a random read-only place each time until its first update, also from Applications;
+  `launch.mac_bundle` asks macOS where it really is. If macOS does not say, the old copy cannot be found, and the app says so.
+- **To try a build without touching this computer:** `VIDEO_MULTITOOL_TRIAL` names a folder that stands in for Programs, Downloads, the desktop, the Start menu, the registry and
+  the Recycle Bin (`app/trial.py`). All tests run with it.
+
+## 6. Opening videos with the app (`app/fileassoc.py`, `app/openwith/`)
+
+- **Windows** has everything Microsoft documents for a program like this: the ProgID with `FriendlyTypeName`, `DefaultIcon` and `Application`, `OpenWithProgids`, `Capabilities` with name,
+  description, icon and `FileAssociations`, `RegisteredApplications`. Apps may not change a default; nothing here writes `UserChoice` or gets around its protection. A type that no app
+  wants opens with this one once it is registered. For the rest `beside.py` counts along beside Windows' own page, with `QueryCurrentDefault`.
+- **A Mac** takes the documented `setDefaultApplicationAtURL:toOpenContentType:`. On macOS 26 a type without an app is given at once, and for every other type macOS asks.
+
+## 7. Publishing a release
 
 1. Raise `core.__version__`, write the CHANGELOG entry (`## v.0.1.0 — date`, with that long dash), merge into `main` with green tests.
    If a page pictured in README.md looks different since the last release and its picture was not made again: `python design/preview.py`,
@@ -114,7 +148,7 @@ format) and the zips.
    zips, publishes `v.<version>` with the CHANGELOG entries since the last published version as its text (`--notes FILE`: with a shorter text of
    one's own, when several versions come out together), and checks that the updater finds it.
 
-## 6. Tests
+## 8. Tests
 
 `python packager/run_tests.py` runs every test on this computer, several at a time. `python -m pytest`
 still runs them all one after the other.

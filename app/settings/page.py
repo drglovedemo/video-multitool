@@ -11,6 +11,7 @@ from core.toolkit import Context
 from core.widgets import page
 
 from .. import window_texts
+from ..moving.mover import Mover
 from ..setup import runner as setup_runner
 from ..update.runner import Updates
 from .advanced.section import Advanced
@@ -37,6 +38,7 @@ class SettingsPage(QWidget):
         self.built_language = language.current()    # the language this page (and the window) was built in
         self.installs = setup_runner.Installs(ctx, self)        # Install buttons and the setup window share one set of install jobs
         self.updates = Updates(ctx, self)
+        self.mover = Mover(ctx, self)               # the app moves itself to Programs (app/moving)
         self.setup_window = None
         self._coming_in = 0.0
         # One column (at most COLUMN_WIDTH). What is taller than the window scrolls instead of being squeezed together.
@@ -81,17 +83,18 @@ class SettingsPage(QWidget):
         self.overview.refresh()
 
     # ----- what the sections share -----
-    def open_setup(self, language_step: bool = True):
+    def open_setup(self, language_step: bool = True, goes_on=None):
         """The setup window (Run setup again; at start-up when a program is missing or no language was chosen yet):
-        made once, then shown again. ``language_step``: start with the language, else with the programs."""
+        made once, then shown again. ``language_step``: start with the language, else with the programs. ``goes_on``: after a move, a
+        ``moving.note.Note``."""
         if self.setup_window is None:
             from ..setup.window import SetupWindow
-            self.setup_window = SetupWindow(self.installs, self.window(), self.built_language)
+            self.setup_window = SetupWindow(self.installs, self.window(), self.built_language, self.mover)
             self.setup_window.language_chosen.connect(self.general.language_chosen)
             self.setup_window.appearance_chosen.connect(self.look.appearance_chosen)
             self.setup_window.restart_wanted.connect(self.restart_wanted)
             self.setup_window.finished.connect(self._setup_closed)
-        self.setup_window.begin(language_step)
+        self.setup_window.begin(language_step, goes_on)
         self.setup_window.show()
         self.setup_window.raise_()
         self.setup_window.activateWindow()
@@ -101,6 +104,9 @@ class SettingsPage(QWidget):
         """Setup spoke the language chosen there. The window keeps to its own until the restart, or half of it would change; what an
         install said in the meantime is said again."""
         self.computer.read_again()          # setup's options step may have changed what these rows show
+        if self.setup_window.opens_videos:
+            self.setup_window.opens_videos = False
+            self.computer.choose_in_windows()
         if self.setup_window.language == self.built_language:
             return
         self.setup_window.speak(self.built_language)

@@ -19,6 +19,7 @@ here, without Qt, instead of all loading it.
 from __future__ import annotations
 
 import os
+import sys
 import time
 
 from core import identity, system
@@ -32,6 +33,7 @@ REPLY_S = 3.0                             # waiting for its "ok" (it has the fil
 START_S = 10.0                            # waiting for a copy that is just starting
 
 _starting = None                          # Windows: the mark that this copy is starting
+older = None                              # another copy of the app that runs, when it is older than this one (``app.moving.meet``)
 
 
 def server_name() -> str:
@@ -54,15 +56,18 @@ def files_in(args) -> list[str]:
     return [os.path.abspath(arg) for arg in args if os.path.exists(arg)]
 
 
-def message(paths, queue: bool = False) -> bytes:
+def message(paths, queue: bool = False, leave: bool = False) -> bytes:
     """One JSON line: the files and when this copy started (``Incoming`` uses it to keep a selection together).
-    ``queue``: they only join the end of the queue."""
+    ``queue``: they only join the end of the queue. ``leave``: the running copy is asked to close. A packaged copy that was started without
+    files says which one it is."""
     try:
         from _json import encode_basestring_ascii as quoted         # what json itself writes text with, without the rest of json and re
     except ImportError:
         from json import dumps as quoted
     files = ', '.join(quoted(str(path)) for path in paths)
-    more = ', "queue": true' if queue else ''
+    more = ', "queue": true' if queue else ', "leave": true' if leave else ''
+    if not files and not more and getattr(sys, 'frozen', False):
+        more = f', "from": {quoted(sys.executable)}'
     return f'{{"files": [{files}], "started": {system.process_started()!r}{more}}}\n'.encode()
 
 
@@ -77,6 +82,8 @@ def first(args) -> bool:
     """The whole hand-over for a command line. True: the running copy has the files, quit now. False: start normally. The packaged Windows
     program asks this as its very first step, and ``app.main`` once more: another copy may have started listening by then."""
     files, queue = files_in(args), QUEUE in args
+    if not files and not queue and _older_one_runs(args):
+        return False                                    # ``app.main`` asks what to do about it
     if send(files, queue=queue):
         return True
     if not system.IS_WINDOWS or _starts_first():
@@ -89,6 +96,21 @@ def first(args) -> bool:
         if _starts_first():                             # it gave up, or cannot listen
             return False
     return False
+
+
+def _older_one_runs(args) -> bool:
+    """Only for the packaged app, started by hand: a file that is opened goes to the copy that runs, whatever its version."""
+    global older
+    if not getattr(sys, 'frozen', False) or '--background' in args:
+        return False
+    try:
+        from core import __version__
+
+        from .moving import meet
+        older = meet.older_one(__version__)
+    except Exception:                                   # it only costs the question
+        older = None
+    return older is not None
 
 
 def _starts_first() -> bool:
@@ -118,6 +140,43 @@ def listening():
         import _winapi
         _winapi.CloseHandle(_starting)
         _starting = None
+
+
+def ask_to_leave(name: str | None = None) -> str:
+    """Ask the running copy to close. Its answer: 'ok', 'busy' (it is making something), or '' (none). A copy that hangs takes nothing from the pipe, and
+    writing would wait for it for ever: so beside this thread."""
+    import threading
+    said = []
+    asks = threading.Thread(target=lambda: said.append(_ask_to_leave(name or server_name())), name='ask-to-leave', daemon=True)
+    asks.start()
+    asks.join(CONNECT_S + REPLY_S)
+    return said[0] if said else ''
+
+
+def _ask_to_leave(name: str) -> str:
+    data = message([], leave=True)
+    try:
+        if system.IS_WINDOWS:
+            import _winapi
+            handle = _open_pipe(rf'\\.\pipe\{name}')
+            if handle is None:
+                return ''
+            try:
+                _winapi.WriteFile(handle, data)
+                return _winapi.ReadFile(handle, 16)[0].decode().strip()
+            finally:
+                _winapi.CloseHandle(handle)
+        import socket
+        path = socket_path(name)
+        if path is None:
+            return ''
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+            connection.settimeout(REPLY_S)
+            connection.connect(path)
+            connection.sendall(data)
+            return connection.recv(16).decode().strip()
+    except (OSError, ValueError):
+        return ''
 
 
 def send(paths, name: str | None = None, queue: bool = False) -> bool:

@@ -44,13 +44,13 @@ From the **[latest release](https://github.com/drglovedemo/video-multitool/relea
 
 **Windows 10 or 11**
 1. Right-click the zip → **Properties** → tick **Unblock** → **OK**. This prevents the "Windows protected your PC" warning.
-2. Right-click it → **Extract All…** → replace the folder shown with `%LOCALAPPDATA%\Programs` → **Extract**.
-3. Double-click **Video Multitool.exe** in the new `Video Multitool` folder. If Windows still warns: **More info → Run anyway**.
+2. Right-click it → **Extract All…** → **Extract**. Any folder will do.
+3. Double-click **Video Multitool.exe** in there. If Windows still warns: **More info → Run anyway**.
 
-**Mac with Apple silicon, macOS 14 or newer:** double-click the zip and drag **Video Multitool.app** to **Applications**. Open it: it is not
+**Mac with Apple silicon, macOS 14 or newer:** double-click the zip, then **Video Multitool.app**. It is not
 signed by Apple, so at the warning click **Done**, then **System Settings → Privacy & Security → Open Anyway**.
 
-**The first start** asks for your language and a few choices (on Windows, a Start menu entry too), then installs the free video engine (ffmpeg, up to 265 MB) with one click.
+**The first start** asks for your language and a few choices, moves the app to Programs (Mac: Applications), then installs the free video engine (ffmpeg, up to 265 MB) with one click.
 **Updates** download by themselves; click **Restart to update** to install one.
 
 ## More

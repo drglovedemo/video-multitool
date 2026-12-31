@@ -44,6 +44,7 @@ from .where import NAME, Copy, program_in, this_copy  # noqa: F401  (this_copy: 
 WORK_PREFIX = f'.{NAME}-update-'               # the temporary folder next to the app (hidden on a Mac)
 READY_FILE = 'ready.json'                      # in that folder once all checks passed: a later start may use it
 BEGUN_FILE = 'download.json'                   # in that folder from the start: whose download lies in it
+MOVING = 'moving'                              # in that folder when it is one of a move to Programs (app/moving/work.py), which clears its own away
 PROBE = '.update-probe-'                        # an empty file, made and deleted to see whether the app's folder can be written
 OWN_NAMES = (f'{identity.APP_NAME}.exe', '_internal', 'desktop.ini', 'thumbs.db')      # all there may be in the app's folder on Windows
 ARCHIVE = 'download.zip'                       # the app's own name, never one from the internet
@@ -611,7 +612,7 @@ def sweep(copy: Copy, keep: Path | None = None, begun: releases.Release | None =
         return []
     for leftover in leftovers:
         try:
-            if (not leftover.is_dir() or leftover.is_symlink() or (keep and leftover == keep) or leftover == goes_on
+            if (not leftover.is_dir() or leftover.is_symlink() or (leftover / MOVING).exists() or (keep and leftover == keep) or leftover == goes_on
                     or -LEFTOVER_AFTER_S < (age := now - leftover.stat().st_mtime) < LEFTOVER_AFTER_S     # (not one from the future)
                     or age < OTHERS_FOR_S and _is_anothers(leftover)):
                 continue

@@ -13,7 +13,13 @@ from core.settings import REOPEN_LIST
 from core.widgets import SettingGroup, SettingRow, Switch, button, label
 
 from .. import autostart, fileassoc, rightclick, startmenu, tray
+from ..moving import texts as moving_texts
+from ..moving.mover import SAID_KEY, named
+from ..openwith import standard
 from . import texts
+
+
+MOVE = 'move'                           # done first and on its own: the app restarts, and the new copy does the others
 
 
 @dataclass
@@ -49,17 +55,30 @@ def _saved(settings, name: str, key: str, title: str, usual: bool) -> Option:
     return Option(name, title, 'on' if on else 'off', lambda now: settings.set(key, now), outside=False)
 
 
-def _open_with(on: bool):
+def _open_with(on: bool, stop=lambda: False):
     if system.IS_MAC:
-        if on:                          # a Mac has nothing to take back, and nothing to read
-            fileassoc.set_up_mac()
+        if on:                          # a Mac has nothing to take back
+            fileassoc.make_standard_mac(stop)
     else:
         fileassoc.set_up_windows() if on else fileassoc.remove_windows()
 
 
-def options(settings, new: bool) -> list[Option]:
-    """What this computer has, in the order it is shown. ``new``: the first start of a new installation."""
+def _opens_now() -> str:
+    """Windows: how things really are, once the app is registered: "MP4, MKV and 5 more open with it"."""
+    try:
+        if system.IS_WINDOWS and fileassoc.windows_state() == 'on':
+            return standard.sentence(standard.now())
+    except OSError:
+        pass
+    return ''
+
+
+def options(settings, new: bool, mover=None) -> list[Option]:
+    """What this computer has, in the order it is shown. ``new``: the first start of a new installation. ``mover``: the app can move itself
+    (``app.moving.mover``); not offered where it is in its place."""
     found = []
+    if mover is not None and mover.offered:
+        found.append(Option(MOVE, named(texts.OPTION_MOVE), 'off', lambda on: None, note=named(texts.OPTION_MOVE_NOTE), wanted=new and mover.usual))
     if system.IS_WINDOWS:
         state = _state(startmenu.state)
         found.append(Option('start_menu', texts.OPTION_START_MENU, state, lambda on: startmenu.turn_on() if on else startmenu.turn_off(),
@@ -70,7 +89,7 @@ def options(settings, new: bool) -> list[Option]:
         found.append(Option('start', texts.OPTION_START, _state(autostart.state), lambda on: autostart.turn_on() if on else autostart.turn_off()))
     if system.IS_WINDOWS or system.IS_MAC:
         found.append(Option('open_with', texts.OPTION_OPEN_WITH, _state(fileassoc.windows_state) if system.IS_WINDOWS else 'off', _open_with,
-                            note=texts.OPEN_WITH_THEN if system.IS_WINDOWS else texts.OPEN_WITH_THEN_MAC))
+                            note=_opens_now() or (texts.OPEN_WITH_THEN if system.IS_WINDOWS else texts.OPEN_WITH_THEN_MAC)))
     if system.IS_WINDOWS:
         line = texts.RIGHT_CLICK_LABEL          # read now, in the language setup speaks: the change runs later
         found.append(Option('right_click', texts.OPTION_RIGHT_CLICK, _state(rightclick.state),
@@ -80,10 +99,11 @@ def options(settings, new: bool) -> list[Option]:
 
 
 class OptionsStep(QWidget):
-    def __init__(self, ctx, new: bool, back, go_on, where: str):
+    def __init__(self, ctx, new: bool, back, go_on, where: str, mover=None):
         super().__init__()
-        self.ctx, self._go_on = ctx, go_on
-        self.options = options(ctx.settings, new)
+        self.ctx, self._go_on, self.mover = ctx, go_on, mover
+        self.options = options(ctx.settings, new, mover)
+        self.opens_videos = False           # "Open video files" was switched on: Windows' own page follows at the end of setup
         self.switches: dict[str, Switch] = {}
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
@@ -120,12 +140,44 @@ class OptionsStep(QWidget):
                 option.change(on)
                 option.state = 'on' if on else 'off'
         outside = [(option, on) for option, on in changes if option.outside]
+        self.opens_videos = any(option.key == 'open_with' and on for option, on in outside)
+        if self.mover is not None and self.mover.offered:
+            self.ctx.settings.set(SAID_KEY, True)       # asked: the window does not ask again
+        if any(option.key == MOVE for option, _on in outside):
+            self._move({option.key: on for option, on in outside if option.key != MOVE})
+            return
         if not outside:
             self._go_on()
             return
         self._busy(True)
         self.said.setText(texts.OPTIONS_WORKING)
-        self.ctx.jobs.submit(texts.OPTIONS_JOB, 'settings', lambda job: _carry_out(outside), on_done=self._done, ask_before_close=False)
+        self.ctx.jobs.submit(texts.OPTIONS_JOB, 'settings', lambda job: _carry_out(outside, lambda: job.token.cancelled), on_done=self._done, ask_before_close=False)
+
+    # ----- moving -----
+    def _move(self, others: dict):
+        """The other choices go along: the new copy carries them out, so that they lead to its place."""
+        self._busy(True)
+        self.said.setText(texts.OPTIONS_WORKING)
+        self.mover.changed.connect(self._moving)
+        self.mover.failed.connect(self._stays)
+        self.mover.start({'setup': True, 'options': others})
+
+    def _moving(self):
+        job = self.mover.job
+        if job is not None and job.message:
+            self.said.setText(job.message)
+
+    def _stays(self, why: str):
+        self.mover.changed.disconnect(self._moving)
+        self.mover.failed.disconnect(self._stays)
+        self._busy(False)
+        self.say_why(why)
+
+    def say_why(self, why: str):
+        """It could not be moved: said once, and the next Continue goes on without it."""
+        if MOVE in self.switches:
+            self.switches[MOVE].setChecked(False)
+        self.said.setText(moving_texts.STAYS.format(reason=why).strip() if why else ' ')
 
     def _busy(self, busy: bool):
         for widget in (self.back, self.go_on, *self.switches.values()):
@@ -145,12 +197,19 @@ class OptionsStep(QWidget):
         self.said.setText(texts.OPTIONS_FAILED.format(what=', '.join(texts.NOT_DONE[key] for key in failed)))
 
 
-def _carry_out(changes) -> list[str]:
-    """In a job. One that fails does not stop the others; the keys of those that failed come back."""
+def carry(settings, choices: dict, stop=lambda: False) -> list[str]:
+    """In a job of the copy that has just moved: what was chosen before. The names of what could not be done, in words."""
+    there = {option.key: option for option in options(settings, new=False)}
+    changes = [(there[key], on) for key, on in choices.items() if key in there and isinstance(on, bool) and there[key].needs(on)]
+    return [texts.NOT_DONE[key] for key in _carry_out(changes, stop)]
+
+
+def _carry_out(changes, stop=lambda: False) -> list[str]:
+    """In a job. ``stop()``: the app closes, so an answer of the person's is not waited for any more. One that fails does not stop the others; the keys of those that failed come back."""
     failed = []
     for option, on in changes:
         try:
-            option.change(on)
+            option.change(on, stop) if option.key == 'open_with' else option.change(on)
         except Exception as error:      # any of them: it is said in the step, the technician's words go to the log
             applog.write(f'Setup could not change "{option.key}": {type(error).__name__}: {error}')
             failed.append(option.key)
