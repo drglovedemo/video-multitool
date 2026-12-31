@@ -264,7 +264,7 @@ class PlayerPage(QWidget):
     # ----- what the window calls -----
     def warm_up(self):
         """Soon after the start, while this page is open."""
-        self.player.get_ready()
+        self.player.get_ready(video=not self.session.waits)         # (when files come, ``app.main`` has looked whether it is a video)
 
     def expect_files(self):
         """The app was started with files, which come in a moment."""

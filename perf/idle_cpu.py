@@ -30,7 +30,7 @@ def measure(stage, seconds: float, clip: str) -> dict:
             stage.rest(seconds)
             used.setdefault(name, []).append(100 * (worked() - cpu) / (time.perf_counter() - began))
         held[name] = [memory.megabytes()[0]]
-    stage.until(lambda: not window._waiting)
+    stage.until(lambda: window._settings_page is not None)
     state('window open, nothing in it')
     window.open_paths([clip])
     player = window.tool_widgets['player'].session.player

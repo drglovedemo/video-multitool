@@ -137,15 +137,18 @@ class Player(QObject):
         if status != self._qt.QMediaPlayer.MediaStatus.LoadingMedia:
             self._status(status)
 
-    def get_ready(self):
-        """Load what the first clip will need, before there is one. The slow part is on a thread; the rest takes the window's thread a few
-        thousandths of a second at a time. ``open`` may come at any moment meanwhile. The graphics card's driver is not loaded for this (50 MB)."""
+    def get_ready(self, *, video: bool = True):
+        """Load what the first clip will need, before there is one. The slow part is on threads; the rest takes the window's thread a few
+        thousandths of a second at a time. ``open`` may come at any moment meanwhile. ``video``: the graphics card's driver too (Windows; 50 MB,
+        which the first video takes anyway, and a tenth of a second sooner to its first picture)."""
         def load():
             try:
                 _multimedia()
                 self._loaded_early.emit()
             except (ImportError, RuntimeError):         # said when a clip is opened; or the page is gone
                 pass
+        if video:
+            card.keep_ready()
         if self._media is None:
             threading.Thread(target=load, name='frames-ready', daemon=True).start()
 

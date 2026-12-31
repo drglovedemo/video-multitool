@@ -4,6 +4,7 @@ test-only names, only on Windows), the Mac app's video types, and the Settings r
 tests use test-only names and made-up extensions."""
 from __future__ import annotations
 
+import json
 import os
 import plistlib
 import subprocess
@@ -134,6 +135,106 @@ def test_a_copy_hands_over_without_loading_qt(qtbot, name):
     qtbot.waitUntil(lambda: copy.poll() is not None and bool(batches), timeout=30000)
     assert copy.stdout.read().strip() == 'SENT'
     assert batches == [(['/videos/x video.mp4'], False)]
+    server.close()
+
+
+# The packaged Windows program's first step: the script PyInstaller runs before its own preparations.
+FIRST_STEP = ('import sys\nsys.path.insert(0, ".")\n'
+              'exec(compile(open("packager/hooks/first_hand_over.py", encoding="utf-8").read(), "first", "exec"))\n'
+              'slow = {"json", "re", "logging", "pathlib", "getpass", "socket", "inspect", "shutil", "secrets", "PySide6"} & set(sys.modules)\n'
+              'print("WENT ON", sorted(slow))\n')
+
+
+def first_step(*args, code=FIRST_STEP, cwd=ROOT):
+    return hidden.popen([sys.executable, '-I', '-c', code, *args], cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                        env=dict(os.environ))
+
+
+def test_the_packaged_programs_first_step_hands_the_files_over_and_quits(qtbot, name, tmp_path):
+    video = tmp_path / "Süß 'é' 日本.mp4"
+    video.write_bytes(b'')
+    _handed, server = single.claim([], name)
+    incoming = single.Incoming(server)
+    batches, queued = [], []
+    incoming.ready.connect(lambda paths, more: batches.append(paths))
+    incoming.queued.connect(queued.append)
+    copy = first_step(str(video), '--background')
+    qtbot.waitUntil(lambda: copy.poll() is not None and bool(batches), timeout=30000)
+    assert (copy.returncode, copy.stdout.read(), batches) == (0, '', [[str(video)]])      # it quit before going on
+    copy = first_step('--queue', str(video))
+    qtbot.waitUntil(lambda: copy.poll() is not None and bool(queued), timeout=30000)
+    assert (copy.returncode, copy.stdout.read(), queued, len(batches)) == (0, '', [[str(video)]], 1)
+    server.close()
+
+
+@pytest.mark.skipif(not system.IS_WINDOWS, reason='only the Windows program has this step')
+def test_the_first_step_goes_on_without_a_running_copy_and_loads_nothing_slow(name):
+    copy = first_step(str(ROOT / 'README.md'))
+    assert copy.communicate(timeout=60)[0].strip() == 'WENT ON []' and copy.returncode == 0
+
+
+def test_an_error_in_the_first_step_leaves_the_normal_start_alone(name):
+    broken = 'import sys\nsys.path.insert(0, ".")\nfrom app import handover\nhandover.send = None\n' + FIRST_STEP
+    copy = first_step(code=broken)
+    assert copy.communicate(timeout=60)[0].startswith('WENT ON') and copy.returncode == 0
+
+
+def test_the_message_is_what_json_would_write(monkeypatch):
+    monkeypatch.setattr(system, 'process_started', lambda: 1766900000.1234567)
+    files = ['C:\\Filme\\Süß "live".mp4', '/m/日本 🎵.mkv', '/m/odd \udce9 \n.avi', '']
+    data = {'files': files, 'started': 1766900000.1234567}
+    assert handover.message(files) == json.dumps(data).encode() + b'\n'
+    assert handover.message([], queue=True) == json.dumps({**data, 'files': [], 'queue': True}).encode() + b'\n'
+
+
+def test_the_user_in_the_name_is_pythons_own_answer(monkeypatch):
+    import getpass
+    monkeypatch.delenv(single.NAME_ENV, raising=False)
+    monkeypatch.setenv('LOGNAME', '')
+    monkeypatch.setenv('USER', 'Jörg M.²')
+    assert getpass.getuser() == 'Jörg M.²' and single.server_name() == 'VideoMultitool-J_rg_M._'
+    monkeypatch.delenv('USER')
+    monkeypatch.delenv('LOGNAME')
+    assert handover._user() == getpass.getuser()
+
+
+def test_files_are_handed_over_with_their_whole_path(monkeypatch, tmp_path):
+    (tmp_path / 'a.mp4').write_bytes(b'')
+    monkeypatch.chdir(tmp_path)
+    assert handover.files_in(['--queue', 'a.mp4', 'gone.mp4']) == [str(tmp_path / 'a.mp4')]
+
+
+# As the packaged program and app.main do it together, up to the point where the window would be built. A pause where Qt is loaded.
+WHOLE_START = ('import sys, time\nsys.path.insert(0, ".")\nfrom app import handover\nif handover.first(sys.argv[1:]):\n    print("SENT"); sys.exit()\n'
+               'from PySide6.QtCore import QCoreApplication, QTimer\napp = QCoreApplication([])\ntime.sleep(0.5)\nfrom app import single\n'
+               'files = handover.files_in(sys.argv[1:])\nhanded, server = single.claim(files, queue=True)\n'
+               'if handed:\n    print("HANDED"); sys.exit()\n'
+               'incoming = single.Incoming(server)\ngot = []\n'
+               'incoming.queued.connect(lambda paths: (got.append(len(paths)), len(paths) and sum(got) == int(sys.argv[2]) and app.quit()))\n'
+               'incoming.add(files, queue=True)\nQTimer.singleShot(60000, app.quit)\napp.exec()\nprint("MINE", sum(got), len(got))\n')
+
+
+@pytest.mark.skipif(not system.IS_WINDOWS, reason='only Explorer starts one copy per file')
+def test_many_files_queued_at_once_while_no_copy_runs_make_one_app(name, tmp_path):
+    """The others wait for the first one without loading Qt, and nothing gets lost."""
+    count = 12
+    files = [tmp_path / f'{number}.mp4' for number in range(count)]
+    for file in files:
+        file.write_bytes(b'')
+    copies = [hidden.popen([sys.executable, '-c', WHOLE_START, '--queue', str(count), str(file)], cwd=ROOT, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, text=True, env=dict(os.environ)) for file in files]
+    said = sorted(copy.communicate(timeout=90)[0].strip() for copy in copies)
+    assert said[0].startswith(f'MINE {count}') and set(said[1:]) == {'SENT'}, said
+
+
+@pytest.mark.skipif(not system.IS_WINDOWS, reason='a Windows matter')
+def test_the_mark_of_a_starting_copy_goes_when_it_listens(name):
+    assert handover._starts_first() and handover._starts_first()            # it is this copy's own
+    ask = 'import sys\nsys.path.insert(0, ".")\nfrom app import handover\nprint(handover._starts_first())\n'
+    another = lambda: hidden.run([sys.executable, '-c', ask], cwd=ROOT, capture_output=True, text=True, timeout=60).stdout.strip()   # noqa: E731
+    assert another() == 'False'
+    _handed, server = single.claim([], name)
+    assert handover._starting is None and another() == 'True'
     server.close()
 
 
@@ -580,3 +681,55 @@ def test_files_wait_while_held_and_go_together_on_release(qtbot):
     assert batches == []
     incoming.release()
     assert batches == [(['/m/1.mp4', '/m/2.mp4'], False)]
+
+
+# ----- files that only join the queue (--queue) -----
+
+def test_a_hundred_queued_files_come_as_one_and_touch_no_selection(qtbot):
+    """Explorer starts one copy per file; each says so, and some come while a video is being opened."""
+    incoming = single.Incoming()
+    incoming._queue_timer.setInterval(50)
+    batches, queued = [], []
+    incoming.ready.connect(lambda paths, more: batches.append((paths, more)))
+    incoming.queued.connect(queued.append)
+    incoming.add(['/m/film.mp4'], started=time.time())
+    for number in range(100, 0, -1):
+        incoming.add([f'/m/{number}.mp4'], started=time.time(), queue=True)
+    qtbot.waitUntil(lambda: bool(queued), timeout=5000)
+    qtbot.wait(120)
+    assert queued == [[f'/m/{number}.mp4' for number in range(1, 101)]] and batches == [(['/m/film.mp4'], False)]
+
+
+def test_queued_files_wait_for_the_window_too(qtbot):
+    incoming = single.Incoming(held=True)
+    incoming._queue_timer.setInterval(0)
+    queued, batches = [], []
+    incoming.queued.connect(queued.append)
+    incoming.ready.connect(lambda paths, more: batches.append(paths))
+    incoming.add(['/m/2.mp4'], queue=True)
+    incoming.add(['/m/1.mp4'], queue=True)
+    qtbot.wait(50)
+    assert queued == []
+    incoming.release()
+    qtbot.waitUntil(lambda: queued == [['/m/1.mp4', '/m/2.mp4']], timeout=3000)
+    assert batches == []
+
+
+def test_a_queue_order_without_files_does_not_bring_the_window_forward(qtbot, name):
+    _handed, server = single.claim([], name)
+    incoming = single.Incoming(server)
+    woken = []
+    incoming.wake.connect(lambda: woken.append(1))
+    copy = first_step('--queue', 'gone.mp4')
+    qtbot.waitUntil(lambda: copy.poll() is not None, timeout=30000)
+    qtbot.wait(100)
+    assert copy.stdout.read() == '' and woken == []
+    server.close()
+
+
+def test_a_copy_that_only_queues_leaves_the_front_alone(monkeypatch):
+    from app import focus
+    calls = []
+    monkeypatch.setattr(focus, 'allow_foreground', lambda: calls.append(True))
+    handover.send(['a.mp4'], name='no-such-copy-running', queue=True)
+    assert calls == []

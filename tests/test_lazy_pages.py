@@ -132,6 +132,9 @@ def test_only_the_open_page_gets_ready_early_and_only_once(qtbot, monkeypatch):
     for tool_id in ALL[:2]:
         monkeypatch.setattr(window.tool_widget(tool_id), 'warm_up', lambda tool_id=tool_id: called.append(tool_id), raising=False)
     window.warm_up()
+    assert called == [], 'not in the tray'
+    window.show()
+    window.warm_up()
     window.warm_up()
     window.show_tool(ALL[1])
     assert called == ALL[:1]

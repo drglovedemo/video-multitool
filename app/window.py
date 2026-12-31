@@ -375,8 +375,9 @@ class MainWindow(QMainWindow):
 
     def warm_up(self):
         """Let the open page get ready for its first use (a page may have ``warm_up()``: docs/contracts/pages.md). ``app.main`` calls it, at once
-        when files were opened with the app, else a moment after the window is there; never the tests. Only the first call does anything."""
-        if not self._warmed_up:
+        when files were opened with the app, else a moment after the window is there; never the tests. Only the first call does anything, and
+        none while the app sits in the tray."""
+        if not self._warmed_up and (self._files or self.isVisible()):
             self._warmed_up = True
             self._tell(self.stack.currentWidget(), 'warm_up')
 
