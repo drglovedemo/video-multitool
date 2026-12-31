@@ -87,6 +87,24 @@ def test_without_a_running_copy_the_first_step_goes_on_and_has_loaded_nothing_sl
     assert first_step('--to', 'trim', str(ROOT / 'README.md')).communicate(timeout=60)[0].strip() == 'WENT ON []'
 
 
+def test_files_for_a_page_wait_for_an_app_that_is_just_moving(monkeypatch):
+    from types import SimpleNamespace
+    from app import main
+    from app.moving import note
+    from app.update import where
+    sent = []
+    monkeypatch.setattr(where, 'this_copy', lambda: SimpleNamespace(folder=Path('x')))
+    monkeypatch.setattr(note, 'under_way', lambda folder: True)
+    monkeypatch.setattr(handover, 'send', lambda files, **how: sent.append((files, how)) or True)
+    assert main.wait_while_moving(['a.mp4'], False, 'trim') and sent == [(['a.mp4'], {'queue': False, 'page': 'trim'})]
+
+
+def test_files_for_a_page_never_ask_about_an_older_copy(monkeypatch):
+    monkeypatch.setattr(handover, '_older_one_runs', lambda args: pytest.fail('asked'))
+    monkeypatch.setattr(handover, 'send', lambda files, **how: how == {'queue': False, 'page': 'trim'})
+    assert handover.first(['--to', 'trim'])
+
+
 # ---------- a selection stays together ----------
 
 @pytest.mark.parametrize('count', [1, 2, 100, 130])

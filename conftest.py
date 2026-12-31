@@ -141,6 +141,9 @@ class FakeRegistry:
     def delete_value(self, key, name):
         self.values.pop((key, name), None)
 
+    def delete_if_empty(self, key):
+        pass
+
     def delete_tree(self, key):
         for found in [k for k in self.values if k[0] == key or k[0].startswith(key + '\\')]:
             del self.values[found]
@@ -168,6 +171,13 @@ def fake_run_registry(monkeypatch):
     for module in (autostart, fileassoc, rightclick):
         monkeypatch.setattr(module, 'default_registry', lambda: fake)
     return fake
+
+
+@pytest.fixture(autouse=True)
+def stand_ins(tmp_path, monkeypatch):
+    """Programs, Downloads, the desktop and the Recycle Bin of every test are folders of its own (``app/trial.py``), also for a program it starts."""
+    monkeypatch.setenv('VIDEO_MULTITOOL_TRIAL', str(tmp_path / 'trial'))
+    return tmp_path / 'trial'
 
 
 @pytest.fixture(autouse=True)

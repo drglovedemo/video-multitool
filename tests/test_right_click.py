@@ -265,6 +265,22 @@ def test_after_a_move_the_same_call_puts_all_of_them_right(reg, monkeypatch, on)
     assert rightclick.state(reg) == 'on' and not [data for data in reg.values.values() if f'"{PROGRAM}"' in data]
 
 
+@windows
+@pytest.mark.parametrize('together', [True, False])
+def test_the_apps_own_move_takes_every_entry_along(reg, isolated_settings, monkeypatch, fake_run_registry, together):
+    """app/moving/entries.py, as it runs in the new copy: all entries that led to the old place, in the submenu or not."""
+    from app.moving import entries as follows
+    isolated_settings.set(rightclick.GROUP, together)
+    on = [entry.id for entry in rightclick.entries()][1:]               # all but "Add to queue"
+    switch_on(fake_run_registry, *on)
+    moved(monkeypatch)
+    assert follows.follow(str(PROGRAM)) == ['right click']
+    assert [key for key, state in rightclick.states().items() if state == 'on'] == on and rightclick.state() == 'on'
+    assert not [data for data in fake_run_registry.values.values() if f'"{PROGRAM}"' in data]
+    assert ('Video Multitool' in menu_on(fake_run_registry, of('.mp4'))) == together
+    assert follows.follow(str(PROGRAM)) == []
+
+
 def test_a_command_that_is_missing_counts_as_wrong_and_is_put_right(reg):
     switch_on(reg, *[spec.id for spec in PAGES][:3])
     key = next(key for key, name in reg.values if key.endswith('\\command'))

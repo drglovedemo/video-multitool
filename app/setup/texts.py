@@ -23,12 +23,14 @@ BUTTON_BACK = 'Back'
 
 # ----- the third step: options -----
 OPTIONS_TITLE = 'Options'
+OPTION_MOVE = 'Move the app to {place}'
+OPTION_MOVE_NOTE = 'The app restarts. The old folder then goes to the {bin}.'
 OPTION_START_MENU = 'Show in the Start menu and Windows search'
 OPTION_TRAY = 'Close button keeps the app running in the tray'
 OPTION_START = 'Start with Windows'
 OPTION_OPEN_WITH = 'Open video files with Video Multitool'
-OPEN_WITH_THEN = 'Then choose it once: right-click a video › Open with.'
-OPEN_WITH_THEN_MAC = 'Then choose it once: select a video in Finder, press ⌘I, “Open with”.'
+OPEN_WITH_THEN = 'Windows’ own page opens at the end. You choose it there once.'
+OPEN_WITH_THEN_MAC = 'macOS may ask you to confirm it.'
 OPTION_RIGHT_CLICK = '“Add to queue” in Explorer’s right-click menu'
 RIGHT_CLICK_LABEL = 'Add to Video Multitool’s queue'          # the line in Explorer's menu
 RIGHT_CLICK_MORE = 'More entries, one for each page: Settings › Windows.'

@@ -37,7 +37,7 @@ Join, Subtitles and, in the menu Extras, QR codes, Image converter, Remove priva
 `app/registry.py` finds the pages in `tools/`; `app/navigator.py` builds the bar at the top from them. Only the first page is built before the window is seen:
 the one the files go to, else the one of last time. After the window is up, or after the first picture when files were opened:
 the other pages (those under Extras when somebody opens them) and then Settings are built one by one, the setup window comes if ffmpeg or ffprobe is missing (`app/setup/`), the look for a
-new version (`app/update/`), a check for files left behind by a crash. A start with a video notes its steps up to the first picture in `startup-times.log` (`core/startlog.py`). If the start fails, `app/startfail.py` writes a log and says so in a small window.
+new version (`app/update/`), the app's place (`app/moving/`: just arrived, cut off, or offered), a check for files left behind by a crash. A start with a video notes its steps up to the first picture in `startup-times.log` (`core/startlog.py`). If the start fails, `app/startfail.py` writes a log and says so in a small window.
 
 ## 4. How a video is made
 
@@ -103,6 +103,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | `words.py` | sizes, times and time left, written the same everywhere |
 | `language.py` | English or Spanish; `Plural`; `use_only`, `speaking`: some texts in another language, as setup does until the restart |
 | `early.py`, `blocked.py` | what a start with a video reads while Qt loads; a click on a window that waits for an answer brings the question forward, without a sound |
+| `objc.py` | the few calls into macOS' own classes that Qt does not offer |
 | `errors.py`, `applog.py`, `startlog.py`, `system.py`, `folders.py`, `web.py` | errors (`details` is the technical part, never in the sentence), logs, Windows/macOS differences, the order of files, how downloads connect (an address that does not answer costs 4 seconds) |
 
 **`app/`: the window around the pages**
@@ -120,6 +121,8 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | `single.py`, `handover.py`, `focus.py`, `launch.py` | one running copy; files handed to it; what starts it |
 | `taborder.py` | where Tab goes in the main window: as the window is read |
 | `tray.py`, `autostart.py`, `fileassoc.py`, `shortcut.py`, `placement.py` | tray (with the Player's small window), start with Windows, "Open with", shortcut, window place |
+| `moving/` | the downloaded app moves itself to Programs or Applications: `place`, `files`, `work`, `arrive`, `entries`, `note`, `meet` without Qt, `mover`, `panel`, `ask` for the window ([`docs/packaging.md`](docs/packaging.md), 5) |
+| `openwith/`, `trial.py` | which types open with the app, the window beside Windows' own page, the Mac's call for it; a folder that stands in for Programs, registry and Recycle Bin when a build is tried out |
 | `rightclick.py`, `startmenu.py` | Explorer's "Add to queue" (starts the app with `--queue`) and the Start menu's shortcut; both take away only what the app made |
 | `dialogbar.py` | the title bar of every window that opens from the app (Windows); the style puts it there, no window asks for it |
 | `lostfiles.py`, `startcheck.py`, `startfail.py` | originals left out of place; the packaged app's own check; a start that failed |
@@ -174,6 +177,7 @@ the four pages with a list; `idle_cpu.py` doing nothing. `common.py` made-up fil
 - `speech` beside the settings: Whisper's programs (Windows) and models, once somebody asked for them. The app removes them again there.
 - Beside the settings: `library.json` what the Library read from each file, only to have the list at once; `library-copies.json` which copy was made from which file;
   `player-list.json` the Player's queue, `player.json` where long films were left.
+- `app-move.json` beside the settings while the app moves to its place.
 - The environment variable `VIDEO_MULTITOOL_CONFIG` puts the settings somewhere else (tests do this).
 
 ## 8. Running, testing, pictures
@@ -194,7 +198,7 @@ pictured page looks makes them again, looks at each one and commits them with it
 Tests open no window and no sound device, use small videos made with ffmpeg on the spot, never touch the real settings, and use the
 internet only with `--online`. What they start ends with them. `TESTS_WITHOUT_GRAPHICS_CARD=1` leaves the graphics card alone.
 A test that measures time or needs the graphics card is marked `alone`. All of them pass on a Windows PC before a merge into `main`; the Mac runs
-them on request (`gh workflow run Mac`, [`docs/packaging.md`](docs/packaging.md) 6). Nothing runs on GitHub's own machines. In the app: Settings → Advanced → Run tests.
+them on request (`gh workflow run Mac`, [`docs/packaging.md`](docs/packaging.md) 8). Nothing runs on GitHub's own machines. In the app: Settings → Advanced → Run tests.
 
 ## 9. Adding a page
 

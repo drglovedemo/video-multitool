@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import math
 import os
+import sys
 
 import pytest
 
 from conftest import ffmpeg, make_clip
-from core import encode, frames, media, proc
+from core import encode, frames, hidden, media, proc
 from core.errors import Cancelled, MediaError
 
 BARS = r"geq=lum='if(mod(floor(N/pow(2,floor(X/20))),2),235,16)':cb=128:cr=128"
@@ -221,7 +222,7 @@ def test_sound_alone_has_no_pictures(tmp_path):
         still(media.read(tmp_path / 'a.m4a'), 0)
 
 
-def test_cancel_and_priority(tmp_path):
+def test_cancel_is_heard_before_anything_starts(tmp_path):
     clip = media.read(make_clip(tmp_path / 'a.mp4', seconds=1))
     cancel = proc.CancelToken()
     cancel.cancel()
@@ -230,14 +231,22 @@ def test_cancel_and_priority(tmp_path):
     with pytest.raises(Cancelled):
         still(clip, 0, cancel=cancel)
 
-    class Watch(proc.CancelToken):
-        seen = None
 
-        def attach(self, process):
-            if os.name == 'nt':
-                import ctypes
-                Watch.seen = ctypes.windll.kernel32.GetPriorityClass(int(process._handle)) == 0x4000
-            else:
-                Watch.seen = os.getpriority(os.PRIO_PROCESS, process.pid) == 10
-            super().attach(process)
-    assert frames.small(clip, 0, height=45, cancel=Watch()) and Watch.seen
+def test_small_pictures_let_other_programs_go_first(tmp_path, monkeypatch):
+    """Asked of a program that surely still runs. On a Mac it may be lower than wanted: once a HEIC picture was saved, the library for it (x265) has put this
+    whole program at 19, the lowest, and what it starts begins there."""
+    waits = hidden.popen([sys.executable, '-c', 'import time; time.sleep(60)'])
+    try:
+        frames._Gentle().attach(waits)
+        if os.name == 'nt':
+            import ctypes
+            assert ctypes.windll.kernel32.GetPriorityClass(int(waits._handle)) == 0x4000
+        else:
+            assert os.getpriority(os.PRIO_PROCESS, waits.pid) >= 10
+    finally:
+        waits.kill()
+        waits.wait()
+    used, run = [], frames._run
+    monkeypatch.setattr(frames, '_run', lambda args, cancel: used.append(type(cancel)) or run(args, cancel))
+    clip = media.read(make_clip(tmp_path / 'a.mp4', seconds=1))
+    assert frames.small(clip, 0, height=45) and used == [frames._Gentle]

@@ -120,16 +120,20 @@ class Incoming(QObject):
     forward when another copy starts without files. ``queued(paths)``: files that only join the end of the queue; they are gathered for
     ``BATCH_MS`` and never touch a selection that is being opened. ``coming(page)``, ``sent(page, paths)``: files for one page; the first is
     said at once, and they are handed on together when no more have come for ``BATCH_MS``: a page that opens one file must get the first of all.
-    With ``held=True`` nothing is handed on until ``release()`` (the window exists)."""
+    ``leave()``: see
+    ``app.moving.meet``. With ``held=True`` nothing is handed on until ``release()`` (the window exists)."""
     ready = Signal(list, bool)
     queued = Signal(list)
     coming = Signal(str)
     sent = Signal(str, list)
     wake = Signal()
+    leave = Signal()                        # another copy, a newer one, asks this one to close
+    came = Signal(str)                      # another copy was started without files: its program
 
     def __init__(self, server: QLocalServer | None = None, parent=None, held: bool = False):
         super().__init__(parent)
         self._held = held
+        self.may_leave = lambda: True       # the window says no while something is being made
         self._waiting: list[tuple[list[str], float | None]] = []    # what came while held
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -245,19 +249,25 @@ class Incoming(QObject):
             files = message.get('files', [])
             files = [str(file) for file in files] if isinstance(files, list) else []
             started, queue = message.get('started'), message.get('queue') is True
+            leave, program = message.get('leave') is True, message.get('from')
             if type(started) not in (int, float):
                 started = None
             page = message.get('to')
         except (ValueError, AttributeError, UnicodeDecodeError):
-            files, started, queue = [], None, False
-        connection.write(b'ok\n')
+            files, started, queue, leave, program = [], None, False, False, None
+        busy = leave and not self.may_leave()
+        connection.write(b'busy\n' if busy else b'ok\n')
         connection.flush()
         if page and isinstance(page, str):
             self.add_for(page, files)
         elif files:
             self.add(files, started, queue)
+        elif leave:
+            (self.wake if busy else self.leave).emit()
         elif not queue:
             self.wake.emit()
+            if isinstance(program, str):
+                self.came.emit(program)
 
     def _closed(self, connection):
         self._buffers.pop(id(connection), None)

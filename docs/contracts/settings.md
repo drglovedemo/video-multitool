@@ -43,7 +43,8 @@ A new row: add it in the section's `build`, its texts in both files, its title t
 ## The page, for the window and setup
 
 - `installs` (`app.setup.runner.Installs`), `updates` (`app.update.runner.Updates`): made with the page, shared by the setup window and the sections.
-- `open_setup(language_step=True)` → the setup window, made once (`setup_window`).
+- `mover` (`app.moving.mover.Mover`): the app's own place; made with the page, shared by setup, the row in Windows/Mac and the window's line.
+- `open_setup(language_step=True)` → the setup window, made once (`setup_window`). `goes_on`: after a move.
 - `home()`: the overview. `show_updates()`: General, at the updates. `show_programs()`: Advanced, with the programs folded out (from a job that
   failed because one is missing). `pick_output()`: the folder window.
 - Signals: `restart_wanted` (a new language), `shortcuts_wanted` (the list of keys).

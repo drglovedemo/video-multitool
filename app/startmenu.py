@@ -10,7 +10,7 @@ from PySide6.QtCore import QFileInfo, QStandardPaths
 
 from core.identity import APP_NAME
 
-from . import launch, shortcut
+from . import launch, shortcut, trial
 
 NAME = f'{APP_NAME}.lnk'
 
@@ -21,14 +21,14 @@ class OtherShortcut(OSError):
 
 def folder() -> Path:
     """This user's own programs in the Start menu."""
-    return Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.ApplicationsLocation))
+    return trial.folder('Start menu') or Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.ApplicationsLocation))
 
 
 def _words(text: str) -> bytes:
     return text.encode('utf-16-le')             # how a .lnk keeps its strings
 
 
-def _ours(link: Path) -> bytes | None:
+def ours(link: Path) -> bytes | None:
     """The shortcut's contents, or None when there is none or this app did not make it."""
     try:
         data = link.read_bytes()
@@ -41,7 +41,7 @@ def foreign() -> bool:
     """A shortcut of this name is there that this app did not make."""
     link = folder() / NAME
     try:
-        return os.path.lexists(link) and _ours(link) is None
+        return os.path.lexists(link) and ours(link) is None
     except OSError:                             # it cannot even be read: left as it is
         return True
 
@@ -49,7 +49,7 @@ def foreign() -> bool:
 def state() -> str:
     """'off', 'on', or 'moved' (it starts the app where it was before: switching it on again puts that right)."""
     link = folder() / NAME
-    data = _ours(link)
+    data = ours(link)
     if data is None:
         return 'off'
     program, script = launch.program()
@@ -72,5 +72,5 @@ def turn_on() -> None:
 
 def turn_off() -> None:
     link = folder() / NAME
-    if _ours(link) is not None:
+    if ours(link) is not None:
         link.unlink(missing_ok=True)

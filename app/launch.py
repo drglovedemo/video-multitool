@@ -5,6 +5,7 @@ command into Windows, so it must name whichever copy set them up. No Qt here.
 from __future__ import annotations
 
 import sys
+from functools import cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent      # the project folder (in a packaged build: its ``_internal`` folder)
@@ -41,7 +42,32 @@ def start_new_copy():
 
 
 def mac_bundle() -> Path | None:
-    """The packaged Mac app's own ``Video Multitool.app`` (its program is in ``Contents/MacOS``), else None."""
+    """The packaged Mac app's own ``Video Multitool.app`` (its program is in ``Contents/MacOS``), else None. Where it really is: macOS runs an app
+    that still has its download mark from a random read-only place, also from Applications (``running_bundle``)."""
+    bundle = running_bundle()
+    if bundle is None or '/AppTranslocation/' not in bundle.as_posix():
+        return bundle
+    return _original(str(bundle)) or bundle
+
+
+@cache
+def _original(bundle: str) -> Path | None:
+    """Only asks: the mark stays. None when this macOS does not say (the call is not in Apple's documentation)."""
+    try:
+        import ctypes
+
+        from core import objc
+        ask = objc.framework('Security').SecTranslocateCreateOriginalPathForURL
+        ask.restype, ask.argtypes = ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_void_p]
+        with objc.pool():
+            found = Path(objc.path_of(ask(objc.file_url(bundle), None)))
+        return found if found.suffix == '.app' and found.is_dir() else None
+    except (AttributeError, OSError):
+        return None
+
+
+def running_bundle() -> Path | None:
+    """Where the packaged Mac app's files are read from at this moment."""
     if not packaged():
         return None
     parents = Path(sys.executable).parents

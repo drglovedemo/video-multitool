@@ -86,6 +86,9 @@ def pythonw() -> Path:
 
 
 def desktop_folder() -> Path:
+    from . import trial
+    if (stand_in := trial.folder('Desktop')) is not None:
+        return stand_in
     """The real Desktop (it can be renamed, e.g. 'Escritorio', or moved by OneDrive)."""
     result = hidden.run(['powershell', '-NoProfile', '-NonInteractive', '-Command',
                          "[Environment]::GetFolderPath('Desktop')"], capture_output=True, text=True)

@@ -16,7 +16,7 @@ from app.settings.computer import texts as computer_texts
 from app.settings.look import texts as look_texts
 from app.settings.player import texts as player_texts
 from app.window import MainWindow
-from core import motion, moves, parallel, programs
+from core import motion, moves, parallel, programs, system
 from core.widgets import FoldRow, Switch
 
 pytestmark = pytest.mark.gui
@@ -41,7 +41,7 @@ def test_settings_are_grouped_rows_with_switches_not_boxes(window):
         'look': [look_texts.APPEARANCE, look_texts.ANIMATIONS],
         'player': [player_texts.PLAY_OPENED, player_texts.MEDIA_KEYS, player_texts.REOPEN_LIST, player_texts.COMPACT],
         'files': [files_texts.OUTPUT_FOLDER, files_texts.KEEP_DATE, files_texts.CREATED],
-        'computer': [computer_texts.OPEN_WITH, computer_texts.RIGHT_CLICK, computer_texts.START_MENU, computer_texts.BRING_FORWARD, computer_texts.TRAY, computer_texts.START_WITH_WINDOWS,
+        'computer': ['Move the app to ' + ('Applications' if system.IS_MAC else 'Programs'), computer_texts.OPEN_WITH, computer_texts.RIGHT_CLICK, computer_texts.START_MENU, computer_texts.BRING_FORWARD, computer_texts.TRAY, computer_texts.START_WITH_WINDOWS,
                      computer_texts.TELL_WHEN_DONE],
         'advanced': [advanced_texts.PROGRAMS, advanced_texts.VIDEOS_AT_ONCE, advanced_texts.RUN_TESTS]}
     assert page.findChildren(QGroupBox) == [] and page.findChildren(QCheckBox) == []

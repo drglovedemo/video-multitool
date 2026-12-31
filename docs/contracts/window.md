@@ -10,7 +10,8 @@ For one line that can wait ("Version … is ready"). `app.parts.QuietStrip`:
 - `window.strip.clear()`: it goes, and the page gets the room back. `window.strip.line`: the widget that is there, or None.
 - Without a line it takes no room. Tab reaches its controls after Activity and before the bottom bar.
 - There is one place: whoever fills it asks first whether `line` is None, or takes over on purpose. The updates
-  fill it (`app.update.panel.RestartLine`), and only when it is free.
+  fill it (`app.update.panel.RestartLine`), and only when it is free. So does the offer to move the app (`app.moving.panel.Line`); what became of a move
+  is said there in any case.
 
 ## Files handed in from outside
 
@@ -31,7 +32,7 @@ window's business: `app/handover.py` sends them, `app/single.py` receives them (
   and the files in its queue; the others, started at the same moment, wait for that one and hand theirs over.
 - `"Video Multitool.exe" --to <page's id> <paths>` (`--to trim "film.mp4"`): `come_to` at once, `give_to` when no more have come for half a second. For the pages'
   entries in Explorer's menu. The word after `--to` is never taken for a file. In the message between the copies it is `"to": "trim"`; `Incoming.coming(page)` and
-  `Incoming.sent(page, paths)` are its signals. A copy up to v.0.13.0 that is still running does not know the word and opens the files in the Player.
+  `Incoming.sent(page, paths)` are its signals. A copy up to v.0.14.0 that is still running does not know the word and opens the files in the Player.
 
 **Explorer's menu** (`app/rightclick.py`; without Qt): `entries()` what there is, `states()` and `state(entry=None)` 'off', 'on' or 'moved', `turn_on(label, entry=)`,
 `turn_off(entry=)`, `write_again()`. Without `entry` they mean all of them: `turn_on(label)` writes everything that is on anew for this copy of the app (nothing on: the
@@ -52,4 +53,6 @@ after 3 s. What a page can do for this: `warm_up`, `expect_files`, `opening_firs
 - `window.settings_page` is always right to ask: it builds the page if it is not there yet. So do not ask for it before the window is shown, or from
   something that happens at every start: that costs a tenth of a second there. `window._settings_page is None` means that nobody needed it yet.
 - `window.start_updates()`: the updates' work at the start, now or as soon as Settings is there.
+- `window.restart_for_move()`: the app closes, and its copy in Programs starts (`app/moving`). `may_make_way()`, `make_way()`: a newer copy asks this one to close
+  (`single.Incoming.may_leave`, `.leave`); `other_started(program)`: another copy was started and gave way to this one (`.came`).
 - `tabs.clicked_again(index)`: the name of the page that is open was clicked again. Settings goes back to its overview.

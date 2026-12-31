@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from core import applog, identity, media, settings, system
 from core.toolkit import EXTRAS, KINDS
 
-from . import launch, registry as pages
+from . import fileassoc, launch, registry as pages
 from .fileassoc import CLASSES, Value, WindowsRegistry, notify_shell, windows_paths
 from .handover import QUEUE, TO
 
@@ -64,7 +64,7 @@ def _places(kinds=KINDS, folders: bool = True) -> list[str]:
 
 
 def default_registry():
-    return WindowsRegistry()
+    return fileassoc.default_registry()
 
 
 def order(specs) -> list[str]:
@@ -214,6 +214,9 @@ def _write(registry, on, label=None, icon=None) -> bool:
         registry.delete_tree(key)
     for value in values:
         registry.set(value)
+    for place in _places() if stale else ():            # what is left of a type nobody else has an entry for
+        registry.delete_if_empty(place)
+        registry.delete_if_empty(place.rpartition('\\')[0])
     if (stale or values) and registry.__class__ is WindowsRegistry:
         notify_shell()
     return bool(stale or values)

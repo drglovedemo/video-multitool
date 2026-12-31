@@ -337,10 +337,14 @@ class MainWindow(QMainWindow):
         made.updates.ready.connect(self.ask_restart_for_update)
         made.updates.ready_quietly.connect(lambda: self.settings_page.updates.show_line(self.strip))
         made.updates.restart_wanted.connect(self.restart_for_update)
+        made.mover.close_wanted.connect(self.restart_for_move, Qt.ConnectionType.QueuedConnection)
+        made.mover.said.connect(self._say_here)
+        made.mover.tell.connect(self._tell_of_move)
         self.show_update_note()
         if self._updates_wanted:
             self._updates_wanted = False
             made.updates.startup()
+            made.mover.startup()
 
     def start_updates(self):
         """Self-update's work at the start (``app.main``): confirm an update that has just been finished, then the quiet check. Done as
@@ -349,6 +353,7 @@ class MainWindow(QMainWindow):
             self._updates_wanted = True
         else:
             self._settings_page.updates.startup()
+            self._settings_page.mover.startup()
 
     def build_rest(self, after_picture: bool = False):
         """Build the waiting pages, one per turn of the event loop, so the window never stops responding for long
@@ -905,6 +910,38 @@ class MainWindow(QMainWindow):
         self._quit_application()
         return True
 
+    def _tell_of_move(self, kind: str, what):
+        from .moving.panel import show
+        if kind == 'offer' and not self.isVisible():
+            return                              # started in the tray: nobody would see it, and it is said only once
+        show(self.strip, self.settings_page.mover, kind, what)
+
+    def restart_for_move(self):
+        """A tested copy of the app waits beside its place (``app.moving``): close as Quit does, put it there and start it. This copy only ends once
+        that one says that it runs; else it comes back."""
+        mover = self.settings_page.mover
+        if not self.quit_app(again=self.restart_for_move):
+            if self._again is None:             # (else a page saves first, and asks again)
+                mover.stay()
+            return False
+        if not mover.go():
+            self._start_again()
+        self._quit_application()
+        return True
+
+    def may_make_way(self) -> bool:
+        """A newer copy was started and asks this one to close (``single.Incoming.may_leave``): not while something is being made."""
+        return not self.jobs.at_work()
+
+    def make_way(self):
+        if self.quit_app(again=self.make_way):
+            self._quit_application()
+
+    def other_started(self, program: str):
+        """Another copy of the app was started and gave way to this one."""
+        if self._settings_page is not None:
+            self._settings_page.mover.other_started(program)
+
     def _quit_application(self):
         QApplication.instance().quit()
 
@@ -921,7 +958,11 @@ class MainWindow(QMainWindow):
     def offer_setup_when_checked(self):
         """``app.main`` calls this a moment after the window is shown (never for a start hidden in the tray, or in the
         tests). The language step needs no search; otherwise it waits for the start-up program check's answer instead
-        of looking for the programs again on the window's thread."""
+        of looking for the programs again on the window's thread. After a move setup goes on where it was."""
+        from .moving import mover
+        if (said := mover.setup_waits()) is not None:
+            self.settings_page.open_setup(goes_on=said)
+            return
         if language.saved(self.settings) is None or self._programs_missing is not None:
             self.offer_setup(self._programs_missing)
         else:

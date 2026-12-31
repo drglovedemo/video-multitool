@@ -3,6 +3,14 @@
 Newest first. Versions are MAJOR.MINOR.PATCH: PATCH for a fix, MINOR for something new, MAJOR for a change that breaks something. Below 1.0.0 a
 breaking change raises MINOR.
 
+## v.0.14.0 — 2026-12-31
+
+- **The app moves itself to its place.** Unpack it anywhere and start it: setup moves it to Programs (on a Mac to Applications) and goes on there. The old
+  folder goes to the Recycle Bin, unless it holds other files. Whoever uses it from another folder is asked once; the switch is in Settings → Windows or Mac.
+- **An older copy no longer gets in the way.** If one is open, the app asks whether it may close it; if one is in Programs, it is replaced.
+- **Opening all videos with the app is shorter.** On Windows a small window beside Windows' own page counts along, "7 of 22". On a Mac one press does it, and
+  macOS asks where another app has a type. Settings says which types really open with the app.
+
 ## v.0.13.0 — 2026-12-31
 
 - **Videos open faster.** A video you double-click while the app is closed shows its first picture sooner, and one opened while the app runs is handed over
