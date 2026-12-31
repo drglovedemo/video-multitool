@@ -159,6 +159,7 @@ def test_a_cover_goes_softly_over_into_the_next(page, qtbot, songs, videos, monk
     monkeypatch.setenv(motion.ENV, 'on')
     add(page, qtbot, [*songs, videos[1]])
     session, picture = page.session, page.picture
+    picture._cover_waits.setInterval(20000)                     # however busy the computer is
     qtbot.waitUntil(lambda: session.cover is not None and motion.at_rest(), timeout=10000)
     assert middle(page)[0] > 200 > 60 > middle(page)[1]
     emptied = []
@@ -175,6 +176,21 @@ def test_a_cover_goes_softly_over_into_the_next(page, qtbot, songs, videos, monk
     qtbot.waitUntil(lambda: picture._cover[0] is not None and motion.at_rest(), timeout=10000)
     session.open(session.queue.entries[3])                      # a video
     qtbot.waitUntil(lambda: picture._cover[0] is None and motion.at_rest(), timeout=10000)
+
+
+def test_a_song_that_opens_slowly_is_not_written_across_the_cover(page, qtbot, songs, monkeypatch):            # noqa: F811
+    add(page, qtbot, songs[:2])
+    picture = page.picture
+    qtbot.waitUntil(lambda: picture._cover[0] is not None, timeout=10000)
+    monkeypatch.setattr(page.session.loader, 'open', lambda _entry: None)       # it never answers
+    page.session.go(1)
+    assert picture._slow.isActive() and picture._cover_waits.isActive()
+    picture._slow.stop()
+    picture._say_opening()
+    assert picture.hint.text() == '' and picture._cover[0] is not None
+    picture._cover_waits.stop()
+    picture._cover_leaves()
+    assert picture.hint.text() == texts.OPENING and picture._cover[0] is None
 
 
 def test_a_cover_that_cannot_be_read_leaves_the_words(page, qtbot, songs, monkeypatch):            # noqa: F811

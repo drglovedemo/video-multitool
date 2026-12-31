@@ -61,8 +61,8 @@ class Screen(Picture):
         self._click = QTimer(self, singleShot=True, interval=min(WAITS, QApplication.doubleClickInterval()), timeout=self._was_click)
         self._cover = self._cover_before = None, None, None     # the song's cover, the room it has, how it looks there; that of the song before
         self._cover_part = 1.0                  # how far the one has gone over into the other
-        self._cover_waits = QTimer(self, singleShot=True, interval=COVER_STAYS, timeout=lambda: self._next_cover(None))
-        self._slow = QTimer(self, singleShot=True, interval=SLOW, timeout=lambda: self.hint.setText(texts.OPENING))
+        self._cover_waits = QTimer(self, singleShot=True, interval=COVER_STAYS, timeout=self._cover_leaves)
+        self._slow = QTimer(self, singleShot=True, interval=SLOW, timeout=self._say_opening)
         session.changed.connect(self._say)
         self._say()
 
@@ -84,6 +84,16 @@ class Screen(Picture):
         self.hint.setText('' if self.session.cover is not None or self.session.cover_coming else
                           texts.ONLY_SOUND if clip is not None and clip.video is None else
                           texts.CHOOSE_ONE if clip is None and not self.session.notice else '')
+
+    def _say_opening(self):
+        if self._cover[0] is None:              # never across a cover that is still seen
+            self.hint.setText(texts.OPENING)
+
+    def _cover_leaves(self):
+        """The next one has not come: it goes alone."""
+        self._next_cover(None)
+        if self.session.opening:
+            self._say_opening()
 
     def _next_cover(self, cover):
         """The cover that is seen goes softly over into this one (None: there is none)."""
