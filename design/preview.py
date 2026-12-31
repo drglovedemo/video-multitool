@@ -39,6 +39,14 @@ LIBRARY = [
 ]
 
 
+# what is said in the film of the Subtitles picture: from, to (seconds), words
+SPOKEN = [(4.0, 6.5, 'I thought you would be asleep by now.'), (7.2, 10.4, 'The last bus left at ten past one.\nI walked.'),
+          (12.5, 15.0, 'All the way from the harbour?'), (16.1, 19.3, 'It is not that far. And the rain stopped.'),
+          (24.0, 26.2, 'You could have called, you know.'), (27.0, 28.6, 'My phone was off.'), (41.5, 43.9, 'There is soup on the stove.'),
+          (58.0, 60.8, 'What time do you leave tomorrow?'), (61.5, 63.4, "Early. Don't get up."), (95.0, 98.2, 'Look, the lamp is on again.'),
+          (112.4, 115.0, 'Somebody is still out there.')]
+
+
 # ----- the scenes: the pages' own from tools/<id>/tests/scenes.py, with everyday content -----
 def convert(window, temp):
     """Two done, one being converted, two waiting: nothing is really converted."""
@@ -68,6 +76,7 @@ def player(window, temp):
     page.accept_files(files)
     clips.wait_for(lambda: len(page.session.queue) == len(files) and page.session.clip is not None)
     scenes._show(page, 0, 0.12)              # (subtitles beside a video are shown by themselves)
+    clips.wait_for(lambda: all(entry in page.session.pictures for entry in page.session.queue.entries), 60)    # each row's small picture
 
 
 def song(window, temp):
@@ -101,9 +110,29 @@ def gifs(window, temp):
     scenes._go(page, 0.1)
 
 
+def subtitles(window, temp):
+    """A film with its subtitles about to be made part of the picture."""
+    from design import clips
+    from tools.subtitles.tests import scenes
+    video = clips.samples(temp)[0]
+    stamp = lambda seconds: f'00:{int(seconds) // 60:02}:{int(seconds) % 60:02},{round(seconds % 1 * 1000):03}'
+    video.with_name(f'{video.stem}.en.srt').write_text(
+        ''.join(f'{number}\n{stamp(start)} --> {stamp(end)}\n{words}\n\n' for number, (start, end, words) in enumerate(SPOKEN, 1)), 'utf-8')
+    window.show_tool('subtitles')
+    page = window.tool_widgets['subtitles']
+    page.how.set_value('burn')
+    page._choose('how', 'burn')
+    page.accept_files([str(video)])
+    clips.wait_for(lambda: page.clip is not None and not window.jobs.active())
+    scenes.settle(page)
+    page.look.picked.emit('box')
+    page.table.selectRow(2)
+    scenes.settle(page)
+
+
 # file in docs/screenshots: scene, light or dark
-PICTURES = {'convert': (convert, 'dark'), 'trim': (trim, 'light'), 'player': (player, 'dark'), 'song-to-video': (song, 'dark'),
-            'library': (library, 'light'), 'gifs': (gifs, 'light')}
+PICTURES = {'convert': (convert, 'dark'), 'trim': (trim, 'light'), 'player': (player, 'dark'), 'subtitles': (subtitles, 'dark'),
+            'library': (library, 'light'), 'song-to-video': (song, 'dark'), 'gifs': (gifs, 'light')}
 
 
 # ----- nothing of this computer in a picture -----

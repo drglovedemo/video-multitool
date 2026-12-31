@@ -17,6 +17,8 @@ FORBIDDEN = re.compile('|'.join([r'audio[ _-]?' + 'multitool', r'(?<!VIDEO_)\b' 
                                  r'\bde' + r'no\b', 'coo' + 'kies', r'download' + r's?[ _-]page']), re.IGNORECASE)
 OTHER = 'Audio'                     # the app this one's base comes from
 SKIPPED = {'tests/test_identity.py', 'THIRD-PARTY-NOTICES.md'}      # (the notices may name where a part comes from)
+# The one place the other app is named on purpose: the front page's link to it, as the sister app.
+SISTER = f'[{OTHER} Multitool](https://github.com/drglovedemo/{OTHER.lower()}-multitool)'
 
 
 def project_files() -> list[str]:
@@ -41,7 +43,8 @@ def text_of(name: str) -> str | None:
 def test_no_file_holds_another_apps_names_or_parts():
     found = [f'{name}:{number}: {line.strip()[:120]}'
              for name in project_files() if name not in SKIPPED
-             for number, line in enumerate((text_of(name) or '').splitlines(), 1) if FORBIDDEN.search(line)]
+             for number, line in enumerate((text_of(name) or '').splitlines(), 1)
+             if FORBIDDEN.search(line.replace(SISTER, '') if name == 'README.md' else line)]
     found += [name for name in project_files() if FORBIDDEN.search(name)]
     assert not found, 'names of another app, or of parts this one does not have:\n' + '\n'.join(found)
 

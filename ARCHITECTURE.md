@@ -1,7 +1,7 @@
 # How Video Multitool is built
 
-The map of the code, for anyone who changes it. Contracts between the parts: `docs/contracts/`. The look: `DESIGN.md`. The packaged
-app, setup and updates: `docs/packaging.md`. Speed: `docs/speed.md`. Read those only when the work touches them. Keep this file under 300 lines and change it in
+The map of the code, for anyone who changes it. Contracts between the parts: [`docs/contracts/`](docs/contracts/README.md). The look: [`DESIGN.md`](DESIGN.md). The packaged
+app, setup and updates: [`docs/packaging.md`](docs/packaging.md). Speed: [`docs/speed.md`](docs/speed.md). Read those only when the work touches them. Keep this file under 300 lines and change it in
 the same commit as what it describes.
 
 ## 1. What it is
@@ -15,7 +15,7 @@ Join, Subtitles and, in the menu Extras, QR codes, Image converter, Remove priva
 1. **Source files are only read.** Every file the app writes goes through `core.safety.OutputGuard`: only inside the output folder, never
    over an existing file, under its final name only once it is complete and checked. Two exceptions, both in `safety.py`: Convert's "Save next to
    the originals" puts new files beside the user's own (`publish_beside`), and saving details into an original (`replace_original`), which is
-   **switched off** (`core.tags.save.TO_ORIGINALS`) until its proof has been reviewed (`docs/contracts/tags.md`).
+   **switched off** (`core.tags.save.TO_ORIGINALS`) until its proof has been reviewed ([`docs/contracts/tags.md`](docs/contracts/tags.md)).
 2. **One folder per page.** Adding a page is adding `tools/<id>/`; no list is edited. Pages never import each other. `core/` never imports
    from `app/` or `tools/`. A page that fails to load shows its error in its own place; the rest keeps working.
 3. **Work code has no Qt** (`logic.py`, `core/encode/`, `core/media.py`, `core/frames.py`...). Qt code never waits for a program or a slow
@@ -70,7 +70,8 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 ## 6. Files
 
 **Root:** `run.pyw` start · `conftest.py` shared test helpers · `pytest.ini` · `requirements.txt`, `requirements-lock.txt` (exact versions) ·
-`.python-version` · `LICENSE`, `THIRD-PARTY-NOTICES.md`, `licenses/` (other licence texts the download needs).
+`.python-version` · [`LICENSE`](LICENSE), [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md), `licenses/` (other licence texts the download needs) ·
+[`README.md`](README.md) the front page, with [`docs/guide.md`](docs/guide.md) for people who use the app and [`docs/from-source.md`](docs/from-source.md).
 
 **`core/`: shared by everything**
 
@@ -93,7 +94,7 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 | `motion.py` | animation: the times, the curves and the one clock, at the screen's own rate; `comes_first`, `let_pass`: background work that can wait lets a large movement pass |
 | `moves.py`, `middle.py`, `fullscreen.py`, `live.py`, `wheel.py` | changes on a page (`change`, `around`, `show`, `turn`) and from page to page (`open_page`): the change is done at once, what moves is a picture of it; words in the middle of a box that gets lower; growing to the full screen and back; videos that play on the way; the mouse wheel |
 | `widgets.py`, `shortlabel.py`, `stepper.py`, `flow.py`, `columns.py`, `details.py`, `timefield.py` | shared controls; `timefield`: the time of a mark, a field when it is clicked; `mark.check` gives the page's reason against a time, and a page asks `timefield.unsettled(page)` before it saves. `details.show_problem`: Details of a row that failed |
-| `result.py`, `emptypage.py`, `onevideo.py`, `clipboard.py`, `page_texts.py` | what pages share (`docs/contracts/page-parts.md`): the line after saving, the empty page, the frame of Trim, GIFs and Adjust, files copied and pasted, and their words |
+| `result.py`, `emptypage.py`, `onevideo.py`, `clipboard.py`, `page_texts.py` | what pages share ([`docs/contracts/page-parts.md`](docs/contracts/page-parts.md)): the line after saving, the empty page, the frame of Trim, GIFs and Adjust, files copied and pasted, and their words |
 | `toolkit.py`, `bus.py`, `sendto.py`, `intake.py` | what a page declares and gets; news and files between pages, with the words for adding them; what was handed to a page, and one sentence about what it cannot use |
 | `words.py` | sizes, times and time left, written the same everywhere |
 | `language.py` | English or Spanish; `Plural`; `use_only`, `speaking`: some texts in another language, as setup does until the restart |
@@ -103,19 +104,19 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 
 | File | What it does |
 |---|---|
-| `main.py`, `window.py` | start; the main window (`middle` holds the page and Activity; a picture over both must lie on it; `strip`, a place for a quiet line; `queue_paths`: `docs/contracts/window.md`) |
+| `main.py`, `window.py` | start; the main window (`middle` holds the page and Activity; a picture over both must lie on it; `strip`, a place for a quiet line; `queue_paths`: [`docs/contracts/window.md`](docs/contracts/window.md)) |
 | `navigator.py`, `titlebar.py`, `activity.py` | the pages' names at the top; the window's own top bar; the bottom bar and Activity |
 | `bars.py` | how the bar at the top is measured and painted; the open page's tab slides to the next one |
 | `registry.py` | finds the pages |
 | `made.py` | which files a job made, for Show file in Activity. Pages get its guard (`ctx.guard`); a new way of `OutputGuard` to put a file in place needs its method there too |
 | `dropframe.py`, `folds.py`, `macmenu.py`, `checkup.py` | the line round the page while files are held over the window; the folds in Settings; the Mac's menu; "Check the app" of the downloaded app |
-| `settings/` | Settings (`docs/contracts/settings.md`): `page.py`, `overview.py` the overview and the search, `section.py`; a folder per section with its rows and texts: `general`, `look`, `player`, `files`, `computer` (Windows or Mac), `advanced` |
+| `settings/` | Settings ([`docs/contracts/settings.md`](docs/contracts/settings.md)): `page.py`, `overview.py` the overview and the search, `section.py`; a folder per section with its rows and texts: `general`, `look`, `player`, `files`, `computer` (Windows or Mac), `advanced` |
 | `selftest.py`, `keys_window.py`, `parts.py` | Run tests; the list of shortcuts; small parts |
 | `single.py`, `handover.py`, `focus.py`, `launch.py` | one running copy; files handed to it; what starts it |
 | `taborder.py` | where Tab goes in the main window: as the window is read |
 | `tray.py`, `autostart.py`, `fileassoc.py`, `shortcut.py`, `placement.py` | tray, start with Windows, "Open with", shortcut, window place |
 | `lostfiles.py`, `startcheck.py`, `startfail.py` | originals left out of place; the packaged app's own check; a start that failed |
-| `setup/`, `update/` | the first start in three steps: language, light or dark (`look_step.py`), installing ffmpeg and what pages offer to download (`core.toolkit.Extra`); the app's own updates (`docs/packaging.md`) |
+| `setup/`, `update/` | the first start in three steps: language, light or dark (`look_step.py`), installing ffmpeg and what pages offer to download (`core.toolkit.Extra`); the app's own updates ([`docs/packaging.md`](docs/packaging.md)) |
 
 **`tools/<id>/`: the pages.** `tool.py` what the app must know, `contract.md`, `logic.py` the work, `ui.py` the page, `texts*.py`, `tests/`
 (`tests/scenes.py`: its pictures).
@@ -150,9 +151,9 @@ the table (about half an hour); `tests/test_video_types.py` is the quick part of
 
 **`design/`:** `smooth.py`, `smooth_scenes.py` how even the movements are; `shots_qt.py` hidden pictures of every screen, the same each time, `compare_shots.py` compares two sets of them, `scenes.py` the window's scenes, `clips.py` sample videos, `contact_sheet.py`.
 `preview.py` makes the pictures of the app in README.md (`docs/screenshots/`), with footage it draws itself (`drawn.py`).
-**`perf/`** (what it measured and how to use it: `docs/speed.md`): `cold_start.py`, `warm_open.py`, `open_timing/` (`drive.py`, and the probe it puts into the app) starts and opening a video; `in_use.py` pages, light and dark; `bench.py` 2,000 files on
+**`perf/`** (what it measured and how to use it: [`docs/speed.md`](docs/speed.md)): `cold_start.py`, `warm_open.py`, `open_timing/` (`drive.py`, and the probe it puts into the app) starts and opening a video; `in_use.py` pages, light and dark; `bench.py` 2,000 files on
 the four pages with a list; `idle_cpu.py` doing nothing. `common.py` made-up files and saving, `hidden_desktop.py` an invisible desktop, `inside.py` measuring inside the real window, `memory.py`. `results-windows.json`: the numbers.
-**`packager/`:** the packaged app, its release and how all tests are run (`docs/packaging.md`): `run_tests.py` in parts, `share.py` on half of a PC; `build.py`, `recipe.py`, `check.py` the build and its start check; `windows_build.py` the Windows app on a PC, `whisper_mac.py` whisper.cpp for the Mac app; `release.py` publishes. **`.github/workflows/mac.yml`:** the only workflow: tests and the app on a rented Mac, on request. **`tests/`:** tests of `core/` and `app/`, and what all pages have in common (`tests/pages.py`: pages that may be deleted). **`assets/`:** fonts, icons (`regular`; `fill` for the open page), the app icon.
+**`packager/`:** the packaged app, its release and how all tests are run ([`docs/packaging.md`](docs/packaging.md)): `run_tests.py` in parts, `share.py` on half of a PC; `build.py`, `recipe.py`, `check.py` the build and its start check; `windows_build.py` the Windows app on a PC, `whisper_mac.py` whisper.cpp for the Mac app; `release.py` publishes. **`.github/workflows/mac.yml`:** the only workflow: tests and the app on a rented Mac, on request. **`tests/`:** tests of `core/` and `app/`, and what all pages have in common (`tests/pages.py`: pages that may be deleted). **`assets/`:** fonts, icons (`regular`; `fill` for the open page), the app icon.
 
 ## 7. Where data is kept
 
@@ -177,14 +178,14 @@ python -m venv .venv
 
 The last line makes README's pictures again (`docs/screenshots/`, about a minute; `--only trim,player` for some). **A change that alters how a
 pictured page looks makes them again, looks at each one and commits them with it.** `PICTURES` in that file says what is shown;
-`tests/test_preview.py` checks that README and the folder agree. Only drawn footage and made-up names go into them.
+`tests/test_preview.py` checks that README and the folder agree, `tests/test_front_page.py` that every link leads somewhere. Only drawn footage and made-up names go into them.
 
 Tests open no window and no sound device, use small videos made with ffmpeg on the spot, never touch the real settings, and use the
 internet only with `--online`. What they start ends with them. `TESTS_WITHOUT_GRAPHICS_CARD=1` leaves the graphics card alone.
 A test that measures time or needs the graphics card is marked `alone`. All of them pass on a Windows PC before a merge into `main`; the Mac runs
-them on request (`gh workflow run Mac`, `docs/packaging.md` 6). Nothing runs on GitHub's own machines. In the app: Settings → Advanced → Run tests.
+them on request (`gh workflow run Mac`, [`docs/packaging.md`](docs/packaging.md) 6). Nothing runs on GitHub's own machines. In the app: Settings → Advanced → Run tests.
 
 ## 9. Adding a page
 
-Read `docs/contracts/pages.md` and `DESIGN.md`, then fill the folder: `__init__.py`, `tool.py`, `logic.py`, `ui.py`, both `texts` files, `tests/`
+Read [`docs/contracts/pages.md`](docs/contracts/pages.md) and [`DESIGN.md`](DESIGN.md), then fill the folder: `__init__.py`, `tool.py`, `logic.py`, `ui.py`, both `texts` files, `tests/`
 with its scenes. It appears in the menu, "Send to", "Open with" and the shared tests by itself.

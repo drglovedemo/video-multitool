@@ -1,7 +1,7 @@
 # Packaged app, first-time setup, updates and locked versions
 
 How the app becomes a program that runs without Python, where ffmpeg comes from, and how versions are kept. The steps
-for users are in README.md.
+for users are in [the user guide](guide.md#first-start-and-updates).
 
 ## 1. Python and package versions
 
