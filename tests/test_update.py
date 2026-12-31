@@ -362,6 +362,16 @@ def test_an_app_folder_with_files_of_the_users_is_never_replaced(installed):
     assert prepare.cannot_write(installed) is None
 
 
+@pytest.mark.skipif(not system.IS_WINDOWS, reason='on a Mac the app is one .app')
+def test_the_apps_own_probe_is_no_file_of_the_users(installed, monkeypatch):
+    """A virus scanner held it for a moment, or the app ended right then."""
+    left = installed.folder / f'{prepare.PROBE}1234'
+    left.write_bytes(b'')
+    assert prepare.cannot_write(installed) is None and not left.exists()
+    monkeypatch.setattr(prepare.Path, 'unlink', lambda *_args, **_more: (_ for _ in ()).throw(PermissionError(13, 'in use')))
+    assert prepare.cannot_write(installed) is None
+
+
 def test_leftovers_next_to_the_app_are_swept_but_never_a_running_update(installed, monkeypatch):
     parent = installed.folder.parent
     old, young, kept = (parent / f'{prepare.WORK_PREFIX}{name}' for name in ('old', 'young', 'kept'))
@@ -461,7 +471,7 @@ def fake_copy(folder: Path, version: str, crash: bool = False) -> Path:
     return folder
 
 
-def run_helper(tmp_path, *, parent='apps', starts=1, crash=False, old_lives_s=1.0, close_s=30, hold=None):
+def run_helper(tmp_path, *, parent='apps', starts=1, crash=False, old_lives_s=1.0, close_s=30, hold=None, own=()):
     """A fake app folder (version 1.0) and a prepared new copy (2.0) next to it, an "old app" process that ends
     after ``old_lives_s``, then the real helper. ``starts``: how often a copy should be started (a busy computer needs a
     moment for that after the helper has ended). Returns (install folder, work folder, its result, the app log)."""
@@ -472,7 +482,7 @@ def run_helper(tmp_path, *, parent='apps', starts=1, crash=False, old_lives_s=1.
     log = tmp_path / 'started.txt'
     old = hidden.popen([sys.executable, '-c', f'import time; time.sleep({old_lives_s})'])
     plan = swap.Plan(pid=old.pid, install=install, new=new, work=work, old_version='1.0', new_version='2.0',
-                     start=(sys.executable, str(install / 'fake_app.py'), str(log), str(ROOT)))
+                     start=(sys.executable, str(install / 'fake_app.py'), str(log), str(ROOT)), own=own)
     held = open(hold(install), 'rb') if hold else None
     try:
         helper = swap.start_helper(plan, dict(os.environ), close_s=close_s, move_s=3, start_s=30)
@@ -532,6 +542,18 @@ def test_the_helper_changes_nothing_when_the_folder_is_in_use(tmp_path):
     assert result.code == 'in-use'
     assert (install / 'version.txt').read_text() == '1.0' and (work / 'new' / prepare.NAME).is_dir()
     assert started == ['started 1.0']                           # the old version is started again
+
+
+@pytest.mark.skipif(not system.IS_WINDOWS, reason='on a Mac the app is one .app')
+@pytest.mark.parametrize('own', [('version.txt', 'fake_app.py'), ('version.txt', "it's.py", 'x')])
+def test_the_helper_looks_for_files_of_the_users_once_more(tmp_path, own):
+    """Saved into the app's folder while the app was closing: the old folder is deleted whole in the end."""
+    install, work, result, started = run_helper(tmp_path, own=own)
+    if 'fake_app.py' in own:
+        assert result.code == 'ok' and started == ['started 2.0']
+        return
+    assert result.code == 'not-alone' and str(install) in result.message and started == ['started 1.0']
+    assert (install / 'version.txt').read_text() == '1.0' and (install / 'fake_app.py').is_file() and (work / 'new' / prepare.NAME).is_dir()
 
 
 def test_what_an_earlier_try_left_does_not_answer_for_the_next_one(tmp_path, monkeypatch):
@@ -831,6 +853,7 @@ def test_restart_now_starts_the_finishing_step_and_quits(qtbot, isolated_setting
     monkeypatch.setattr(window, '_quit_application', lambda: quit_calls.append(True))
     [restart] = [b for b in question.buttons() if b.text() == texts.BUTTON_RESTART]
     restart.click()
+    qtbot.waitUntil(lambda: bool(quit_calls), timeout=10000)          # its files are looked at once more first
     assert quit_calls == [True] and not window.isVisible() and not helper.killed
 
 
@@ -847,6 +870,7 @@ def test_later_keeps_restart_now_and_a_refused_close_stops_the_finishing_step(
     monkeypatch.setattr('app.window.confirm', lambda *a, **k: False)       # "Cancel the running jobs?" → No
     job = window.jobs.submit('Busy', 'test', lambda job: [time.sleep(0.05) or job.token.check() for _ in range(100)])
     window.settings_page.general.updates_box.restart_button.click()
+    qtbot.waitUntil(lambda: helper.killed, timeout=10000)
     assert window.isVisible() and helper.killed and not (swap.state_folder() / swap.RUNNING).exists()
     job.cancel()
     qtbot.waitUntil(lambda: not job.active, timeout=10000)

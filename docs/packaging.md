@@ -87,7 +87,12 @@ by itself. "Check for updates" only looks; "Update" stays a press.
 
 - **Closing the app** stops it. The download stays in the temporary folder (`.Video Multitool-update-…`) with `download.json` beside it, and the next start goes on
   with it (`update_under_way`): the rest is fetched with an HTTP range, and the checksum is compared over the whole. After the start check, `ready.json` takes their place.
-- **A version that was put in place and did not start** is never fetched by itself again (`update_refused`); a newer one is.
+- **Without internet** (`prepare.only_the_line`) the part stays too, and the app goes on with it at the next look or start. A try that brought something never counts as failed.
+- **Never by itself again** (`update_refused`): a version that was put in place and did not start, and one that was cancelled. One that fails for another reason than the
+  connection or the room is tried three times (`update_tries`): each time is a whole download. "Update" still does all of them, and a newer version starts afresh.
+- **Restart** first compares every file of the new copy with what was tested (`still_ready`): it may have waited for weeks. If it is not the same, it is fetched again.
+- **Before anything is moved** the helper looks once more for files of the user's in the app's folder (Windows, its top level) and then changes nothing (`not-alone`).
+- The temporary folder is hidden, says whose account it is (`whose`), and another account leaves it alone for 30 days.
 - While the finishing step waits for the app to close (`Updates.finishing`) nothing is looked for, fetched or replaced.
 - All downloads (updates, ffmpeg, Whisper) connect through `core/web.py`: a site's addresses race, and Cancel is heard in every phase.
 

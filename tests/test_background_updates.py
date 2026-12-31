@@ -190,32 +190,21 @@ def test_a_newer_version_takes_the_place_of_the_one_that_was_ready(qtbot, net, s
     updates.ctx.settings.set(runner.CHECKED_KEY, time.time() - 2 * 86400)
     updates.quiet_check()                                       # in the same session: the app stayed open
     until(qtbot, lambda: updates.said == [NEWER, NEWEST])
-    long_ago = time.time() - 3600
-    os.utime(first, (long_ago, long_ago))
-    updates.quiet_check()
     rest(qtbot, updates)
-    until(qtbot, lambda: leftovers(installed.folder.parent) == [updates.prepared.work.name])
+    assert leftovers(installed.folder.parent) == [updates.prepared.work.name] != [first.name]
     assert updates.prepared.release.version == NEWEST
 
 
 # ----- what goes wrong -----
 
-@pytest.mark.parametrize('trouble, said', [('checksum', 'arrived damaged'), ('cut off', 'stopped before the end'), ('gone', 'problem right now'),
-                                           ('silent', 'did not answer'), ('drive', 'space'), ('full', 'full'), ('test start', 'did not start')])
+@pytest.mark.parametrize('trouble, said', [('checksum', 'arrived damaged'), ('gone', 'problem right now'), ('drive', 'space'), ('full', 'full'), ('test start', 'did not start')])
 def test_a_failure_stands_in_activity_only_and_the_next_look_tries_again(qtbot, net, start, installed, no_start_check, monkeypatch, trouble, said):
-    from app.setup import install
     path = net.publish(NEWER)
     with monkeypatch.context() as patch:
         if trouble == 'checksum':
             net.files[path] = APP[:-1] + b'?'
-        elif trouble == 'cut off':
-            net.cut = [10**6, 1000, 1000, 1000]                 # (the list itself comes whole)
         elif trouble == 'gone':
             del net.files[path]
-        elif trouble == 'silent':
-            patch.setattr(install, 'TIMEOUT_S', 0.6)
-            patch.setattr(prepare, 'check', lambda *_args: releases.newest(json.dumps(net.listed), __version__, 'windows'))
-            Addresses(patch, (SIX, 'dead'), (FOUR, 'dead'))
         elif trouble == 'drive':
             patch.setattr(prepare.shutil, 'disk_usage', lambda _folder: shutil._ntuple_diskusage(10**9, 10**9, 1000))
         elif trouble == 'full':
@@ -237,11 +226,99 @@ def test_a_failure_stands_in_activity_only_and_the_next_look_tries_again(qtbot, 
     until(qtbot, lambda: updates.said == [NEWER])
 
 
+@pytest.mark.parametrize('trouble, said', [('silent', 'did not answer'), ('cut off', 'stopped before the end')])
+def test_without_internet_it_waits_with_what_it_has(qtbot, net, start, installed, monkeypatch, trouble, said):
+    from app.setup import install
+    with monkeypatch.context() as patch:
+        net.cut = [10**6, 150_000, 0, 0, 0]                     # (the list itself comes whole)
+        if trouble == 'silent':
+            patch.setattr(install, 'TIMEOUT_S', 0.6)
+            release = releases.newest(json.dumps(net.listed), __version__, 'windows')
+            work = prepare._begin(release, installed, lambda _text: None)
+            (work / prepare.ARCHIVE).write_bytes(APP[:150_000])
+            patch.setattr(prepare, 'check', lambda *_args: release)
+            Addresses(patch, (SIX, 'dead'), (FOUR, 'dead'))
+        updates = start()
+        until(qtbot, lambda: updates.job is not None and updates.job.state == FAILED)
+        rest(qtbot, updates)
+    assert said in updates.job.error and not updates.said and untouched(installed) and updates.message_role == 'ok'
+    assert updates.ctx.settings.get(runner.UNDER_WAY_KEY) == NEWER and len(leftovers(installed.folder.parent)) == 1
+    net.cut, fetched = [], len(net.fetched)
+    updates.quiet_check()                                       # a few hours later, or at the next start
+    until(qtbot, lambda: updates.said == [NEWER])
+    assert net.fetched[fetched:] == [150_000]
+
+
+def test_a_version_that_can_never_be_used_is_not_fetched_for_ever(qtbot, net, start, monkeypatch):
+    def broken(*_args):
+        raise prepare.UpdateFailed(texts.CHECK_FAILED.format(problem='x'))
+    with monkeypatch.context() as patch:
+        patch.setattr(prepare, 'start_check', broken)
+        for _ in range(5):
+            updates = start(update_every='start')
+            rest(qtbot, updates)
+    assert len(net.fetched) == runner.MOST_TRIES and updates.state == runner.AVAILABLE
+    updates.start_update()                                      # the button still does it
+    until(qtbot, lambda: updates.asked == [True])
+    net.publish(NEWEST)
+    again = start(update_every='start')
+    until(qtbot, lambda: again.said[-1:] == [NEWEST])
+
+
+def test_what_was_cancelled_does_not_come_by_itself_even_when_the_app_is_closed_at_once(qtbot, net, start, installed):
+    net.pause = 0.05
+    updates = start(update_every='start')
+    until(qtbot, lambda: updates.state == runner.RUNNING and updates.job.progress)
+    updates.job.cancel()
+    close(updates)
+    net.pause, fetched = 0.0, len(net.fetched)
+    second = start(update_every='start')
+    rest(qtbot, second)
+    assert second.state == runner.AVAILABLE and len(net.fetched) == fetched and leftovers(installed.folder.parent) == []
+
+
+def test_the_room_its_own_part_takes_is_not_asked_for_twice(net, installed, no_start_check, monkeypatch):
+    release = releases.newest(json.dumps(net.listed), __version__, 'windows')
+    needed = release.size * (1 + prepare.UNPACKED) + prepare.SPARE
+    work = prepare._begin(release, installed, lambda _text: None)
+    (work / prepare.ARCHIVE).write_bytes(APP[:100_000])
+    monkeypatch.setattr(prepare.shutil, 'disk_usage', lambda _folder: shutil._ntuple_diskusage(10**9, 10**9, needed - 100_000))
+    assert prepare.prepare(release, installed, web=prepare.source(), cancel=CancelToken()).work == work
+
+
+def test_a_download_that_is_held_for_a_moment_does_not_undo_the_test(net, installed, no_start_check, monkeypatch):
+    monkeypatch.setattr(prepare, '_try_to_delete', lambda file: None)
+    release = releases.newest(json.dumps(net.listed), __version__, 'windows')
+    ready = prepare.prepare(release, installed, web=prepare.source(), cancel=CancelToken())
+    assert prepare.find_ready(release, installed) == ready and prepare.still_ready(ready)
+
+
+def test_what_another_account_got_ready_is_left_alone(net, installed, no_start_check, monkeypatch):
+    release = releases.newest(json.dumps(net.listed), __version__, 'windows')
+    with monkeypatch.context() as patch:
+        patch.setattr(prepare, '_whose', lambda: 'somebody else')
+        theirs = prepare.prepare(release, installed, web=prepare.source(), cancel=CancelToken())
+        begun = prepare._begin(dataclasses.replace(release, version=NEWEST), installed, lambda _text: None)
+        (begun / prepare.ARCHIVE).write_bytes(b'x')
+    for folder in (theirs.work, begun):
+        os.utime(folder, (time.time() - 7200,) * 2)
+    assert prepare.sweep(installed) == [] and prepare.find_begun(dataclasses.replace(release, version=NEWEST), installed) is None
+    os.utime(begun, (time.time() - 40 * 86400,) * 2)
+    os.utime(theirs.work, (time.time() + 40 * 86400,) * 2)      # the clock was wrong then
+    assert set(prepare.sweep(installed)) == {begun} and theirs.new.is_dir()
+
+
+@pytest.mark.parametrize('odd', [{'notes': 5}, {'size': '5'}, {'version': None}, {'more': 1}])
+def test_odd_words_in_the_settings_stop_nothing(qtbot, net, start, odd):
+    updates = start(update_found=dataclasses.asdict(release_of()) | odd, update_every='never', update_tries='x', update_refused=[1])
+    assert updates.state == runner.IDLE and updates.release is None
+
+
 def test_a_line_that_drops_again_and_again_goes_on_each_time(qtbot, net, start):
-    net.cut = [10**6, 150_000, 150_000]
+    net.cut = [10**6, *[40_000] * 9]                            # far more often than it tries without getting anywhere
     updates = start()
     rest(qtbot, updates)
-    assert updates.said == [NEWER] and net.fetched == [0, 150_000, 300_000]
+    assert updates.said == [NEWER] and net.fetched == [40_000 * number for number in range(10)]
 
 
 def test_where_the_app_cannot_be_replaced_it_is_only_told(qtbot, net, start, installed):
@@ -449,6 +526,7 @@ def test_restarting_asks_about_work_and_edits_first(qtbot, shown, monkeypatch):
     job = window.jobs.submit('Convert', 'Convert', work, heavy=True)
     until(qtbot, work.begun.is_set)
     window.strip.line.restart.click()
+    until(qtbot, lambda: helper.killed)
     assert len(asked) == 1 and not quits and helper.killed and window.isVisible() and job.active          # stayed: nothing was changed
     assert updates.state == runner.READY and not updates.finishing and window.strip.line is not None
     work.end.set()
@@ -456,11 +534,52 @@ def test_restarting_asks_about_work_and_edits_first(qtbot, shown, monkeypatch):
     page = next(iter(window.tool_widgets.values()))
     monkeypatch.setattr(page, 'can_close', lambda: asked.append('edits') or False, raising=False)
     window.strip.line.restart.click()
-    assert asked[-1] == 'edits' and not quits
+    until(qtbot, lambda: asked[-1] == 'edits' and not updates.finishing)
+    assert not quits
     monkeypatch.setattr(page, 'can_close', lambda: True, raising=False)
     helper.killed = False
     window.strip.line.restart.click()
+    until(qtbot, lambda: bool(quits))
     assert quits == [True] and not helper.killed and updates.finishing
+
+
+@pytest.mark.parametrize('change', ['gone', 'one file less', 'another file'])
+def test_a_copy_that_is_not_the_tested_one_any_more_is_never_put_in_place(qtbot, net, shown, monkeypatch, change):
+    window, updates = shown
+    ready, told, started = updates.prepared, [], []
+    updates.release = releases.newest(json.dumps(net.listed), __version__, 'windows')
+    monkeypatch.setattr(swap, 'start_helper', lambda *args, **more: started.append(args))
+    window.ctx.bus.message.connect(told.append)
+    if change == 'gone':
+        shutil.rmtree(ready.work)
+    elif change == 'one file less':
+        (ready.new / '_internal' / 'base_library.zip').unlink()
+    else:
+        (ready.new / f'{prepare.NAME}.exe').write_bytes(b'something else')
+    window.strip.line.restart.click()
+    until(qtbot, lambda: updates.state == runner.READY and updates.prepared is not ready)       # fetched again, and offered again
+    assert not started and window.isVisible() and told == [texts.STATUS_NOT_AS_TESTED.format(version=NEWER)] and not ready.work.exists()
+    assert window.strip.line is not None and prepare.still_ready(updates.prepared)
+
+
+def test_restart_is_heard_while_it_checks_and_what_the_check_finds_waits(qtbot, shown, monkeypatch):
+    window, updates = shown
+    ready, wanted = updates.prepared, []
+    updates.restart_wanted.disconnect()
+    updates.restart_wanted.connect(lambda: wanted.append(True))
+    updates.state = runner.CHECKING
+    window.strip.line.restart.click()
+    updates._on_checked(release_of(NEWEST), None, False, [])
+    until(qtbot, lambda: bool(wanted))
+    assert updates.prepared is ready and updates.state == runner.READY and ready.new.is_dir()
+
+
+def test_staying_after_a_long_question_leaves_no_word_of_a_failed_update(shown):
+    _window, updates = shown
+    for name in (swap.RUNNING, swap.RESULT):
+        (swap.state_folder() / name).write_bytes(b'not-closed')
+    updates.abort_finish(FakeHelper())
+    assert swap.take_result() is None and not swap.busy()
 
 
 def test_nothing_is_changed_while_the_finishing_step_waits(qtbot, net, shown):

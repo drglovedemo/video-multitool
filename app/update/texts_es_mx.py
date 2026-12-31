@@ -31,6 +31,7 @@ STATUS_CHECK_FAILED = 'No se pudo buscar actualizaciones: {reason}'
 STATUS_CANCELLED = 'Actualización cancelada. No se cambió nada.'
 STATUS_FAILED = 'La actualización se detuvo y no se cambió nada: {reason}'
 STATUS_READY = 'La versión {version} está lista. Reinicia para terminar.'
+STATUS_NOT_AS_TESTED = 'Los archivos de la versión {version} ya no son los que se probaron, así que se descarga otra vez.'
 STATUS_UPDATED = 'Se actualizó de la versión {old} a la {new}.'
 STATUS_NOT_FINISHED = 'La actualización a la versión {new} no terminó: {reason}'
 WHEN = '{day} de {month}, {time}'
@@ -97,6 +98,8 @@ RESULTS = {
     'not-closed': 'Video Multitool no se cerró en un minuto, así que no se cambió nada.',
     'in-use': ('Otro programa seguía usando la carpeta de la app (un antivirus o una ventana abierta), así que no se '
                'cambió nada. Ciérralo e inténtalo de nuevo.'),
+    'not-alone': ('Hay otros archivos en la carpeta de la app {folder}, y una actualización reemplaza toda esa carpeta. No cambió nada. Muévelos a '
+                  'otro lugar y luego reinicia para actualizar.'),
     'move-new': 'No se pudo poner la versión nueva en su lugar, así que se regresó la versión {old}.',
     'did-not-start': 'La versión nueva no arrancó, así que se regresó la versión {old}.',
     'rollback-failed': ('La versión nueva no arrancó y la anterior no se pudo regresar sola. La versión {old} está en '
@@ -114,6 +117,8 @@ LOG_SOURCE = 'Descargando {file} de {url}'
 LOG_GOES_ON = 'Actualizaciones: sigue la descarga de {file} del inicio anterior.'
 LOG_FROM_THE_START = '{file}: la parte anterior no coincidía; se descarga desde el principio.'
 LOG_LATER = 'Actualizaciones: no se pudo preparar la versión {version} en segundo plano. La próxima búsqueda lo intenta otra vez.'
+LOG_NO_MORE = ('Actualizaciones: no se pudo preparar la versión {version} varias veces, así que la app ya no lo intenta sola. Actualizar en '
+               'Configuración sigue funcionando.')
 LOG_ONLY_TOLD = 'Actualizaciones: hay una versión {version}, pero no se puede instalar desde aquí: {reason}'
 LOG_RETRY = 'Actualizaciones: no se pudo conectar con GitHub ({reason}); se reintenta en {seconds} s.'
 LOG_GAVE_UP = 'Actualizaciones: no se pudo conectar con GitHub ({reason}); se dejó de intentar tras {tries} intentos.'

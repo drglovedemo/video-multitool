@@ -23,7 +23,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 from core import __version__, shown_version, system
 from core import texts as core_texts
-from core.errors import MultitoolError
+from core.errors import Cancelled, FileProblem, MultitoolError
 from core.jobs import CANCELLED, DONE, Job
 from core.toolkit import Context
 
@@ -36,7 +36,9 @@ CHECKED_KEY = 'update_checked'      # settings.json: when the app last asked Git
 FOUND_KEY = 'update_found'          # settings.json: the newer release found then (or None)
 EVERY_KEY, THEN_KEY = 'update_every', 'update_then'     # settings.json: how often, and what then (releases.EVERY, releases.THEN)
 UNDER_WAY_KEY = 'update_under_way'  # settings.json: the version being made ready in the background ('': none)
-REFUSED_KEY = 'update_refused'      # settings.json: a version that was put in place and did not start: never again by itself
+REFUSED_KEY = 'update_refused'      # settings.json: a version that was put in place and did not start, or that was cancelled: never by itself
+TRIES_KEY = 'update_tries'          # settings.json: [a version, how often it failed for another reason than the connection or the room]
+MOST_TRIES = 3                      # so often the app tries such a version by itself: each time is a whole download
 
 IDLE, CHECKING, CURRENT, AVAILABLE, FAILED, RUNNING, READY = (
     'idle', 'checking', 'current', 'available', 'failed', 'running', 'ready')
@@ -53,6 +55,7 @@ class Updates(QObject):
     _checked = Signal(object, object, bool, list)       # release or None, error text or None, quiet, log lines
     _swept = Signal(list)
     _looked = Signal(object, list)                      # what find_ready found, log lines
+    _verified = Signal(object, bool)                    # what is to be put in place, whether it is still what was tested
     _replaceable = Signal(object, object)               # the release to get ready, why the app cannot be replaced or None
 
     def __init__(self, ctx: Context, parent=None):
@@ -70,12 +73,14 @@ class Updates(QObject):
         self._look_done = False
         self._first_check_done = False      # since this start
         self.background = False             # the job was started by the app itself, not with Update
+        self._given_up = False              # somebody cancelled the job
         self.finishing = False              # the finishing step waits for this copy to close: nothing of it may change now
         self.note, self.note_role = '', 'dim'
         self._checked.connect(self._on_checked)
         self._swept.connect(self._log_lines)
         self._looked.connect(self._on_looked)
         self._replaceable.connect(self._on_replaceable)
+        self._verified.connect(self._on_verified)
         ctx.settings.on_change(self._setting_changed)
         self._load_found()
 
@@ -124,6 +129,8 @@ class Updates(QObject):
         try:
             release = releases.Release(**found)
         except TypeError:
+            return
+        if not all(isinstance(value, int if name == 'size' else str) for name, value in found.items()):         # edited by hand
             return
         if releases.newer(release.version, __version__):
             self._show_available(release)
@@ -237,6 +244,9 @@ class Updates(QObject):
         else:
             self.ctx.settings.set(CHECKED_KEY, time.time())
         if self.state == RUNNING or self.finishing:         # only the log changes
+            if self.state == CHECKING:
+                self._show_ready()                          # Restart was pressed meanwhile: that one stays
+                self.changed.emit()
             return
         if error is not None:
             if not quiet:
@@ -247,7 +257,8 @@ class Updates(QObject):
         self.blocked = False
         if release is None:
             self.ctx.settings.set(FOUND_KEY, None)
-            self.release = self.prepared = None
+            self._drop_prepared()
+            self.release = None
             self.state = CURRENT
             now = time.localtime()
             when = texts.WHEN.format(day=now.tm_mday, month=texts.MONTHS[now.tm_mon - 1],
@@ -259,7 +270,7 @@ class Updates(QObject):
             self.ctx.settings.set(FOUND_KEY, dataclasses.asdict(release))
             ready = self.prepared.release if self.prepared else None
             if ready is None or (ready.version, ready.sha256) != (release.version, release.sha256):
-                self.prepared = None            # none, or an older one: the newest is offered (``_sweep`` deletes the other one)
+                self._drop_prepared()           # none, or an older one: the newest is offered
                 self._show_available(release)
                 if quiet:                       # the button only looks: getting it is then a press on Update
                     self.get_ready()
@@ -284,7 +295,7 @@ class Updates(QObject):
         """Make the release found ready in the background, if Settings says so (``again``: it was under way already). Not one that was in
         place once and did not start. Where the app's folder cannot be replaced it is only told about."""
         if self.state != AVAILABLE or self.release is None or not (again or self.then == releases.GET_READY) \
-                or self.ctx.settings.get(REFUSED_KEY) == self.release.version:
+                or self._not_by_itself(self.release):
             return
         release, copy, emit = self.release, self.copy, self._replaceable.emit
 
@@ -299,6 +310,25 @@ class Updates(QObject):
             except RuntimeError:                # the window closed meanwhile
                 pass
         threading.Thread(target=work, name='update-may', daemon=True).start()
+
+    @staticmethod
+    def _named(release) -> str:
+        return f'{release.version} {release.sha256}'        # one that is published again under its number is another one
+
+    def _tries(self, release) -> int:
+        saved = self.ctx.settings.get(TRIES_KEY)
+        good = isinstance(saved, list) and len(saved) == 2 and saved[0] == self._named(release) and type(saved[1]) is int
+        return saved[1] if good else 0
+
+    def _not_by_itself(self, release) -> bool:
+        return self.ctx.settings.get(REFUSED_KEY) in (release.version, self._named(release)) or self._tries(release) >= MOST_TRIES
+
+    def _drop_prepared(self):
+        """It gives way to a newer one, or is not what was tested any more."""
+        prepared, self.prepared = self.prepared, None
+        if prepared is not None:
+            from . import prepare
+            threading.Thread(target=prepare.remove_tree, args=(prepared.work,), name='update-drop', daemon=True).start()
 
     def _on_replaceable(self, release, problem):
         if self.state != AVAILABLE or release is not self.release:      # Update was pressed meanwhile, or there is another one
@@ -325,18 +355,27 @@ class Updates(QObject):
             if problem:
                 raise prepare.CannotReplace(problem)
             return prepare.prepare(release, copy, web=prepare.source(job.log), cancel=job.token, report=job.report,
-                                   log=job.log, keep=lambda: background and jobs.stopping)
+                                   log=job.log, keep=lambda error: background and not self._given_up and (
+                                       jobs.stopping if isinstance(error, Cancelled) else prepare.only_the_line(error)))
 
         job = jobs.submit(texts.JOB_TITLE.format(version=release.version), TOOL, work, start=False, quiet=background)
-        job.changed.connect(self.changed)
+        job.changed.connect(lambda job=job: self._job_moved(job))
         job.finished.connect(lambda _result, job=job: self._update_ended(job))
-        self.job, self.state, self.blocked, self.background = job, RUNNING, False, background
+        self.job, self.state, self.blocked, self.background, self._given_up = job, RUNNING, False, background, False
         if background:
             self.ctx.settings.set(UNDER_WAY_KEY, release.version)
         self.message, self.message_role = texts.STEP_CONNECTING, 'dim'
         job.start()
         self.changed.emit()
         return job
+
+    def _job_moved(self, job: Job):
+        if job is self.job and job.token.cancelled and not self._given_up and not self.ctx.jobs.stopping:
+            self._given_up = True               # Cancel was pressed, here or in Activity: at once, for the app may be closed before it has ended
+            self.ctx.settings.set(UNDER_WAY_KEY, '')
+            if self.background and self.release is not None:
+                self.ctx.settings.set(REFUSED_KEY, self._named(self.release))
+        self.changed.emit()
 
     def cancel(self):
         if self.job is not None and self.job.active:
@@ -346,7 +385,8 @@ class Updates(QObject):
         from . import prepare
         if job is not self.job:
             return
-        if self.ctx.settings.get(UNDER_WAY_KEY):
+        waits = self.background and job.problem is not None and prepare.only_the_line(job.problem)
+        if self.ctx.settings.get(UNDER_WAY_KEY) and not waits:      # (without internet it goes on later, from where it is)
             self.ctx.settings.set(UNDER_WAY_KEY, '')
         if job.state == DONE and isinstance(job.result, prepare.Prepared):
             self.prepared, self.from_earlier = job.result, False
@@ -366,7 +406,10 @@ class Updates(QObject):
             self.message = reason if self.blocked else texts.STATUS_FAILED.format(reason=reason)
             self.message_role = 'error'
             if self.background and self.release is not None:            # nobody asked for it: Activity says why, Settings offers Update
-                self.ctx.log(texts.LOG_LATER.format(version=self.release.version))
+                if not waits and not isinstance(job.problem, (prepare.NoRoom, prepare.CannotReplace, FileProblem)):
+                    self.ctx.settings.set(TRIES_KEY, [self._named(self.release), self._tries(self.release) + 1])
+                more = self._tries(self.release) < MOST_TRIES
+                self.ctx.log((texts.LOG_LATER if more else texts.LOG_NO_MORE).format(version=self.release.version))
                 if not self.blocked:
                     self._show_available(self.release)
         self.changed.emit()
@@ -377,8 +420,37 @@ class Updates(QObject):
         show_line(strip, self)
 
     def restart_now(self):
-        if self.state == READY:
+        """First it is looked at once more, beside the window: it may have waited for weeks, and the old copy is deleted in the end."""
+        if self.prepared is None or self.finishing or self.state not in (READY, CHECKING):
+            return
+        self.finishing = True
+        prepared, emit = self.prepared, self._verified.emit
+
+        def work():
+            from . import prepare
+            try:
+                good = prepare.still_ready(prepared)
+            except Exception:
+                good = False
+            try:
+                emit(prepared, good)
+            except RuntimeError:                # the window closed meanwhile
+                pass
+        threading.Thread(target=work, name='update-verify', daemon=True).start()
+
+    def _on_verified(self, prepared, good: bool):
+        if good:
             self.restart_wanted.emit()
+            return
+        self.finishing = False
+        if prepared is not self.prepared:
+            return
+        self._drop_prepared()
+        self._show_available(self.release)
+        said = texts.STATUS_NOT_AS_TESTED.format(version=prepared.release.version)
+        self.start_update(background=True)
+        self.ctx.log(said)
+        self.ctx.bus.message.emit(said)
 
     def finish(self, **timeouts):
         """Start the finishing step (it waits for this copy to close). Raises UpdateFailed if it cannot start."""
@@ -390,7 +462,7 @@ class Updates(QObject):
             raise prepare.CannotReplace(problem)
         plan = swap.Plan(pid=os.getpid(), install=prepared.copy.folder, new=prepared.new, work=prepared.work,
                          old_version=__version__, new_version=prepared.release.version,
-                         start=(str(where.program_in(prepared.copy.folder)),))
+                         start=(str(where.program_in(prepared.copy.folder)),), own=prepare.OWN_NAMES if system.IS_WINDOWS else ())
         helper = swap.start_helper(plan, prepare.child_env(prepared.copy.folder), **timeouts)
         self.finishing = True
         self.ctx.log(texts.LOG_HELPER.format(script=plan.script, folder=plan.install))
@@ -404,12 +476,14 @@ class Updates(QObject):
             helper.kill()
         except OSError:
             pass
-        try:
-            (swap.state_folder() / swap.RUNNING).unlink()
-        except OSError:
-            pass
+        for name in (swap.RUNNING, swap.RESULT):        # (it may have said by now that the app did not close)
+            try:
+                (swap.state_folder() / name).unlink()
+            except OSError:
+                pass
 
     def finish_failed(self, error: str):
+        self.finishing = False
         self.message, self.message_role = error, 'error'
         self.changed.emit()
 

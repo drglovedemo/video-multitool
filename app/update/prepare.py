@@ -33,8 +33,8 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlparse
 
-from core import hidden, identity, system, words
-from core.errors import Cancelled, MultitoolError
+from core import hidden, identity, settings, system, words
+from core.errors import MultitoolError
 from core.safety import file_sha256
 
 from . import releases, texts
@@ -43,9 +43,12 @@ from .where import NAME, Copy, program_in, this_copy  # noqa: F401  (this_copy: 
 WORK_PREFIX = f'.{NAME}-update-'               # the temporary folder next to the app (hidden on a Mac)
 READY_FILE = 'ready.json'                      # in that folder once all checks passed: a later start may use it
 BEGUN_FILE = 'download.json'                   # in that folder from the start: whose download lies in it
+PROBE = '.update-probe-'                        # an empty file, made and deleted to see whether the app's folder can be written
+OWN_NAMES = (f'{identity.APP_NAME}.exe', '_internal', 'desktop.ini', 'thumbs.db')      # all there may be in the app's folder on Windows
 ARCHIVE = 'download.zip'                       # the app's own name, never one from the internet
 LEFTOVER_AFTER_S = 600                         # a temporary folder this old, with no update running, is a leftover
 MAX_UNPACKED = 1500 * 1024 * 1024              # the Windows app unpacks to ~250 MB
+OTHERS_FOR_S = 30 * 24 * 3600                  # what another account of this computer made ready is left alone this long
 SPARE = 100 * 1024 * 1024                      # bytes: free space beyond the download and what comes out of it
 UNPACKED = 3                                   # what comes out of a download is at most so many times as large
 CHECK_TIMEOUT_S = 180                          # a first start can be slow while a virus scanner looks at it
@@ -58,6 +61,10 @@ class UpdateFailed(MultitoolError):
     """The update stopped; the message says why in plain words. Nothing was changed."""
 
 
+class NoRoom(UpdateFailed):
+    """Too little space: nothing was downloaded."""
+
+
 class CannotReplace(UpdateFailed):
     """The app's folder cannot be replaced by this user: the releases page is offered instead."""
 
@@ -67,8 +74,19 @@ def _not_the_apps(folder: Path) -> list[str]:
     in it (the program may have been unpacked among other files)."""
     if folder.suffix == '.app':
         return []
-    own = {name.casefold() for name in (f'{identity.APP_NAME}.exe', '_internal', 'desktop.ini', 'thumbs.db')}
-    return sorted(entry.name for entry in os.scandir(folder) if entry.name.casefold() not in own)
+    for probe in folder.glob(PROBE + '*'):              # its own, when a virus scanner held it for a moment
+        _try_to_delete(probe)
+    own = {name.casefold() for name in OWN_NAMES}
+    return sorted(entry.name for entry in os.scandir(folder) if entry.name.casefold() not in own and not entry.name.startswith(PROBE))
+
+
+def _try_to_delete(file: Path) -> None:
+    for _ in range(5):
+        try:
+            file.unlink(missing_ok=True)
+            return
+        except OSError:
+            time.sleep(0.1)
 
 
 def cannot_write(copy: Copy) -> str | None:
@@ -80,9 +98,9 @@ def cannot_write(copy: Copy) -> str | None:
         if others := _not_the_apps(copy.folder):
             return texts.NOT_ALONE.format(folder=copy.folder, names=', '.join(others[:3]) + ('…' if others[3:] else ''))
         probe_folder = system.temp_folder(WORK_PREFIX, copy.folder.parent)
-        inside = copy.folder / f'.update-probe-{uuid.uuid4().hex[:8]}'
+        inside = copy.folder / f'{PROBE}{uuid.uuid4().hex[:8]}'
         inside.write_bytes(b'')
-        inside.unlink()
+        _try_to_delete(inside)
     except OSError as error:
         reason = error.strerror or str(error)
         return texts.NOT_WRITABLE.format(folder=copy.folder, reason=reason)
@@ -115,19 +133,23 @@ class GitHub:
         if not url.startswith(releases.DOWNLOADS) or urlparse(url).scheme != 'https':
             raise UpdateFailed(texts.NOT_GITHUB.format(url=url))
 
-        return self._again(lambda: self.web.save(url, path, progress, cancel, resume=True), cancel)     # on from where the last try ended
+        def there() -> int:
+            return path.stat().st_size if path.exists() else 0
+        return self._again(lambda: self.web.save(url, path, progress, cancel, resume=True), cancel, there)     # on from where the last try ended
 
-    def _again(self, attempt, cancel=None):
+    def _again(self, attempt, cancel=None, there=lambda: 0):
+        """``there()``: how much has come. A try that brought something is none of the three: a line that drops often still gets it all."""
         from app.setup.install import SetupFailed
-        import urllib.error
-        for tries, wait in enumerate((*self.waits, None), start=1):
+        waits, tries, last = [*self.waits, None], 0, there()
+        while True:
+            wait, tries = waits[tries], tries + 1
             try:
                 return attempt()
             except SetupFailed as error:
-                cause = error.__cause__
-                refused = isinstance(cause, urllib.error.HTTPError) and cause.code < 500   # e.g. 404: no use
-                if not error.unreachable or refused:
+                if not only_the_line(error):            # e.g. 404: no use
                     raise
+                if (now := there()) > last:
+                    wait, tries, last = waits[0], 1 if len(waits) > 1 else 0, now
                 if wait is None:
                     self.log(texts.LOG_GAVE_UP.format(reason=error.reason, tries=tries))
                     raise
@@ -137,6 +159,13 @@ class GitHub:
                     if cancel is not None:
                         cancel.check()
                     time.sleep(0.1)
+
+
+def only_the_line(error: BaseException) -> bool:
+    """Whether it failed because of the connection (or the site's own trouble), so that the same will work at another time."""
+    import urllib.error
+    cause = error.__cause__
+    return bool(getattr(error, 'unreachable', False)) and not (isinstance(cause, urllib.error.HTTPError) and cause.code < 500)
 
 
 class Folder:
@@ -195,6 +224,7 @@ class Prepared:
     copy: Copy              # the running app, to be replaced
     work: Path              # the temporary folder next to it
     new: Path               # the checked new copy inside ``work``
+    files: str = ''         # its ``fingerprint`` as it was checked ('': it could not be taken)
 
 
 def _progress(report):
@@ -344,6 +374,18 @@ def remove_tree(folder: Path) -> None:
         time.sleep(0.4)
 
 
+def _whose() -> str:
+    """This account's settings, as a sign: another account of the computer may use the same app folder."""
+    return hashlib.sha256(os.path.normcase(str(settings.config_path())).encode('utf-8', 'surrogatepass')).hexdigest()[:16]
+
+
+def _hide(folder: Path) -> None:
+    """A name with a dot is not hidden on Windows: the folder would lie there beside the app, and be tidied away by hand."""
+    if system.IS_WINDOWS:
+        import ctypes
+        ctypes.windll.kernel32.SetFileAttributesW(str(folder), 0x2)
+
+
 def _begin(release: releases.Release, copy: Copy, log) -> Path:
     """The temporary folder for this version: the one of a download that was cut off by closing the app, else a new one."""
     if (work := find_begun(release, copy)) is not None:
@@ -352,19 +394,20 @@ def _begin(release: releases.Release, copy: Copy, log) -> Path:
         log(texts.LOG_GOES_ON.format(file=release.file))
         return work
     work = system.temp_folder(WORK_PREFIX, copy.folder.parent)
-    (work / BEGUN_FILE).write_bytes(json.dumps({'release': dataclasses.asdict(release), 'install': str(copy.folder)}).encode())
+    _hide(work)
+    (work / BEGUN_FILE).write_bytes(json.dumps({'release': dataclasses.asdict(release), 'install': str(copy.folder), 'whose': _whose()}).encode())
     return work
 
 
-def _check_room(release: releases.Release, folder: Path) -> None:
-    """Before anything is downloaded, not after an hour."""
+def _check_room(release: releases.Release, folder: Path, there: int = 0) -> None:
+    """Before anything is downloaded, not after an hour. ``there``: so much of it takes up room already."""
     try:
         free = shutil.disk_usage(folder).free
     except OSError:                         # a drive that does not say: writing will tell
         return
-    needed = release.size * (1 + UNPACKED) + SPARE
+    needed = release.size * (1 + UNPACKED) + SPARE - there
     if free < needed:
-        raise UpdateFailed(texts.NO_ROOM.format(needed=words.size(needed), free=words.size(free)))
+        raise NoRoom(texts.NO_ROOM.format(needed=words.size(needed), free=words.size(free)))
 
 
 def _download(release: releases.Release, archive: Path, web, cancel, report, log) -> None:
@@ -394,13 +437,14 @@ def _download(release: releases.Release, archive: Path, web, cancel, report, log
 
 
 def prepare(release: releases.Release, copy: Copy, *, web, cancel, report=lambda progress, message=None: None,
-            log=lambda text: None, keep=lambda: False) -> Prepared:
+            log=lambda text: None, keep=lambda error: False) -> Prepared:
     """Download, check, unpack and test ``release`` next to ``copy``. Raises UpdateFailed (or Cancelled); then the
-    temporary folder is gone again. ``keep()``: asked when it is cancelled, whether that is only because the app closes: then the
-    download stays for the next start."""
+    temporary folder is gone again. ``keep(error)``: asked when it was cancelled or failed, whether what has been
+    downloaded stays for another time (the app closes, there is no internet just now)."""
     if not release.sha256:
         raise UpdateFailed(texts.NO_CHECKSUM.format(file=release.file))
-    _check_room(release, copy.folder.parent)
+    begun = find_begun(release, copy)
+    _check_room(release, copy.folder.parent, (begun / ARCHIVE).stat().st_size if begun else 0)
     work = _begin(release, copy, log)
     try:
         archive = work / ARCHIVE
@@ -424,19 +468,15 @@ def prepare(release: releases.Release, copy: Copy, *, web, cancel, report=lambda
         log(texts.LOG_TEST_OK.format(version=release.version, modules=len(result.get('imported') or []),
                                      seconds=result['seconds']))
         remove_tree(work / 'check')
-        ready = Prepared(release, copy, work, new)
-        remember(ready, cancel, log)
+        ready = remember(Prepared(release, copy, work, new), cancel, log)
         for name in (ARCHIVE, BEGUN_FILE):              # not before: closed until here, the next start need not download it again
-            (work / name).unlink(missing_ok=True)
+            _try_to_delete(work / name)
         log(texts.LOG_READY.format(version=release.version, folder=new))
         report(100, texts.STEP_READY)
         return ready
-    except Cancelled:
-        if not (keep() and (work / ARCHIVE).is_file()):
+    except BaseException as error:
+        if not (keep(error) and (work / ARCHIVE).is_file()):
             remove_tree(work)
-        raise
-    except BaseException:
-        remove_tree(work)
         raise
 
 
@@ -449,13 +489,15 @@ def find_begun(release: releases.Release, copy: Copy) -> Path | None:
     for work in folders:
         try:
             if work.is_symlink() or any(os.path.lexists(work / name) for name in ('old', 'failed', 'started', READY_FILE)) \
+                    or (work / 'new').is_symlink() or os.path.isjunction(work / 'new') \
                     or (work / ARCHIVE).is_symlink() or not (work / ARCHIVE).is_file():
                 continue
             note = json.loads((work / BEGUN_FILE).read_bytes())
             made = note['release']
-            if note['install'] == str(copy.folder) and (made['version'], made['sha256'], made['url']) == (release.version, release.sha256, release.url):
+            if note['install'] == str(copy.folder) and note['whose'] == _whose() \
+                    and (made['version'], made['sha256'], made['url']) == (release.version, release.sha256, release.url):
                 return work
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError, KeyError, TypeError, RecursionError):
             pass                                        # no note, or not one of ours
     return None
 
@@ -477,15 +519,24 @@ def fingerprint(folder: Path, cancel=None) -> str:
     return whole.hexdigest()
 
 
-def remember(ready: Prepared, cancel=None, log=lambda text: None) -> None:
+def remember(ready: Prepared, cancel=None, log=lambda text: None) -> Prepared:
     """Note in the temporary folder that ``ready`` passed every check. Without the note the update still works now;
-    only a later start would have to download it again."""
+    only a later start would have to download it again. The same again, with the fingerprint."""
     try:
-        note = {'release': dataclasses.asdict(ready.release), 'install': str(ready.copy.folder),
-                'files': fingerprint(ready.new, cancel)}
+        ready = dataclasses.replace(ready, files=fingerprint(ready.new, cancel))
+        note = {'release': dataclasses.asdict(ready.release), 'install': str(ready.copy.folder), 'files': ready.files, 'whose': _whose()}
         (ready.work / READY_FILE).write_bytes(json.dumps(note).encode())
     except OSError as error:
         log(texts.LOG_NOT_REMEMBERED.format(reason=error))
+    return ready
+
+
+def still_ready(ready: Prepared) -> bool:
+    """Whether the new copy is exactly what was tested: it may have waited for weeks. Reads all its files."""
+    try:
+        return program_in(ready.new).is_file() and (not ready.files or fingerprint(ready.new) == ready.files)
+    except OSError:
+        return False
 
 
 def find_ready(release: releases.Release, copy: Copy, busy=lambda: False, log=lambda text: None) -> Prepared | None:
@@ -510,12 +561,22 @@ def find_ready(release: releases.Release, copy: Copy, busy=lambda: False, log=la
             new = work / 'new' / (f'{NAME}.app' if copy.folder.suffix == '.app' else NAME)
             if program_in(new).is_file() and fingerprint(new) == note['files']:
                 log(texts.LOG_READY_EARLIER.format(version=release.version, folder=new))
-                return Prepared(release, copy, work, new)
-        except (OSError, ValueError, KeyError, TypeError):
+                return Prepared(release, copy, work, new, note['files'])
+        except (OSError, ValueError, KeyError, TypeError, RecursionError):
             pass                                        # no note, or not one of ours: as if it were not there
         else:
             log(texts.LOG_READY_CHANGED.format(version=release.version, folder=work))
     return None
+
+
+def _is_anothers(work: Path) -> bool:
+    """Whether another account of this computer is getting an update ready there, or has."""
+    for name in (READY_FILE, BEGUN_FILE):
+        try:
+            return json.loads((work / name).read_bytes()).get('whose', _whose()) != _whose()
+        except (OSError, ValueError, AttributeError, RecursionError):
+            continue
+    return False
 
 
 def sweep(copy: Copy, keep: Path | None = None, begun: releases.Release | None = None, busy=lambda: False, log=lambda text: None) -> list[Path]:
@@ -534,7 +595,8 @@ def sweep(copy: Copy, keep: Path | None = None, begun: releases.Release | None =
     for leftover in leftovers:
         try:
             if (not leftover.is_dir() or leftover.is_symlink() or (keep and leftover == keep) or leftover == goes_on
-                    or now - leftover.stat().st_mtime < LEFTOVER_AFTER_S):
+                    or -LEFTOVER_AFTER_S < (age := now - leftover.stat().st_mtime) < LEFTOVER_AFTER_S     # (not one from the future)
+                    or age < OTHERS_FOR_S and _is_anothers(leftover)):
                 continue
         except OSError:
             continue

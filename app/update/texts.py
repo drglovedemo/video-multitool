@@ -35,6 +35,7 @@ STATUS_CHECK_FAILED = 'Could not check for updates: {reason}'
 STATUS_CANCELLED = 'Update cancelled. Nothing was changed.'
 STATUS_FAILED = 'The update stopped and nothing was changed: {reason}'
 STATUS_READY = 'Version {version} is ready. Restart to finish.'
+STATUS_NOT_AS_TESTED = 'The files of version {version} are not the tested ones any more, so it is downloaded again.'
 STATUS_UPDATED = 'Updated from version {old} to {new}.'
 STATUS_NOT_FINISHED = 'The update to version {new} did not finish: {reason}'
 WHEN = '{day} {month}, {time}'                       # e.g. "11 December, 14:02"
@@ -101,6 +102,8 @@ RESULTS = {
     'not-closed': 'Video Multitool did not close within a minute, so nothing was changed.',
     'in-use': ('Another program was still using the app\'s folder (a virus scanner or an open window), so nothing '
                'was changed. Close it and try again.'),
+    'not-alone': ('There are other files in the app\'s folder {folder}, and an update replaces that whole folder. Nothing was changed. Move them '
+                  'somewhere else, then restart to update.'),
     'move-new': 'The new version could not be moved into place, so version {old} was put back.',
     'did-not-start': 'The new version did not start, so version {old} was put back.',
     'rollback-failed': ('The new version did not start and the old one could not be put back automatically. Version '
@@ -118,6 +121,8 @@ LOG_SOURCE = 'Downloading {file} from {url}'
 LOG_GOES_ON = 'Updates: going on with the download of {file} from the last start.'
 LOG_FROM_THE_START = '{file}: the part from before did not fit; downloading it from the start.'
 LOG_LATER = 'Updates: version {version} could not be made ready in the background. The next look tries again.'
+LOG_NO_MORE = ('Updates: version {version} could not be made ready several times, so the app does not try it by itself again. Update in Settings '
+               'still does.')
 LOG_ONLY_TOLD = 'Updates: version {version} is available but cannot be installed from here: {reason}'
 LOG_RETRY = 'Updates: could not reach GitHub ({reason}); trying again in {seconds} s.'
 LOG_GAVE_UP = 'Updates: could not reach GitHub ({reason}); gave up after {tries} tries.'
