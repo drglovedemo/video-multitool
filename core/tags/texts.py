@@ -22,6 +22,7 @@ DIFFERS = {'tracks': 'the tracks are not the same', 'data': 'the stored picture 
            'details': 'a detail you did not edit changed', 'build': 'the file is built in an unusual way',
            'reading': 'the file cannot be read completely'}
 COPY_DIFFERS = 'The copy did not hold the same picture and sound, so it was not kept.'
+COPY_OPEN = '“{name}” is open in another program. Close it there and try again.'
 NOT_OURS = '“{name}” was changed by another program, so it was left as it is.'
 
 # ----- changing an original, and taking that back -----

@@ -127,7 +127,7 @@ class Look(QWidget):
         if can_play:
             self._play(lines)
         if outcome is not None:
-            lines.addWidget(self._outcome(outcome))
+            lines.addWidget(self._outcome(outcome) if outcome.several is None else self._several_outcome(outcome))
         lines.addLayout(self._details(opened, busy))
         if opened.change is not None:
             lines.addWidget(self._changed_here(opened.change, busy))

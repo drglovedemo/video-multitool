@@ -19,6 +19,7 @@ DIFFERS = {'tracks': 'las pistas no son las mismas', 'data': 'la imagen o el son
            'details': 'cambió un dato que no editaste', 'build': 'el archivo está armado de una forma poco común',
            'reading': 'el archivo no se puede leer completo'}
 COPY_DIFFERS = 'La copia no tenía la misma imagen y el mismo sonido, así que no se conservó.'
+COPY_OPEN = '“{name}” está abierto en otro programa. Ciérralo ahí e inténtalo de nuevo.'
 NOT_OURS = '“{name}” se cambió con otro programa, así que se queda como está.'
 
 SWITCHED_OFF = 'Esta versión de la app todavía no puede cambiar los originales. Mejor guarda una copia.'

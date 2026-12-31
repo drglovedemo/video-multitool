@@ -63,9 +63,10 @@ def plain(name: str) -> str:
 
 
 def _words_apart(name: str) -> str:
-    """"The.Long_Way.Home" as words. Names like S.W.A.T. keep their dots; a name with spaces is taken as it was written."""
+    """"The.Long_Way.Home" as words. Names like S.W.A.T. keep their dots; a name with spaces and few dots is taken as it was
+    written."""
     name = name.strip()
-    if ' ' in name or not re.search(r'[._]', name):
+    if not re.search(r'[._]', name) or ' ' in name and len(re.findall(r'(?<=\w)\.(?=\w)', name)) < 3:
         return name
     kept = []
 

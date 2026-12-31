@@ -225,7 +225,7 @@ class SavingPart:
         if outcome is not None:
             self.outcomes[saving.key] = outcome
         self.opened = None
-        self.failed |= result.bad
+        self.failed.update(result.bad)
         if (result.done or result.same) and self.editing == saving.key:
             self.editing = ''               # the panel says how it went; what was not saved is still typed
         self._take_saved(result.good, result.fresh)
@@ -283,6 +283,8 @@ class SavingPart:
         chosen = {logic.key_of(new[key]) if key in new else key for key in (video.key for video in self.list.videos())}
         model.videos = {line.key: line for line in (logic.replace(video, path=new[key], words='') if key in new else video
                                                     for key, video in model.videos.items())}
+        for group_key in [key for key in self.outcomes if not new.keys().isdisjoint(key.split('\0'))]:
+            self.outcomes['\0'.join(logic.key_of(new.get(key, key)) for key in group_key.split('\0'))] = self.outcomes.pop(group_key)
         self._forget_unlisted()
         self.list.arrange()
         self.list.choose_all(chosen)

@@ -151,10 +151,10 @@ def own_copy(guard, path) -> dict | None:
 @_in_plain_words()
 def to_own(path, changes: dict, guard, output: str, *, cancel=None, moved=lambda share: None) -> Saved:
     """These details in a copy that this app saved before, in place of its old version. ``safety.ChangedMeanwhile``, and nothing is touched,
-    when it is no such copy or no longer exactly what the app put there: then it is somebody else's work, and only ``to_copy`` is right."""
+    when it is no such copy, protected, or no longer exactly what the app put there: then it is somebody else's work, and only ``to_copy`` is right."""
     path = safety.resolve(path)
     entry = own_copy(guard, path)
-    if entry is None:
+    if entry is None or not os.access(path, os.W_OK):           # (or somebody protected it)
         raise safety.ChangedMeanwhile(texts.NOT_OURS.format(name=path.name))
     check_kind(path, changes)
     before = os.stat(path)
@@ -168,6 +168,8 @@ def to_own(path, changes: dict, guard, output: str, *, cancel=None, moved=lambda
             os.utime(temp, ns=(before.st_mtime_ns, before.st_mtime_ns))         # it got the original's date when it was made
         wait_until_free(path, cancel)
         _check_cancel(cancel)
+        if _held_open(path):
+            raise FileProblem(texts.COPY_OPEN.format(name=path.name))
         guard.replace_own(temp, path, loaded=loaded, source=entry.get('source'), kind=KIND)
     moved(1.0)
     return Saved(path, details, rebuilt=rebuilt, updated=True)

@@ -297,11 +297,8 @@ class List(QTableView):
             self.scrollTo(self.model().index(rows[0], 1))
 
     def choose(self, key: str):
-        for row, video in enumerate(self.model().shown):
-            if video.key == key:
-                self.selectRow(row)
-                self.reveal(key)
-                return
+        """This one alone, also while Ctrl is held down (Qt's ``selectRow`` would add it to the others then)."""
+        self.choose_all({key})
 
     def reveal(self, key: str):
         for row, video in enumerate(self.model().shown):

@@ -18,13 +18,14 @@ NOTED_AFTER = 800           # ms after the last change
 
 
 class Notes(QWidget):
-    """The line with the offer; hidden without one. ``videos()``: the list's lines by their keys; ``edits``: the page's."""
+    """The line with the offer; hidden without one. ``videos()``: the list's lines by their keys; ``edits``: the page's; ``all_read()``: whether
+    the folders have been looked through."""
     brought = Signal(object)            # {key: edit}: to be the page's edits again
     left_behind = Signal(int)           # so many could not come back
 
-    def __init__(self, videos, edits, parent=None):
+    def __init__(self, videos, edits, all_read, parent=None):
         super().__init__(parent)
-        self._videos, self._edits = videos, edits
+        self._videos, self._edits, self._all_read = videos, edits, all_read
         self._kept, self.before = recovery.Kept(), recovery.found()
         self._waiting = {logic.key_of(entry.path): entry for entry in self.before.entries} if self.before else {}
         self._wanted, self._missed, self._last, self._closed = False, 0, None, False
@@ -53,7 +54,7 @@ class Notes(QWidget):
         """What has been read already comes back now, the rest when it has been (``take``)."""
         self._wanted = True
         self.back.setEnabled(False)
-        self.take(final=False)
+        self.take(final=self._all_read())
 
     def _forget(self):
         self._waiting.clear()

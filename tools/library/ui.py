@@ -140,7 +140,7 @@ class LibraryPage(SavingPart, QWidget):
         column.setSpacing(0)
         self.list = table.List(self.pictures)
         self.edits, self.failed = self.list.model().edits, self.list.model().failed     # what is typed and not saved; what could not be
-        self.notes = Notes(lambda: self.list.model().videos, self.edits, self)
+        self.notes = Notes(lambda: self.list.model().videos, self.edits, lambda: self.looking is None and bool(self._looked_at), self)
         self.notes.brought.connect(lambda back: self.take_edits(back, choose=True))
         self.notes.left_behind.connect(lambda count: self.ctx.bus.message.emit(texts.LEFT_BEHIND.format(count=count)))
         column.addWidget(self._tools())
@@ -417,7 +417,7 @@ class LibraryPage(SavingPart, QWidget):
         if gone := self.edits.all.keys() - listed:
             self.edits.forget(gone)
             self.notes.changed()
-        self.failed &= listed
+        self.failed.intersection_update(listed)         # (in place: the list has the same set)
 
     def _choose_wanted(self):
         """The file that was handed over, or the first one when nothing is chosen."""
