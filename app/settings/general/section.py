@@ -19,6 +19,7 @@ from . import texts
 
 class General(Section):
     key, icon = 'general', 'info'
+    texts = (texts, window_texts, update_texts)
 
     def name(self) -> str:
         return shared.GENERAL

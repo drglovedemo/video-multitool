@@ -34,14 +34,25 @@ disk. Nothing else was at work, but the PC was not locked away: small difference
 | Put away, empty again | 0.12 % | 246 MB |
 | For comparison: a video of 1920x1080 plays | 36 % | 402 MB |
 
-**Since then** (30 December 2026; the old and the new code in turns, from the source, while the PC was also used for other things, so compare the two with each
-other and not with the table above):
+**Since then: v.0.12.0** (31 December 2026, the same PC, other small programs at work; start, light and dark with nothing else running). The tables above stay as the base.
 
-| What | v.0.9.2 | v.0.11.0 |
+| What | v.0.9.2 | v.0.12.0 |
 |---|---|---|
-| Start, from the source | 604 | 522 |
-| Light / dark | 299 | 208 |
-| Light / dark with 200 videos in Convert | 746 | 573 |
+| Start, from the source | 551 | 467 (v.0.11.0 in turns with it: 462) |
+| Start with a video until its first picture, from the source | | 1020 (v.0.11.0: 1000) |
+| Light / dark | 237 | 117 |
+| Light / dark with 200 videos in Convert | 565 | 132 |
+
+| 2,000 files, v.0.12.0 | in the list | all read | longest standstill | clearing | memory before → with them |
+|---|---|---|---|---|---|
+| Convert | 0.16 s | 32 s | 0.04 s | 0.04 s | 105 → 152 MB |
+| Library | 0.4 s | 32 s | 0.12 s | 0.06 s | 107 → 128 MB |
+| Player (the rows in sight; the lengths of the others follow quietly) | 0.1 s | 1.6 s | 0.20 s (0.15–0.25) | 0.11 s | 106 → 247 MB |
+| Image converter | 0.8 s | 1.7 s | 0.06 s | 0.05 s | 107 → 122 MB |
+
+What made the difference: Convert's rows are widgets only while they are in sight, and what changes many of them brings the page up to date once. The Image converter collects
+what was read for a tenth of a second. Settings is built after the window. A change between light and dark no longer lays every part out in Qt's plain look in between
+(`theme._Aside`, `theme._lay_out`). The Player's sound with the equalizer on costs the same as before (about 6 % of one processor), with a limiter that looks ahead.
 
 **Start and opening** (31 December 2026, after v.0.11.0; the old and the new app in turns, 9 to 12 runs each, a fairly quiet PC; the spread is in
 `perf/results-windows.json`):
@@ -66,31 +77,21 @@ loads on the side; Qt opens the video before the window is shown (`MainWindow.op
 In the hand-over nothing slow is imported and Qt is not loaded at all. The 47 MB more are the graphics driver, which the first video needs anyway; it
 is not loaded in the tray, nor while another page is open.
 
-Settings is built after the window (v.0.11.0). A change between light and dark no longer lays every part out in Qt's plain look in between (v.0.10.0,
-`theme._Aside`, `theme._lay_out`); what is left is Qt putting the style on about 4,000 parts.
-
 ## 2. Where the time goes
 
-Largest first. The reasons marked "probably" come from reading the code, not from a measurement.
+What is left after v.0.12.0, largest first (long lists in Convert and the Image converter stood here before). The reasons marked "probably" come from reading the code, not from a measurement.
 
-1. **Convert, clearing a long list:** two minutes without an answer for 2,000 videos, 1.2 s for 200 (one run). It grows with the square of the number.
-   Probably because `_take_out` works out the whole page again (`_refresh`) after each single row.
-2. **Convert, adding 2,000:** the window stays usable, but the last row is there only after 29 s, and each row costs about 0.3 MB; half of the memory
-   is still held after clearing. Every video is a set of widgets of its own, also when it is out of sight.
-3. **Image converter, adding 2,000:** the window stands still for some seconds, very differently from run to run. Probably because `_read` goes
-   through all rows again for each picture that was read.
-4. **First picture of a video opened with the app: was 1.1 s**, see "Start and opening" above. What is left: Python and Qt until the window's code is there
+1. **First picture of a video opened with the app: was 1.1 s**, see "Start and opening" above. What is left: Python and Qt until the window's code is there
    (0.27 s), the window with the Player's page (0.15 s), Qt opening the video and its decoder (0.11 s), showing the window (0.1 s).
-5. **Handing a file to the open app, packaged:** was 172 ms, see above.
-6. **Light / dark:** a quarter of a second, more than twice that with 200 videos in Convert.
-7. **After a video:** a paused one keeps 300 MB, and 140 MB stay when it is closed. Looked at closer (31 December 2026), nothing was changed: about half of a
+2. **Handing a file to the open app, packaged:** was 172 ms, see above.
+3. **After a video:** a paused one keeps 300 MB, and 140 MB stay when it is closed. Looked at closer (31 December 2026), nothing was changed: about half of a
    paused video's processor time is Qt's sound output, which goes on playing silence; without it 0.9 instead of 1.9 % (a busy moment). Taking it away and
    back with every pause could click or come late, and that cannot be heard in a hidden test. The memory that stays is the graphics driver's: giving Qt's
    player back frees none of it, giving the kept device back 10 MB, and that device is what keeps the window from standing still (`core/playback/card.py`).
-8. **Which graphics-card encoders work** is found out once in each run of the app: 0.4 s per codec, 0.8 s in all, in the background when Convert opens. Keeping the answer
+4. **Which graphics-card encoders work** is found out once in each run of the app: 0.4 s per codec, 0.8 s in all, in the background when Convert opens. Keeping the answer
    between two runs would only show one option of Convert's 0.8 s sooner: a conversion has to try the encoder anyway. Not done.
 
-Not a problem: other pages (under 10 ms), doing nothing (almost no processor time), the lists of the Library and the Player with 2,000 files.
+Not a problem: other pages (under 10 ms), doing nothing (almost no processor time), light and dark, lists of 2,000 files.
 
 ## 3. What keeps it quick: rules
 

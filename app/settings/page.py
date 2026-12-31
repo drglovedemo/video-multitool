@@ -1,6 +1,6 @@
 """The Settings page: it puts the sections in the overview and holds what they share. What the window uses of it (contract:
-docs/contracts/settings.md): ``installs``, ``updates``, ``open_setup``, ``setup_window``, ``pick_output``, ``home``, ``show_updates``, and the
-signals ``restart_wanted`` and ``shortcuts_wanted``."""
+docs/contracts/settings.md): ``installs``, ``updates``, ``open_setup``, ``setup_window``, ``pick_output``, ``home``, ``show_updates``,
+``show_programs``, and the signals ``restart_wanted`` and ``shortcuts_wanted``."""
 from __future__ import annotations
 
 from PySide6.QtCore import QTimer, Signal
@@ -131,6 +131,11 @@ class SettingsPage(QWidget):
     def show_updates(self):
         """Settings → General → Updates (the bottom bar's update note)."""
         self.overview.go_to(self.general.updates_box)
+
+    def show_programs(self):
+        """Settings → Advanced, with the programs folded out (a job failed because one is missing)."""
+        self.overview.go_to(self.advanced.programs_row)
+        self.advanced.programs_row.set_open(True)
 
     def showEvent(self, event):     # noqa: N802 (Qt's name)
         super().showEvent(event)

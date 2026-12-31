@@ -55,7 +55,8 @@ STEP_READY = 'Ready: press Restart now to finish'
 
 # ----- the restart question -----
 RESTART_TITLE = 'Update ready'
-RESTART_QUESTION = 'Version {version} is ready. Restart now to finish the update?'
+RESTART_QUESTION = ('Version {version} is ready. Restart now to finish the update? If anything goes wrong, version {old} is put '
+                    'back.')
 BUTTON_LATER = 'Later'
 LINE_READY = 'Version {version} is ready.'               # the quiet line above the bottom bar
 LINE_RESTART = 'Restart to update'

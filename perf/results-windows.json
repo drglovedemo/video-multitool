@@ -1,202 +1,154 @@
 {
  "start, warm": {
   "unit": "ms",
-  "version": "0.9.2",
-  "date": "2026-12-30",
+  "version": "0.12.0",
+  "date": "2026-12-31",
   "rows": {
    "this app, source: window shown": {
-    "median": 550.65,
-    "lowest": 546.5,
-    "highest": 561.5,
-    "runs": 7
+    "median": 470.45,
+    "lowest": 461.1,
+    "highest": 474.23,
+    "runs": 5
    },
    "this app, source: window answers": {
-    "median": 567.0,
-    "lowest": 546.77,
-    "highest": 577.6,
-    "runs": 7
-   },
-   "this app, packaged: window shown": {
-    "median": 536.37,
-    "lowest": 521.65,
-    "highest": 570.04,
-    "runs": 7
-   },
-   "this app, packaged: window answers": {
-    "median": 547.16,
-    "lowest": 521.92,
-    "highest": 588.08,
-    "runs": 7
-   },
-   "sister app, source: window shown": {
-    "median": 517.24,
-    "lowest": 504.75,
-    "highest": 571.47,
-    "runs": 7
-   },
-   "sister app, source: window answers": {
-    "median": 517.62,
-    "lowest": 505.27,
-    "highest": 572.26,
-    "runs": 7
-   },
-   "sister app, packaged: window shown": {
-    "median": 502.3,
-    "lowest": 499.04,
-    "highest": 522.24,
-    "runs": 7
-   },
-   "sister app, packaged: window answers": {
-    "median": 508.41,
-    "lowest": 500.82,
-    "highest": 523.43,
-    "runs": 7
+    "median": 490.82,
+    "lowest": 480.46,
+    "highest": 492.79,
+    "runs": 5
    }
   }
  },
  "computer": "Windows 11, 24 processors, Python 3.15.1",
  "start with a file, this app, source": {
   "unit": "ms",
-  "version": "0.9.2",
-  "date": "2026-12-30",
+  "version": "0.12.0",
+  "date": "2026-12-31",
   "rows": {
    "Python running": {
-    "median": 60.0,
+    "median": 50.0,
     "lowest": 50.0,
-    "highest": 60.0,
-    "runs": 7
+    "highest": 50.0,
+    "runs": 5
    },
    "Qt loaded": {
-    "median": 130.0,
+    "median": 120.0,
     "lowest": 120.0,
     "highest": 130.0,
-    "runs": 7
+    "runs": 5
    },
    "window code loaded": {
-    "median": 270.0,
-    "lowest": 260.0,
-    "highest": 270.0,
-    "runs": 7
+    "median": 230.0,
+    "lowest": 220.0,
+    "highest": 240.0,
+    "runs": 5
    },
    "style set": {
-    "median": 280.0,
-    "lowest": 270.0,
-    "highest": 280.0,
-    "runs": 7
+    "median": 230.0,
+    "lowest": 230.0,
+    "highest": 250.0,
+    "runs": 5
    },
    "window frame": {
-    "median": 330.0,
-    "lowest": 320.0,
-    "highest": 330.0,
-    "runs": 7
+    "median": 290.0,
+    "lowest": 280.0,
+    "highest": 300.0,
+    "runs": 5
    },
    "Convert page": {
-    "median": 370.0,
-    "lowest": 350.0,
-    "highest": 370.0,
-    "runs": 7
+    "median": 350.0,
+    "lowest": 340.0,
+    "highest": 360.0,
+    "runs": 5
    },
    "pages loaded": {
-    "median": 380.0,
-    "lowest": 360.0,
-    "highest": 380.0,
-    "runs": 7
-   },
-   "Settings page": {
-    "median": 410.0,
-    "lowest": 400.0,
-    "highest": 420.0,
-    "runs": 7
+    "median": 360.0,
+    "lowest": 350.0,
+    "highest": 360.0,
+    "runs": 5
    },
    "window built": {
-    "median": 420.0,
-    "lowest": 410.0,
-    "highest": 420.0,
-    "runs": 7
+    "median": 360.0,
+    "lowest": 360.0,
+    "highest": 370.0,
+    "runs": 5
    },
    "Player page": {
-    "median": 620.0,
-    "lowest": 600.0,
-    "highest": 630.0,
-    "runs": 7
+    "median": 550.0,
+    "lowest": 540.0,
+    "highest": 550.0,
+    "runs": 5
    },
    "QR codes page": {
-    "median": 700.0,
-    "lowest": 690.0,
-    "highest": 710.0,
-    "runs": 7
+    "median": 640.0,
+    "lowest": 630.0,
+    "highest": 640.0,
+    "runs": 5
    },
    "window shown": {
-    "median": 700.0,
-    "lowest": 690.0,
-    "highest": 710.0,
-    "runs": 7
+    "median": 640.0,
+    "lowest": 630.0,
+    "highest": 640.0,
+    "runs": 5
    },
    "Image converter page": {
-    "median": 750.0,
-    "lowest": 730.0,
-    "highest": 760.0,
-    "runs": 7
+    "median": 680.0,
+    "lowest": 670.0,
+    "highest": 680.0,
+    "runs": 5
    },
    "ffprobe ready": {
-    "median": 790.0,
-    "lowest": 770.0,
-    "highest": 790.0,
-    "runs": 7
+    "median": 710.0,
+    "lowest": 700.0,
+    "highest": 720.0,
+    "runs": 5
    },
    "Trim page": {
-    "median": 800.0,
-    "lowest": 790.0,
-    "highest": 810.0,
-    "runs": 7
+    "median": 720.0,
+    "lowest": 710.0,
+    "highest": 730.0,
+    "runs": 5
    },
    "file read": {
-    "median": 810.0,
-    "lowest": 800.0,
-    "highest": 820.0,
-    "runs": 7
+    "median": 730.0,
+    "lowest": 730.0,
+    "highest": 730.0,
+    "runs": 5
    },
    "multimedia loaded": {
-    "median": 820.0,
-    "lowest": 800.0,
-    "highest": 830.0,
-    "runs": 7
+    "median": 730.0,
+    "lowest": 730.0,
+    "highest": 740.0,
+    "runs": 5
    },
    "Remove private info page": {
-    "median": 870.0,
-    "lowest": 840.0,
-    "highest": 880.0,
-    "runs": 7
+    "median": 770.0,
+    "lowest": 770.0,
+    "highest": 780.0,
+    "runs": 5
    },
    "Song to video page": {
-    "median": 930.0,
-    "lowest": 880.0,
-    "highest": 950.0,
-    "runs": 7
+    "median": 810.0,
+    "lowest": 800.0,
+    "highest": 830.0,
+    "runs": 5
    },
    "GIFs & frames page": {
-    "median": 1070.0,
-    "lowest": 1000.0,
-    "highest": 1130.0,
-    "runs": 7
+    "median": 920.0,
+    "lowest": 920.0,
+    "highest": 990.0,
+    "runs": 5
    },
    "Colour palette page": {
-    "median": 1130.0,
-    "lowest": 1030.0,
-    "highest": 1180.0,
-    "runs": 7
-   },
-   "Size calculator page": {
-    "median": 1170.0,
-    "lowest": 1070.0,
-    "highest": 1200.0,
-    "runs": 7
+    "median": 950.0,
+    "lowest": 940.0,
+    "highest": 1040.0,
+    "runs": 5
    },
    "first picture": {
-    "median": 1210.0,
-    "lowest": 1110.0,
-    "highest": 1260.0,
-    "runs": 7
+    "median": 1010.0,
+    "lowest": 1010.0,
+    "highest": 1090.0,
+    "runs": 5
    }
   }
  },
@@ -840,133 +792,133 @@
  },
  "in use": {
   "unit": "ms",
-  "version": "0.9.2",
-  "date": "2026-12-30",
+  "version": "0.12.0",
+  "date": "2026-12-31",
   "rows": {
    "show a page for the first time (each page once)": {
-    "median": 9.24,
-    "lowest": 6.26,
-    "highest": 98.47,
+    "median": 6.75,
+    "lowest": 5.15,
+    "highest": 13.52,
     "runs": 15
    },
    "open page convert": {
-    "median": 4.81,
-    "lowest": 4.36,
-    "highest": 5.94,
+    "median": 3.88,
+    "lowest": 3.85,
+    "highest": 5.84,
     "runs": 5
    },
    "open page qr": {
-    "median": 4.53,
-    "lowest": 4.27,
-    "highest": 5.33,
+    "median": 4.15,
+    "lowest": 3.9,
+    "highest": 6.54,
     "runs": 5
    },
    "open page images": {
-    "median": 5.11,
-    "lowest": 4.67,
-    "highest": 5.95,
+    "median": 4.63,
+    "lowest": 4.48,
+    "highest": 6.83,
     "runs": 5
    },
    "open page trim": {
-    "median": 3.66,
-    "lowest": 3.55,
-    "highest": 4.72,
+    "median": 3.42,
+    "lowest": 3.2,
+    "highest": 4.87,
     "runs": 5
    },
    "open page private_info": {
-    "median": 3.84,
-    "lowest": 3.53,
-    "highest": 4.63,
+    "median": 3.58,
+    "lowest": 3.43,
+    "highest": 8.14,
     "runs": 5
    },
    "open page song_video": {
-    "median": 4.31,
-    "lowest": 3.85,
-    "highest": 4.62,
+    "median": 3.81,
+    "lowest": 3.62,
+    "highest": 4.66,
     "runs": 5
    },
    "open page gifs": {
-    "median": 3.9,
-    "lowest": 3.35,
-    "highest": 4.02,
+    "median": 3.48,
+    "lowest": 3.15,
+    "highest": 4.1,
     "runs": 5
    },
    "open page palette": {
-    "median": 4.45,
-    "lowest": 3.72,
-    "highest": 4.85,
+    "median": 3.97,
+    "lowest": 3.87,
+    "highest": 4.11,
     "runs": 5
    },
    "open page player": {
-    "median": 4.0,
-    "lowest": 3.44,
-    "highest": 4.24,
+    "median": 3.49,
+    "lowest": 3.24,
+    "highest": 3.95,
     "runs": 5
    },
    "open page size_calc": {
-    "median": 5.22,
-    "lowest": 4.94,
-    "highest": 5.43,
+    "median": 4.68,
+    "lowest": 4.57,
+    "highest": 6.39,
     "runs": 5
    },
    "open page library": {
-    "median": 3.83,
-    "lowest": 3.54,
-    "highest": 3.96,
+    "median": 3.4,
+    "lowest": 3.22,
+    "highest": 4.58,
     "runs": 5
    },
    "open page adjust": {
-    "median": 3.91,
-    "lowest": 3.37,
-    "highest": 4.25,
+    "median": 3.48,
+    "lowest": 3.32,
+    "highest": 4.08,
     "runs": 5
    },
    "open page join": {
-    "median": 3.92,
-    "lowest": 3.42,
-    "highest": 4.35,
+    "median": 3.75,
+    "lowest": 3.41,
+    "highest": 4.18,
     "runs": 5
    },
    "open page subtitles": {
-    "median": 4.18,
-    "lowest": 3.95,
-    "highest": 4.36,
+    "median": 3.92,
+    "lowest": 3.6,
+    "highest": 4.52,
     "runs": 5
    },
    "open page settings": {
-    "median": 7.44,
-    "lowest": 6.68,
-    "highest": 7.87,
+    "median": 5.22,
+    "lowest": 5.06,
+    "highest": 7.15,
     "runs": 5
    },
    "change to light": {
-    "median": 237.02,
-    "lowest": 236.57,
-    "highest": 247.05,
+    "median": 117.23,
+    "lowest": 113.96,
+    "highest": 126.32,
     "runs": 5
    },
    "change to dark": {
-    "median": 236.25,
-    "lowest": 234.62,
-    "highest": 237.69,
+    "median": 115.32,
+    "lowest": 114.63,
+    "highest": 119.9,
     "runs": 5
    },
    "change to light, 200 videos in Convert": {
-    "median": 562.97,
-    "lowest": 562.94,
-    "highest": 577.79,
+    "median": 130.65,
+    "lowest": 129.72,
+    "highest": 137.77,
     "runs": 3
    },
    "change to dark, 200 videos in Convert": {
-    "median": 566.5,
-    "lowest": 538.33,
-    "highest": 574.44,
+    "median": 131.92,
+    "lowest": 129.55,
+    "highest": 135.62,
     "runs": 3
    },
    "open page convert, 200 videos in it": {
-    "median": 19.1,
-    "lowest": 18.35,
-    "highest": 19.54,
+    "median": 6.74,
+    "lowest": 6.52,
+    "highest": 7.28,
     "runs": 5
    }
   }
@@ -1047,365 +999,365 @@
  },
  "2000 files in library": {
   "unit": "ms, MB",
-  "version": "0.9.2",
-  "date": "2026-12-30",
+  "version": "0.12.0",
+  "date": "2026-12-31",
   "rows": {
    "memory before (MB)": {
-    "median": 106.8,
-    "lowest": 106.8,
-    "highest": 120.9,
-    "runs": 3
+    "median": 106.75,
+    "lowest": 106.6,
+    "highest": 106.9,
+    "runs": 2
    },
    "adding: the page takes them": {
-    "median": 8.04,
-    "lowest": 7.0,
-    "highest": 8.28,
-    "runs": 3
+    "median": 10.76,
+    "lowest": 10.25,
+    "highest": 11.26,
+    "runs": 2
    },
    "adding: all in the list": {
-    "median": 115.64,
-    "lowest": 113.11,
-    "highest": 357.8,
-    "runs": 3
+    "median": 394.21,
+    "lowest": 392.4,
+    "highest": 396.03,
+    "runs": 2
    },
    "adding: all read": {
-    "median": 30168.77,
-    "lowest": 30132.75,
-    "highest": 31838.3,
-    "runs": 3
+    "median": 31557.81,
+    "lowest": 31387.04,
+    "highest": 31728.57,
+    "runs": 2
    },
    "adding: longest standstill": {
-    "median": 134.8,
-    "lowest": 134.1,
-    "highest": 187.4,
-    "runs": 3
+    "median": 121.85,
+    "lowest": 116.5,
+    "highest": 127.2,
+    "runs": 2
    },
    "adding: own work in one go": {
-    "median": 98.8,
-    "lowest": 94.5,
-    "highest": 106.3,
-    "runs": 3
+    "median": 92.4,
+    "lowest": 87.9,
+    "highest": 96.9,
+    "runs": 2
    },
    "adding: standstills over 100 ms": {
-    "median": 9.0,
-    "lowest": 5.0,
-    "highest": 10.0,
-    "runs": 3
+    "median": 8.5,
+    "lowest": 8.0,
+    "highest": 9.0,
+    "runs": 2
    },
    "memory with the files (MB)": {
-    "median": 126.0,
-    "lowest": 124.0,
-    "highest": 138.7,
-    "runs": 3
+    "median": 128.35,
+    "lowest": 127.9,
+    "highest": 128.8,
+    "runs": 2
    },
    "opening the page with the files": {
-    "median": 41.68,
-    "lowest": 28.09,
-    "highest": 44.71,
-    "runs": 3
+    "median": 52.89,
+    "lowest": 52.62,
+    "highest": 53.15,
+    "runs": 2
    },
    "clearing: empty": {
-    "median": 35.24,
-    "lowest": 34.48,
-    "highest": 44.5,
-    "runs": 3
+    "median": 62.29,
+    "lowest": 35.56,
+    "highest": 89.03,
+    "runs": 2
    },
    "clearing: longest standstill": {
-    "median": 14.8,
-    "lowest": 14.2,
-    "highest": 17.2,
-    "runs": 3
+    "median": 21.25,
+    "lowest": 16.1,
+    "highest": 26.4,
+    "runs": 2
    },
    "clearing: own work in one go": {
-    "median": 14.5,
-    "lowest": 14.2,
-    "highest": 16.5,
-    "runs": 3
+    "median": 21.05,
+    "lowest": 16.8,
+    "highest": 25.3,
+    "runs": 2
    },
    "memory after clearing (MB)": {
-    "median": 126.0,
-    "lowest": 124.0,
-    "highest": 138.7,
-    "runs": 3
+    "median": 128.35,
+    "lowest": 127.9,
+    "highest": 128.8,
+    "runs": 2
    },
    "memory at most (MB)": {
-    "median": 199.3,
-    "lowest": 197.2,
-    "highest": 230.3,
-    "runs": 3
+    "median": 194.1,
+    "lowest": 194.1,
+    "highest": 194.1,
+    "runs": 2
    }
   }
  },
  "2000 files in player": {
   "unit": "ms, MB",
-  "version": "0.9.2",
-  "date": "2026-12-30",
+  "version": "0.12.0",
+  "date": "2026-12-31",
   "rows": {
    "memory before (MB)": {
     "median": 106.2,
-    "lowest": 105.4,
-    "highest": 106.5,
-    "runs": 3
+    "lowest": 106.2,
+    "highest": 106.2,
+    "runs": 2
    },
    "adding: the page takes them": {
-    "median": 2.52,
-    "lowest": 2.42,
-    "highest": 2.65,
-    "runs": 3
+    "median": 2.97,
+    "lowest": 2.87,
+    "highest": 3.07,
+    "runs": 2
    },
    "adding: all in the list": {
-    "median": 73.66,
-    "lowest": 70.22,
-    "highest": 106.31,
-    "runs": 3
+    "median": 94.73,
+    "lowest": 94.58,
+    "highest": 94.88,
+    "runs": 2
    },
    "adding: all read": {
-    "median": 1229.9,
-    "lowest": 1203.56,
-    "highest": 1331.0,
-    "runs": 3
+    "median": 1583.55,
+    "lowest": 1246.6,
+    "highest": 1920.5,
+    "runs": 2
    },
    "adding: longest standstill": {
-    "median": 143.0,
-    "lowest": 132.8,
-    "highest": 180.6,
-    "runs": 3
+    "median": 199.05,
+    "lowest": 152.0,
+    "highest": 246.1,
+    "runs": 2
    },
    "adding: own work in one go": {
-    "median": 35.8,
-    "lowest": 32.0,
-    "highest": 41.4,
-    "runs": 3
+    "median": 34.1,
+    "lowest": 32.5,
+    "highest": 35.7,
+    "runs": 2
    },
    "adding: standstills over 100 ms": {
     "median": 1.0,
     "lowest": 1.0,
     "highest": 1.0,
-    "runs": 3
+    "runs": 2
    },
    "memory with the files (MB)": {
-    "median": 246.7,
-    "lowest": 245.1,
-    "highest": 246.9,
-    "runs": 3
+    "median": 247.3,
+    "lowest": 246.9,
+    "highest": 247.7,
+    "runs": 2
    },
    "opening the page with the files": {
-    "median": 23.86,
-    "lowest": 22.14,
-    "highest": 23.99,
-    "runs": 3
+    "median": 60.31,
+    "lowest": 58.62,
+    "highest": 62.01,
+    "runs": 2
    },
    "clearing: empty": {
-    "median": 67.38,
-    "lowest": 45.13,
-    "highest": 128.31,
-    "runs": 3
+    "median": 105.53,
+    "lowest": 105.09,
+    "highest": 105.97,
+    "runs": 2
    },
    "clearing: longest standstill": {
-    "median": 37.3,
-    "lowest": 27.6,
-    "highest": 86.0,
-    "runs": 3
+    "median": 52.5,
+    "lowest": 52.1,
+    "highest": 52.9,
+    "runs": 2
    },
    "clearing: own work in one go": {
-    "median": 18.9,
-    "lowest": 16.1,
-    "highest": 19.3,
-    "runs": 3
+    "median": 30.55,
+    "lowest": 29.0,
+    "highest": 32.1,
+    "runs": 2
    },
    "memory after clearing (MB)": {
-    "median": 198.7,
-    "lowest": 198.5,
-    "highest": 198.8,
-    "runs": 3
+    "median": 200.4,
+    "lowest": 199.2,
+    "highest": 201.6,
+    "runs": 2
    },
    "memory at most (MB)": {
-    "median": 258.7,
-    "lowest": 258.5,
-    "highest": 260.0,
-    "runs": 3
+    "median": 253.65,
+    "lowest": 253.0,
+    "highest": 254.3,
+    "runs": 2
    }
   }
  },
  "2000 files in images": {
   "unit": "ms, MB",
-  "version": "0.9.2",
-  "date": "2026-12-30",
+  "version": "0.12.0",
+  "date": "2026-12-31",
   "rows": {
    "memory before (MB)": {
-    "median": 107.0,
+    "median": 106.95,
     "lowest": 106.4,
-    "highest": 107.0,
-    "runs": 3
+    "highest": 107.5,
+    "runs": 2
    },
    "adding: the page takes them": {
-    "median": 2.21,
-    "lowest": 2.19,
-    "highest": 2.92,
-    "runs": 3
+    "median": 3.26,
+    "lowest": 2.17,
+    "highest": 4.34,
+    "runs": 2
    },
    "adding: all in the list": {
-    "median": 158.13,
-    "lowest": 115.88,
-    "highest": 319.61,
-    "runs": 3
+    "median": 846.03,
+    "lowest": 695.91,
+    "highest": 996.15,
+    "runs": 2
    },
    "adding: all read": {
-    "median": 11547.85,
-    "lowest": 11053.61,
-    "highest": 14959.35,
-    "runs": 3
+    "median": 1724.11,
+    "lowest": 1166.19,
+    "highest": 2282.03,
+    "runs": 2
    },
    "adding: longest standstill": {
-    "median": 4596.7,
-    "lowest": 416.5,
-    "highest": 6222.6,
-    "runs": 3
+    "median": 60.7,
+    "lowest": 54.5,
+    "highest": 66.9,
+    "runs": 2
    },
    "adding: own work in one go": {
-    "median": 4476.6,
-    "lowest": 412.2,
-    "highest": 6145.0,
-    "runs": 3
+    "median": 51.8,
+    "lowest": 48.3,
+    "highest": 55.3,
+    "runs": 2
    },
    "adding: standstills over 100 ms": {
-    "median": 6.0,
-    "lowest": 6.0,
-    "highest": 38.0,
-    "runs": 3
+    "median": 0.0,
+    "lowest": 0.0,
+    "highest": 0.0,
+    "runs": 2
    },
    "memory with the files (MB)": {
-    "median": 121.3,
-    "lowest": 120.1,
+    "median": 121.75,
+    "lowest": 121.6,
     "highest": 121.9,
-    "runs": 3
+    "runs": 2
    },
    "opening the page with the files": {
-    "median": 35.65,
-    "lowest": 21.32,
-    "highest": 38.37,
-    "runs": 3
+    "median": 38.44,
+    "lowest": 37.31,
+    "highest": 39.57,
+    "runs": 2
    },
    "clearing: empty": {
-    "median": 28.85,
-    "lowest": 25.58,
-    "highest": 31.17,
-    "runs": 3
+    "median": 50.76,
+    "lowest": 46.95,
+    "highest": 54.57,
+    "runs": 2
    },
    "clearing: longest standstill": {
-    "median": 6.6,
-    "lowest": 6.2,
-    "highest": 6.9,
-    "runs": 3
+    "median": 11.1,
+    "lowest": 8.8,
+    "highest": 13.4,
+    "runs": 2
    },
    "clearing: own work in one go": {
-    "median": 8.6,
-    "lowest": 8.0,
-    "highest": 8.8,
-    "runs": 3
+    "median": 12.5,
+    "lowest": 10.6,
+    "highest": 14.4,
+    "runs": 2
    },
    "memory after clearing (MB)": {
-    "median": 121.6,
-    "lowest": 121.5,
-    "highest": 122.5,
-    "runs": 3
+    "median": 123.6,
+    "lowest": 123.1,
+    "highest": 124.1,
+    "runs": 2
    },
    "memory at most (MB)": {
-    "median": 188.3,
-    "lowest": 186.9,
-    "highest": 189.0,
-    "runs": 3
+    "median": 181.3,
+    "lowest": 181.2,
+    "highest": 181.4,
+    "runs": 2
    }
   }
  },
  "2000 files in convert": {
   "unit": "ms, MB",
-  "version": "0.9.2",
-  "date": "2026-12-30",
+  "version": "0.12.0",
+  "date": "2026-12-31",
   "rows": {
    "memory before (MB)": {
-    "median": 104.1,
-    "lowest": 103.9,
-    "highest": 104.2,
-    "runs": 3
+    "median": 104.85,
+    "lowest": 104.6,
+    "highest": 105.1,
+    "runs": 2
    },
    "adding: the page takes them": {
-    "median": 2.12,
-    "lowest": 2.08,
-    "highest": 2.46,
-    "runs": 3
+    "median": 2.42,
+    "lowest": 2.34,
+    "highest": 2.49,
+    "runs": 2
    },
    "adding: all in the list": {
-    "median": 28873.59,
-    "lowest": 26970.76,
-    "highest": 29034.75,
-    "runs": 3
+    "median": 164.77,
+    "lowest": 162.6,
+    "highest": 166.94,
+    "runs": 2
    },
    "adding: all read": {
-    "median": 34806.84,
-    "lowest": 32676.57,
-    "highest": 34910.42,
-    "runs": 3
+    "median": 32330.7,
+    "lowest": 31942.05,
+    "highest": 32719.35,
+    "runs": 2
    },
    "adding: longest standstill": {
-    "median": 107.4,
-    "lowest": 103.3,
-    "highest": 109.8,
-    "runs": 3
+    "median": 40.75,
+    "lowest": 40.2,
+    "highest": 41.3,
+    "runs": 2
    },
    "adding: own work in one go": {
-    "median": 108.1,
-    "lowest": 104.2,
-    "highest": 109.3,
-    "runs": 3
+    "median": 36.15,
+    "lowest": 34.7,
+    "highest": 37.6,
+    "runs": 2
    },
    "adding: standstills over 100 ms": {
-    "median": 1.0,
-    "lowest": 1.0,
-    "highest": 1.0,
-    "runs": 3
+    "median": 0.0,
+    "lowest": 0.0,
+    "highest": 0.0,
+    "runs": 2
    },
    "memory with the files (MB)": {
-    "median": 752.1,
-    "lowest": 749.7,
-    "highest": 753.4,
-    "runs": 3
+    "median": 151.95,
+    "lowest": 151.4,
+    "highest": 152.5,
+    "runs": 2
    },
    "opening the page with the files": {
-    "median": 384.16,
-    "lowest": 375.2,
-    "highest": 412.41,
-    "runs": 3
+    "median": 40.49,
+    "lowest": 39.56,
+    "highest": 41.43,
+    "runs": 2
    },
    "clearing: empty": {
-    "median": 123584.44,
-    "lowest": 121856.68,
-    "highest": 126731.04,
-    "runs": 3
+    "median": 42.8,
+    "lowest": 35.65,
+    "highest": 49.95,
+    "runs": 2
    },
    "clearing: longest standstill": {
-    "median": 123045.5,
-    "lowest": 121319.2,
-    "highest": 126089.4,
-    "runs": 3
+    "median": 26.65,
+    "lowest": 22.4,
+    "highest": 30.9,
+    "runs": 2
    },
    "clearing: own work in one go": {
-    "median": 119542.6,
-    "lowest": 119334.8,
-    "highest": 123229.0,
-    "runs": 3
+    "median": 28.0,
+    "lowest": 23.9,
+    "highest": 32.1,
+    "runs": 2
    },
    "memory after clearing (MB)": {
-    "median": 375.9,
-    "lowest": 370.9,
-    "highest": 377.2,
-    "runs": 3
+    "median": 148.7,
+    "lowest": 147.7,
+    "highest": 149.7,
+    "runs": 2
    },
    "memory at most (MB)": {
-    "median": 813.8,
-    "lowest": 812.5,
-    "highest": 814.4,
-    "runs": 3
+    "median": 210.85,
+    "lowest": 210.2,
+    "highest": 211.5,
+    "runs": 2
    }
   }
  },

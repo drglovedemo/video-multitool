@@ -5,6 +5,7 @@ A desktop made with CreateDesktop is a separate surface nobody sees; windows ope
 from __future__ import annotations
 
 import ctypes
+import os
 import subprocess
 import sys
 import threading
@@ -15,7 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from packager import share  # noqa: E402
 
-NAME = 'multitool-perf'
+NAME = f'multitool-perf-{os.getpid()}'      # one for each run: a copy that another run left behind would be taken for this one's
 UNICODE_ENVIRONMENT, NO_WINDOW = 0x400, 0x08000000
 _kernel = ctypes.WinDLL('kernel32', use_last_error=True)
 _user = ctypes.WinDLL('user32', use_last_error=True)

@@ -2,7 +2,6 @@
 ``app/autostart.py``) is read each time the page is opened."""
 from __future__ import annotations
 
-import subprocess
 
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
@@ -21,6 +20,7 @@ from . import texts
 
 class Computer(Section):
     key, icon = 'computer', 'monitor'
+    texts = (texts,)
 
     def name(self) -> str:
         return shared.WINDOWS if system.IS_WINDOWS else shared.MAC if system.IS_MAC else shared.COMPUTER
@@ -89,7 +89,7 @@ class Computer(Section):
         self._show_right_click_state()
         if self.start_menu.isEnabled():
             self._show_start_menu_state()
-        self._read_start_state()
+        self._show_start_state()
         self.start_note.setVisible(bool(self.start_note.text()))
         self.changed.emit()
 
@@ -100,9 +100,9 @@ class Computer(Section):
         self.changed.emit()
 
     def _show_open_with_state(self):
-        """Windows: say whether it is set up for this folder. (A Mac has nothing to read back.)"""
+        """Windows: say whether it is set up for this folder. (A Mac has nothing to read back: what was done since the start.)"""
         if system.IS_MAC:
-            self._say_open_with(texts.OPEN_WITH_MAC_ABOUT)
+            self._say_open_with(texts.OPEN_WITH_MAC_DONE if self.open_with_state == 'on' else texts.OPEN_WITH_MAC_ABOUT)
         elif system.IS_WINDOWS:
             try:
                 self.open_with_state = fileassoc.windows_state()
@@ -214,11 +214,8 @@ class Computer(Section):
 
     # ----- start and close -----
     def _show_start_state(self):
-        if not tray.available():
-            self.start_note.setText(texts.NO_TRAY)
-        self._read_start_state()
-
-    def _read_start_state(self):
+        self.start_note.setText('' if tray.available() else texts.NO_TRAY)
+        set_role(self.start_note, 'dim')
         if not system.IS_WINDOWS:
             return
         try:
@@ -229,8 +226,6 @@ class Computer(Section):
         _show(self.start_with_windows, state != 'off')
         if state == 'moved':
             self.start_note.setText(texts.START_MOVED)
-        elif self.start_note.text() == texts.START_MOVED:
-            self.start_note.setText('')                     # put right meanwhile
         self._show_switched_off()
 
     def _show_switched_off(self):
@@ -249,8 +244,13 @@ class Computer(Section):
         try:
             autostart.turn_on() if on else autostart.turn_off()
         except OSError as error:
+            self.start_with_windows.blockSignals(True)          # it says how things are, not what was wanted
+            self.start_with_windows.setChecked(not on)
+            self.start_with_windows.blockSignals(False)
             self.start_note.setText(texts.START_CHANGE_FAILED.format(error=error))
+            set_role(self.start_note, 'error')
             self.start_note.setVisible(True)
+            self.changed.emit()
             return
         self.start_note.setText('')
         self._show_switched_off()
@@ -260,7 +260,7 @@ class Computer(Section):
 def _make_shortcut(job):
     try:
         startmenu.turn_on()
-    except subprocess.SubprocessError as error:     # PowerShell's own words are no use to anybody
+    except OSError as error:                        # Windows' own words are no use to anybody
         raise MultitoolError(texts.SHORTCUT_REFUSED) from error
     return True
 

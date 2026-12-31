@@ -13,6 +13,7 @@ from . import texts
 
 class Look(Section):
     key, icon = 'look', 'circle-half'
+    texts = (texts,)
 
     def name(self) -> str:
         return shared.LOOK
