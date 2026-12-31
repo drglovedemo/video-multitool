@@ -290,7 +290,11 @@ def test_find_and_replace_never_leaves_a_video_without_its_title():
 def test_file_names_are_made_of_the_details(tmp_path, details, pattern, name):
     video = film(tmp_path / 'a.mkv', **details)
     made = rename.file_name(video, pattern)
-    assert made == name if name is not None else made[-5] in 'ñ\U0001F30A' and len(str(tmp_path / made).encode('utf-16-le')) // 2 < 256
+    if name is not None:
+        assert made == name
+    else:                                                       # cut, and short enough for this computer (on Windows the whole path counts)
+        assert made[-5] in 'ñ\U0001F30A' and (os.name != 'nt' or len(str(tmp_path / made).encode('utf-16-le')) // 2 < 256)
+        (tmp_path / made).write_bytes(b'x')
     assert Path(made).name == made
 
 

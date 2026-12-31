@@ -212,7 +212,7 @@ def test_a_new_picture_fades_in_over_what_stood_there(qtbot, clip, monkeypatch):
     count[0] = 5
     frames.want(5, False)                                       # a wider window: over the picture that stands in
     qtbot.waitUntil(rested, timeout=30000)
-    assert any(shown[0].under is not None and shown[0].opacity < 1 for shown in seen)
+    assert any(shown[0] is not None and shown[0].under is not None and shown[0].opacity < 1 for shown in seen)
     assert frames.look(0.1).pair is not old and not frames._came
     assert strip.Frames.look(frames, 0.1).under is None
 
