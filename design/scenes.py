@@ -170,6 +170,14 @@ def setup_look(window, _temp):
     return setup
 
 
+def setup_options(window, _temp):
+    """The first start: the third step."""
+    setup = window.settings_page.open_setup()
+    setup.language_continue.click()
+    setup.look_step.go_on.click()
+    return setup
+
+
 def controls(window, _temp):
     """Every kind of control in every state it can have, on one sheet: what the style sheet does to each of them."""
     from PySide6.QtCore import QEvent, QPointF, Qt
@@ -299,4 +307,4 @@ SCENES = {'settings': settings_page, 'settings-section': settings_section,
           **{f'settings-{key}': _section(key) for key in ('general', 'look', 'player', 'files', 'computer', 'advanced')},
           'settings-find': settings_find, 'settings-find-many': settings_find_many, 'settings-find-nothing': settings_find_nothing,
           'settings-missing': settings_missing, 'controls': controls, 'activity': activity, 'problem': problem,
-          'setup': setup, 'setup-look': setup_look, 'setup-programs': setup_programs}
+          'setup': setup, 'setup-look': setup_look, 'setup-options': setup_options, 'setup-programs': setup_programs}
